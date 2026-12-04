@@ -133,6 +133,22 @@ own reader created.
 - **Projection** — probe mirrors nametags: camera world matrix + visualRoot world
   translation, head from the real `Bip01_Head` bone (1.63/0.66 fallback).
 
+## License (Cloudflare worker)
+
+Server: `https://pb-license-server.l41nzxgen1c3.workers.dev` (client endpoint
+`POST /api/v1/activate {key, hwid}`; hwid = sha256(MachineGuid)).
+
+| place | key |
+|---|---|
+| config.json | `licenseKey`, `licenseServer` |
+| CLI | `--key LIC-...`, `--license-server https://...`, `--strict-license` |
+| GUI | TOOLS tab → License key → Activate |
+
+Re-activating on the same machine is idempotent; a different hwid returns
+`hwid_mismatch` until an admin resets the HWID. Without a key the local
+`license.dat` (HMAC) path still works, otherwise the app runs in trial mode
+unless `--strict-license` is set.
+
 ## Plugin API
 
 Reference `PBStealth.exe` (assembly), implement `PBStealth.Api.IPlugin`:

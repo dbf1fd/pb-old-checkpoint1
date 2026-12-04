@@ -25,9 +25,12 @@ public static class Program
     static long _lastCenterLog;
 
     public static string Status { get; private set; } = "starting";
-    public const string Version = "0.8.0";
+    public const string Version = "0.8.1";
     public static string ProfileDir { get; private set; } = "";
-    public static string LogPath => _logPath;    public static void SetProfileDir(string path) => ProfileDir = path ?? "";
+    public static string LogPath => _logPath;
+    public static string LicenseServer = LicenseClient.DefaultServer;
+    public static string LicenseKey = "";
+    public static string LicenseStatus = "not activated";    public static void SetProfileDir(string path) => ProfileDir = path ?? "";
     public static Action BrowserCloser;
     public static Process BrowserProcess;
     public static Overlay OverlayForm => _overlay;
@@ -121,6 +124,8 @@ public static class Program
                 ["aimDrawFov"] = BuiltinEsp.AimDrawFov,
                 ["crosshair"] = BuiltinEsp.DrawCrosshair,
                 ["statusText"] = BuiltinEsp.ShowStatus,
+                ["licenseKey"] = LicenseKey,
+                ["licenseServer"] = LicenseServer,
                 ["aimVisibleOnly"] = BuiltinEsp.AimVisibleOnly,
                 ["aimHold"] = BuiltinEsp.AimHold,
                 ["aimHoldKey"] = BuiltinEsp.AimHoldKey,
@@ -293,6 +298,8 @@ public static class Program
         if (Get("aimDrawFov") is { } df) BuiltinEsp.AimDrawFov = Truthy(df);
         if (Get("crosshair") is { } ch) BuiltinEsp.DrawCrosshair = Truthy(ch);
         if (Get("statusText") is { } st) BuiltinEsp.ShowStatus = Truthy(st);
+        if (Get("licenseKey") is { } lk) LicenseKey = lk ?? "";
+        if (Get("licenseServer") is { } ls && !string.IsNullOrWhiteSpace(ls)) LicenseServer = ls;
         if (Get("aimVisibleOnly") is { } vo) BuiltinEsp.AimVisibleOnly = Truthy(vo);
         if (Get("aimHold") is { } ah) BuiltinEsp.AimHold = Truthy(ah);
         if (Get("aimHoldKey") is { } hk && !string.IsNullOrWhiteSpace(hk)) BuiltinEsp.AimHoldKey = hk;
@@ -313,6 +320,46 @@ public static class Program
             if (doc.RootElement.ValueKind == JsonValueKind.Object) ApplyConfig(doc.RootElement);
         }
         catch (Exception e) { Log("config: " + e.Message); }
+    }
+
+    public static LicenseResult ActivateLicense(string key)
+    {
+        LicenseKey = key?.Trim() ?? "";
+        var r = LicenseClient.Activate(LicenseServer, LicenseKey);
+        if (r.Ok)
+        {
+            string exp = r.ExpiresLocal?.ToString("yyyy-MM-dd HH:mm") ?? "?";
+            LicenseStatus = $"active · {r.Plan} · ถึง {exp}";
+        }
+        else LicenseStatus = r.Reason;
+        Log("license: " + LicenseStatus + " (hwid " + LicenseClient.Hwid()[..12] + "…)");
+        SaveConfig();
+        return r;
+    }
+
+    /// <summary>Server key when present, else the local license.dat, else trial.</summary>
+    public static bool CheckLicense(out string message)
+    {
+        if (!string.IsNullOrWhiteSpace(LicenseKey))
+        {
+            var r = LicenseClient.Activate(LicenseServer, LicenseKey);
+            LicenseStatus = r.Ok
+                ? $"active · {r.Plan} · ถึง {r.ExpiresLocal:yyyy-MM-dd HH:mm}"
+                : r.Reason;
+            message = LicenseStatus;
+            return r.Ok;
+        }
+
+        string path = Path.Combine(AppContext.BaseDirectory, "license.dat");
+        if (LicenseGate.Verify(path, out string err))
+        {
+            LicenseStatus = "license.dat ok";
+            message = LicenseStatus;
+            return true;
+        }
+        LicenseStatus = "trial (" + err + ")";
+        message = LicenseStatus;
+        return false;
     }
 
     public static void CreateTray()
@@ -507,6 +554,18 @@ public static class Program
 
         _config = LoadConfig(Path.Combine(AppContext.BaseDirectory, "config.json"));
         ApplyConfig(JsonSerializer.SerializeToElement(_config));
+
+        bool licensed = CheckLicense(out string legacyLic);
+        if (!licensed)
+        {
+            if (_config.TryGetValue("strictLicense", out var sl) && Truthy(sl))
+            {
+                Log("license: " + legacyLic);
+                return;
+            }
+            Log("license: trial mode (" + legacyLic + ")");
+        }
+        else Log("license: " + legacyLic);
 
         if (cleanAction != null)
         {

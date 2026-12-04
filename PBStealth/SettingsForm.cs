@@ -220,7 +220,34 @@ public sealed class SettingsForm : Form
             Text = "Closes the game browser, clears cache, clears the spoofed device/MAC fingerprint, then resets the profile to a fresh identity.\n\nLog: " + Program.LogPath
         };
         cAll.Click += (_, _) => cleanVal.Text = Program.RunClean("all", true);
-        toolsPage.Controls.AddRange(new Control[] { cAll, cleanVal });
+
+        var licTitle = new Label { Text = "License key", Left = 14, Top = 190, Width = 120, Height = 18, ForeColor = Color.FromArgb(60,60,60) };
+        var licBox = new TextBox { Left = 14, Top = 210, Width = 300, Height = 24, Text = Program.LicenseKey ?? "" };
+        var licBtn = Btn("Activate", 322, 208); licBtn.Width = 88; licBtn.Height = 28;
+        var licInfo = new Label
+        {
+            Left = 14, Top = 246, Width = 398, Height = 60,
+            ForeColor = Color.FromArgb(90, 90, 90),
+            Text = Program.LicenseStatus + "\nhwid " + LicenseClient.Hwid()[..16] + "…  ·  " + Program.LicenseServer
+        };
+        licBtn.Click += (_, _) =>
+        {
+            string key = licBox.Text.Trim();
+            licInfo.Text = "กำลังตรวจคีย์...";
+            Task.Run(() => Program.ActivateLicense(key)).ContinueWith(t =>
+            {
+                if (IsDisposed) return;
+                BeginInvoke(new Action(() =>
+                {
+                    var r = t.Result;
+                    licInfo.Text = (r.Ok ? "✓ " : "✗ ") + Program.LicenseStatus +
+                                   "\n" + (r.ExpiresLocal?.ToString("yyyy-MM-dd HH:mm") ?? "-") +
+                                   "  ·  " + Program.LicenseServer;
+                }));
+            });
+        };
+
+        toolsPage.Controls.AddRange(new Control[] { cAll, cleanVal, licTitle, licBox, licBtn, licInfo });
 
         espPage.BackColor = Color.White;
         espPage.Padding = new Padding(10);

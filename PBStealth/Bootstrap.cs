@@ -28,6 +28,8 @@ internal static class Bootstrap
         public bool Dma;
         public string DmaFile;
         public string LicensePath;
+        public string LicenseKey;
+        public string LicenseServerUrl = LicenseClient.DefaultServer;
         public string BrowserPath;
         public string Profile = Path.Combine(Path.GetTempPath(), "pbstealth-profile");
         public string Url = "https://shootingpoint.xyz/";
@@ -59,6 +61,8 @@ internal static class Bootstrap
                     case "--dma": o.Dma = true; break;
                     case "--dma-file": o.DmaFile = Next(); break;
                     case "--license": o.LicensePath = Next(); break;
+                    case "--key": o.LicenseKey = Next(); break;
+                    case "--license-server": o.LicenseServerUrl = Next() ?? o.LicenseServerUrl; break;
                     case "--browser": o.BrowserPath = Next(); break;
                     case "--profile": o.Profile = Next() ?? o.Profile; break;
                     case "--url": o.Url = Next() ?? o.Url; break;
@@ -94,6 +98,9 @@ internal static class Bootstrap
         string exeDir = AppContext.BaseDirectory;
         string licensePath = opt.LicensePath ?? Path.Combine(exeDir, "license.dat");
 
+        if (!string.IsNullOrWhiteSpace(opt.LicenseKey)) Program.LicenseKey = opt.LicenseKey.Trim();
+        if (!string.IsNullOrWhiteSpace(opt.LicenseServerUrl)) Program.LicenseServer = opt.LicenseServerUrl.Trim();
+
         if (opt.MintLicense)
         {
             bool minted = LicenseGate.Mint(licensePath, out string mintErr);
@@ -101,16 +108,17 @@ internal static class Bootstrap
             return minted ? 0 : 1;
         }
 
-        if (!LicenseGate.Verify(licensePath, out string licErr))
+        bool licensed = Program.CheckLicense(out string licMsg);
+        if (!licensed)
         {
             if (opt.StrictLicense)
             {
-                Program.Log("license: " + licErr);
+                Program.Log("license: " + licMsg);
                 return 2;
             }
-            Program.Log("license: trial mode (" + licErr + ")");
+            Program.Log("license: trial mode (" + licMsg + ")");
         }
-        else Program.Log("license: ok (" + LicenseGate.MachineId() + ")");
+        else Program.Log("license: " + licMsg);
 
         var dma = new DmaBackend();
         if (opt.Dma)
