@@ -36,8 +36,9 @@ cd PBStealth
 
 Output: `bin\Release-old\net8.0-windows\PBStealth.exe` — same v0.5.6 code, but
 `LegacyMain` (GDI overlay, `Probe.Js`/`AimJs`) is the default. Pass `--stealth`
-to use the bootstrap pipeline from that exe. The pre-feature binary from
-`976f086` is kept in `bin\Release-old-976f086\`.
+to use the bootstrap pipeline from that exe. This is the only build folder that
+ships; the bootstrap build (`bin\Release`) is not produced unless someone runs
+`build.ps1` again.
 
 ## Run
 
