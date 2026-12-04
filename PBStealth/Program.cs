@@ -411,7 +411,8 @@ public static class Program
         if (Get("hideLockLabel") is { } hl) BuiltinEsp.AimHideLockIndicator = Truthy(hl);
         if (Get("itemBoostReloadOn") is { } ron) BuiltinEsp.ItemReloadOn = Truthy(ron);
         if (Get("itemBoostSwapOn") is { } won) BuiltinEsp.ItemSwapOn = Truthy(won);
-        if (Get("mobileSpoof") is { } ms) MobileSpoofOn = Truthy(ms);
+        // mobileSpoof intentionally NOT loaded — bypass hidden for release
+        MobileSpoofOn = false;
         float ItemPct(string k, float dflt) =>
             Get(k) is { } v && float.TryParse(v, out var pv) ? Math.Clamp(pv, 0f, 90f) / 100f : dflt;
         BuiltinEsp.ItemReload = ItemPct("itemBoostReload", BuiltinEsp.ItemReload);

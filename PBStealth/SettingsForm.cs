@@ -322,25 +322,7 @@ public sealed class SettingsForm : Form
             (int)Math.Round(BuiltinEsp.ItemSwap * 100f), 14, 158, 470,
             v => { BuiltinEsp.ItemSwap = v / 100f; Program.SaveConfig(); }, v => v + "%", page);
 
-        // ---- MOBILE bypass (browser-level, light: UA/UA-CH + detector-guard) ----
-        Section(page, "BYPASS MOBILE — " + I18n.L("จำลองมือถือแบบเบา (ไม่แตะ viewport/touch)", "light mobile emulation (viewport/touch untouched)"), 14, 210);
-        var mobOn = new ToggleSwitch
-        {
-            Left = 14, Top = 238, Width = 470, Height = 28,
-            Text = I18n.L("เปิดโหมดมือถือ (?touch=1 + UA-CH มือถือ)", "Mobile mode (?touch=1 + mobile UA-CH)"),
-            On = Program.MobileSpoofOn
-        };
-        mobOn.Changed += v => { Program.MobileSpoofOn = v; Program.SaveConfig(); Program.ApplyMobileSpoof(v); };
-        page.Controls.Add(mobOn);
-        _mobStatus = Lbl(
-            (string.IsNullOrEmpty(Program.MobileSpoofStatus) && !Program.MobileSpoofOn
-                ? I18n.L("จำลองแบบเบา: UA/UA-CH มือถือ (เวอร์ชัน Chrome จากเบราว์เซอร์จริง) + ตัดตัวจับเมาส์ + ?touch=1 — จอ/เมาส์คงเดิม กัน Cloudflare",
-                         "Light emulation: mobile UA/UA-CH (Chrome version taken from the real browser) + mouse-detector cut + ?touch=1 — screen/pointer untouched, Cloudflare stays calm.")
-                : Program.MobileSpoofStatus),
-            14, 272);
-        _mobStatus.ForeColor = TextDim;
-        _mobStatus.Width = 470; _mobStatus.Height = 70;
-        page.Controls.Add(_mobStatus);
+        // BYPASS MOBILE: hidden for the customer release — feature parked until fixed
     }
 
     void BuildToolsPage()
@@ -375,9 +357,8 @@ public sealed class SettingsForm : Form
         Section(page, I18n.L("ไลเซนส์", "LICENSE"), 14, 208);
         _licStatus = Lbl("", 14, 238);
         _licStatus.ForeColor = TextDim;
-        var log = Lbl(I18n.L("ไฟล์ log: ", "Log: ") + Program.LogPath, 14, 288);
-        log.ForeColor = Color.FromArgb(100, 110, 130);
-        page.Controls.AddRange(new Control[] { _licStatus, log });
+        // log path label removed for the customer build
+        page.Controls.AddRange(new Control[] { _licStatus });
 
     }
 

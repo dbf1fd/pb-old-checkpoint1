@@ -134,7 +134,7 @@ internal static class MobileSpoof
 (() => {
   "use strict";
   const PC_KEY = "pb.room.pcInput.v2";
-  const PERIPH_RE = /pbInput|pcInput|pbweb_periph|localDevice|setLocalDevice|\.pc\b/i;
+  const PERIPH_RE = /pbInput|pcInput|pbweb_periph|localDevice|setLocalDevice|\.pc\b|pointertype!=="mouse"/i;
   const nativeLook = (fn, name) => {
     try {
       Object.defineProperty(fn, "toString", {
@@ -168,12 +168,63 @@ internal static class MobileSpoof
   };
   wrapEvents(window);
   wrapEvents(document);
-  /* keep the PC-mode flag cleared + device seed in touch mode */
+  /* the room device badge comes from isMobile(navigator):
+       userAgentData.mobile===true || /Android.../i.test(ua) || MacIntel+touch
+     On a top-level page the seeds service is unreachable, so the ONLY lever
+     that survives Cloudflare is one instance-level property on the real
+     userAgentData object. UA string, Sec-CH-UA headers, GPU, RAM stay real —
+     Cloudflare sees exactly the desktop env of an OFF session. */
+  try {
+    /* navigator.userAgentData must be replaced on the NAVIGATOR itself: the
+       object is handed out fresh per access, and its native getters brand-check
+       the receiver (an Object.create copy throws "Illegal invocation"). So:
+       snapshot the REAL values once, then install a plain object with plain
+       getters — no native receiver involved, the game's isMobile reads it fine,
+       and Cloudflare keeps seeing the real desktop headers/GPU. */
+    try {
+      const uad = navigator.userAgentData;
+      if (uad) {
+        let real = null;
+        try {
+          real = {
+            mobile: !!uad.mobile,
+            platform: String(uad.platform),
+            brands: (uad.brands || []).map(b => ({ brand: String(b.brand), version: String(b.version) })),
+          };
+        } catch (e1) { real = null; }
+        if (real && !real.mobile) {
+          const data = { platform: real.platform, brands: real.brands };
+          const clone = {
+            get mobile() { return true; },
+            platform: data.platform,
+            brands: data.brands,
+            toJSON: () => ({ mobile: true, platform: data.platform, brands: data.brands }),
+          };
+          try {
+            if (typeof uad.getHighEntropyValues === "function") {
+              clone.getHighEntropyValues = async (keys) => {
+                const out = { mobile: true, platform: data.platform, brands: data.brands };
+                try {
+                  const hv = await Promise.resolve(uad.getHighEntropyValues(keys));
+                  Object.assign(out, hv, { mobile: true });
+                } catch (e2) { }
+                return out;
+              };
+            }
+          } catch (e3) { }
+          Object.defineProperty(navigator, "userAgentData", { configurable: true, get: () => clone });
+        }
+      }
+      } catch (e1) { }     // inner try (navigator snapshot + clone install)
+    } catch (e) { }
+
+  /* keep the PC-mode flag cleared + device seed in touch mode (iframes) */
   setInterval(() => {
     try { sessionStorage.removeItem(PC_KEY); } catch (e) { }
     try {
-      const seeds = window.__pbMatchHost && window.__pbMatchHost.service &&
-                    window.__pbMatchHost.service("seeds");
+      const host = (window.parent && window.parent !== window)
+        ? window.parent.__pbMatchHost : window.__pbMatchHost;
+      const seeds = host && typeof host.service === "function" ? host.service("seeds") : null;
       if (seeds && seeds.localDevice !== 2) seeds.localDevice = 2;   // instance write
     } catch (e) { }
   }, 500);
