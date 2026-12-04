@@ -12,6 +12,7 @@ public static class BuiltinEsp
     public static float AimFov = 220f;     // physical px from crosshair
     public static float MaxDist = 0f;      // 0 = unlimited
     public static bool AimDrawFov = true;  // draw the FOV circle
+    public static bool DrawCrosshair = true; // centre crosshair
     public static bool AimVisibleOnly = true; // raycast eye -> bone, skip wall locks
     public static bool AimHold = false;    // require the hold key
     public static string AimHoldKey = "None";
@@ -87,22 +88,33 @@ public static class BuiltinEsp
 
         if (AimOn)
         {
+            var aim = LastAim;
+            float axc = aim?.Cx is float acx ? s.Sx(acx) : cx;
+            float ayc = aim?.Cy is float acy ? s.Sy(acy) : cy;
+
             if (AimDrawFov)
-                ov.Circle(cx, cy, AimFov, Color.FromArgb(90, 255, 255, 255), 1f);
-            ov.Line(cx - 6, cy, cx + 6, cy, Color.FromArgb(200, 0, 255, 200), 1.2f);
-            ov.Line(cx, cy - 6, cx, cy + 6, Color.FromArgb(200, 0, 255, 200), 1.2f);
+                ov.Circle(axc, ayc, AimFov, Color.FromArgb(90, 255, 255, 255), 1f);
+            if (DrawCrosshair)
+            {
+                ov.Line(axc - 6, ayc, axc + 6, ayc, Color.FromArgb(200, 0, 255, 200), 1.2f);
+                ov.Line(axc, ayc - 6, axc, ayc + 6, Color.FromArgb(200, 0, 255, 200), 1.2f);
+            }
 
             /* draw exactly the point AimJs locked, not a second guess */
-            var aim = LastAim;
-            if (aim != null && aim.Ok && aim.Sx is float ax && aim.Sy is float ay)
+            if (aim != null && aim.Ok && aim.Sx is float sx && aim.Sy is float sy)
             {
-                float px = s.Sx(ax), py = s.Sy(ay);
+                float px = s.Sx(sx), py = s.Sy(sy);
                 ov.Circle(px, py, 5, Color.FromArgb(230, 0, 255, 200), 1.5f);
-                ov.Line(cx, cy, px, py, Color.FromArgb(80, 0, 255, 200), 1f);
+                ov.Line(axc, ayc, px, py, Color.FromArgb(80, 0, 255, 200), 1f);
             }
         }
+        else if (DrawCrosshair)
+        {
+            ov.Line(cx - 6, cy, cx + 6, cy, Color.FromArgb(160, 0, 255, 200), 1.2f);
+            ov.Line(cx, cy - 6, cx, cy + 6, Color.FromArgb(160, 0, 255, 200), 1.2f);
+        }
 
-        string status = $"PBStealth  ESP:{(EspOn ? "ON" : "off")}  AIM:{(AimOn ? "ON" : "off")}  " +
+        string status = $"PBStealth v{Program.Version}  ESP:{(EspOn ? "ON" : "off")}  AIM:{(AimOn ? "ON" : "off")}  " +
                         $"actors:{s.Actors.Count}  enemies:{enemies}  view:{s.W}x{s.H} @{s.Dpr:0.##}";
         ov.Text(s.Sx(12), s.Sy(12), status, Color.FromArgb(220, 230, 240, 255), 13);
     }

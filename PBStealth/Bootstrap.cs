@@ -216,6 +216,7 @@ internal static class Bootstrap
         long lastAimTick = 0;
         long lastProbe = 0, lastAimEval = 0;
         float lastDpr = 1f;
+        double lastScale = 1;
         int frames = 0, fps = 0;
         long fpsAt = Environment.TickCount64;
         int fpsBase = 0;
@@ -296,6 +297,12 @@ internal static class Bootstrap
 
             if (store.Get(out FrameData frame, out long seq))
             {
+                if (overlayReady && BrowserLocator.FindGameViewport(frame.W, frame.H, frame.Dpr, out int ox0, out int oy0, out double scale0))
+                {
+                    lastScale = scale0;
+                    overlay.Viewport(ox0, oy0, scale0);
+                }
+
                 if (BuiltinEsp.AimOn && stealth && Program.AimHeldNow() && now - lastAimEval >= 16)
                 {
                     long prevAim = lastAimEval;
@@ -304,11 +311,17 @@ internal static class Bootstrap
                     {
                         float dt = prevAim == 0 ? 16f : Math.Clamp((float)(now - prevAim), 1f, 100f);
                         string prefer = now - BuiltinEsp.AimLockAt < 500 ? BuiltinEsp.AimLockId : "";
-                        var aimOut = Probe.ParseAim(cdp.Eval(Probe.AimJs(BuiltinEsp.AimFov, BuiltinEsp.AimSmooth, lastDpr, dt, BuiltinEsp.AimVisibleOnly, prefer, BuiltinEsp.AimBone, BuiltinEsp.AimBlock), 1500));
+                        double pxPerCss = lastScale > 0.2 ? lastScale : (lastDpr > 0 ? lastDpr : 1);
+                        var aimOut = Probe.ParseAim(cdp.Eval(Probe.AimJs(BuiltinEsp.AimFov, BuiltinEsp.AimSmooth, (float)pxPerCss, dt, BuiltinEsp.AimVisibleOnly, prefer, BuiltinEsp.AimBone, BuiltinEsp.AimBlock), 1500));
                         BuiltinEsp.LastAim = aimOut;
                         if (aimOut.Ok) { BuiltinEsp.AimLockId = aimOut.Id; BuiltinEsp.AimLockAt = now; }
                         else if (!string.IsNullOrEmpty(BuiltinEsp.AimLockId) && now - BuiltinEsp.AimLockAt > 500) BuiltinEsp.AimLockId = "";
                         if (overlayReady) overlay.Lock(aimOut.Ok, aimOut.Sx ?? 0, aimOut.Sy ?? 0);
+                        if (!aimOut.Ok && aimOut.Why != "no-target" && now - _lastAimLog > 5000)
+                        {
+                            _lastAimLog = now;
+                            Program.Log($"aim: {aimOut.Why} inRing={aimOut.InRing} blocked={aimOut.Blocked} r={(aimOut.Radius ?? 0):0.#} scale={pxPerCss:0.##}");
+                        }
                     }
                     catch { }
                 }
@@ -326,11 +339,12 @@ internal static class Bootstrap
 
                 if (overlayReady)
                 {
-                    if (BrowserLocator.FindGameViewport(frame.W, frame.H, frame.Dpr, out int ox, out int oy, out double scale))
-                        overlay.Viewport(ox, oy, scale);
-
                     overlay.Flags(BuiltinEsp.EspOn, BuiltinEsp.ShowHp, BuiltinEsp.ShowName, BuiltinEsp.ShowDist, BuiltinEsp.AimDrawFov, true);
+                    overlay.Crosshair(BuiltinEsp.DrawCrosshair);
                     overlay.Fov(BuiltinEsp.AimFov);
+                    if (BuiltinEsp.LastAim is { Cx: { } acx, Cy: { } acy, Radius: { } ar })
+                        overlay.AimRing(true, acx, acy, ar);
+                    else overlay.AimRing(false, 0, 0, 0);
                     overlay.Status($"v{Program.Version} frames:{frames} fps:{fps} players:{frame.Players.Count} aim:{(BuiltinEsp.AimOn ? "on" : "off")} {(frame.Ok ? "" : frame.Why)}");
                 }
             }
@@ -364,6 +378,7 @@ internal static class Bootstrap
     static int _cdpEvents;
     static int _frameEvents;
     static bool _loggedParseFail;
+    static long _lastAimLog;
 
     static void StartUiThread()
     {

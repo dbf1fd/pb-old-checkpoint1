@@ -35,6 +35,12 @@ internal sealed class NativeOverlay : IDisposable
     static extern void pbs_overlay_lock(int has, double x, double y);
 
     [DllImport(Dll, CallingConvention = CallingConvention.Cdecl)]
+    static extern void pbs_overlay_ring(int has, double cx, double cy, double radiusCss);
+
+    [DllImport(Dll, CallingConvention = CallingConvention.Cdecl)]
+    static extern void pbs_overlay_cross(int on);
+
+    [DllImport(Dll, CallingConvention = CallingConvention.Cdecl)]
     static extern void pbs_overlay_status([MarshalAs(UnmanagedType.LPUTF8Str)] string text);
 
     [DllImport(Dll, CallingConvention = CallingConvention.Cdecl)]
@@ -84,6 +90,8 @@ internal sealed class NativeOverlay : IDisposable
     public void Flags(bool esp, bool hp, bool name, bool dist, bool fovCircle, bool lockRing) =>
         pbs_overlay_flags(esp ? 1 : 0, hp ? 1 : 0, name ? 1 : 0, dist ? 1 : 0, fovCircle ? 1 : 0, lockRing ? 1 : 0);
     public void Lock(bool has, double x, double y) { if (_loaded) pbs_overlay_lock(has ? 1 : 0, x, y); }
+    public void AimRing(bool has, double cx, double cy, double radiusCss) { if (_loaded) pbs_overlay_ring(has ? 1 : 0, cx, cy, radiusCss); }
+    public void Crosshair(bool on) { if (_loaded) pbs_overlay_cross(on ? 1 : 0); }
     public void Status(string text) { if (_loaded) pbs_overlay_status(text); }
 
     public void Dispose() { Stop(); }

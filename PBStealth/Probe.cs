@@ -147,22 +147,18 @@ public static class Probe
         AimJs(fovPx, smooth, dpr, dtMs, false);
 
     /// <summary>
-    /// Aim in camera-angular space. fovPx is the drawn FOV circle in *physical* px,
-    /// so it is divided by dpr before converting to an angular ellipse (x uses the
-    /// horizontal fov, y the vertical). Target point is the real Head bone.
-    /// visibleOnly raycasts eye -> head with the game's own Rapier world and skips
-    /// targets behind cover, matching the game's "Aim pre (hitscan)" path.
-    /// Target selection happens in *screen pixels* (same unit as the drawn circle),
-    /// so anything inside the circle is lockable. preferId keeps the current lock.
-    /// Returns JSON: {ok,id,sx,sy,dx,dy,dist} so the overlay draws the same point
-    /// the game just aimed at, instead of a second independent guess.
+    /// Aim in screen-pixel space. fovPx is the drawn circle radius in *physical* px;
+    /// pxPerCss converts it to the CSS px the projection works in (must be the same
+    /// scale the overlay draws with, not devicePixelRatio). Circle centre is the
+    /// game canvas centre, not the window centre. visibleOnly raycasts eye -> bone
+    /// and skips cover. Returns the exact point and centre the gate used.
     /// </summary>
     public static string AimJs(float fovPx, float smooth, float dpr, float dtMs, bool visibleOnly,
                                string preferId = null, string bone = "head", string blockCsv = "")
     {
         string f = fovPx.ToString("0.###", CultureInfo.InvariantCulture);
         string s = smooth.ToString("0.###", CultureInfo.InvariantCulture);
-        string d = Math.Max(1f, dpr).ToString("0.###", CultureInfo.InvariantCulture);
+        string d = Math.Max(0.05f, dpr).ToString("0.####", CultureInfo.InvariantCulture);
         string dt = Math.Clamp(dtMs, 1f, 100f).ToString("0.###", CultureInfo.InvariantCulture);
         string v = visibleOnly ? "true" : "false";
         var jsonOpts = new JsonSerializerOptions { Encoder = System.Text.Encodings.Web.JavaScriptEncoder.UnsafeRelaxedJsonEscaping };
@@ -194,16 +190,37 @@ public static class Probe
     } catch (e6) {}
     const e = cam.matrixWorld.elements;
     const cx = e[12], cy = e[13], cz = e[14];
-    const dpr = {{d}} || 1;
+    const dpr = {{d}} || 1;                       /* physical px per CSS px */
     const visibleOnly = {{v}};
     const prefer = {{p}};
     const boneMode = {{bq}};
     const blockSet = new Set(String({{blk}}).split(',').map(x => x.trim()).filter(Boolean));
     const vfov = (cam.fov || 70) * Math.PI / 180;
     const vw = h.innerWidth || 1, vh = h.innerHeight || 1;
-    const halfW = vw / 2, halfH = vh / 2;
+
+    /* centre of the actual game canvas, in CSS px (falls back to the viewport) */
+    let centerX = vw / 2, centerY = vh / 2, canvasW = vw, canvasH = vh;
+    try {
+      const doc = h.document;
+      const list = doc ? doc.querySelectorAll('canvas') : [];
+      let bestCv = null, bestArea = 0;
+      for (const cv of list) {
+        const rc = cv.getBoundingClientRect();
+        const area = rc.width * rc.height;
+        if (area > bestArea) { bestArea = area; bestCv = cv; }
+      }
+      if (bestCv) {
+        const rc = bestCv.getBoundingClientRect();
+        if (rc.width > 16 && rc.height > 16 && bestArea > canvasW * canvasH * 0.05) {
+          centerX = rc.left + rc.width / 2;
+          centerY = rc.top + rc.height / 2;
+          canvasW = rc.width;
+          canvasH = rc.height;
+        }
+      }
+    } catch (e7) {}
+
     const fovCss = {{f}} / dpr;                       /* physical px -> CSS px */
-    const tanV = Math.tan(vfov / 2);
     const R2 = fovCss * fovCss;
 
     function mul(m, v) {
@@ -350,7 +367,7 @@ public static class Probe
         for (const t of partPoints(r, a, part)) {
           const sp = proj(t[0], t[1], t[2]);
           if (!sp) continue;
-          const px = sp.x - halfW, py = sp.y - halfH;
+          const px = sp.x - centerX, py = sp.y - centerY;
           const pix2 = px * px + py * py;
           if (pix2 > R2) continue;
           if (!pick || pix2 < pick.pix2) pick = { pix2: pix2, t: t, part: part };
@@ -381,7 +398,8 @@ public static class Probe
     if (!best) return JSON.stringify({
       ok: false,
       why: (inRing > 0 && blockedCount >= inRing) ? 'blocked' : 'no-target',
-      inRing: inRing, blocked: blockedCount
+      inRing: inRing, blocked: blockedCount,
+      cx: centerX, cy: centerY, radius: fovCss
     });
     const rate = 1 - Math.exp(-({{dt}} / 1000) * {{s}} * 5);
     pb.player.addLook(best.dp * rate, best.dy * rate);
@@ -399,7 +417,9 @@ public static class Probe
       part: best.part,
       x: best.t[0], y: best.t[1], z: best.t[2],
       sx: sx, sy: sy, dist: best.d,
-      dx: best.dy, dy: best.dp
+      dx: best.dy, dy: best.dp,
+      cx: centerX, cy: centerY, radius: fovCss,
+      inRing: inRing, blocked: blockedCount
     });
   } catch (e) {
     return JSON.stringify({ ok: false, why: String((e && e.message) || e) });
@@ -413,8 +433,11 @@ public static class Probe
         public bool Ok;
         public string Why = "";
         public string Id = "";
+        public string Part = "";
         public float X, Y, Z, Dist;
         public float? Sx, Sy;   // game CSS px of the point we aimed at
+        public float? Cx, Cy, Radius;  // centre/radius the gate used (CSS px)
+        public int InRing, Blocked;
     }
 
     /// <summary>Parse AimJs output. Empty/legacy strings ("ok", "no-target") give Ok=false.</summary>
@@ -433,8 +456,12 @@ public static class Probe
                 return o;
             }
             o.Id = r.TryGetProperty("id", out var id) && id.ValueKind == JsonValueKind.String ? id.GetString() : "";
+            o.Part = r.TryGetProperty("part", out var part) && part.ValueKind == JsonValueKind.String ? part.GetString() : "";
             o.X = F(r, "x"); o.Y = F(r, "y"); o.Z = F(r, "z"); o.Dist = F(r, "dist");
             o.Sx = FN(r, "sx"); o.Sy = FN(r, "sy");
+            o.Cx = FN(r, "cx"); o.Cy = FN(r, "cy"); o.Radius = FN(r, "radius");
+            o.InRing = I(r, "inRing");
+            o.Blocked = I(r, "blocked");
         }
         catch (Exception e) { o.Ok = false; o.Why = "parse: " + e.Message; }
         return o;

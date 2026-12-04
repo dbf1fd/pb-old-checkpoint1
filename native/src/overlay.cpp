@@ -234,29 +234,26 @@ void Overlay::RenderFrame() {
 
     if (ok && f.ok)
     {
-        bool lockHas = _lockHas.load();
-        double lx = lockHas ? _lockX.load() : f.aim.ex;
-        double ly = lockHas ? _lockY.load() : f.aim.ey;
-        bool hasLock = lockHas || f.aim.has;
-        if (hasLock)
+        bool ringHas = _ringHas.load();
+        float cx = ringHas ? X(_ringX.load()) : ox + float(f.w * scale) * 0.5f;
+        float cy = ringHas ? Y(_ringY.load()) : oy + float(f.h * scale) * 0.5f;
+        if (cfg.drawFov)
         {
-            float cx = ox + float(f.w * scale) * 0.5f;
-            float cy = oy + float(f.h * scale) * 0.5f;
-            if (cfg.drawFov)
-            {
-                dl->AddCircle(ImVec2(cx, cy), float(_fovPx), IM_COL32(255, 255, 255, 90), 96, 1.0f);
-            }
-            if (cfg.drawLock)
-            {
-                dl->AddCircle(ImVec2(X(lx), Y(ly)), 5.0f, IM_COL32(0, 255, 200, 230), 24, 1.5f);
-                dl->AddLine(ImVec2(cx, cy), ImVec2(X(lx), Y(ly)), IM_COL32(0, 255, 200, 80), 1.0f);
-            }
+            float radius = ringHas ? float(_ringR.load() * scale) : float(_fovPx);
+            dl->AddCircle(ImVec2(cx, cy), radius, IM_COL32(255, 255, 255, 90), 96, 1.0f);
         }
-        else if (cfg.drawFov)
+        if (cfg.showCross)
         {
-            float cx = ox + float(f.w * scale) * 0.5f;
-            float cy = oy + float(f.h * scale) * 0.5f;
-            dl->AddCircle(ImVec2(cx, cy), float(_fovPx), IM_COL32(255, 255, 255, 60), 96, 1.0f);
+            dl->AddLine(ImVec2(cx - 6, cy), ImVec2(cx + 6, cy), IM_COL32(0, 255, 200, 200), 1.2f);
+            dl->AddLine(ImVec2(cx, cy - 6), ImVec2(cx, cy + 6), IM_COL32(0, 255, 200, 200), 1.2f);
+        }
+
+        bool lockHas = _lockHas.load();
+        if (lockHas && cfg.drawLock)
+        {
+            float lx = X(_lockX.load()), ly = Y(_lockY.load());
+            dl->AddCircle(ImVec2(lx, ly), 5.0f, IM_COL32(0, 255, 200, 230), 24, 1.5f);
+            dl->AddLine(ImVec2(cx, cy), ImVec2(lx, ly), IM_COL32(0, 255, 200, 80), 1.0f);
         }
     }
 

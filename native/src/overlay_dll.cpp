@@ -84,6 +84,14 @@ __declspec(dllexport) void pbs_overlay_lock(int has, double x, double y) {
     host().overlay.SetLock(has != 0, x, y);
 }
 
+__declspec(dllexport) void pbs_overlay_ring(int has, double cx, double cy, double radiusCss) {
+    host().overlay.SetRing(has != 0, cx, cy, radiusCss);
+}
+
+__declspec(dllexport) void pbs_overlay_cross(int on) {
+    host().overlay.SetCross(on != 0);
+}
+
 __declspec(dllexport) void pbs_overlay_status(const char* text) {
     host().overlay.SetStatus(text ? text : "");
 }

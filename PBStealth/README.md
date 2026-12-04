@@ -77,6 +77,7 @@ Hotkeys: `Insert`/`F8` settings window · `F7` overlay · `F9` aim · `F10` pani
 | control | config key | notes |
 |---|---|---|
 | Draw FOV circle | `aimDrawFov` | overlay ring toggle (Insert hides the whole overlay) |
+| Draw crosshair | `crosshair` | centre cross drawn on the overlay |
 | FOV | `aimFov` | 1–1400 physical px; slider can go down to 1 |
 | Smooth | `aimSmooth` | 1–30 (6–10 recommended) |
 | Visible only | `aimVisibleOnly` | eye→head raycast with the game's Rapier world; blocked targets are skipped (no wall lock) |
@@ -85,9 +86,10 @@ Hotkeys: `Insert`/`F8` settings window · `F7` overlay · `F9` aim · `F10` pani
 | Hold to aim | `aimHold` + `aimHoldKey` | click `Key: ...`, then press any key (letters, digits, F1–F12, Shift/Ctrl/Alt/Space/Tab, Mouse4/5, and OEM keys like `[ ] { } ; ' / \`) |
 
 FOV circle = lock area exactly: `AimJs` projects each head to screen space and
-compares the pixel distance against the same radius the overlay draws (CSS px =
-physical px / dpr), so any target inside the ring is lockable. The previous target
-id is reused for 500 ms to stop target flipping (jitter).
+compares the pixel distance against the same radius the overlay draws, using the
+overlay's own CSS→physical scale (`ScaleX`, not `devicePixelRatio`) and the centre
+of the real game `<canvas>` (largest one), so page zoom and letterboxing no longer
+shift the gate. Falls back to the viewport centre when no canvas is found.
 
 Visible check: `world.castRay(eye → Bip01_Head, dist-0.12m)` with the player
 collider excluded, the ray origin pushed 0.35 m forward (own weapon/scope can no

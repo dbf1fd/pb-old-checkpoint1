@@ -24,9 +24,9 @@ public static class Program
     static long _lastAimLog;
 
     public static string Status { get; private set; } = "starting";
-    public const string Version = "0.5.9";
+    public const string Version = "0.6.0";
     public static string ProfileDir { get; private set; } = "";
-    public static void SetProfileDir(string path) => ProfileDir = path ?? "";
+    public static string LogPath => _logPath;    public static void SetProfileDir(string path) => ProfileDir = path ?? "";
     public static Action BrowserCloser;
     public static Process BrowserProcess;
     public static Overlay OverlayForm => _overlay;
@@ -115,6 +115,7 @@ public static class Program
                 ["enemyColor"] = BuiltinEsp.EnemyColor.ToArgb(),
                 ["teamColor"] = BuiltinEsp.TeamColor.ToArgb(),
                 ["aimDrawFov"] = BuiltinEsp.AimDrawFov,
+                ["crosshair"] = BuiltinEsp.DrawCrosshair,
                 ["aimVisibleOnly"] = BuiltinEsp.AimVisibleOnly,
                 ["aimHold"] = BuiltinEsp.AimHold,
                 ["aimHoldKey"] = BuiltinEsp.AimHoldKey,
@@ -225,6 +226,7 @@ public static class Program
         if (Get("enemyColor") is { } ec && int.TryParse(ec, out var eci)) BuiltinEsp.EnemyColor = Color.FromArgb(eci);
         if (Get("teamColor") is { } tc && int.TryParse(tc, out var tci)) BuiltinEsp.TeamColor = Color.FromArgb(tci);
         if (Get("aimDrawFov") is { } df) BuiltinEsp.AimDrawFov = Truthy(df);
+        if (Get("crosshair") is { } ch) BuiltinEsp.DrawCrosshair = Truthy(ch);
         if (Get("aimVisibleOnly") is { } vo) BuiltinEsp.AimVisibleOnly = Truthy(vo);
         if (Get("aimHold") is { } ah) BuiltinEsp.AimHold = Truthy(ah);
         if (Get("aimHoldKey") is { } hk && !string.IsNullOrWhiteSpace(hk)) BuiltinEsp.AimHoldKey = hk;
@@ -574,7 +576,7 @@ public static class Program
                         float dtMs = _lastAimTick == 0 ? 16f : Math.Clamp((float)(nowMs - _lastAimTick), 1f, 100f);
                         _lastAimTick = nowMs;
                         string prefer = Environment.TickCount64 - BuiltinEsp.AimLockAt < 500 ? BuiltinEsp.AimLockId : "";
-                        var ar = Probe.ParseAim(eval(Probe.AimJs(BuiltinEsp.AimFov, BuiltinEsp.AimSmooth, snap.Dpr, dtMs, BuiltinEsp.AimVisibleOnly, prefer, BuiltinEsp.AimBone, BuiltinEsp.AimBlock)));
+                        var ar = Probe.ParseAim(eval(Probe.AimJs(BuiltinEsp.AimFov, BuiltinEsp.AimSmooth, snap.ScaleX, dtMs, BuiltinEsp.AimVisibleOnly, prefer, BuiltinEsp.AimBone, BuiltinEsp.AimBlock)));
                         BuiltinEsp.LastAim = ar;
                         if (ar.Ok) { BuiltinEsp.AimLockId = ar.Id; BuiltinEsp.AimLockAt = Environment.TickCount64; }
                         else if (!string.IsNullOrEmpty(BuiltinEsp.AimLockId) && Environment.TickCount64 - BuiltinEsp.AimLockAt > 500) BuiltinEsp.AimLockId = "";
@@ -582,7 +584,7 @@ public static class Program
                         if (!ar.Ok && !known && Environment.TickCount64 - _lastAimLog > 5000)
                         {
                             _lastAimLog = Environment.TickCount64;
-                            Log("aim: " + ar.Why);
+                            Log($"aim: {ar.Why} inRing={ar.InRing} blocked={ar.Blocked} r={(ar.Radius ?? 0):0.#} scale={snap.ScaleX:0.##}");
                         }
                     }
                     catch (Exception e) { Log("aim: " + e.Message); }

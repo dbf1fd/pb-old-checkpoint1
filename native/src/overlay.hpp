@@ -16,6 +16,7 @@ struct OverlayConfig {
     bool showDist = true;
     bool drawFov = true;
     bool drawLock = true;
+    bool showCross = true;
 };
 
 class Overlay {
@@ -27,6 +28,10 @@ public:
     void SetViewport(int ox, int oy, double scale);
     void SetFovPx(double px) { _fovPx = px; }
     void SetLock(bool has, double x, double y) { _lockHas = has; _lockX = x; _lockY = y; }
+    void SetRing(bool has, double x, double y, double rCss) {
+        _ringHas = has; _ringX = x; _ringY = y; _ringR = rCss;
+    }
+    void SetCross(bool on) { cfg.showCross = on; }
     void SetStatus(const std::string& s) {
         std::lock_guard<std::mutex> lk(_statusMutex);
         _status = s;
@@ -52,6 +57,8 @@ private:
     std::atomic<double> _scale{1.0};
     std::atomic<bool> _lockHas{false};
     std::atomic<double> _lockX{0}, _lockY{0};
+    std::atomic<bool> _ringHas{false};
+    std::atomic<double> _ringX{0}, _ringY{0}, _ringR{0};
 
     // d3d / composition
     void* _device = nullptr;
