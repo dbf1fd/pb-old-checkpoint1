@@ -49,7 +49,7 @@ PBStealth.exe --strict-license
 PBStealth.exe --legacy
 ```
 
-Hotkeys: `Insert` overlay · `F9` aim · `F10` panic · `End` quit.
+Hotkeys: `Insert` overlay · `F8` settings · `F9` aim · `F10` panic · `End` quit.
 
 ## Architecture
 

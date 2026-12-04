@@ -24,19 +24,38 @@ public static class Program
 
     public static string Status { get; private set; } = "starting";
     public static string ProfileDir { get; private set; } = "";
+    public static void SetProfileDir(string path) => ProfileDir = path ?? "";
     public static Overlay OverlayForm => _overlay;
     public static bool Exiting => _exiting;
+    public static SynchronizationContext UiContext;
+    public static Action<bool> OverlaySink;
+    public static bool OverlayVisible = true;
+
+    public static void SetOverlayVisible(bool visible)
+    {
+        OverlayVisible = visible;
+        if (_overlay != null) _overlay.DrawEnabled = visible;
+        try { OverlaySink?.Invoke(visible); } catch (Exception e) { Log("overlay toggle: " + e.Message); }
+    }
 
     public static void OpenSettings()
     {
-        try
+        void Show()
         {
-            if (_settings == null || _settings.IsDisposed) _settings = new SettingsForm();
-            _settings.Show();
-            _settings.BringToFront();
-            _settings.Activate();
+            try
+            {
+                if (_settings == null || _settings.IsDisposed) _settings = new SettingsForm();
+                _settings.Show();
+                _settings.BringToFront();
+                _settings.Activate();
+                Log("settings: open");
+            }
+            catch (Exception e) { Log("settings: " + e.Message); }
         }
-        catch (Exception e) { Log("settings: " + e.Message); }
+
+        var ctx = UiContext;
+        if (ctx != null && SynchronizationContext.Current != ctx) ctx.Post(_ => Show(), null);
+        else Show();
     }
 
     public static void RequestExit()
@@ -45,7 +64,7 @@ public static class Program
         _exiting = true;
         _cts.Cancel();
         try { if (_tray != null) _tray.Visible = false; } catch { }
-        Application.Exit();
+        try { Application.Exit(); } catch { }
     }
 
     public static void SaveConfig()
@@ -75,13 +94,14 @@ public static class Program
 
     static bool Truthy(string s) => s == "1" || s.Equals("true", StringComparison.OrdinalIgnoreCase) || s.Equals("yes", StringComparison.OrdinalIgnoreCase);
 
-    static void CreateTray()
+    public static void CreateTray()
     {
+        if (_tray != null) return;
         var menu = new ContextMenuStrip();
         menu.Items.Add("Settings (F8)", null, (_, _) => OpenSettings());
         menu.Items.Add("Toggle ESP", null, (_, _) => BuiltinEsp.EspOn = !BuiltinEsp.EspOn);
         menu.Items.Add("Toggle aim (F9)", null, (_, _) => BuiltinEsp.AimOn = !BuiltinEsp.AimOn);
-        menu.Items.Add("Panic hide (F10)", null, (_, _) => { BuiltinEsp.EspOn = false; BuiltinEsp.AimOn = false; _overlay.DrawEnabled = false; });
+        menu.Items.Add("Panic hide (F10)", null, (_, _) => { BuiltinEsp.EspOn = false; BuiltinEsp.AimOn = false; SetOverlayVisible(false); });
         menu.Items.Add(new ToolStripSeparator());
 
         var clean = new ToolStripMenuItem("1-Click Clean");
@@ -97,6 +117,7 @@ public static class Program
             ContextMenuStrip = menu
         };
         _tray.DoubleClick += (_, _) => OpenSettings();
+        Log("tray: ready");
     }
 
     /// <summary>Shared by tray menu and settings buttons. Returns a status line.</summary>

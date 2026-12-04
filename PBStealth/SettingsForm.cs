@@ -64,7 +64,7 @@ public sealed class SettingsForm : Form
 
         // Overlay
         var uiGroup = Group("Overlay / status", 10, 376, 362, 96);
-        _overlay = Check("Draw overlay", 14, 22, Program.OverlayForm.DrawEnabled, v => Program.OverlayForm.DrawEnabled = v);
+        _overlay = Check("Draw overlay", 14, 22, Program.OverlayVisible, v => Program.SetOverlayVisible(v));
         _status = new Label { Left = 14, Top = 50, Width = 334, Height = 36, ForeColor = Color.FromArgb(60, 60, 60), Text = Program.Status };
         uiGroup.Controls.AddRange(new Control[] { _overlay, _status });
 

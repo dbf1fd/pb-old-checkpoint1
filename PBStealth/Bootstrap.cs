@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using System.Windows.Forms;
 
 namespace PBStealth;
 
@@ -19,6 +20,7 @@ internal static class Bootstrap
         public bool NoInject;
         public bool StrictLicense;
         public bool MintLicense;
+        public bool OpenSettings;
         public bool Dma;
         public string DmaFile;
         public string LicensePath;
@@ -43,6 +45,7 @@ internal static class Bootstrap
                     case "--mobile": o.Mobile = true; break;
                     case "--no-overlay": o.NoOverlay = true; break;
                     case "--no-inject": o.NoInject = true; break;
+                    case "--settings": o.OpenSettings = true; break;
                     case "--strict-license": o.StrictLicense = true; break;
                     case "--mint-license": o.MintLicense = true; break;
                     case "--dma": o.Dma = true; break;
@@ -69,6 +72,7 @@ internal static class Bootstrap
     public static int Run(string[] args)
     {
         var opt = Options.Parse(args);
+        Program.SetProfileDir(opt.Profile);
         Program.Log("bootstrap: " + string.Join(' ', args));
         Program.Log("dma: " + (opt.Dma ? "requested" : "off"));
 
@@ -182,34 +186,48 @@ internal static class Bootstrap
         int fpsBase = 0;
         long lastFrameLog = Environment.TickCount64;
         double carryX = 0, carryY = 0;
-        bool overlayVisible = true;
-        bool lastKeyAim = false, lastKeyOverlay = false, lastKeyPanic = false, lastKeyQuit = false;
+        bool lastAimOn = BuiltinEsp.AimOn;
+        bool lastKeyAim = false, lastKeyOverlay = false, lastKeyPanic = false, lastKeyQuit = false, lastKeySettings = false;
 
-        while (true)
+        Program.OverlayVisible = true;
+        Program.OverlaySink = on => { if (overlayReady) overlay.Show(on); };
+        StartUiThread();
+        if (opt.OpenSettings)
+        {
+            Thread.Sleep(300);
+            Program.OpenSettings();
+        }
+
+        while (!Program.Exiting)
         {
             bool keyAim = KeyDown(0x78);      // F9
             bool keyOverlay = KeyDown(0x2D);  // Insert
             bool keyPanic = KeyDown(0x79);    // F10
             bool keyQuit = KeyDown(0x23);     // End
+            bool keySettings = KeyDown(0x77); // F8
 
             if (keyAim && !lastKeyAim)
             {
                 BuiltinEsp.AimOn = !BuiltinEsp.AimOn;
-                SetPageAim(cdp, BuiltinEsp.AimOn);
                 Program.Log("aim " + (BuiltinEsp.AimOn ? "ON" : "OFF"));
+            }
+            if (BuiltinEsp.AimOn != lastAimOn)
+            {
+                lastAimOn = BuiltinEsp.AimOn;
+                SetPageAim(cdp, BuiltinEsp.AimOn);
             }
             if (keyOverlay && !lastKeyOverlay)
             {
-                overlayVisible = !overlayVisible;
-                overlay.Show(overlayVisible);
-                Program.Log("overlay " + (overlayVisible ? "ON" : "OFF"));
+                Program.SetOverlayVisible(!Program.OverlayVisible);
+                Program.Log("overlay " + (Program.OverlayVisible ? "ON" : "OFF"));
             }
+            if (keySettings && !lastKeySettings) Program.OpenSettings();
             if (keyPanic && !lastKeyPanic)
             {
                 BuiltinEsp.AimOn = false;
                 BuiltinEsp.EspOn = false;
                 SetPageAim(cdp, false);
-                overlay.Show(false);
+                Program.SetOverlayVisible(false);
                 Program.Log("panic");
             }
             if (keyQuit && !lastKeyQuit) break;
@@ -218,6 +236,7 @@ internal static class Bootstrap
             lastKeyOverlay = keyOverlay;
             lastKeyPanic = keyPanic;
             lastKeyQuit = keyQuit;
+            lastKeySettings = keySettings;
 
             if (store.Get(out FrameData frame, out long seq))
             {
@@ -260,6 +279,7 @@ internal static class Bootstrap
         overlay.Dispose();
         cdp.Dispose();
         dma.Dispose();
+        try { Program.RequestExit(); } catch { }
         Program.Log("exit");
         return 0;
     }
@@ -267,6 +287,21 @@ internal static class Bootstrap
     static int _cdpEvents;
     static int _frameEvents;
     static bool _loggedParseFail;
+
+    static void StartUiThread()
+    {
+        var thread = new Thread(() =>
+        {
+            var pump = new Form { Text = "pbs-ui", ShowInTaskbar = false, Opacity = 0, Width = 1, Height = 1 };
+            Program.UiContext = SynchronizationContext.Current;
+            Program.CreateTray();
+            Application.Run(new ApplicationContext());
+            pump.Dispose();
+        })
+        { IsBackground = true, Name = "pbs-ui" };
+        thread.SetApartmentState(ApartmentState.STA);
+        thread.Start();
+    }
 
     static void OnCdpEvent(CdpSession cdp, CdpEvent ev, FrameStore store, NativeOverlay overlay)
     {
