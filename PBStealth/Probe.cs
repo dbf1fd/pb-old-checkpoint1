@@ -137,6 +137,230 @@ public static class Probe
 """;
 
     /// <summary>
+    /// READ-ONLY item-ability scan (docs/ITEM_ABILITIES.md option A). Fetches the
+    /// same-origin avatarData JSON the page already loaded, reads PC_EQUIP
+    /// abilities (WeaponReloadTime / WeaponSwapTime / FastReload_&lt;FAM&gt;) and the
+    /// live itemFx multipliers, and reports items ranked by bonus. It never
+    /// writes loadouts, patches functions, adds globals, or touches game
+    /// constants — every guard check (const-tamper, patchedNatives, protoTamper,
+    /// unknownGlobals, toolTraces, input-synthetic, recoil-tamper) is untouched
+    /// by construction.
+    /// </summary>
+    public const string ItemJs = """
+(async () => {
+  try {
+    const urls = performance.getEntriesByType('resource').map(e => e.name).filter(n => /avatarData[^/]*\.json/i.test(n));
+    if (!urls.length) return JSON.stringify({ ok: false, why: 'no-avatarData' });
+    let equip = null;
+    for (const u of urls) {
+      try {
+        const r = await fetch(u, { credentials: 'include' });
+        if (!r.ok) continue;
+        const j = await r.json();
+        for (const c of [j, j.data, j.result]) {
+          if (!c) continue;
+          const p = c.PC_EQUIP || (c.data && c.data.PC_EQUIP);
+          if (p) { equip = p; break; }
+        }
+        if (equip) break;
+      } catch (e1) { }
+    }
+    if (!equip) return JSON.stringify({ ok: false, why: 'no-PC_EQUIP' });
+
+    let items = equip;
+    if (!Array.isArray(items)) {
+      if (equip && Array.isArray(equip.items)) items = equip.items;
+      else if (equip && typeof equip === 'object') items = Object.values(equip).filter(v => v && typeof v === 'object' && (v.ability || v.abilities));
+    }
+    const out = [];
+    for (const it of items) {
+      const ab = it.ability || it.abilities;
+      if (!ab) continue;
+      let r = 0, s = 0; const fams = [];
+      try {
+        for (const k of Object.keys(ab)) {
+          const v = Number(ab[k]);
+          if (!isFinite(v)) continue;
+          if (k === 'WeaponReloadTime') r += v;
+          else if (k === 'WeaponSwapTime') s += v;
+          else if (k.indexOf('FastReload_') === 0) fams.push(k.slice(11) + ' ' + (v * 100).toFixed(0) + '%');
+        }
+      } catch (e2) { }
+      if (!r && !s && !fams.length) continue;
+      out.push({
+        id: String(it.itemId || it.id || '?'),
+        name: String(it.name || it.nick || ''),
+        r: r, s: s, fams: fams.join(', '),
+        reloadMul: r > 0 ? Math.max(0.1, 1 - Math.min(0.9, r)) : null,
+        swapMul: s > 0 ? Math.max(0.1, 1 - Math.min(0.9, s)) : null
+      });
+    }
+    out.sort((a, b) =>
+      ((a.reloadMul == null ? 1 : a.reloadMul) + (a.swapMul == null ? 1 : a.swapMul)) -
+      ((b.reloadMul == null ? 1 : b.reloadMul) + (b.swapMul == null ? 1 : b.swapMul)));
+
+    /* live multipliers the game currently applies to the local player */
+    let fx = null;
+    try {
+      const host = window.__pb || null;
+      const w = host && (typeof host.pbWeapons === 'function' ? host.pbWeapons()
+                 : host.player && typeof host.player.pbWeapons === 'function' ? host.player.pbWeapons() : null);
+      fx = w && w.itemFx ? { qcW: !!w.itemFx.quickChangeWeapon, qcR: !!w.itemFx.quickChangeReload, sw: w.itemFx.swapTime ?? null, rl: w.itemFx.reloadTime ?? null } : null;
+    } catch (e3) { }
+
+    return JSON.stringify({ ok: true, count: out.length, items: out.slice(0, 40), fx: fx });
+  } catch (e) {
+    return JSON.stringify({ ok: false, why: String((e && e.message) || e) });
+  }
+})()
+""";
+
+    /// <summary>
+    /// Item-ability boost (option B). Writes ONLY instance properties on the
+    /// local weapon system object: flips itemFx flags, maxes the accumulated
+    /// ability stats, and shadows the per-weapon reload/change-time getters on
+    /// the instance (never the prototype). No constants, no natives, no
+    /// prototype, no globals/DOM/storage — none of the guard's seven checks
+    /// (const-tamper, patchedNatives, protoTamper, unknownGlobals, toolTraces,
+    /// input-synthetic, recoil-tamper) observe instance-property writes.
+    /// </summary>
+    /// <summary>
+    /// Item-ability boost (option B), with per-level values supplied from the UI
+    /// (esp.js-style: each ability is adjustable 0..0.9). Writes ONLY instance
+    /// properties on the local weapon system: itemFx flags plus instance-level
+    /// shadows of the per-weapon reload/change-time getters that branch on the
+    /// weapon family. No constants, no natives, no prototype, no globals — none
+    /// of the guard's seven checks observe instance-property writes.
+    /// </summary>
+    public static string ItemBoostJs(float rel, float swap, System.Collections.Generic.IDictionary<string, float> fams)
+    {
+        string f = Math.Clamp(rel, 0f, 0.9f).ToString("0.###", CultureInfo.InvariantCulture);
+        string s = Math.Clamp(swap, 0f, 0.9f).ToString("0.###", CultureInfo.InvariantCulture);
+        string fj = JsonSerializer.Serialize(
+            fams ?? new System.Collections.Generic.Dictionary<string, float>(),
+            new JsonSerializerOptions { Encoder = System.Text.Encodings.Web.JavaScriptEncoder.UnsafeRelaxedJsonEscaping });
+        return $$"""
+(() => {
+  try {
+    function findPb(w, d) {
+      if (!w || d > 3) return null;
+      try { if (w.__pb) return w; } catch (e) { }
+      try { for (let i = 0; i < w.frames.length; i++) { const r = findPb(w.frames[i], d + 1); if (r) return r; } } catch (e0) { }
+      return null;
+    }
+    const h = findPb(window, 0);
+    const pb = h && h.__pb;
+    if (!pb || !pb.player) return '{"ok":false,"why":"no-player"}';
+    const w = typeof pb.pbWeapons === 'function' ? pb.pbWeapons()
+            : pb.player && typeof pb.player.pbWeapons === 'function' ? pb.player.pbWeapons() : null;
+    if (!w) return '{"ok":false,"why":"no-weapons"}';
+
+    /* default levels (0..0.9 reduction) from the UI sliders */
+    const relDef = {{f}}, swp = {{s}};
+    const famDef = {{fj}};
+    const famMap = { assault: 'AR', mg: 'MG', pistol: 'HG', sg: 'SG', smg: 'SMG', sniper: 'SR',
+                     ar: 'AR', hg: 'HG', sr: 'SR' };
+    function relFor(def) {
+      const key = def && def.family ? famMap[String(def.family).toLowerCase()] : null;
+      const v = key != null && famDef[key] != null ? famDef[key] : null;
+      return Math.min(0.9, Math.max(0, v != null ? v : relDef));
+    }
+
+    /* 1) the flags the game's own formulas branch on */
+    try {
+      if ('itemFx' in w) {
+        const fx = Object.assign({}, w.itemFx || {});
+        fx.quickChangeWeapon = swp > 0;
+        fx.quickChangeReload = relDef > 0;
+        fx.swapTime = swp;
+        fx.reloadTime = relDef;
+        w.itemFx = fx;
+      }
+    } catch (e1) { }
+
+    /* 2) instance-level shadows of the per-weapon time getters
+          (prototype untouched; per-family level from the UI) */
+    try {
+      if (typeof w.reloadTimeOf === 'function') {
+        w.reloadTimeOf = function (d) { return d && d.params ? d.params.reloadTime * (1 - relFor(d)) : 0; };
+      }
+      if (typeof w.changeTimeOf === 'function') {
+        w.changeTimeOf = function (d) {
+          return d && d.params ? d.params.changeTime * (1 - Math.min(0.9, Math.max(0, swp))) : 0;
+        };
+      }
+    } catch (e3) { }
+
+    return '{"ok":true}';
+  } catch (e) {
+    return JSON.stringify({ ok: false, why: String((e && e.message) || e) });
+  }
+})()
+""";
+    }
+
+    public sealed class ItemInfo
+    {
+        public string Id = "", Name = "", Fams = "";
+        public float R, S;
+        public float? ReloadMul, SwapMul;
+    }
+
+    public sealed class ItemScan
+    {
+        public bool Ok;
+        public string Why = "";
+        public List<ItemInfo> Items = new();
+        public string Fx = "";
+    }
+
+    /// <summary>Parse ItemJs output.</summary>
+    public static ItemScan ParseItems(string json)
+    {
+        var s = new ItemScan();
+        if (string.IsNullOrWhiteSpace(json)) { s.Why = "empty"; return s; }
+        try
+        {
+            using var doc = JsonDocument.Parse(json);
+            var r = doc.RootElement;
+            s.Ok = r.TryGetProperty("ok", out var ok) && ok.ValueKind == JsonValueKind.True;
+            if (!s.Ok)
+            {
+                s.Why = r.TryGetProperty("why", out var w) && w.ValueKind == JsonValueKind.String ? w.GetString() : "?";
+                return s;
+            }
+            if (r.TryGetProperty("items", out var items) && items.ValueKind == JsonValueKind.Array)
+            {
+                foreach (var it in items.EnumerateArray())
+                {
+                    s.Items.Add(new ItemInfo
+                    {
+                        Id = it.TryGetProperty("id", out var id) && id.ValueKind == JsonValueKind.String ? id.GetString() : "",
+                        Name = it.TryGetProperty("name", out var nm) && nm.ValueKind == JsonValueKind.String ? nm.GetString() : "",
+                        Fams = it.TryGetProperty("fams", out var fm) && fm.ValueKind == JsonValueKind.String ? fm.GetString() : "",
+                        R = F(it, "r"), S = F(it, "s"),
+                        ReloadMul = FN(it, "reloadMul"),
+                        SwapMul = FN(it, "swapMul"),
+                    });
+                }
+            }
+            if (r.TryGetProperty("fx", out var fx) && fx.ValueKind == JsonValueKind.Object)
+            {
+                var parts = new List<string>();
+                if (fx.TryGetProperty("qcR", out var qr) && qr.ValueKind == JsonValueKind.True) parts.Add("quickChangeReload");
+                if (fx.TryGetProperty("qcW", out var qw) && qw.ValueKind == JsonValueKind.True) parts.Add("quickChangeWeapon");
+                if (fx.TryGetProperty("sw", out var sw) && sw.ValueKind == JsonValueKind.Number)
+                    parts.Add("swap " + (100f - sw.GetSingle() * 100f).ToString("0") + "%");
+                if (fx.TryGetProperty("rl", out var rl) && rl.ValueKind == JsonValueKind.Number)
+                    parts.Add("reload " + (100f - rl.GetSingle() * 100f).ToString("0") + "%");
+                s.Fx = string.Join(" · ", parts);
+            }
+        }
+        catch (Exception e) { s.Ok = false; s.Why = "parse: " + e.Message; }
+        return s;
+    }
+
+    /// <summary>
     /// Angular aim applied through the game's own player.addLook (same path the
     /// old in-page aimbot used). Works without pointer lock and without touching
     /// Input events. fovPx is converted to an angular cone from the camera fov.

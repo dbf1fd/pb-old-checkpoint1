@@ -27,6 +27,12 @@ public static class BuiltinEsp
     public static string AimBone = "head";      // head|neck|chest|pelvis|upperarm|forearm|hand|thigh|shin|foot|auto
     public static string AimBlock = "";         // csv of parts never locked
     public static bool AimHideLockIndicator = false; // hide the ESP name/dist label of the locked target
+    // two independent boost switches (docs/ITEM_ABILITIES.md option B)
+    public static bool ItemReloadOn = false;
+    public static float ItemReload = 0.25f;    // reload level, 0..0.9 (UI percent / 100)
+    public static bool ItemSwapOn = false;
+    public static float ItemSwap = 0.25f;      // swap level, 0..0.9
+
     public static string AimLockId = "";   // preferred target (hysteresis)
     public static long AimLockAt;
     /// <summary>Result of the last AimJs call — the exact point the game aimed at.</summary>

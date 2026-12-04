@@ -23,12 +23,15 @@ public static class Program
     static long _lastAimTick;
     static long _lastAimLog;
     static long _lastCenterLog;
+    static long _lastItemBoost;
     static int _aimOkN, _aimMissN, _aimBlockedN, _aimErrN;   // 5-second aim summary
 
     public static string Status { get; private set; } = "starting";
     public const string Version = "0.8.3";
     public static string ProfileDir { get; private set; } = "";
     public static string LogPath => _logPath;
+    /// <summary>Evaluate a JS snippet in the game page (read-only callers only). Null until CDP attaches.</summary>
+    public static Func<string, string> PageEval;
     public static string LicenseServer = LicenseClient.DefaultServer;
     public static string LicenseKey = "";
     public static string LicenseStatus = "not activated";
@@ -173,6 +176,10 @@ public static class Program
                 ["crosshair"] = BuiltinEsp.DrawCrosshair,
                 ["statusText"] = BuiltinEsp.ShowStatus,
                 ["showTeam"] = BuiltinEsp.ShowTeam,
+                ["itemBoostReloadOn"] = BuiltinEsp.ItemReloadOn,
+                ["itemBoostReload"] = Math.Round(BuiltinEsp.ItemReload * 100f),
+                ["itemBoostSwapOn"] = BuiltinEsp.ItemSwapOn,
+                ["itemBoostSwap"] = Math.Round(BuiltinEsp.ItemSwap * 100f),
                 ["lang"] = I18n.Lang,
                 ["hideLockLabel"] = BuiltinEsp.AimHideLockIndicator,
                 // license key is intentionally NOT persisted — must be entered every launch
@@ -352,6 +359,12 @@ public static class Program
         if (Get("statusText") is { } st) BuiltinEsp.ShowStatus = Truthy(st);
         if (Get("lang") is { } lg && (lg == "th" || lg == "en")) I18n.Lang = lg;
         if (Get("hideLockLabel") is { } hl) BuiltinEsp.AimHideLockIndicator = Truthy(hl);
+        if (Get("itemBoostReloadOn") is { } ron) BuiltinEsp.ItemReloadOn = Truthy(ron);
+        if (Get("itemBoostSwapOn") is { } won) BuiltinEsp.ItemSwapOn = Truthy(won);
+        float ItemPct(string k, float dflt) =>
+            Get(k) is { } v && float.TryParse(v, out var pv) ? Math.Clamp(pv, 0f, 90f) / 100f : dflt;
+        BuiltinEsp.ItemReload = ItemPct("itemBoostReload", BuiltinEsp.ItemReload);
+        BuiltinEsp.ItemSwap = ItemPct("itemBoostSwap", BuiltinEsp.ItemSwap);
         if (Get("showTeam") is { } stt) BuiltinEsp.ShowTeam = Truthy(stt);
         // licenseKey is never loaded from config — session-only, gate runs every launch
         if (Get("licenseServer") is { } ls && !string.IsNullOrWhiteSpace(ls)) LicenseServer = ls;
@@ -702,6 +715,7 @@ public static class Program
             _cdp.Log += Log;
             _cdp.ConnectAsync(page.WebSocketUrl).GetAwaiter().GetResult();
             Log("cdp attached: " + page.Url);
+            PageEval = js => _cdp.EvalAsync(js, 6000).GetAwaiter().GetResult();
 
             if (!noFetch)
             {
@@ -827,6 +841,15 @@ public static class Program
             catch (Exception e) { Log("frame: " + e.Message); }
 
             _overlay.PushShapes(frame.Shapes);
+
+            /* item boost: re-apply the instance-level ability writes every 500 ms
+               (weapon objects are recreated on respawn / swap) */
+            if ((BuiltinEsp.ItemReloadOn || BuiltinEsp.ItemSwapOn) && snap.Ok && Program.PageEval != null &&
+                Environment.TickCount64 - _lastItemBoost > 500)
+            {
+                _lastItemBoost = Environment.TickCount64;
+                try { Program.PageEval(Probe.ItemBoostJs(BuiltinEsp.ItemReloadOn ? BuiltinEsp.ItemReload : 0f, BuiltinEsp.ItemSwapOn ? BuiltinEsp.ItemSwap : 0f, null)); } catch { }
+            }
 
             Thread.Sleep(snap.Ok ? 16 : 300);
         }

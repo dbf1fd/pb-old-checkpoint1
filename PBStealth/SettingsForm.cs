@@ -280,13 +280,39 @@ public sealed class SettingsForm : Form
         };
         page.Controls.AddRange(new Control[] { browserLabel, _browserCombo, rescan });
 
-        Section(page, I18n.L("สถานะระบบ", "DIAGNOSTICS"), 14, 226);
-        _status = Lbl("", 14, 256);
+        // ---- TURBO: fast reload / fast weapon swap (independent switches) ----
+        Section(page, "TURBO — " + I18n.L("เร่งรีโหลด/สลับอาวุธ", "fast reload / swap"), 14, 220);
+        var relOn = new ToggleSwitch
+        {
+            Left = 14, Top = 248, Width = 470, Height = 28,
+            Text = I18n.L("เปิดรีโหลดกระสุนเร็ว", "Fast ammo reload"),
+            On = BuiltinEsp.ItemReloadOn
+        };
+        relOn.Changed += v => { BuiltinEsp.ItemReloadOn = v; Program.SaveConfig(); };
+        page.Controls.Add(relOn);
+        var rel = new Slider(I18n.L("ระดับรีโหลด", "Reload level"), 0, 90,
+            (int)Math.Round(BuiltinEsp.ItemReload * 100f), 14, 280, 470,
+            v => { BuiltinEsp.ItemReload = v / 100f; Program.SaveConfig(); }, v => v + "%", page);
+
+        var swOn = new ToggleSwitch
+        {
+            Left = 14, Top = 332, Width = 470, Height = 28,
+            Text = I18n.L("เปิดสลับอาวุธเร็ว", "Fast weapon swap"),
+            On = BuiltinEsp.ItemSwapOn
+        };
+        swOn.Changed += v => { BuiltinEsp.ItemSwapOn = v; Program.SaveConfig(); };
+        page.Controls.Add(swOn);
+        var swp = new Slider(I18n.L("ระดับสลับอาวุธ", "Swap level"), 0, 90,
+            (int)Math.Round(BuiltinEsp.ItemSwap * 100f), 14, 364, 470,
+            v => { BuiltinEsp.ItemSwap = v / 100f; Program.SaveConfig(); }, v => v + "%", page);
+
+        Section(page, I18n.L("สถานะระบบ", "DIAGNOSTICS"), 14, 420);
+        _status = Lbl("", 14, 448);
         _status.ForeColor = AccentHot;
         var hint = Lbl(
             I18n.L(
                 "Insert / F8  หน้าต่างตั้งค่า\nF7  โอเวอร์เลย์ เปิด/ปิด\nF9  เอม เปิด/ปิด\nF10  ซ่อนหมด (panic)\nEnd  ออกโปรแกรม",
-                "Insert / F8  settings window\nF7  overlay on/off\nF9  aim on/off\nF10  panic hide\nEnd  quit"), 14, 292);
+                "Insert / F8  settings window\nF7  overlay on/off\nF9  aim on/off\nF10  panic hide\nEnd  quit"), 14, 480);
         hint.ForeColor = TextDim;
         page.Controls.Add(hint);
     }
@@ -326,6 +352,48 @@ public sealed class SettingsForm : Form
         var log = Lbl(I18n.L("ไฟล์ log: ", "Log: ") + Program.LogPath, 14, 288);
         log.ForeColor = Color.FromArgb(100, 110, 130);
         page.Controls.AddRange(new Control[] { _licStatus, log });
+
+    }
+
+    void BuildItemsPage()
+    {
+        var page = _rail.Pages[4];
+
+        Section(page, I18n.L("รีโหลดกระสุน", "AMMO RELOAD"), 14, 16);
+        var relOn = new ToggleSwitch
+        {
+            Left = 14, Top = 44, Width = 470, Height = 30,
+            Text = I18n.L("เปิดรีโหลดกระสุนเร็ว", "Fast ammo reload"),
+            On = BuiltinEsp.ItemReloadOn
+        };
+        relOn.Changed += v => { BuiltinEsp.ItemReloadOn = v; Program.SaveConfig(); };
+        page.Controls.Add(relOn);
+        var rel = new Slider(I18n.L("ระดับรีโหลด", "Reload level"), 0, 90,
+            (int)Math.Round(BuiltinEsp.ItemReload * 100f), 14, 78, 470,
+            v => { BuiltinEsp.ItemReload = v / 100f; Program.SaveConfig(); }, v => v + "%", page);
+
+        Section(page, I18n.L("สลับอาวุธ", "WEAPON SWAP"), 14, 132);
+        var swOn = new ToggleSwitch
+        {
+            Left = 14, Top = 160, Width = 470, Height = 30,
+            Text = I18n.L("เปิดสลับอาวุธเร็ว", "Fast weapon swap"),
+            On = BuiltinEsp.ItemSwapOn
+        };
+        swOn.Changed += v => { BuiltinEsp.ItemSwapOn = v; Program.SaveConfig(); };
+        page.Controls.Add(swOn);
+        var swp = new Slider(I18n.L("ระดับสลับอาวุธ", "Swap level"), 0, 90,
+            (int)Math.Round(BuiltinEsp.ItemSwap * 100f), 14, 194, 470,
+            v => { BuiltinEsp.ItemSwap = v / 100f; Program.SaveConfig(); }, v => v + "%", page);
+
+        var note = Lbl(I18n.L(
+            "เปิด/ปิดแยกอิสระจากกัน — ระดับ 0% = ความเร็วปกติ และการปิดจะกลับเต็มรูปแบบตอนเกิดใหม่/เปลี่ยนอาวุธ" + System.Environment.NewLine +
+            "เขียนเฉพาะค่า instance ของอาวุธตัวเอง ไม่แตะ prototype/natives/ค่าคงที่ ไม่มีอะไรให้ guard จับ",
+            "Each switch is independent — 0% = normal speed; full revert happens on respawn/weapon change." + System.Environment.NewLine +
+            "Writes only instance-level values; prototype/natives/constants untouched - nothing for the guard to flag."),
+            14, 240);
+        note.ForeColor = TextDim;
+        note.Width = 470; note.Height = 90;
+        page.Controls.Add(note);
     }
 
     void FillBrowsers(System.Collections.Generic.IList<(string Name, string Path)> browsers)
