@@ -320,7 +320,7 @@ internal static class Bootstrap
                         if (!aimOut.Ok && aimOut.Why != "no-target" && now - _lastAimLog > 5000)
                         {
                             _lastAimLog = now;
-                            Program.Log($"aim: {aimOut.Why} inRing={aimOut.InRing} blocked={aimOut.Blocked} r={(aimOut.Radius ?? 0):0.#} scale={pxPerCss:0.##}");
+                            Program.Log($"aim: {aimOut.Why} inRing={aimOut.InRing} blocked={aimOut.Blocked} r={(aimOut.Radius ?? 0):0.#} scale={pxPerCss:0.##} psx={aimOut.Psx:0.##} psy={aimOut.Psy:0.##}");
                         }
                     }
                     catch { }

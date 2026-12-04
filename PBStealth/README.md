@@ -85,11 +85,12 @@ Hotkeys: `Insert`/`F8` settings window · `F7` overlay · `F9` aim · `F10` pani
 | Never lock | `aimBlock` | csv of parts that must never be picked (checkboxes in Settings) |
 | Hold to aim | `aimHold` + `aimHoldKey` | click `Key: ...`, then press any key (letters, digits, F1–F12, Shift/Ctrl/Alt/Space/Tab, Mouse4/5, and OEM keys like `[ ] { } ; ' / \`) |
 
-FOV circle = lock area exactly: `AimJs` projects each head to screen space and
-compares the pixel distance against the same radius the overlay draws, using the
-overlay's own CSS→physical scale (`ScaleX`, not `devicePixelRatio`) and the centre
-of the real game `<canvas>` (largest one), so page zoom and letterboxing no longer
-shift the gate. Falls back to the viewport centre when no canvas is found.
+FOV circle = lock area exactly: `AimJs` builds `VP = projection × matrixWorldInverse`
+once, projects each bone with it (near/far checked via NDC z), and maps NDC onto
+the real game `<canvas>` rect in CSS px — same shape as the reference runtime
+(`VP`, `psx=|m00|`, `psy=|m11|`, pixel-radius `fov_radius`, no dpr in the NDC
+math). The overlay converts with its own `ScaleX`, so browser zoom or letterboxing
+cannot shift the gate. Falls back to the viewport rect when no canvas is found.
 
 Visible check: `world.castRay(eye → Bip01_Head, dist-0.12m)` with the player
 collider excluded, the ray origin pushed 0.35 m forward (own weapon/scope can no

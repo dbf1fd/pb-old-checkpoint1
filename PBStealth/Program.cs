@@ -22,9 +22,10 @@ public static class Program
     static string _lastWinMap;
     static long _lastAimTick;
     static long _lastAimLog;
+    static long _lastCenterLog;
 
     public static string Status { get; private set; } = "starting";
-    public const string Version = "0.6.0";
+    public const string Version = "0.6.1";
     public static string ProfileDir { get; private set; } = "";
     public static string LogPath => _logPath;    public static void SetProfileDir(string path) => ProfileDir = path ?? "";
     public static Action BrowserCloser;
@@ -584,7 +585,14 @@ public static class Program
                         if (!ar.Ok && !known && Environment.TickCount64 - _lastAimLog > 5000)
                         {
                             _lastAimLog = Environment.TickCount64;
-                            Log($"aim: {ar.Why} inRing={ar.InRing} blocked={ar.Blocked} r={(ar.Radius ?? 0):0.#} scale={snap.ScaleX:0.##}");
+                            Log($"aim: {ar.Why} inRing={ar.InRing} blocked={ar.Blocked} r={(ar.Radius ?? 0):0.#} scale={snap.ScaleX:0.##} psx={ar.Psx:0.##} psy={ar.Psy:0.##}");
+                        }
+                        if (ar.Cx is float ccx && ar.Cy is float ccy &&
+                            (Math.Abs(ccx - ar.Vw / 2.0) > 4 || Math.Abs(ccy - ar.Vh / 2.0) > 4) &&
+                            Environment.TickCount64 - _lastCenterLog > 10000)
+                        {
+                            _lastCenterLog = Environment.TickCount64;
+                            Log($"aim canvas: centre=({ccx:0.#},{ccy:0.#}) view={ar.Vw}x{ar.Vh} rect=({ar.Rw:0.#}x{ar.Rh:0.#} @{ar.Rx:0.#},{ar.Ry:0.#})");
                         }
                     }
                     catch (Exception e) { Log("aim: " + e.Message); }

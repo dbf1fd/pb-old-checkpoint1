@@ -195,11 +195,11 @@ public static class Probe
     const prefer = {{p}};
     const boneMode = {{bq}};
     const blockSet = new Set(String({{blk}}).split(',').map(x => x.trim()).filter(Boolean));
-    const vfov = (cam.fov || 70) * Math.PI / 180;
     const vw = h.innerWidth || 1, vh = h.innerHeight || 1;
 
-    /* centre of the actual game canvas, in CSS px (falls back to the viewport) */
-    let centerX = vw / 2, centerY = vh / 2, canvasW = vw, canvasH = vh;
+    /* project into the real game canvas, not the browser viewport (reference runtime
+       maps NDC onto the game window client rect for the same reason) */
+    let rect = { x: 0, y: 0, w: vw, h: vh };
     try {
       const doc = h.document;
       const list = doc ? doc.querySelectorAll('canvas') : [];
@@ -211,36 +211,46 @@ public static class Probe
       }
       if (bestCv) {
         const rc = bestCv.getBoundingClientRect();
-        if (rc.width > 16 && rc.height > 16 && bestArea > canvasW * canvasH * 0.05) {
-          centerX = rc.left + rc.width / 2;
-          centerY = rc.top + rc.height / 2;
-          canvasW = rc.width;
-          canvasH = rc.height;
+        if (rc.width > 16 && rc.height > 16 && bestArea > vw * vh * 0.05) {
+          rect = { x: rc.left, y: rc.top, w: rc.width, h: rc.height };
         }
       }
     } catch (e7) {}
+    const centerX = rect.x + rect.w / 2, centerY = rect.y + rect.h / 2;
 
     const fovCss = {{f}} / dpr;                       /* physical px -> CSS px */
     const R2 = fovCss * fovCss;
 
-    function mul(m, v) {
-      return [
-        m[0]*v[0] + m[4]*v[1] + m[8]*v[2]  + m[12]*v[3],
-        m[1]*v[0] + m[5]*v[1] + m[9]*v[2]  + m[13]*v[3],
-        m[2]*v[0] + m[6]*v[1] + m[10]*v[2] + m[14]*v[3],
-        m[3]*v[0] + m[7]*v[1] + m[11]*v[2] + m[15]*v[3]
-      ];
+    const pe = cam.projectionMatrix && cam.projectionMatrix.elements;
+    const ve = cam.matrixWorldInverse && cam.matrixWorldInverse.elements;
+    const psx = pe ? Math.abs(pe[0]) : 0;
+    const psy = pe ? Math.abs(pe[5]) : 0;
+
+    function mul4(a, b) {
+      const out = new Array(16);
+      for (let c = 0; c < 4; c++) {
+        for (let r = 0; r < 4; r++) {
+          out[c * 4 + r] = a[r] * b[c * 4] + a[4 + r] * b[c * 4 + 1] +
+                           a[8 + r] * b[c * 4 + 2] + a[12 + r] * b[c * 4 + 3];
+        }
+      }
+      return out;
     }
+    const vp = (pe && ve) ? mul4(pe, ve) : null;
+
     function proj(x, y, z) {
-      const vmi = cam.matrixWorldInverse && cam.matrixWorldInverse.elements;
-      const pm = cam.projectionMatrix && cam.projectionMatrix.elements;
-      if (!vmi || !pm) return null;
-      let v = mul(vmi, [x, y, z, 1]);
-      v = mul(pm, v);
-      if (!(v[3] > 0.0001)) return null;
+      if (!vp) return null;
+      const cx = vp[0] * x + vp[4] * y + vp[8] * z + vp[12];
+      const cy = vp[1] * x + vp[5] * y + vp[9] * z + vp[13];
+      const cz = vp[2] * x + vp[6] * y + vp[10] * z + vp[14];
+      const cw = vp[3] * x + vp[7] * y + vp[11] * z + vp[15];
+      if (!(cw > 1e-4)) return null;                  // behind the camera
+      const ndx = cx / cw, ndy = cy / cw, ndz = cz / cw;
+      if (ndz < -1 || ndz > 1) return null;           // outside near/far
       return {
-        x: ((v[0] / v[3]) * 0.5 + 0.5) * vw,
-        y: (-(v[1] / v[3]) * 0.5 + 0.5) * vh
+        x: rect.x + (ndx * 0.5 + 0.5) * rect.w,
+        y: rect.y + (-ndy * 0.5 + 0.5) * rect.h,
+        ndx: ndx, ndy: ndy
       };
     }
 
@@ -399,7 +409,8 @@ public static class Probe
       ok: false,
       why: (inRing > 0 && blockedCount >= inRing) ? 'blocked' : 'no-target',
       inRing: inRing, blocked: blockedCount,
-      cx: centerX, cy: centerY, radius: fovCss
+      cx: centerX, cy: centerY, radius: fovCss,
+      psx: psx, psy: psy, vw: vw, vh: vh, rx: rect.x, ry: rect.y, rw: rect.w, rh: rect.h
     });
     const rate = 1 - Math.exp(-({{dt}} / 1000) * {{s}} * 5);
     pb.player.addLook(best.dp * rate, best.dy * rate);
@@ -419,7 +430,8 @@ public static class Probe
       sx: sx, sy: sy, dist: best.d,
       dx: best.dy, dy: best.dp,
       cx: centerX, cy: centerY, radius: fovCss,
-      inRing: inRing, blocked: blockedCount
+      inRing: inRing, blocked: blockedCount,
+      psx: psx, psy: psy, vw: vw, vh: vh, rx: rect.x, ry: rect.y, rw: rect.w, rh: rect.h
     });
   } catch (e) {
     return JSON.stringify({ ok: false, why: String((e && e.message) || e) });
@@ -437,6 +449,9 @@ public static class Probe
         public float X, Y, Z, Dist;
         public float? Sx, Sy;   // game CSS px of the point we aimed at
         public float? Cx, Cy, Radius;  // centre/radius the gate used (CSS px)
+        public float Psx, Psy;         // |m00|, |m11|
+        public int Vw, Vh;
+        public float Rx, Ry, Rw, Rh;   // canvas rect (CSS px)
         public int InRing, Blocked;
     }
 
@@ -462,6 +477,9 @@ public static class Probe
             o.Cx = FN(r, "cx"); o.Cy = FN(r, "cy"); o.Radius = FN(r, "radius");
             o.InRing = I(r, "inRing");
             o.Blocked = I(r, "blocked");
+            o.Psx = F(r, "psx"); o.Psy = F(r, "psy");
+            o.Vw = I(r, "vw"); o.Vh = I(r, "vh");
+            o.Rx = F(r, "rx"); o.Ry = F(r, "ry"); o.Rw = F(r, "rw"); o.Rh = F(r, "rh");
         }
         catch (Exception e) { o.Ok = false; o.Why = "parse: " + e.Message; }
         return o;
