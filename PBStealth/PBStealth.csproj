@@ -8,12 +8,13 @@
     <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
     <RootNamespace>PBStealth</RootNamespace>
     <AssemblyName>PBStealth</AssemblyName>
-    <Version>0.8.2</Version>
+    <Version>0.8.3</Version>
     <SatelliteResourceLanguages>en</SatelliteResourceLanguages>
   </PropertyGroup>
   <ItemGroup>
     <!-- keep plugin sources / nested project obj out of the main assembly -->
     <Compile Remove="plugins\**\*.cs" />
+    <EmbeddedResource Include="brand.png" />
     <None Update="config.json">
       <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
     </None>

@@ -26,6 +26,7 @@ public static class BuiltinEsp
     public static float AimTrack = 1.0f;
     public static string AimBone = "head";      // head|neck|chest|pelvis|upperarm|forearm|hand|thigh|shin|foot|auto
     public static string AimBlock = "";         // csv of parts never locked
+    public static bool AimHideLockLabel = false; // hide the ESP name/dist label of the locked target
     public static string AimLockId = "";   // preferred target (hysteresis)
     public static long AimLockAt;
     /// <summary>Result of the last AimJs call — the exact point the game aimed at.</summary>
@@ -43,12 +44,16 @@ public static class BuiltinEsp
         var ov = host.Overlay;
         if (Program.FeaturesLocked)
         {
-            ov.Text(24, 24, "PBStealth — LICENSE REQUIRED (Insert/F8 → TOOLS → Activate)", Color.FromArgb(255, 90, 90, 255), 16);
+            if (ShowStatus)
+                ov.Text(24, 24, I18n.BrandVersion + " — " + I18n.L("ยังไม่ได้ยืนยันคีย์ (กด Insert/F8 เพื่อใส่คีย์)", "NOT ACTIVATED (Insert/F8 to activate)"), Color.FromArgb(255, 90, 90, 255), 16);
             return;
         }
         if (!s.Ok)
         {
-            ov.Text(24, 24, "PBStealth: waiting (" + (s.Why ?? "no state") + ")", Color.FromArgb(220, 255, 200, 60), 14);
+            /* the waiting line honours ShowStatus too — previously the toggle
+               seemed broken whenever the game state was not ok */
+            if (ShowStatus)
+                ov.Text(24, 24, I18n.BrandVersion + ": " + I18n.L("กำลังรอเกม", "waiting") + " (" + (s.Why ?? "no state") + ")", Color.FromArgb(220, 255, 200, 60), 14);
             return;
         }
 
@@ -85,10 +90,17 @@ public static class BuiltinEsp
                     ov.Line(x + wid, y + hgt, x + wid * 0.78f, y + hgt, col, 2.2f);
                 }
 
-                if (ShowHp && enemy && a.Hp is int hp && a.MaxHp is int mx && mx > 0)
-                    ov.Bar(x - 6, y, 3, hgt, hp / (float)mx, Color.Lime);
+                bool lockedTarget = AimHideLockLabel && enemy &&
+                                    AimLockId == a.Name;   // AimJs uses name|nick|id too
 
-                if (enemy && (ShowName || ShowDist))
+                if (ShowHp && enemy && a.Hp is int hp && a.MaxHp is int mx && mx > 0)
+                {
+                    ov.Bar(x - 6, y, 3, hgt, hp / (float)mx, Color.Lime);
+                    /* numeric hp right above the bar so the value is readable */
+                    ov.Text(x - 2, y - 15, hp + "/" + mx, Color.Lime, 10);
+                }
+
+                if (enemy && (ShowName || ShowDist) && !lockedTarget)
                 {
                     string label = (ShowName ? a.Name : "") + (ShowName && ShowDist ? "  " : "") +
                                    (ShowDist ? $"{a.Dist:F0}m" : "");
@@ -152,7 +164,7 @@ public static class BuiltinEsp
 
         if (ShowStatus)
         {
-            string status = $"PBStealth v{Program.Version}  ESP:{(EspOn ? "ON" : "off")}  AIM:{(AimOn ? "ON" : "off")}  " +
+            string status = $"{I18n.BrandVersion}  ESP:{(EspOn ? "ON" : "off")}  AIM:{(AimOn ? "ON" : "off")}  " +
                             $"actors:{s.Actors.Count}  enemies:{enemies}  view:{s.W}x{s.H} @{s.Dpr:0.##}";
             ov.Text(s.Sx(12), s.Sy(12), status, Color.FromArgb(220, 230, 240, 255), 13);
         }

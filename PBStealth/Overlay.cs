@@ -158,7 +158,9 @@ public sealed class Overlay : Form
             case ShapeKind.Bar:
                 g.FillRectangle(new SolidBrush(Color.FromArgb(140, 0, 0, 0)), x, y, s.W, s.H);
                 var pct = Math.Clamp(s.Pct, 0f, 1f);
-                g.FillRectangle(brush, x, y, s.W * pct, s.H);
+                /* vertical HP bar: fill grows from the BOTTOM up so the top of
+                   the filled area tracks the actual hp ratio */
+                g.FillRectangle(brush, x, y + s.H * (1f - pct), s.W, s.H * pct);
                 break;
         }
     }

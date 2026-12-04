@@ -23,9 +23,10 @@ public static class Program
     static long _lastAimTick;
     static long _lastAimLog;
     static long _lastCenterLog;
+    static int _aimOkN, _aimMissN, _aimBlockedN, _aimErrN;   // 5-second aim summary
 
     public static string Status { get; private set; } = "starting";
-    public const string Version = "0.8.2";
+    public const string Version = "0.8.3";
     public static string ProfileDir { get; private set; } = "";
     public static string LogPath => _logPath;
     public static string LicenseServer = LicenseClient.DefaultServer;
@@ -103,6 +104,51 @@ public static class Program
         try { Application.Exit(); } catch { }
     }
 
+    /// <summary>
+    /// "Exit &amp; Close Game": shuts the launched game browser down (process +
+    /// CDP Browser.close) and then exits PBStealth. Used by the settings button
+    /// and the tray menu.
+    /// </summary>
+    public static void ExitAndCloseGame()
+    {
+        Log("exit: closing game browser, then exiting");
+        try
+        {
+            if (BrowserProcess != null && !BrowserProcess.HasExited)
+            {
+                Log("exit: killing launched browser pid " + BrowserProcess.Id);
+                BrowserProcess.Kill(entireProcessTree: true);
+                BrowserProcess.WaitForExit(4000);
+            }
+        }
+        catch (Exception e) { Log("exit: kill browser: " + e.Message); }
+        try { BrowserCloser?.Invoke(); } catch (Exception e) { Log("exit: browser.close: " + e.Message); }
+        RequestExit();
+    }
+
+    /// <summary>Language switch needs a fresh window so every label re-translates.</summary>
+    public static void RestartSettingsWindow()
+    {
+        void Recreate()
+        {
+            try
+            {
+                bool visible = _settings != null && !_settings.IsDisposed && _settings.Visible;
+                if (_settings != null && !_settings.IsDisposed) _settings.Dispose();
+                if (visible)
+                {
+                    _settings = new SettingsForm();
+                    _settings.Show();
+                    Log("settings: recreated for language " + I18n.Lang);
+                }
+            }
+            catch (Exception e) { Log("settings: recreate: " + e.Message); }
+        }
+        var ctx = UiContext;
+        if (ctx != null && SynchronizationContext.Current != ctx) ctx.Post(_ => Recreate(), null);
+        else Recreate();
+    }
+
     public static void SaveConfig()
     {
         try
@@ -126,7 +172,9 @@ public static class Program
                 ["aimDrawFov"] = BuiltinEsp.AimDrawFov,
                 ["crosshair"] = BuiltinEsp.DrawCrosshair,
                 ["statusText"] = BuiltinEsp.ShowStatus,
-                ["licenseKey"] = LicenseKey,
+                ["lang"] = I18n.Lang,
+                ["hideLockLabel"] = BuiltinEsp.AimHideLockLabel,
+                // license key is intentionally NOT persisted — must be entered every launch
                 ["licenseServer"] = LicenseServer,
                 ["browserPath"] = BrowserPath,
                 ["aimVisibleOnly"] = BuiltinEsp.AimVisibleOnly,
@@ -301,7 +349,9 @@ public static class Program
         if (Get("aimDrawFov") is { } df) BuiltinEsp.AimDrawFov = Truthy(df);
         if (Get("crosshair") is { } ch) BuiltinEsp.DrawCrosshair = Truthy(ch);
         if (Get("statusText") is { } st) BuiltinEsp.ShowStatus = Truthy(st);
-        if (Get("licenseKey") is { } lk) LicenseKey = lk ?? "";
+        if (Get("lang") is { } lg && (lg == "th" || lg == "en")) I18n.Lang = lg;
+        if (Get("hideLockLabel") is { } hl) BuiltinEsp.AimHideLockLabel = Truthy(hl);
+        // licenseKey is never loaded from config — session-only, gate runs every launch
         if (Get("licenseServer") is { } ls && !string.IsNullOrWhiteSpace(ls)) LicenseServer = ls;
         if (Get("browserPath") is { } bp) BrowserPath = bp ?? "";
         if (Get("aimVisibleOnly") is { } vo) BuiltinEsp.AimVisibleOnly = Truthy(vo);
@@ -395,15 +445,16 @@ public static class Program
         menu.Items.Add("Panic hide (F10)", null, (_, _) => { BuiltinEsp.EspOn = false; BuiltinEsp.AimOn = false; SetOverlayVisible(false); });
         menu.Items.Add(new ToolStripSeparator());
 
-        var clean = new ToolStripMenuItem("1-Click Clean");
+        var clean = new ToolStripMenuItem(I18n.L("1-Click Clean", "1-Click Clean"));
         clean.Click += (_, _) => RunClean("all", true);
         menu.Items.Add(clean);
         menu.Items.Add(new ToolStripSeparator());
+        menu.Items.Add(I18n.L("ออกเกม + ปิดโปรแกรม (Exit & Close Game)", "Exit & Close Game"), null, (_, _) => ExitAndCloseGame());
         menu.Items.Add("Exit", null, (_, _) => RequestExit());
         _tray = new NotifyIcon
         {
             Icon = SystemIcons.Application,
-            Text = "PBStealth",
+            Text = I18n.Brand,
             Visible = true,
             ContextMenuStrip = menu
         };
@@ -442,7 +493,7 @@ public static class Program
 
         string msg = Cleaner.Report(action);
         if (confirm && (msg.Contains("locked") || msg.Contains("failed")))
-            MessageBox.Show(msg + "\n\nClose the browser and try again.", "PBStealth clean", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+            MessageBox.Show(msg + "\n\nClose the browser and try again.", I18n.Brand + " clean", MessageBoxButtons.OK, MessageBoxIcon.Warning);
         return msg;
     }
 
@@ -498,17 +549,10 @@ public static class Program
     {
         BrowserCloser = CloseGameBrowser;
         LoadConfigFile();
-        if (!CheckLicense(out string licEarly))
-        {
-            FeaturesLocked = true;
-            BuiltinEsp.EspOn = false;
-            BuiltinEsp.AimOn = false;
-            Log("license: locked (" + licEarly + ") — TOOLS → Activate, then restart");
-        }
-        else Log("license: " + licEarly);
         Application.SetHighDpiMode(HighDpiMode.PerMonitorV2);
         Application.EnableVisualStyles();
         Application.SetCompatibleTextRenderingDefault(false);
+
 
         if (args.Length >= 2 && args[0] == "--selftest")
         {
@@ -553,6 +597,24 @@ public static class Program
                 $"ok={ok} ox={ox} oy={oy} sx={sx} sy={sy} debug={WindowMap.Debug}");
             return;
         }
+
+        // License gate runs on EVERY launch — the key is never persisted, so the
+        // activation window (key + browser picker) always shows first.
+        // (CLI test modes above are exempt.)
+        Log("license gate: showing activation window");
+        using var gate = new LicenseForm();
+        gate.ShowDialog();
+        string licGate = "";
+        bool licOk = gate.WasActivated && CheckLicense(out licGate);
+        if (!licOk)
+        {
+            Log("license gate: refused (" + licGate + ") — exiting");
+            MessageBox.Show("ไม่สามารถยืนยันคีย์ได้ โปรแกรมจะปิดทำงาน", I18n.Brand,
+                MessageBoxButtons.OK, MessageBoxIcon.Error);
+            return;
+        }
+        FeaturesLocked = false;
+        Log("license gate: ok — " + licGate);
 
         string url = "https://shootingpoint.xyz/";
         int port = 9222;
@@ -599,7 +661,7 @@ public static class Program
         _single = new Mutex(true, "PBStealth.SingleInstance", out firstInstance);
         if (!firstInstance)
         {
-            MessageBox.Show("PBStealth is already running. Use the tray icon to open it.", "PBStealth");
+            MessageBox.Show("PBStealth is already running. Use the tray icon to open it.", I18n.Brand, MessageBoxButtons.OK, MessageBoxIcon.Information);
             return;
         }
 
@@ -733,10 +795,18 @@ public static class Program
                         if (ar.Ok) { BuiltinEsp.AimLockId = ar.Id; BuiltinEsp.AimLockAt = Environment.TickCount64; }
                         else if (!string.IsNullOrEmpty(BuiltinEsp.AimLockId) && Environment.TickCount64 - BuiltinEsp.AimLockAt > 500) BuiltinEsp.AimLockId = "";
                         bool known = ar.Why is "no-target" or "dead" or "no-pb" or "no-addLook" or "no-cam" or "";
-                        if (!ar.Ok && !known && Environment.TickCount64 - _lastAimLog > 5000)
+                        if (ar.Ok) _aimOkN++;
+                        else if (ar.Why == "blocked") _aimBlockedN++;
+                        else if (known) _aimMissN++;
+                        else _aimErrN++;
+                        if (Environment.TickCount64 - _lastAimLog > 5000)
                         {
                             _lastAimLog = Environment.TickCount64;
-                            Log($"aim: {ar.Why} inRing={ar.InRing} blocked={ar.Blocked} r={(ar.Radius ?? 0):0.#} scale={snap.ScaleX:0.##} psx={ar.Psx:0.##} psy={ar.Psy:0.##}");
+                            if (_aimErrN > 0 || !known && !ar.Ok)
+                                Log($"aim: {ar.Why} inRing={ar.InRing} blocked={ar.Blocked} r={(ar.Radius ?? 0):0.#} scale={snap.ScaleX:0.##} psx={ar.Psx:0.##} psy={ar.Psy:0.##}");
+                            else if (_aimOkN + _aimMissN + _aimBlockedN > 0)
+                                Log($"aim stat: ok={_aimOkN} miss={_aimMissN} blocked={_aimBlockedN} err={_aimErrN} fov={BuiltinEsp.ActiveFov:0.#}{BuiltinEsp.AimFovMode} smooth={BuiltinEsp.AimSmooth:0.#} visOnly={BuiltinEsp.AimVisibleOnly} bone={BuiltinEsp.AimBone}");
+                            _aimOkN = _aimMissN = _aimBlockedN = _aimErrN = 0;
                         }
                         if (ar.Cx is float ccx && ar.Cy is float ccy &&
                             (Math.Abs(ccx - ar.Vw / 2.0) > 4 || Math.Abs(ccy - ar.Vh / 2.0) > 4) &&

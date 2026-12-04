@@ -367,50 +367,75 @@ public static class Probe
       return [px, py, pz];
     }
 
-    /* World raycast with the game's own physics (same shape esp.js uses). Returns
-       true = blocked, false = clear, null = no usable ray API in this build.
-       The ray starts 0.35 m in front of the eye so the own weapon/scope model can
-       never count as cover, and hits closer than 0.45 m are treated as self. */
+    /* World raycast against MAP GEOMETRY ONLY, mirroring the game's own
+       occlusion test (collisionGroups "ne" = 0xFFFF0001 + 0.3 m short-stop).
+       The old version passed no filter groups, so the ray could hit the
+       target's own hitbox/capsule and report "blocked" for everything —
+       which made aim refuse to lock with an enemy dead-centre in the ring.
+       Returns true = blocked, false = clear, null = unknown (fail open). */
     function blocked(ox, oy, oz, tx, ty, tz, dist) {
       if (dist < 1.0) return false;                 /* point blank: never wall */
-      const R = (pb.R && pb.R.Ray) || (pb.player && pb.player.RAPIER && pb.player.RAPIER.Ray);
-      const world = pb.world || (pb.player && pb.player.world);
-      const dx = tx - ox, dy = ty - oy, dz = tz - oz;
-      const len = Math.hypot(dx, dy, dz) || dist;
-      const nx = dx / len, ny = dy / len, nz = dz / len;
-
-      /* pull the origin out of the player's own body/weapon */
-      let shift = Math.min(0.35, Math.max(0, len - 1.2));
-      const sx = ox + nx * shift, sy = oy + ny * shift, sz = oz + nz * shift;
-      const maxToi = Math.max(0.01, len - shift - 0.12);
-
-      const own = (pb.player && (pb.player.collider || (pb.player.body && pb.player.body.collider))) ||
-                  (pb.me && pb.me.collider) || pb.meCollider || null;
-      const ownBody = (pb.player && (pb.player.rigidBody || (pb.player.body && pb.player.body.parent))) || null;
-
-      if (R && world && typeof world.castRay === 'function') {
-        try {
-          const ray = new R({ x: sx, y: sy, z: sz }, { x: nx, y: ny, z: nz });
-          const hit = world.castRay(ray, maxToi, true, undefined, undefined, own, ownBody, pb.notGlass);
-          if (!hit) return false;
-          const toi = (hit.timeOfImpact != null ? hit.timeOfImpact
-                     : (hit.toi != null ? hit.toi
-                     : (hit.distance != null ? hit.distance : null)));
-          if (toi != null && toi < 0.45) return false;   /* self / scope geometry */
-          return true;
-        } catch (e4) {}
-      }
       try {
-        const sim = pb.sim || (pb.world && pb.world.sim) || null;
-        if (sim && typeof sim.traceRay === 'function') {
-          const r = sim.traceRay({ x: sx, y: sy, z: sz }, { x: nx, y: ny, z: nz }, maxToi);
-          if (!r) return false;
-          const toi = (r.timeOfImpact != null ? r.timeOfImpact : (r.toi != null ? r.toi : (r.distance != null ? r.distance : null)));
-          if (toi != null && toi < 0.45) return false;
-          return true;
+        const R = (pb.R && pb.R.Ray) || (pb.player && pb.player.RAPIER && pb.player.RAPIER.Ray);
+        const world = pb.world || (pb.player && pb.player.world);
+        if (!R || !world || typeof world.castRay !== 'function') return null;
+
+        const dx = tx - ox, dy = ty - oy, dz = tz - oz;
+        const len = Math.hypot(dx, dy, dz) || dist;
+        const nx = dx / len, ny = dy / len, nz = dz / len;
+
+        /* pull the origin out of the player's own body/weapon */
+        const shift = Math.min(0.35, Math.max(0, len - 1.2));
+        const sx = ox + nx * shift, sy = oy + ny * shift, sz = oz + nz * shift;
+        /* stop well short of the point (the game's occlusion test stops 0.3 m
+           short too) so the target's own hitbox can never count as cover */
+        const maxToi = Math.max(0.01, len - shift - 0.35);
+
+        /* character colliders (any actor, incl. the target) are never cover */
+        const hc = pb.hitColliders || (pb.player && pb.player.hitColliders) || null;
+        function isChar(c) {
+          if (!c) return false;
+          try {
+            if (hc && typeof hc.resolve === 'function') { if (hc.resolve(c)) return true; }
+          } catch (eA) { }
+          try {
+            if (hc && hc.byHandle && typeof hc.byHandle.get === 'function') {
+              const hb = hc.byHandle.get(c.handle);
+              if (hb && hb.actor) return true;
+            }
+          } catch (eB) { }
+          return false;
         }
-      } catch (e5) {}
-      return null;
+        const notGlass = (pb.notGlass && typeof pb.notGlass === 'function') ? pb.notGlass : null;
+        const filter = function (c) {
+          if (isChar(c)) return false;
+          if (notGlass) {
+            try { if (!notGlass(c)) return false; } catch (eC) { }
+          }
+          return true;
+        };
+
+        const own = (pb.player && (pb.player.collider || (pb.player.body && pb.player.body.collider))) ||
+                    (pb.me && pb.me.collider) || pb.meCollider || null;
+        const ownBody = (pb.player && (pb.player.rigidBody || (pb.player.body && pb.player.body.parent))) || null;
+
+        /* the game's occlusion filter group; anything numeric the game exposes
+           wins, else the constant its own gateVisual uses */
+        let groups = (typeof pb.occlusionGroups === 'number' ? pb.occlusionGroups
+                    : typeof pb.filterGroups === 'number' ? pb.filterGroups
+                    : 4294901761);            /* u32 0xFFFF0001 (game "ne") */
+
+        const ray = new R({ x: sx, y: sy, z: sz }, { x: nx, y: ny, z: nz });
+        const hit = world.castRay(ray, maxToi, true, undefined, groups, own, ownBody, filter);
+        if (!hit) return false;
+        const toi = (hit.timeOfImpact != null ? hit.timeOfImpact
+                   : (hit.toi != null ? hit.toi
+                   : (hit.distance != null ? hit.distance : null)));
+        if (toi != null && toi < 0.45) return false;   /* self / scope geometry */
+        return true;
+      } catch (eA) {
+        return null;                                  /* unusable ray -> fail open */
+      }
     }
 
     const me = pb.me;
@@ -486,7 +511,10 @@ public static class Probe
       cx: centerX, cy: centerY, radius: radiusCss, full: fovFull, mode: fovMode, base: baseFov,
       psx: psx, psy: psy, vw: vw, vh: vh, rx: rect.x, ry: rect.y, rw: rect.w, rh: rect.h
     });
-    const rate = 1 - Math.exp(-({{dt}} / 1000) * {{s}} * 5);
+    let rate = 1 - Math.exp(-({{dt}} / 1000) * {{s}} * 5);
+    /* snap the last fraction of a degree so the lock settles dead-on instead of
+       hovering a pixel or two off the bone */
+    if (Math.hypot(best.dp, best.dy) < 0.0035) rate = 1;
     pb.player.addLook(best.dp * rate, best.dy * rate);
     if (typeof pb.player.updateCamera === 'function') pb.player.updateCamera();
     if (cam.updateMatrixWorld) cam.updateMatrixWorld(true);
@@ -547,6 +575,12 @@ public static class Probe
             if (!o.Ok)
             {
                 o.Why = r.TryGetProperty("why", out var w) && w.ValueKind == JsonValueKind.String ? w.GetString() : "no-target";
+                /* the failure path also carries ring/fov diagnostics — parse them
+                   so the aim log line means something */
+                o.InRing = I(r, "inRing");
+                o.Blocked = I(r, "blocked");
+                o.Cx = FN(r, "cx"); o.Cy = FN(r, "cy"); o.Radius = FN(r, "radius");
+                o.Psx = F(r, "psx"); o.Psy = F(r, "psy");
                 return o;
             }
             o.Id = r.TryGetProperty("id", out var id) && id.ValueKind == JsonValueKind.String ? id.GetString() : "";

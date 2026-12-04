@@ -1,292 +1,85 @@
 using System.Drawing;
+using System.Drawing.Drawing2D;
 
 namespace PBStealth;
 
-/// <summary>Tabbed settings window (Insert / F8 / tray). Applies live, saves on demand.</summary>
+/// <summary>
+/// Themed settings window (Insert / F8 / tray). Dark UI, animated nav rail,
+/// sliding toggles, fade-in. Activation moved to the startup LicenseForm; the
+/// TOOLS page only shows license status read-only.
+/// </summary>
 public sealed class SettingsForm : Form
 {
-    CheckBox _esp, _aim, _box, _hp, _name, _dist, _overlay, _crosshair, _statusText, _fovCircle, _visOnly, _holdAim;
-    TrackBar _smooth, _fov, _predict, _track;
-    ComboBox _fovMode;
-    Label _smoothVal, _fovVal, _predictVal, _trackVal, _status;
-    NumericUpDown _maxDist;
+    // ---- theme ----
+    static readonly Color Bg = Color.FromArgb(16, 19, 26);
+    static readonly Color Card = Color.FromArgb(24, 28, 38);
+    static readonly Color Accent = Color.FromArgb(37, 99, 235);
+    static readonly Color AccentHot = Color.FromArgb(59, 118, 255);
+    static readonly Color TextDim = Color.FromArgb(150, 160, 180);
 
+    // ---- ESP ----
+    ToggleSwitch _esp, _box, _hp, _name, _dist, _overlay, _crosshair, _statusText, _fovCircle, _visOnly, _holdAim, _hideLock;
+    ColorSwatch _enemyColor, _teamColor;
+
+    // ---- AIM ----
+    Slider _smooth, _fov, _predict, _track;
+    ComboBox _fovMode;
     ComboBox _bone;
     CheckBox[] _blockChecks;
     Button _bind;
     bool _capturing;
-    Button _enemyColor, _teamColor;
+
+    // ---- DISPLAY ----
+    ComboBox _browserCombo;
+
+    // ---- misc ----
+    Label _status, _licStatus;
+    Panel[] _pages;
+    NavRail _rail;
+    System.Windows.Forms.Timer _anim;
+    float _fade;
 
     public SettingsForm()
     {
-        Text = "PBStealth v" + Program.Version + " Settings";
-        FormBorderStyle = FormBorderStyle.FixedToolWindow;
+        Text = I18n.BrandVersion;
+        FormBorderStyle = FormBorderStyle.FixedSingle;
         StartPosition = FormStartPosition.CenterScreen;
         TopMost = true;
         ShowInTaskbar = true;
-        ClientSize = new Size(460, 640);
+        ClientSize = new Size(640, 560);
         MaximizeBox = false;
         MinimizeBox = false;
+        BackColor = Bg;
         Font = new Font("Segoe UI", 9f);
-        BackColor = Color.FromArgb(245, 246, 250);
-        FormBorderStyle = FormBorderStyle.FixedSingle;
+        DoubleBuffered = true;
+        Opacity = 0;
 
-        Build();
+        _rail = new NavRail(new[] { "ESP", "AIM", "DISPLAY", "TOOLS" });
+        _rail.Left = 0; _rail.Top = 0; _rail.Height = ClientSize.Height;
+        _rail.Navigate += SelectPage;
+        _rail.LangToggle += ToggleLang;
+        Controls.Add(_rail);
 
-        var timer = new System.Windows.Forms.Timer { Interval = 500 };
-        timer.Tick += (_, _) => _status.Text = Program.Status;
-        timer.Start();
-    }
+        BuildEspPage();
+        BuildAimPage();
+        BuildDisplayPage();
+        BuildToolsPage();
 
-    void Build()
-    {
-        var header = new Panel
+        _pages = new Panel[] { _rail.Pages[0], _rail.Pages[1], _rail.Pages[2], _rail.Pages[3] };
+        foreach (var p in _pages) Controls.Add(p);
+        SelectPage(0);
+
+        // window fade-in + title bar drag from anywhere on the header strip
+        _anim = new System.Windows.Forms.Timer { Interval = 16 };
+        _anim.Tick += (_, _) =>
         {
-            Left = 0, Top = 0, Width = 460, Height = 52,
-            BackColor = Color.FromArgb(31, 36, 48)
+            if (_fade < 1f) { _fade = Math.Min(1f, _fade + 0.06f); Opacity = _fade; }
         };
-        var titleText = new Label
-        {
-            Text = "PBStealth",
-            Left = 16, Top = 8, Width = 240, Height = 24,
-            Font = new Font("Segoe UI Semibold", 12f),
-            ForeColor = Color.White,
-            BackColor = Color.Transparent
-        };
-        var versionText = new Label
-        {
-            Text = "v" + Program.Version,
-            Left = 146, Top = 14, Width = 80, Height = 18,
-            ForeColor = Color.FromArgb(120, 200, 255),
-            BackColor = Color.Transparent
-        };
-        var subtitle = new Label
-        {
-            Text = "Chrome / CDP bridge  ·  Insert or F8 to toggle",
-            Left = 17, Top = 31, Width = 420, Height = 16,
-            ForeColor = Color.FromArgb(150, 160, 180),
-            BackColor = Color.Transparent
-        };
-        header.Controls.AddRange(new Control[] { titleText, versionText, subtitle });
+        _anim.Start();
 
-        var tabs = new TabControl
-        {
-            Left = 8, Top = 60, Width = 444, Height = 508,
-            Font = new Font("Segoe UI", 9.5f),
-            SizeMode = TabSizeMode.Fixed,
-            ItemSize = new Size(100, 28),
-            Padding = new Point(12, 6)
-        };
-
-        // ---------------- ESP ----------------
-        var espPage = new TabPage("ESP");
-        _esp = Check("Enable ESP", 14, 16, BuiltinEsp.EspOn, v => BuiltinEsp.EspOn = v);
-        _box = Check("Box", 14, 44, BuiltinEsp.ShowBox, v => BuiltinEsp.ShowBox = v);
-        _hp = Check("HP bar", 14, 72, BuiltinEsp.ShowHp, v => BuiltinEsp.ShowHp = v);
-        _name = Check("Name", 14, 100, BuiltinEsp.ShowName, v => BuiltinEsp.ShowName = v);
-        _dist = Check("Distance", 14, 128, BuiltinEsp.ShowDist, v => BuiltinEsp.ShowDist = v);
-        _enemyColor = ColorButton("Enemy colour", 220, 44, BuiltinEsp.EnemyColor, c => BuiltinEsp.EnemyColor = c);
-        _teamColor = ColorButton("Team colour", 220, 76, BuiltinEsp.TeamColor, c => BuiltinEsp.TeamColor = c);
-        espPage.Controls.AddRange(new Control[] { _esp, _box, _hp, _name, _dist, _enemyColor, _teamColor });
-
-        // ---------------- AIM ----------------
-        var aimPage = new TabPage("AIM");
-        _aim = Check("Enable aim assist", 14, 14, BuiltinEsp.AimOn, v => BuiltinEsp.AimOn = v);
-
-        aimPage.Controls.Add(Lbl("Smooth", 14, 50));
-        _smooth = new TrackBar { Minimum = 1, Maximum = 20, TickFrequency = 1, Value = (int)Math.Clamp(BuiltinEsp.AimSmooth, 1, 20), Left = 74, Top = 40, Width = 280, Height = 45 };
-        _smoothVal = Lbl(((int)Math.Clamp(BuiltinEsp.AimSmooth, 1, 20)).ToString(), 364, 50);
-        _smooth.ValueChanged += (_, _) => { BuiltinEsp.AimSmooth = _smooth.Value; _smoothVal.Text = _smooth.Value.ToString(); };
-
-        aimPage.Controls.Add(Lbl("FOV", 14, 94));
-        _fovMode = new ComboBox
-        {
-            Left = 64, Top = 88, Width = 100,
-            DropDownStyle = ComboBoxStyle.DropDownList
-        };
-        _fovMode.Items.AddRange(new object[] { "Degrees", "Pixels" });
-        _fovMode.SelectedIndex = BuiltinEsp.AimFovMode == "px" ? 1 : 0;
-        _fov = new TrackBar { Left = 174, Top = 84, Width = 180, Height = 45 };
-        _fovVal = Lbl("", 364, 94);
-        _fov.ValueChanged += (_, _) =>
-        {
-            if (BuiltinEsp.AimFovMode == "deg")
-            {
-                BuiltinEsp.AimFovDeg = _fov.Value;
-                _fovVal.Text = _fov.Value + "°";
-            }
-            else
-            {
-                BuiltinEsp.AimFovPx = _fov.Value;
-                _fovVal.Text = _fov.Value + "px";
-            }
-        };
-        _fovMode.SelectedIndexChanged += (_, _) =>
-        {
-            BuiltinEsp.AimFovMode = _fovMode.SelectedIndex == 1 ? "px" : "deg";
-            UpdateFovUi();
-        };
-        UpdateFovUi();
-
-        aimPage.Controls.Add(Lbl("Bone", 14, 132));
-        _bone = new ComboBox { Left = 64, Top = 128, Width = 140, DropDownStyle = ComboBoxStyle.DropDownList };
-        _bone.Items.AddRange(new object[] { "auto", "head", "neck", "chest", "pelvis", "upperarm", "forearm", "hand", "thigh", "shin", "foot" });
-        _bone.SelectedItem = _bone.Items.Contains(BuiltinEsp.AimBone) ? BuiltinEsp.AimBone : "head";
-        _bone.SelectedIndexChanged += (_, _) => BuiltinEsp.AimBone = (string)_bone.SelectedItem;
-
-        _fovCircle = Check("Draw FOV circle", 14, 160, BuiltinEsp.AimDrawFov, v => BuiltinEsp.AimDrawFov = v);
-        _visOnly = Check("Visible only (no wall lock)", 14, 186, BuiltinEsp.AimVisibleOnly, v => BuiltinEsp.AimVisibleOnly = v);
-
-        aimPage.Controls.Add(Lbl("Lead", 14, 216));
-        _predict = new TrackBar { Minimum = 0, Maximum = 250, TickFrequency = 5, Value = (int)Math.Clamp(BuiltinEsp.AimPredictMs, 0, 250), Left = 84, Top = 206, Width = 250, Height = 45 };
-        _predictVal = Lbl(((int)BuiltinEsp.AimPredictMs) + "ms", 344, 216);
-        _predict.ValueChanged += (_, _) => { BuiltinEsp.AimPredictMs = _predict.Value; _predictVal.Text = _predict.Value + "ms"; };
-
-        aimPage.Controls.Add(Lbl("Track", 14, 248));
-        _track = new TrackBar { Minimum = 0, Maximum = 150, TickFrequency = 5, Value = (int)Math.Clamp(BuiltinEsp.AimTrack * 100f, 0, 150), Left = 84, Top = 238, Width = 250, Height = 45 };
-        _trackVal = Lbl((BuiltinEsp.AimTrack * 100f).ToString("0") + "%", 344, 248);
-        _track.ValueChanged += (_, _) => { BuiltinEsp.AimTrack = _track.Value / 100f; _trackVal.Text = _track.Value + "%"; };
-
-        _holdAim = Check("Hold to aim", 14, 278, BuiltinEsp.AimHold, v =>
-        {
-            BuiltinEsp.AimHold = v;
-            if (_bind != null) _bind.Enabled = v;
-            CancelCapture();
-        });
-        _bind = new Button
-        {
-            Left = 140, Top = 274, Width = 220, Height = 26,
-            Text = "Key: " + Program.KeyLabel(BuiltinEsp.AimHoldKey),
-            Enabled = BuiltinEsp.AimHold,
-            FlatStyle = FlatStyle.System
-        };
-        _bind.Click += (_, _) => StartCapture();
-
-        var blockGroup = new GroupBox { Text = "Never lock these parts", Left = 14, Top = 310, Width = 346, Height = 156 };
-        var parts = new (string key, string label)[]
-        {
-            ("head", "Head"), ("neck", "Neck"), ("chest", "Chest"), ("pelvis", "Pelvis"),
-            ("upperarm", "UpperArm"), ("forearm", "Forearm"), ("hand", "Hand"),
-            ("thigh", "Thigh"), ("shin", "Shin"), ("foot", "Foot"),
-        };
-        var blocked = new HashSet<string>(
-            (BuiltinEsp.AimBlock ?? "").Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries));
-        _blockChecks = new CheckBox[parts.Length];
-        for (int i = 0; i < parts.Length; i++)
-        {
-            int col = i / 5, row = i % 5;
-            var cb = new CheckBox
-            {
-                Text = parts[i].label,
-                Left = 14 + col * 160,
-                Top = 24 + row * 24,
-                AutoSize = true,
-                Checked = blocked.Contains(parts[i].key)
-            };
-            cb.CheckedChanged += (_, _) => RebuildBlockList();
-            _blockChecks[i] = cb;
-            blockGroup.Controls.Add(cb);
-        }
-
-        aimPage.Controls.AddRange(new Control[]
-        {
-            _aim, _smooth, _smoothVal, _fov, _fovMode, _fovVal,
-            _bone, _fovCircle, _visOnly, _predict, _predictVal, _track, _trackVal,
-            _holdAim, _bind, blockGroup
-        });
-
-        // ---------------- DISPLAY ----------------
-        var displayPage = new TabPage("DISPLAY") { BackColor = Color.White, Padding = new Padding(10) };
-        _overlay = Check("Draw overlay", 14, 16, Program.OverlayVisible, v => Program.SetOverlayVisible(v));
-        _crosshair = Check("Draw crosshair", 14, 44, BuiltinEsp.DrawCrosshair, v => BuiltinEsp.DrawCrosshair = v);
-        _statusText = Check("Show status text (top-left)", 14, 72, BuiltinEsp.ShowStatus, v => BuiltinEsp.ShowStatus = v);
-
-        var browserLabel = new Label { Text = "Play through", Left = 14, Top = 106, Width = 90, Height = 18 };
-        var browserCombo = new ComboBox { Left = 110, Top = 102, Width = 250, DropDownStyle = ComboBoxStyle.DropDownList };
-        var browsers = BrowserLocator.FindAll();
-        browserCombo.Items.Add("Auto (scan)");
-        foreach (var (name, path) in browsers) browserCombo.Items.Add(name + " — " + path);
-        int current = 0;
-        for (int i = 0; i < browsers.Count; i++)
-            if (string.Equals(browsers[i].Path, Program.BrowserPath, StringComparison.OrdinalIgnoreCase)) current = i + 1;
-        browserCombo.SelectedIndex = current;
-        browserCombo.SelectedIndexChanged += (_, _) =>
-        {
-            Program.BrowserPath = browserCombo.SelectedIndex <= 0 ? "" : browsers[browserCombo.SelectedIndex - 1].Path;
-        };
-        var rescan = Btn("Rescan", 366, 100); rescan.Width = 62; rescan.Height = 26;
-        rescan.Click += (_, _) =>
-        {
-            browsers = BrowserLocator.FindAll();
-            browserCombo.Items.Clear();
-            browserCombo.Items.Add("Auto (scan)");
-            foreach (var (name, path) in browsers) browserCombo.Items.Add(name + " — " + path);
-            browserCombo.SelectedIndex = 0;
-            Program.BrowserPath = "";
-        };
-
-        _status = new Label { Left = 14, Top = 146, Width = 400, Height = 40, ForeColor = Color.FromArgb(70, 70, 70), Text = Program.Status };
-        var hint = new Label
-        {
-            Left = 14, Top = 192, Width = 400, Height = 140,
-            ForeColor = Color.FromArgb(120, 120, 120),
-            Text = "Insert / F8  settings window\nF7  overlay on/off\nF9  aim on/off\nF10  panic hide\nEnd  quit\n\nVersion " + Program.Version
-        };
-        displayPage.Controls.AddRange(new Control[] { _overlay, _crosshair, _statusText, browserLabel, browserCombo, rescan, _status, hint });
-
-        // ---------------- TOOLS ----------------
-        var toolsPage = new TabPage("TOOLS") { BackColor = Color.White, Padding = new Padding(10) };
-        var cAll = Btn("1-Click Clean (cache + fingerprint + profile)", 14, 18);
-        cAll.Width = 396; cAll.Height = 34;
-        var cleanVal = new Label
-        {
-            Left = 14, Top = 60, Width = 400, Height = 110,
-            ForeColor = Color.FromArgb(90, 90, 90),
-            Text = "Closes the game browser, clears cache, clears the spoofed device/MAC fingerprint, then resets the profile to a fresh identity.\n\nLog: " + Program.LogPath
-        };
-        cAll.Click += (_, _) => cleanVal.Text = Program.RunClean("all", true);
-
-        var licTitle = new Label { Text = "License key", Left = 14, Top = 190, Width = 120, Height = 18, ForeColor = Color.FromArgb(60,60,60) };
-        var licBox = new TextBox { Left = 14, Top = 210, Width = 300, Height = 24, Text = Program.LicenseKey ?? "" };
-        var licBtn = Btn("Activate", 322, 208); licBtn.Width = 88; licBtn.Height = 28;
-        var licInfo = new Label
-        {
-            Left = 14, Top = 246, Width = 398, Height = 60,
-            ForeColor = Color.FromArgb(90, 90, 90),
-            Text = Program.LicenseStatus + "\nhwid " + LicenseClient.Hwid()[..16] + "…  ·  " + Program.LicenseServer
-        };
-        licBtn.Click += (_, _) =>
-        {
-            string key = licBox.Text.Trim();
-            licInfo.Text = "กำลังตรวจคีย์...";
-            Task.Run(() => Program.ActivateLicense(key)).ContinueWith(t =>
-            {
-                if (IsDisposed) return;
-                BeginInvoke(new Action(() =>
-                {
-                    var r = t.Result;
-                    if (r.Ok)
-                    {
-                        Program.FeaturesLocked = false;
-                        BuiltinEsp.EspOn = true;
-                        BuiltinEsp.AimOn = false;
-                    }
-                    licInfo.Text = (r.Ok ? "✓ " : "✗ ") + Program.LicenseStatus +
-                                   "\n" + (r.ExpiresLocal?.ToString("yyyy-MM-dd HH:mm") ?? "-") +
-                                   "  ·  " + Program.LicenseServer +
-                                   (r.Ok ? "   (restart เพื่อเริ่มใช้งานเต็ม)" : "");
-                }));
-            });
-        };
-
-        toolsPage.Controls.AddRange(new Control[] { cAll, cleanVal, licTitle, licBox, licBtn, licInfo });
-
-        espPage.BackColor = Color.White;
-        espPage.Padding = new Padding(10);
-        aimPage.BackColor = Color.White;
-        aimPage.Padding = new Padding(10);
-
-        tabs.TabPages.AddRange(new[] { espPage, aimPage, displayPage, toolsPage });
+        var statusTimer = new System.Windows.Forms.Timer { Interval = 500 };
+        statusTimer.Tick += (_, _) => _status.Text = Program.Status;
+        statusTimer.Start();
 
         KeyPreview = true;
         KeyDown += (_, e) => CaptureKey(e.KeyValue);
@@ -295,40 +88,317 @@ public sealed class SettingsForm : Form
             if (e.Button == MouseButtons.XButton1) CaptureKey(0x05);
             else if (e.Button == MouseButtons.XButton2) CaptureKey(0x06);
         };
-
-        // Buttons
-        var save = Btn("Save", 250, 580); save.Width = 94;
-        var hide = Btn("Close", 348, 580); hide.Width = 50;
-        var exit = Btn("Exit", 402, 580); exit.Width = 50;
-        save.BackColor = Color.FromArgb(37, 99, 235);
-        save.ForeColor = Color.White;
-        save.FlatStyle = FlatStyle.Flat;
-        save.FlatAppearance.BorderSize = 0;
-        save.Click += (_, _) => { Program.SaveConfig(); Program.Log("settings saved"); };
-        hide.Click += (_, _) => Hide();
-        exit.Click += (_, _) => Program.RequestExit();
-
-        Controls.AddRange(new Control[] { header, tabs, save, hide, exit });
     }
+
+    void SelectPage(int i)
+    {
+        _rail.SelectIndex(i);
+        // slide-in effect: each page shifts from a slight offset
+        var p = _pages[i];
+        p.BringToFront();
+        p.Left = 148 + 18;
+        p.Visible = true;
+        for (int j = 0; j < _pages.Length; j++) if (j != i) _pages[j].Visible = false;
+        var t = new System.Windows.Forms.Timer { Interval = 12 };
+        int step = 0;
+        t.Tick += (_, _) =>
+        {
+            step++;
+            p.Left = 148 + Math.Max(0, 18 - step * 3);
+            if (p.Left <= 148) { p.Left = 148; t.Stop(); t.Dispose(); }
+        };
+        t.Start();
+    }
+
+    // ================= pages =================
+
+    void BuildEspPage()
+    {
+        var page = _rail.Pages[0];
+
+        Section(page, I18n.L("องค์ประกอบบนจอ", "OVERLAY ELEMENTS"), 14, 16);
+        _esp = Toggle(I18n.L("เปิด ESP", "Enable ESP"), 14, 44, BuiltinEsp.EspOn, v => BuiltinEsp.EspOn = v, page);
+        _box = Toggle(I18n.L("กรอบตัวละคร", "Box"), 14, 78, BuiltinEsp.ShowBox, v => BuiltinEsp.ShowBox = v, page);
+        _hp = Toggle(I18n.L("หลอดเลือด (HP bar)", "HP bar"), 14, 112, BuiltinEsp.ShowHp, v => BuiltinEsp.ShowHp = v, page);
+        _name = Toggle(I18n.L("ชื่อ", "Name"), 14, 146, BuiltinEsp.ShowName, v => BuiltinEsp.ShowName = v, page);
+        _dist = Toggle(I18n.L("ระยะห่าง", "Distance"), 14, 180, BuiltinEsp.ShowDist, v => BuiltinEsp.ShowDist = v, page);
+
+        Section(page, I18n.L("สี", "COLOURS"), 14, 218);
+        _enemyColor = Swatch(I18n.L("สีศัตรู", "Enemy colour"), 14, 248, BuiltinEsp.EnemyColor, c => BuiltinEsp.EnemyColor = c, page);
+        _teamColor = Swatch(I18n.L("สีเพื่อน", "Team colour"), 14, 288, BuiltinEsp.TeamColor, c => BuiltinEsp.TeamColor = c, page);
+    }
+
+    void ToggleLang()
+    {
+        I18n.Lang = I18n.IsEn ? "th" : "en";
+        Program.SaveConfig();
+        Program.Log("ui: language -> " + I18n.Lang);
+        Program.RestartSettingsWindow();
+    }
+
+    void BuildAimPage()
+    {
+        var page = _rail.Pages[1];
+
+        _aimToggle(page);
+        Section(page, I18n.L("ความนุ่ม / FOV", "SMOOTH / FOV"), 14, 78);
+        _smooth = new Slider(I18n.L("ความนุ่ม", "Smooth"), 1, 20, (int)Math.Clamp(BuiltinEsp.AimSmooth, 1, 20), 14, 106, 270,
+            v => BuiltinEsp.AimSmooth = v, v => v.ToString(), page);
+
+        _fovMode = new ComboBox
+        {
+            Left = 14, Top = 158, Width = 110,
+            DropDownStyle = ComboBoxStyle.DropDownList,
+            FlatStyle = FlatStyle.Flat,
+            BackColor = Card, ForeColor = Color.White
+        };
+        _fovMode.Items.AddRange(new object[] { I18n.L("องศา", "Degrees"), I18n.L("พิกเซล", "Pixels") });
+        _fovMode.SelectedIndex = BuiltinEsp.AimFovMode == "px" ? 1 : 0;
+        _fovMode.SelectedIndexChanged += (_, _) =>
+        {
+            BuiltinEsp.AimFovMode = _fovMode.SelectedIndex == 1 ? "px" : "deg";
+            UpdateFovUi();
+        };
+        page.Controls.Add(_fovMode);
+        _fov = new Slider("FOV", 1, 1400, 1, 14, 196, 270,
+            v =>
+            {
+                if (BuiltinEsp.AimFovMode == "deg") BuiltinEsp.AimFovDeg = v;
+                else BuiltinEsp.AimFovPx = v;
+            }, v => BuiltinEsp.AimFovMode == "deg" ? v + "°" : v + "px", page);
+        UpdateFovUi();
+
+        Section(page, I18n.L("เป้าหมาย", "TARGETING"), 14, 252);
+        var boneLbl = Lbl(I18n.L("จุดล็อค", "Bone"), 14, 284);
+        _bone = new ComboBox
+        {
+            Left = 70, Top = 280, Width = 150,
+            DropDownStyle = ComboBoxStyle.DropDownList,
+            FlatStyle = FlatStyle.Flat,
+            BackColor = Card, ForeColor = Color.White
+        };
+        _bone.Items.AddRange(new object[] { "auto", "head", "neck", "chest", "pelvis", "upperarm", "forearm", "hand", "thigh", "shin", "foot" });
+        _bone.SelectedItem = _bone.Items.Contains(BuiltinEsp.AimBone) ? BuiltinEsp.AimBone : "head";
+        _bone.SelectedIndexChanged += (_, _) => BuiltinEsp.AimBone = (string)_bone.SelectedItem;
+        page.Controls.AddRange(new Control[] { boneLbl, _bone });
+
+        _fovCircle = Toggle(I18n.L("วาดวง FOV", "Draw FOV circle"), 14, 316, BuiltinEsp.AimDrawFov, v => BuiltinEsp.AimDrawFov = v, page, 270);
+        _visOnly = Toggle(I18n.L("เฉพาะที่มองเห็น (ไม่ล็อคทะลุกำแพง)", "Visible only (no wall lock)"), 14, 350, BuiltinEsp.AimVisibleOnly, v => BuiltinEsp.AimVisibleOnly = v, page, 270);
+        _hideLock = Toggle(I18n.L("ซ่อนชื่อเป้าที่กำลังล็อค", "Hide locked target label"), 14, 384, BuiltinEsp.AimHideLockLabel, v => BuiltinEsp.AimHideLockLabel = v, page, 270);
+
+        _predict = new Slider(I18n.L("นำเป้า", "Lead"), 0, 250, (int)Math.Clamp(BuiltinEsp.AimPredictMs, 0, 250), 14, 422, 270,
+            v => BuiltinEsp.AimPredictMs = v, v => v + "ms", page);
+        _track = new Slider(I18n.L("ตามเป้า", "Track"), 0, 150, (int)Math.Clamp(BuiltinEsp.AimTrack * 100f, 0, 150), 14, 466, 270,
+            v => BuiltinEsp.AimTrack = v / 100f, v => v + "%", page);
+
+        _holdAim = Toggle(I18n.L("กดค้างเพื่อล็อค", "Hold to aim"), 14, 508, BuiltinEsp.AimHold, v =>
+        {
+            BuiltinEsp.AimHold = v;
+            if (_bind != null) _bind.Enabled = v;
+            CancelCapture();
+        }, page, 130);
+        _bind = new Button
+        {
+            Left = 150, Top = 504, Width = 134, Height = 28,
+            Text = I18n.L("ปุ่ม: ", "Key: ") + Program.KeyLabel(BuiltinEsp.AimHoldKey),
+            Enabled = BuiltinEsp.AimHold,
+            FlatStyle = FlatStyle.Flat,
+            BackColor = Card, ForeColor = Color.White,
+        };
+        _bind.FlatAppearance.BorderSize = 1;
+        _bind.FlatAppearance.BorderColor = Color.FromArgb(60, 70, 90);
+        _bind.Click += (_, _) => StartCapture();
+        page.Controls.Add(_bind);
+
+        // right column: excluded body parts
+        Section(page, I18n.L("ห้ามล็อคส่วนนี้", "NEVER LOCK"), 310, 78);
+        var blocked = new HashSet<string>(
+            (BuiltinEsp.AimBlock ?? "").Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries));
+        var parts = new (string key, string label)[]
+        {
+            ("head", "Head"), ("neck", "Neck"), ("chest", "Chest"), ("pelvis", "Pelvis"),
+            ("upperarm", "UpperArm"), ("forearm", "Forearm"), ("hand", "Hand"),
+            ("thigh", "Thigh"), ("shin", "Shin"), ("foot", "Foot"),
+        };
+        _blockChecks = new CheckBox[parts.Length];
+        for (int i = 0; i < parts.Length; i++)
+        {
+            int col = i / 5, row = i % 5;
+            var cb = new CheckBox
+            {
+                Text = parts[i].label,
+                Left = 310 + col * 105,
+                Top = 106 + row * 30,
+                AutoSize = true,
+                BackColor = Bg,
+                ForeColor = Color.FromArgb(200, 208, 224),
+                Checked = blocked.Contains(parts[i].key)
+            };
+            cb.CheckedChanged += (_, _) => RebuildBlockList();
+            _blockChecks[i] = cb;
+            page.Controls.Add(cb);
+        }
+    }
+
+    void _aimToggle(Control page)
+    {
+        var aim = new ToggleSwitch { Left = 14, Top = 40, Width = 270, Height = 30, Text = I18n.L("เปิดเอมอัสซิสต์", "Enable aim assist"), On = BuiltinEsp.AimOn };
+        aim.Changed += v => BuiltinEsp.AimOn = v;
+        page.Controls.Add(aim);
+    }
+
+    void BuildDisplayPage()
+    {
+        var page = _rail.Pages[2];
+
+        Section(page, I18n.L("การแสดงผล", "OVERLAY"), 14, 16);
+        _overlay = Toggle(I18n.L("วาดโอเวอร์เลย์", "Draw overlay"), 14, 44, Program.OverlayVisible, v => Program.SetOverlayVisible(v), page);
+        _crosshair = Toggle(I18n.L("วาดกากบาท", "Draw crosshair"), 14, 78, BuiltinEsp.DrawCrosshair, v => BuiltinEsp.DrawCrosshair = v, page);
+        _statusText = Toggle(I18n.L("ข้อความสถานะ (ซ้ายบนของเกม)", "Status text (top-left of game)"), 14, 112, BuiltinEsp.ShowStatus, v => BuiltinEsp.ShowStatus = v, page);
+
+        Section(page, I18n.L("เบราว์เซอร์", "BROWSER"), 14, 152);
+        var browserLabel = Lbl(I18n.L("เล่นผ่าน", "Play through"), 14, 188);
+        _browserCombo = new ComboBox
+        {
+            Left = 110, Top = 184, Width = 280,
+            DropDownStyle = ComboBoxStyle.DropDownList,
+            FlatStyle = FlatStyle.Flat,
+            BackColor = Card, ForeColor = Color.White
+        };
+        FillBrowsers(BrowserLocator.FindAll());
+        _browserCombo.SelectedIndexChanged += (_, _) =>
+        {
+            var browsers = BrowserLocator.FindAll();
+            Program.BrowserPath = _browserCombo.SelectedIndex <= 0 ? "" : browsers[_browserCombo.SelectedIndex - 1].Path;
+        };
+        var rescan = Btn(I18n.L("สแกนใหม่", "Rescan"), 398, 182, 70);
+        rescan.Click += (_, _) =>
+        {
+            FillBrowsers(BrowserLocator.FindAll());
+            Program.BrowserPath = "";
+        };
+        page.Controls.AddRange(new Control[] { browserLabel, _browserCombo, rescan });
+
+        Section(page, I18n.L("สถานะระบบ", "DIAGNOSTICS"), 14, 226);
+        _status = Lbl("", 14, 256);
+        _status.ForeColor = AccentHot;
+        var hint = Lbl(
+            I18n.L(
+                "Insert / F8  หน้าต่างตั้งค่า\nF7  โอเวอร์เลย์ เปิด/ปิด\nF9  เอม เปิด/ปิด\nF10  ซ่อนหมด (panic)\nEnd  ออกโปรแกรม",
+                "Insert / F8  settings window\nF7  overlay on/off\nF9  aim on/off\nF10  panic hide\nEnd  quit"), 14, 292);
+        hint.ForeColor = TextDim;
+        page.Controls.Add(hint);
+    }
+
+    void BuildToolsPage()
+    {
+        var page = _rail.Pages[3];
+
+        Section(page, I18n.L("ล้างข้อมูล", "CLEANUP"), 14, 16);
+        var cAll = Btn(I18n.L("ล้างข้อมูลคลิกเดียว (แคช + ลายนิ้ว + โปรไฟล์)", "1-Click Clean (cache + fingerprint + profile)"), 14, 44, 420, 36);
+        var cleanVal = Lbl(
+            I18n.L(
+                "ปิดเบราว์เซอร์เกม ล้างแคช ล้างลายนิ้วอุปกรณ์/MAC ที่ปลอมไว้ แล้วรีเซ็ตโปรไฟล์ให้เป็นตัวตนใหม่",
+                "Closes the game browser, clears cache, clears the spoofed device/MAC fingerprint, then resets the profile."),
+            14, 88);
+        cleanVal.ForeColor = TextDim;
+        cleanVal.Width = 430; cleanVal.Height = 48;
+        cAll.Click += (_, _) => cleanVal.Text = Program.RunClean("all", true);
+        page.Controls.AddRange(new Control[] { cAll, cleanVal });
+
+        // "ออกเกม + ปิดโปรแกรม": kills the launched game browser, then exits PBStealth
+        var exitGame = Btn(I18n.L("ออกเกม + ปิดโปรแกรม (EXIT & CLOSE GAME)", "EXIT & CLOSE GAME"), 14, 146, 420, 40);
+        exitGame.BackColor = Color.FromArgb(140, 40, 44);
+        exitGame.FlatAppearance.MouseOverBackColor = Color.FromArgb(180, 50, 55);
+        exitGame.Click += (_, _) =>
+        {
+            var r = MessageBox.Show(
+                I18n.L("ปิดเบราว์เซอร์เกมและออกจากโปรแกรมทันที?", "Close the game browser and exit the app?"),
+                I18n.Brand, MessageBoxButtons.YesNo, MessageBoxIcon.Question);
+            if (r == DialogResult.Yes) Program.ExitAndCloseGame();
+        };
+        page.Controls.Add(exitGame);
+
+        Section(page, I18n.L("ไลเซนส์", "LICENSE"), 14, 208);
+        _licStatus = Lbl("", 14, 238);
+        _licStatus.ForeColor = TextDim;
+        var log = Lbl(I18n.L("ไฟล์ log: ", "Log: ") + Program.LogPath, 14, 288);
+        log.ForeColor = Color.FromArgb(100, 110, 130);
+        page.Controls.AddRange(new Control[] { _licStatus, log });
+    }
+
+    void FillBrowsers(System.Collections.Generic.IList<(string Name, string Path)> browsers)
+    {
+        _browserCombo.Items.Clear();
+        _browserCombo.Items.Add("Auto (scan)");
+        foreach (var (name, path) in browsers) _browserCombo.Items.Add(name + " — " + path);
+        int current = 0;
+        for (int i = 0; i < browsers.Count; i++)
+            if (string.Equals(browsers[i].Path, Program.BrowserPath, StringComparison.OrdinalIgnoreCase)) current = i + 1;
+        _browserCombo.SelectedIndex = current;
+    }
+
+    // ================= builders =================
+
+    static ToggleSwitch Toggle(string text, int x, int y, bool on, Action<bool> apply, Control host, int width = 420)
+    {
+        var t = new ToggleSwitch { Left = x, Top = y, Width = width, Height = 30, Text = text, On = on };
+        t.Changed += apply;
+        host.Controls.Add(t);
+        return t;
+    }
+
+    static ColorSwatch Swatch(string text, int x, int y, Color color, Action<Color> apply, Control host)
+    {
+        var s = new ColorSwatch { Left = x, Top = y, Width = 420, Height = 34, Text = text, Value = color };
+        s.Changed += apply;
+        host.Controls.Add(s);
+        return s;
+    }
+
+    static void Section(Control host, string text, int x, int y)
+    {
+        var l = new Label
+        {
+            Text = text, Left = x, Top = y, AutoSize = true,
+            Font = new Font("Segoe UI Semibold", 8.5f),
+            ForeColor = Color.FromArgb(110, 130, 170)
+        };
+        host.Controls.Add(l);
+    }
+
+    static Label Lbl(string text, int x, int y) =>
+        new() { Text = text, Left = x, Top = y, AutoSize = true, ForeColor = Color.White };
+
+    static Button Btn(string text, int x, int y, int w = 86, int h = 30)
+    {
+        var b = new Button
+        {
+            Text = text, Left = x, Top = y, Width = w, Height = h,
+            FlatStyle = FlatStyle.Flat,
+            BackColor = Accent, ForeColor = Color.White,
+            Font = new Font("Segoe UI Semibold", 9f),
+            Cursor = Cursors.Hand
+        };
+        b.FlatAppearance.BorderSize = 0;
+        b.FlatAppearance.MouseOverBackColor = AccentHot;
+        return b;
+    }
+
+    // ================= aim logic (unchanged) =================
 
     void UpdateFovUi()
     {
         if (_fov == null) return;
         if (BuiltinEsp.AimFovMode == "deg")
         {
-            _fov.Minimum = 1;
-            _fov.Maximum = 180;
-            _fov.TickFrequency = 5;
+            _fov.Min = 1; _fov.Max = 180;
             _fov.Value = (int)Math.Clamp(BuiltinEsp.AimFovDeg, 1, 180);
-            _fovVal.Text = _fov.Value + "°";
         }
         else
         {
-            _fov.Minimum = 1;
-            _fov.Maximum = 1400;
-            _fov.TickFrequency = 20;
+            _fov.Min = 1; _fov.Max = 1400;
             _fov.Value = (int)Math.Clamp(BuiltinEsp.AimFovPx, 1, 1400);
-            _fovVal.Text = _fov.Value + "px";
         }
     }
 
@@ -369,35 +439,29 @@ public sealed class SettingsForm : Form
         _bind.Text = "Key: " + Program.KeyLabel(name);
     }
 
-    static GroupBox Group(string text, int x, int y, int w, int h) =>
-        new() { Text = text, Left = x, Top = y, Width = w, Height = h };
+    // ================= footer =================
 
-    static Label Lbl(string text, int x, int y) =>
-        new() { Text = text, Left = x, Top = y, AutoSize = true };
-
-    static Button Btn(string text, int x, int y) =>
-        new() { Text = text, Left = x, Top = y, Width = 86, Height = 30 };
-
-    static CheckBox Check(string text, int x, int y, bool value, Action<bool> apply)
+    protected override void OnLoad(EventArgs e)
     {
-        var c = new CheckBox { Text = text, Left = x, Top = y, AutoSize = true, Checked = value };
-        c.CheckedChanged += (_, _) => apply(c.Checked);
-        return c;
+        base.OnLoad(e);
+        var save = Btn(I18n.L("บันทึก", "Save"), ClientSize.Width - 260, ClientSize.Height - 40, 100);
+        var hide = Btn(I18n.L("ปิด", "Close"), ClientSize.Width - 152, ClientSize.Height - 40, 70);
+        hide.BackColor = Color.FromArgb(40, 46, 60);
+        hide.FlatAppearance.MouseOverBackColor = Color.FromArgb(55, 62, 80);
+        var exit = Btn(I18n.L("ออก", "Exit"), ClientSize.Width - 74, ClientSize.Height - 40, 60);
+        exit.BackColor = Color.FromArgb(140, 40, 44);
+        exit.FlatAppearance.MouseOverBackColor = Color.FromArgb(180, 50, 55);
+        save.Click += (_, _) => { Program.SaveConfig(); Program.Log("settings saved"); };
+        hide.Click += (_, _) => Hide();
+        exit.Click += (_, _) => Program.RequestExit();
+        Controls.AddRange(new Control[] { save, hide, exit });
     }
 
-    static Button ColorButton(string prefix, int x, int y, Color color, Action<Color> apply)
+    protected override void OnShown(EventArgs e)
     {
-        var b = new Button { Left = x, Top = y, Width = 150, Height = 24, Text = prefix, TextAlign = ContentAlignment.MiddleLeft, BackColor = color, ForeColor = Color.White, FlatStyle = FlatStyle.Flat };
-        b.Click += (_, _) =>
-        {
-            using var dlg = new ColorDialog { Color = b.BackColor, FullOpen = true };
-            if (dlg.ShowDialog() == DialogResult.OK)
-            {
-                b.BackColor = dlg.Color;
-                apply(dlg.Color);
-            }
-        };
-        return b;
+        base.OnShown(e);
+        // no server URL shown — status + hwid only
+        _licStatus.Text = Program.LicenseStatus + "\nhwid " + LicenseClient.Hwid()[..16] + "…";
     }
 
     protected override void OnFormClosing(FormClosingEventArgs e)
@@ -408,5 +472,342 @@ public sealed class SettingsForm : Form
             Hide();
         }
         base.OnFormClosing(e);
+    }
+}
+
+/// <summary>Animated left navigation with a sliding accent indicator.</summary>
+sealed class NavRail : Control
+{
+    public Panel[] Pages { get; } = { new(), new(), new(), new() };
+    public event Action<int> Navigate;
+    public event Action LangToggle;   // 🌐 button at the bottom
+
+    static readonly Color Bg = Color.FromArgb(16, 19, 26);
+    static readonly Color Accent = Color.FromArgb(37, 99, 235);
+    static readonly Color TextDim = Color.FromArgb(150, 160, 180);
+
+    const int ItemTop = 92;      // below the logo block — the old 20 made the
+    const int ItemStep = 58;     // brand overlap the first nav item
+    const int LangH = 34;
+
+    int _index;
+    float _selY;   // animated indicator position
+    System.Windows.Forms.Timer _t;
+    bool _langHover;
+
+    static string[] Titles => new[]
+    {
+        "ESP", "AIM",
+        I18n.L("หน้าจอ", "DISPLAY"),
+        I18n.L("เครื่องมือ", "TOOLS"),
+    };
+
+    public NavRail(string[] items)
+    {
+        Width = 148;
+        BackColor = Bg;
+        DoubleBuffered = true;
+        for (int i = 0; i < Pages.Length; i++)
+        {
+            Pages[i].Left = 148; Pages[i].Top = 0;
+            Pages[i].Size = new Size(640 - 148, 560);
+            Pages[i].BackColor = Bg;
+        }
+        _selY = ItemTop;
+        _t = new System.Windows.Forms.Timer { Interval = 16 };
+        _t.Tick += (_, _) =>
+        {
+            float target = ItemTop + _index * ItemStep;
+            _selY += (target - _selY) * 0.25f;
+            Invalidate();
+        };
+        _t.Start();
+    }
+
+    public void SelectIndex(int i) => _index = i;
+
+    int LangY => Height - LangH - 12;
+
+    protected override void OnPaint(PaintEventArgs e)
+    {
+        base.OnPaint(e);
+        var g = e.Graphics;
+        g.SmoothingMode = SmoothingMode.AntiAlias;
+        g.InterpolationMode = InterpolationMode.HighQualityBicubic;
+
+        // sliding accent bar
+        using (var brush = new SolidBrush(Accent))
+            g.FillRoundedRect(brush, 0, _selY, 4, 44, 2);
+
+        // embedded brand logo + new brand name (no overlap with nav items now)
+        var logo = I18n.Logo;
+        if (logo != null) g.DrawImage(logo, 12, 8, 44, 44);
+        using (var f = new Font("Segoe UI Semibold", 10.5f))
+        using (var w = new SolidBrush(Color.White))
+            g.DrawString(I18n.Brand, f, w, 12, 56);
+        using (var f = new Font("Segoe UI", 7.5f))
+        using (var d = new SolidBrush(TextDim))
+            g.DrawString("v" + Program.Version, f, d, 14, 74);
+
+        // items
+        var titles = Titles;
+        for (int i = 0; i < titles.Length; i++)
+        {
+            bool sel = i == _index;
+            int y = ItemTop + i * ItemStep;
+            if (sel)
+            {
+                using var hi = new SolidBrush(Color.FromArgb(30, Accent));
+                g.FillRoundedRect(hi, 8, y, 132, 44, 8);
+            }
+            using (var f = new Font("Segoe UI Semibold", 10f))
+            using (var c = new SolidBrush(sel ? Color.White : TextDim))
+                g.DrawString(titles[i], f, c, 24, y + 12);
+        }
+
+        // language switch (bottom)
+        int ly = LangY;
+        using (var b = new SolidBrush(_langHover ? Color.FromArgb(70, 50, 60, 84) : Color.FromArgb(40, 46, 60)))
+            g.FillRoundedRect(b, 12, ly, 124, LangH, 8);
+        using (var p = new Pen(Color.FromArgb(60, 70, 90)))
+            g.DrawRoundedRect(p, 12, ly, 124, LangH, 8);
+        TextRenderer.DrawText(g, "🌐 " + I18n.SwitchLabel, new Font("Segoe UI Semibold", 9f),
+            new Rectangle(12, ly, 124, LangH), Color.White,
+            TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter);
+    }
+
+    protected override void OnMouseClick(MouseEventArgs e)
+    {
+        base.OnMouseClick(e);
+        // language button
+        if (e.X >= 12 && e.X <= 136 && e.Y >= LangY && e.Y <= LangY + LangH)
+        {
+            LangToggle?.Invoke();
+            Invalidate();
+            return;
+        }
+        var titles = Titles;
+        int i = (e.Y - ItemTop) / ItemStep;
+        if (i >= 0 && i < titles.Length && e.X < Width)
+        {
+            _index = i;
+            Navigate?.Invoke(i);
+            Invalidate();
+        }
+    }
+
+    protected override void OnMouseMove(MouseEventArgs e)
+    {
+        base.OnMouseMove(e);
+        bool h = e.X >= 12 && e.X <= 136 && e.Y >= LangY && e.Y <= LangY + LangH;
+        if (h != _langHover) { _langHover = h; Invalidate(); }
+    }
+}
+
+/// <summary>Sliding toggle switch with text label.</summary>
+sealed class ToggleSwitch : Control
+{
+    public bool On { get; set; }
+    public event Action<bool> Changed;
+    float _pos;      // 0..1 animated thumb
+    System.Windows.Forms.Timer _t;
+    bool _hover;
+
+    static readonly Color OffCol = Color.FromArgb(55, 62, 80);
+    static readonly Color OnCol = Color.FromArgb(37, 99, 235);
+    static readonly Color TextDim = Color.FromArgb(150, 160, 180);
+
+    public ToggleSwitch()
+    {
+        DoubleBuffered = true;
+        _pos = On ? 1 : 0;
+        _t = new System.Windows.Forms.Timer { Interval = 12 };
+        _t.Tick += (_, _) =>
+        {
+            float target = On ? 1 : 0;
+            if (Math.Abs(_pos - target) < 0.02f) { _pos = target; _t.Stop(); }
+            else _pos += (target - _pos) * 0.35f;
+            Invalidate();
+        };
+    }
+
+    protected override void OnPaint(PaintEventArgs e)
+    {
+        base.OnPaint(e);
+        var g = e.Graphics;
+        g.SmoothingMode = SmoothingMode.AntiAlias;
+        if (!_t.Enabled) _pos = On ? 1f : 0f;   // sync before first click
+
+        int th = 18, tw = 38, tx = 0, ty = (Height - th) / 2;
+        using (var b = new SolidBrush(Lerp(OffCol, OnCol, _pos)))
+            g.FillRoundedRect(b, tx, ty, tw, th, th / 2);
+
+        float thumbX = tx + 3 + _pos * (tw - th - 6);
+        using (var b = new SolidBrush(Color.White))
+            g.FillEllipse(b, thumbX, ty + 2, th - 4, th - 4);
+
+        TextRenderer.DrawText(g, Text, new Font("Segoe UI", 9.5f),
+            new Rectangle(tx + tw + 10, 0, Width - tw - 10, Height),
+            On || _hover ? Color.White : TextDim,
+            TextFormatFlags.VerticalCenter | TextFormatFlags.Left);
+    }
+
+    static Color Lerp(Color a, Color b, float t) => Color.FromArgb(
+        a.A + (int)((b.A - a.A) * t),
+        a.R + (int)((b.R - a.R) * t),
+        a.G + (int)((b.G - a.G) * t),
+        a.B + (int)((b.B - a.B) * t));
+
+    protected override void OnMouseEnter(EventArgs e) { base.OnMouseEnter(e); _hover = true; Invalidate(); }
+    protected override void OnMouseLeave(EventArgs e) { base.OnMouseLeave(e); _hover = false; Invalidate(); }
+
+    protected override void OnClick(EventArgs e)
+    {
+        base.OnClick(e);
+        On = !On;
+        Changed?.Invoke(On);
+        _t.Start();
+        Invalidate();
+    }
+}
+
+/// <summary>Colour swatch row that opens a ColorDialog.</summary>
+sealed class ColorSwatch : Control
+{
+    public Color Value { get; set; }
+    public event Action<Color> Changed;
+    bool _hover;
+
+    public ColorSwatch() { DoubleBuffered = true; }
+
+    protected override void OnPaint(PaintEventArgs e)
+    {
+        base.OnPaint(e);
+        var g = e.Graphics;
+        g.SmoothingMode = SmoothingMode.AntiAlias;
+        int size = 22, y = (Height - size) / 2;
+        using (var b = new SolidBrush(Value))
+            g.FillRoundedRect(b, 0, y, size, size, 6);
+        using (var p = new Pen(_hover ? Color.FromArgb(255, 90, 130, 235) : Color.FromArgb(60, 70, 90)))
+            g.DrawRoundedRect(p, 0, y, size, size, 6);
+        TextRenderer.DrawText(g, Text, new Font("Segoe UI", 9.5f),
+            new Rectangle(size + 12, 0, Width - size - 12, Height),
+            _hover ? Color.White : Color.FromArgb(150, 160, 180),
+            TextFormatFlags.VerticalCenter | TextFormatFlags.Left);
+    }
+
+    protected override void OnMouseEnter(EventArgs e) { base.OnMouseEnter(e); _hover = true; Invalidate(); }
+    protected override void OnMouseLeave(EventArgs e) { base.OnMouseLeave(e); _hover = false; Invalidate(); }
+
+    protected override void OnClick(EventArgs e)
+    {
+        base.OnClick(e);
+        using var dlg = new ColorDialog { Color = Value, FullOpen = true };
+        if (dlg.ShowDialog() == DialogResult.OK) { Value = dlg.Color; Changed?.Invoke(Value); Invalidate(); }
+    }
+}
+
+/// <summary>Custom slider: accent-filled track, draggable thumb, live value label.</summary>
+sealed class Slider : Control
+{
+    public int Min { get; set; } = 1;
+    public int Max { get; set; } = 100;
+    int _value;
+    public int Value
+    {
+        get => _value;
+        set { _value = Math.Clamp(value, Min, Max); Changed?.Invoke(_value); _label.Text = Format(_value); Invalidate(); }
+    }
+    public Action<int> Changed;
+    readonly Func<int, string> _format;
+    readonly Label _label;
+    bool _drag;
+
+    static readonly Color TrackCol = Color.FromArgb(55, 62, 80);
+    static readonly Color Accent = Color.FromArgb(37, 99, 235);
+
+    public Slider(string name, int min, int max, int value, int x, int y, int width, Action<int> apply, Func<int, string> format, Control host)
+    {
+        Min = min; Max = max; _value = Math.Clamp(value, min, max);
+        _format = format;
+        Left = x; Top = y; Width = width; Height = 46;
+        DoubleBuffered = true;
+        BackColor = host.BackColor;
+        host.Controls.Add(this);   // sliders must be added to the page or they never render
+
+        var nameLbl = new Label
+        {
+            Text = name, Left = 0, Top = 0, AutoSize = true,
+            ForeColor = Color.FromArgb(150, 160, 180), BackColor = Color.Transparent
+        };
+        _label = new Label
+        {
+            Text = format(_value), Left = width - 70, Top = 0, AutoSize = true,
+            ForeColor = Color.White, BackColor = Color.Transparent, Font = new Font("Consolas", 9f)
+        };
+        Controls.Add(nameLbl);
+        Controls.Add(_label);
+
+        Changed += apply;
+    }
+
+    string Format(int v) => _format(v);
+
+    float TrackFrac() => Max <= Min ? 0 : (float)(_value - Min) / (Max - Min);
+
+    protected override void OnPaint(PaintEventArgs e)
+    {
+        base.OnPaint(e);
+        var g = e.Graphics;
+        g.SmoothingMode = SmoothingMode.AntiAlias;
+        int ty = 32, tw = Width - 4, th = 6;
+        using (var b = new SolidBrush(TrackCol))
+            g.FillRoundedRect(b, 0, ty, tw, th, th / 2);
+        int fill = (int)(tw * TrackFrac());
+        using (var b = new SolidBrush(Accent))
+            g.FillRoundedRect(b, 0, ty, Math.Max(th, fill), th, th / 2);
+        float cx = Math.Max(th / 2f, Math.Min(tw - th / 2f, fill));
+        using (var b = new SolidBrush(Color.White))
+            g.FillEllipse(b, cx - 7, ty + th / 2 - 7, 14, 14);
+        using (var b = new SolidBrush(Accent))
+            g.FillEllipse(b, cx - 4, ty + th / 2 - 4, 8, 8);
+    }
+
+    void SetFromX(int x)
+    {
+        float frac = Math.Clamp(x / (float)(Width - 4), 0f, 1f);
+        int v = (int)Math.Round(Min + frac * (Max - Min));
+        if (v != _value) { _value = v; Changed?.Invoke(v); _label.Text = _format(v); Invalidate(); }
+    }
+
+    protected override void OnMouseDown(MouseEventArgs e) { base.OnMouseDown(e); _drag = true; SetFromX(e.X); }
+    protected override void OnMouseMove(MouseEventArgs e) { base.OnMouseMove(e); if (_drag) SetFromX(e.X); }
+    protected override void OnMouseUp(MouseEventArgs e) { base.OnMouseUp(e); _drag = false; }
+}
+
+static class GdiRound
+{
+    public static void FillRoundedRect(this Graphics g, Brush b, float x, float y, float w, float h, float r)
+    {
+        using var path = RoundedPath(x, y, w, h, r);
+        g.FillPath(b, path);
+    }
+
+    public static void DrawRoundedRect(this Graphics g, Pen p, float x, float y, float w, float h, float r)
+    {
+        using var path = RoundedPath(x, y, w, h, r);
+        g.DrawPath(p, path);
+    }
+
+    static GraphicsPath RoundedPath(float x, float y, float w, float h, float r)
+    {
+        var path = new GraphicsPath();
+        r = Math.Min(r, Math.Min(w, h) / 2);
+        path.AddArc(x, y, r * 2, r * 2, 180, 90);
+        path.AddArc(x + w - r * 2, y, r * 2, r * 2, 270, 90);
+        path.AddArc(x + w - r * 2, y + h - r * 2, r * 2, r * 2, 0, 90);
+        path.AddArc(x, y + h - r * 2, r * 2, r * 2, 90, 90);
+        path.CloseFigure();
+        return path;
     }
 }
