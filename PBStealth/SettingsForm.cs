@@ -18,7 +18,7 @@ public sealed class SettingsForm : Form
     static readonly Color TextDim = Color.FromArgb(150, 160, 180);
 
     // ---- ESP ----
-    ToggleSwitch _esp, _box, _hp, _name, _dist, _overlay, _crosshair, _statusText, _fovCircle, _visOnly, _holdAim, _hideLock;
+    ToggleSwitch _esp, _box, _hp, _name, _dist, _showTeam, _overlay, _crosshair, _statusText, _fovCircle, _visOnly, _holdAim, _hideLock;
     ColorSwatch _enemyColor, _teamColor;
 
     // ---- AIM ----
@@ -122,10 +122,11 @@ public sealed class SettingsForm : Form
         _hp = Toggle(I18n.L("หลอดเลือด (HP bar)", "HP bar"), 14, 112, BuiltinEsp.ShowHp, v => BuiltinEsp.ShowHp = v, page);
         _name = Toggle(I18n.L("ชื่อ", "Name"), 14, 146, BuiltinEsp.ShowName, v => BuiltinEsp.ShowName = v, page);
         _dist = Toggle(I18n.L("ระยะห่าง", "Distance"), 14, 180, BuiltinEsp.ShowDist, v => BuiltinEsp.ShowDist = v, page);
+        _showTeam = Toggle(I18n.L("แสดงเพื่อนในทีม", "Show teammates"), 14, 214, BuiltinEsp.ShowTeam, v => BuiltinEsp.ShowTeam = v, page);
 
-        Section(page, I18n.L("สี", "COLOURS"), 14, 218);
-        _enemyColor = Swatch(I18n.L("สีศัตรู", "Enemy colour"), 14, 248, BuiltinEsp.EnemyColor, c => BuiltinEsp.EnemyColor = c, page);
-        _teamColor = Swatch(I18n.L("สีเพื่อน", "Team colour"), 14, 288, BuiltinEsp.TeamColor, c => BuiltinEsp.TeamColor = c, page);
+        Section(page, I18n.L("สี", "COLOURS"), 14, 252);
+        _enemyColor = Swatch(I18n.L("สีศัตรู", "Enemy colour"), 14, 282, BuiltinEsp.EnemyColor, c => BuiltinEsp.EnemyColor = c, page);
+        _teamColor = Swatch(I18n.L("สีเพื่อน", "Team colour"), 14, 322, BuiltinEsp.TeamColor, c => BuiltinEsp.TeamColor = c, page);
     }
 
     void ToggleLang()
@@ -184,7 +185,7 @@ public sealed class SettingsForm : Form
 
         _fovCircle = Toggle(I18n.L("วาดวง FOV", "Draw FOV circle"), 14, 316, BuiltinEsp.AimDrawFov, v => BuiltinEsp.AimDrawFov = v, page, 270);
         _visOnly = Toggle(I18n.L("เฉพาะที่มองเห็น (ไม่ล็อคทะลุกำแพง)", "Visible only (no wall lock)"), 14, 350, BuiltinEsp.AimVisibleOnly, v => BuiltinEsp.AimVisibleOnly = v, page, 270);
-        _hideLock = Toggle(I18n.L("ซ่อนชื่อเป้าที่กำลังล็อค", "Hide locked target label"), 14, 384, BuiltinEsp.AimHideLockLabel, v => BuiltinEsp.AimHideLockLabel = v, page, 270);
+        _hideLock = Toggle(I18n.L("ซ่อนเป้าที่กำลังล็อค (ชื่อ + จุดล็อค)", "Hide lock indicator (label + dot)"), 14, 384, BuiltinEsp.AimHideLockIndicator, v => BuiltinEsp.AimHideLockIndicator = v, page, 270);
 
         _predict = new Slider(I18n.L("นำเป้า", "Lead"), 0, 250, (int)Math.Clamp(BuiltinEsp.AimPredictMs, 0, 250), 14, 422, 270,
             v => BuiltinEsp.AimPredictMs = v, v => v + "ms", page);

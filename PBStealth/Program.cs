@@ -172,8 +172,9 @@ public static class Program
                 ["aimDrawFov"] = BuiltinEsp.AimDrawFov,
                 ["crosshair"] = BuiltinEsp.DrawCrosshair,
                 ["statusText"] = BuiltinEsp.ShowStatus,
+                ["showTeam"] = BuiltinEsp.ShowTeam,
                 ["lang"] = I18n.Lang,
-                ["hideLockLabel"] = BuiltinEsp.AimHideLockLabel,
+                ["hideLockLabel"] = BuiltinEsp.AimHideLockIndicator,
                 // license key is intentionally NOT persisted — must be entered every launch
                 ["licenseServer"] = LicenseServer,
                 ["browserPath"] = BrowserPath,
@@ -350,7 +351,8 @@ public static class Program
         if (Get("crosshair") is { } ch) BuiltinEsp.DrawCrosshair = Truthy(ch);
         if (Get("statusText") is { } st) BuiltinEsp.ShowStatus = Truthy(st);
         if (Get("lang") is { } lg && (lg == "th" || lg == "en")) I18n.Lang = lg;
-        if (Get("hideLockLabel") is { } hl) BuiltinEsp.AimHideLockLabel = Truthy(hl);
+        if (Get("hideLockLabel") is { } hl) BuiltinEsp.AimHideLockIndicator = Truthy(hl);
+        if (Get("showTeam") is { } stt) BuiltinEsp.ShowTeam = Truthy(stt);
         // licenseKey is never loaded from config — session-only, gate runs every launch
         if (Get("licenseServer") is { } ls && !string.IsNullOrWhiteSpace(ls)) LicenseServer = ls;
         if (Get("browserPath") is { } bp) BrowserPath = bp ?? "";

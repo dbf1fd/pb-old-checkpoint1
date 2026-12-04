@@ -26,13 +26,14 @@ public static class BuiltinEsp
     public static float AimTrack = 1.0f;
     public static string AimBone = "head";      // head|neck|chest|pelvis|upperarm|forearm|hand|thigh|shin|foot|auto
     public static string AimBlock = "";         // csv of parts never locked
-    public static bool AimHideLockLabel = false; // hide the ESP name/dist label of the locked target
+    public static bool AimHideLockIndicator = false; // hide the ESP name/dist label of the locked target
     public static string AimLockId = "";   // preferred target (hysteresis)
     public static long AimLockAt;
     /// <summary>Result of the last AimJs call — the exact point the game aimed at.</summary>
     public static Probe.AimOut LastAim;
 
     public static bool ShowBox = true;
+    public static bool ShowTeam = true;    // draw teammates in the ESP (off = enemies only)
     public static bool ShowHp = true;
     public static bool ShowName = true;
     public static bool ShowDist = true;
@@ -70,6 +71,7 @@ public static class BuiltinEsp
                 
 
                 bool enemy = myTeam is null || a.Team is null || a.Team != myTeam;
+                if (!enemy && !ShowTeam) continue;   // teammates hidden
                 var baseCol = enemy ? EnemyColor : TeamColor;
                 var col = a.Visible ? baseCol : Color.FromArgb(120, baseCol);
 
@@ -90,10 +92,10 @@ public static class BuiltinEsp
                     ov.Line(x + wid, y + hgt, x + wid * 0.78f, y + hgt, col, 2.2f);
                 }
 
-                bool lockedTarget = AimHideLockLabel && enemy &&
+                bool lockedTarget = AimHideLockIndicator && enemy &&
                                     AimLockId == a.Name;   // AimJs uses name|nick|id too
 
-                if (ShowHp && enemy && a.Hp is int hp && a.MaxHp is int mx && mx > 0)
+                if (ShowHp && a.Hp is int hp && a.MaxHp is int mx && mx > 0)
                 {
                     ov.Bar(x - 6, y, 3, hgt, hp / (float)mx, Color.Lime);
                     /* numeric hp right above the bar so the value is readable */
@@ -148,8 +150,10 @@ public static class BuiltinEsp
                 ov.Line(axc, ayc - 6, axc, ayc + 6, Color.FromArgb(200, 0, 255, 200), 1.2f);
             }
 
-            /* draw exactly the point AimJs locked, not a second guess */
-            if (aim != null && aim.Ok && aim.Sx is float sx && aim.Sy is float sy)
+            /* draw exactly the point AimJs locked, not a second guess.
+               AimHideLockIndicator hides the lock visuals too (dot + tracer line),
+               not just the ESP name label */
+            if (aim != null && aim.Ok && !AimHideLockIndicator && aim.Sx is float sx && aim.Sy is float sy)
             {
                 float px = s.Sx(sx), py = s.Sy(sy);
                 ov.Circle(px, py, 5, Color.FromArgb(230, 0, 255, 200), 1.5f);

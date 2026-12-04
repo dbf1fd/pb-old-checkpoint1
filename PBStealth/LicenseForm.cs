@@ -175,14 +175,14 @@ public sealed class LicenseForm : Form
         };
         var title = new Label
         {
-            Text = "เลือกเบราว์เซอร์สำหรับเล่น",
+            Text = I18n.L("เลือกเบราว์เซอร์สำหรับเล่น", "Choose a browser to play through"),
             Left = 0, Top = 82, Width = W - 40, Height = 30,
             Font = new Font("Segoe UI Semibold", 13.5f),
             ForeColor = Color.White, BackColor = Color.Transparent, TextAlign = ContentAlignment.MiddleCenter
         };
         var sub = new Label
         {
-            Text = "สแกนหาเบราว์เซอร์ในเครื่องอัตโนมัติ — เลือกตัวที่จะใช้เข้าเกม",
+            Text = I18n.L("สแกนหาเบราว์เซอร์ในเครื่องอัตโนมัติ — เลือกตัวที่จะใช้เข้าเกม", "Auto-scanned browsers on this machine — pick the one to launch"),
             Left = 0, Top = 112, Width = W - 40, Height = 20,
             Font = new Font("Segoe UI", 9.5f),
             ForeColor = Color.FromArgb(150, 160, 180), BackColor = Color.Transparent, TextAlign = ContentAlignment.MiddleCenter
@@ -200,7 +200,7 @@ public sealed class LicenseForm : Form
 
         var rescan = new Button
         {
-            Text = "↻ Rescan", Left = 40, Top = 202, Width = 110, Height = 30,
+            Text = "↻ " + I18n.L("สแกนใหม่", "Rescan"), Left = 40, Top = 202, Width = 110, Height = 30,
             FlatStyle = FlatStyle.Flat,
             BackColor = Color.FromArgb(40, 46, 60),
             ForeColor = Color.White,
@@ -240,10 +240,10 @@ public sealed class LicenseForm : Form
     {
         _browsers = BrowserLocator.FindAll();
         _browserList.Items.Clear();
-        _browserList.Items.Add("Auto (สแกนอัตโนมัติ)");
+        _browserList.Items.Add(I18n.L("Auto (สแกนอัตโนมัติ)", "Auto (scan)"));
         foreach (var (name, path) in _browsers) _browserList.Items.Add(name + " — " + path);
         _browserList.SelectedIndex = 0;
-        _browserInfo.Text = "เจอ " + _browsers.Count + " เบราว์เซอร์ในเครื่องนี้";
+        _browserInfo.Text = I18n.L("เจอ " + _browsers.Count + " เบราว์เซอร์ในเครื่องนี้", _browsers.Count + " browser(s) found");
     }
 
     void FinishBrowserStep()
@@ -251,7 +251,7 @@ public sealed class LicenseForm : Form
         Program.BrowserPath = _browserList.SelectedIndex <= 0 ? "" : _browsers[_browserList.SelectedIndex - 1].Path;
         Program.SaveConfig();
         Program.Log("license gate: browser = " + (Program.BrowserPath == "" ? "auto" : Program.BrowserPath));
-        SetStatus("✓ พร้อมใช้งาน  กำลังเข้าสู่โปรแกรม...", Color.FromArgb(80, 240, 140));
+        SetStatus(I18n.L("✓ พร้อมใช้งาน  กำลังเข้าสู่โปรแกรม...", "✓ Ready — starting app..."), Color.FromArgb(80, 240, 140));
         _status.BringToFront();
         _status.Visible = true;
         _activated = true;   // fade-out, then Main continues
@@ -335,15 +335,15 @@ public sealed class LicenseForm : Form
         string key = _key.Text.Trim();
         if (key.Length == 0)
         {
-            SetStatus("กรุณาใส่คีย์ก่อน", Color.FromArgb(255, 160, 60));
+            SetStatus(I18n.L("กรุณาใส่คีย์ก่อน", "Enter your key first"), Color.FromArgb(255, 160, 60));
             Shake();
             return;
         }
 
         _busy = true;
         _go.Enabled = false;
-        _go.Text = "กำลังตรวจสอบ...";
-        SetStatus("กำลังเชื่อมต่อเซิร์ฟเวอร์...", Color.FromArgb(120, 200, 255));
+        _go.Text = I18n.L("กำลังตรวจสอบ...", "Checking...");
+        SetStatus(I18n.L("กำลังเชื่อมต่อเซิร์ฟเวอร์...", "Contacting license server..."), Color.FromArgb(120, 200, 255));
 
         var r = await Task.Run(() => LicenseClient.Activate(Program.LicenseServer, key));
 
@@ -359,7 +359,7 @@ public sealed class LicenseForm : Form
             Program.SaveConfig();
             Program.Log("license gate: activated (" + Program.LicenseStatus + ")");
 
-            SetStatus("✓ ยืนยันสำเร็จ", Color.FromArgb(80, 240, 140));
+            SetStatus(I18n.L("✓ ยืนยันสำเร็จ", "✓ Key accepted"), Color.FromArgb(80, 240, 140));
             FillBrowsers();
             _stepKey.Visible = false;    // switch to the browser picker step
             _stepBrowser.Visible = true;
