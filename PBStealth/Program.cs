@@ -263,6 +263,14 @@ public static class Program
     static void Main(string[] args)
     {
         Log("PBStealth v" + Version);
+#if LEGACY_DEFAULT
+        // Release-old build: the GDI probe pipeline is the default.
+        if (Array.IndexOf(args, "--stealth") >= 0)
+        {
+            Bootstrap.Run(args);
+            return;
+        }
+#else
         // Default architecture: Chromium → WinHTTP CDP → reader → ImGui overlay.
         // --legacy keeps the original GDI probe pipeline.
         if (Array.IndexOf(args, "--legacy") < 0)
@@ -270,6 +278,7 @@ public static class Program
             Bootstrap.Run(args);
             return;
         }
+#endif
         LegacyMain(args);
     }
 
