@@ -9,6 +9,11 @@ by our own DOM code. Two pipelines exist:
 - **--legacy** — the original .NET `ClientWebSocket` + `Runtime.evaluate` per-frame
   probe and GDI+ `UpdateLayeredWindow` overlay (kept while the new path matures).
 
+> **Ban surface:** read [../docs/ANTIBAN.md](../docs/ANTIBAN.md) before testing on a
+> real account. The default v0.5.5 path is stealth (Fetch + `Runtime.evaluate` only,
+> no Runtime/Target domains, no page globals, aim through `addLook`). `--inject` and
+> `--domains` restore the detection surface of the build that got banned.
+
 ## Build
 
 ```powershell
