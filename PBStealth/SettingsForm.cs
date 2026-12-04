@@ -62,8 +62,8 @@ public sealed class SettingsForm : Form
         _aim = Check("Enable aim assist", 14, 14, BuiltinEsp.AimOn, v => BuiltinEsp.AimOn = v);
 
         aimPage.Controls.Add(Lbl("Smooth", 14, 50));
-        _smooth = new TrackBar { Minimum = 1, Maximum = 30, TickFrequency = 1, Value = (int)Math.Clamp(BuiltinEsp.AimSmooth, 1, 30), Left = 74, Top = 40, Width = 280, Height = 45 };
-        _smoothVal = Lbl(((int)Math.Clamp(BuiltinEsp.AimSmooth, 1, 30)).ToString(), 364, 50);
+        _smooth = new TrackBar { Minimum = 1, Maximum = 20, TickFrequency = 1, Value = (int)Math.Clamp(BuiltinEsp.AimSmooth, 1, 20), Left = 74, Top = 40, Width = 280, Height = 45 };
+        _smoothVal = Lbl(((int)Math.Clamp(BuiltinEsp.AimSmooth, 1, 20)).ToString(), 364, 50);
         _smooth.ValueChanged += (_, _) => { BuiltinEsp.AimSmooth = _smooth.Value; _smoothVal.Text = _smooth.Value.ToString(); };
 
         aimPage.Controls.Add(Lbl("FOV", 14, 94));

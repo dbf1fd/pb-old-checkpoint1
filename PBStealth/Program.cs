@@ -25,7 +25,7 @@ public static class Program
     static long _lastCenterLog;
 
     public static string Status { get; private set; } = "starting";
-    public const string Version = "0.7.0";
+    public const string Version = "0.7.1";
     public static string ProfileDir { get; private set; } = "";
     public static string LogPath => _logPath;    public static void SetProfileDir(string path) => ProfileDir = path ?? "";
     public static Action BrowserCloser;
@@ -220,7 +220,7 @@ public static class Program
 
         if (Get("esp") is { } esp) BuiltinEsp.EspOn = Truthy(esp);
         if (Get("aim") is { } aim) BuiltinEsp.AimOn = Truthy(aim);
-        if (Get("aimSmooth") is { } g && float.TryParse(g, out var gf)) BuiltinEsp.AimSmooth = Math.Clamp(gf, 1, 30);
+        if (Get("aimSmooth") is { } g && float.TryParse(g, out var gf)) BuiltinEsp.AimSmooth = Math.Clamp(gf, 1, 20);
         if (Get("aimFov") is { } f && float.TryParse(f, out var ff))
         {
             if (Get("aimFovMode") == null) { BuiltinEsp.AimFovMode = "px"; BuiltinEsp.AimFovPx = Math.Clamp(ff, 1, 1400); }
@@ -585,7 +585,7 @@ public static class Program
                     try
                     {
                         long nowMs = Environment.TickCount64;
-                        float dtMs = _lastAimTick == 0 ? 16f : Math.Clamp((float)(nowMs - _lastAimTick), 1f, 100f);
+                        float dtMs = _lastAimTick == 0 ? 16f : Math.Clamp((float)(nowMs - _lastAimTick), 1f, 50f);
                         _lastAimTick = nowMs;
                         string prefer = Environment.TickCount64 - BuiltinEsp.AimLockAt < 500 ? BuiltinEsp.AimLockId : "";
                         if (snap.CamFov > 1f && snap.CamFov > BuiltinEsp.AimBaseFov)

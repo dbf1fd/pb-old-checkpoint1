@@ -8,7 +8,7 @@ public static class BuiltinEsp
 {
     public static bool EspOn = true;
     public static bool AimOn = false;
-    public static float AimSmooth = 8f;
+    public static float AimSmooth = 6f;
     public static float AimFov = 220f;     // physical px from crosshair
     public static string AimFovMode = "deg";   // "deg" | "px"
     public static float AimFovDeg = 8f;        // esp.js-style angular radius (1..180)
