@@ -92,6 +92,10 @@ __declspec(dllexport) void pbs_overlay_cross(int on) {
     host().overlay.SetCross(on != 0);
 }
 
+__declspec(dllexport) void pbs_overlay_status_visible(int on) {
+    host().overlay.SetStatusVisible(on != 0);
+}
+
 __declspec(dllexport) void pbs_overlay_status(const char* text) {
     host().overlay.SetStatus(text ? text : "");
 }

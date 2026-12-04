@@ -257,12 +257,15 @@ void Overlay::RenderFrame() {
         }
     }
 
-    char status[512];
+    if (cfg.showStatus)
     {
-        std::lock_guard<std::mutex> lk(_statusMutex);
-        std::snprintf(status, sizeof status, "shootingpoint_runtime  %s", _status.c_str());
+        char status[512];
+        {
+            std::lock_guard<std::mutex> lk(_statusMutex);
+            std::snprintf(status, sizeof status, "shootingpoint_runtime  %s", _status.c_str());
+        }
+        dl->AddText(ImVec2(ox + 16, oy + 16), IM_COL32(230, 240, 255, 220), status);
     }
-    dl->AddText(ImVec2(ox + 16, oy + 16), IM_COL32(230, 240, 255, 220), status);
 
     ImGui::Render();
     const float clear[4] = {0, 0, 0, 0};

@@ -18,6 +18,7 @@ public static class BuiltinEsp
     public static float MaxDist = 0f;      // 0 = unlimited
     public static bool AimDrawFov = true;  // draw the FOV circle
     public static bool DrawCrosshair = true; // centre crosshair
+    public static bool ShowStatus = true;    // top-left status line
     public static bool AimVisibleOnly = true; // raycast eye -> bone, skip wall locks
     public static bool AimHold = false;    // require the hold key
     public static string AimHoldKey = "None";
@@ -56,7 +57,7 @@ public static class BuiltinEsp
             {
                 if (a.Alive == false) continue;
                 if (a.Fx is null || a.Fy is null || a.Hx is null || a.Hy is null) continue;
-                if (MaxDist > 0 && a.Dist > MaxDist) continue;
+                
 
                 bool enemy = myTeam is null || a.Team is null || a.Team != myTeam;
                 var baseCol = enemy ? EnemyColor : TeamColor;
@@ -144,8 +145,11 @@ public static class BuiltinEsp
             ov.Line(cx, cy - 6, cx, cy + 6, Color.FromArgb(160, 0, 255, 200), 1.2f);
         }
 
-        string status = $"PBStealth v{Program.Version}  ESP:{(EspOn ? "ON" : "off")}  AIM:{(AimOn ? "ON" : "off")}  " +
-                        $"actors:{s.Actors.Count}  enemies:{enemies}  view:{s.W}x{s.H} @{s.Dpr:0.##}";
-        ov.Text(s.Sx(12), s.Sy(12), status, Color.FromArgb(220, 230, 240, 255), 13);
+        if (ShowStatus)
+        {
+            string status = $"PBStealth v{Program.Version}  ESP:{(EspOn ? "ON" : "off")}  AIM:{(AimOn ? "ON" : "off")}  " +
+                            $"actors:{s.Actors.Count}  enemies:{enemies}  view:{s.W}x{s.H} @{s.Dpr:0.##}";
+            ov.Text(s.Sx(12), s.Sy(12), status, Color.FromArgb(220, 230, 240, 255), 13);
+        }
     }
 }

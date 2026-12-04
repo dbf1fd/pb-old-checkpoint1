@@ -344,6 +344,7 @@ internal static class Bootstrap
                 {
                     overlay.Flags(BuiltinEsp.EspOn, BuiltinEsp.ShowHp, BuiltinEsp.ShowName, BuiltinEsp.ShowDist, BuiltinEsp.AimDrawFov, true);
                     overlay.Crosshair(BuiltinEsp.DrawCrosshair);
+                    overlay.StatusVisible(BuiltinEsp.ShowStatus);
                     overlay.Fov(BuiltinEsp.AimFovPx);
                     bool ringFull = BuiltinEsp.LastAim?.Full ?? false;
                     double ringCx, ringCy, ringR;

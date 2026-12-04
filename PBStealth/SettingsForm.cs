@@ -5,11 +5,12 @@ namespace PBStealth;
 /// <summary>Tabbed settings window (Insert / F8 / tray). Applies live, saves on demand.</summary>
 public sealed class SettingsForm : Form
 {
-    CheckBox _esp, _aim, _box, _hp, _name, _dist, _overlay, _crosshair, _fovCircle, _visOnly, _holdAim;
+    CheckBox _esp, _aim, _box, _hp, _name, _dist, _overlay, _crosshair, _statusText, _fovCircle, _visOnly, _holdAim;
     TrackBar _smooth, _fov, _predict, _track;
     ComboBox _fovMode;
     Label _smoothVal, _fovVal, _predictVal, _trackVal, _status;
     NumericUpDown _maxDist;
+
     ComboBox _bone;
     CheckBox[] _blockChecks;
     Button _bind;
@@ -23,9 +24,12 @@ public sealed class SettingsForm : Form
         StartPosition = FormStartPosition.CenterScreen;
         TopMost = true;
         ShowInTaskbar = true;
-        ClientSize = new Size(460, 620);
+        ClientSize = new Size(460, 640);
         MaximizeBox = false;
         MinimizeBox = false;
+        Font = new Font("Segoe UI", 9f);
+        BackColor = Color.FromArgb(245, 246, 250);
+        FormBorderStyle = FormBorderStyle.FixedSingle;
 
         Build();
 
@@ -36,15 +40,43 @@ public sealed class SettingsForm : Form
 
     void Build()
     {
-        var title = new Label
+        var header = new Panel
         {
-            Text = "PBStealth  v" + Program.Version,
-            Left = 14, Top = 10, Width = 300, Height = 20,
-            Font = new Font(Font, FontStyle.Bold),
-            ForeColor = Color.FromArgb(40, 40, 40)
+            Left = 0, Top = 0, Width = 460, Height = 52,
+            BackColor = Color.FromArgb(31, 36, 48)
         };
+        var titleText = new Label
+        {
+            Text = "PBStealth",
+            Left = 16, Top = 8, Width = 240, Height = 24,
+            Font = new Font("Segoe UI Semibold", 12f),
+            ForeColor = Color.White,
+            BackColor = Color.Transparent
+        };
+        var versionText = new Label
+        {
+            Text = "v" + Program.Version,
+            Left = 146, Top = 14, Width = 80, Height = 18,
+            ForeColor = Color.FromArgb(120, 200, 255),
+            BackColor = Color.Transparent
+        };
+        var subtitle = new Label
+        {
+            Text = "Chrome / CDP bridge  ·  Insert or F8 to toggle",
+            Left = 17, Top = 31, Width = 420, Height = 16,
+            ForeColor = Color.FromArgb(150, 160, 180),
+            BackColor = Color.Transparent
+        };
+        header.Controls.AddRange(new Control[] { titleText, versionText, subtitle });
 
-        var tabs = new TabControl { Left = 8, Top = 34, Width = 444, Height = 526 };
+        var tabs = new TabControl
+        {
+            Left = 8, Top = 60, Width = 444, Height = 508,
+            Font = new Font("Segoe UI", 9.5f),
+            SizeMode = TabSizeMode.Fixed,
+            ItemSize = new Size(100, 28),
+            Padding = new Point(12, 6)
+        };
 
         // ---------------- ESP ----------------
         var espPage = new TabPage("ESP");
@@ -96,30 +128,26 @@ public sealed class SettingsForm : Form
         };
         UpdateFovUi();
 
-        aimPage.Controls.Add(Lbl("Max dist", 14, 138));
-        _maxDist = new NumericUpDown { Minimum = 0, Maximum = 1000, Increment = 5, Value = (decimal)Math.Clamp(BuiltinEsp.MaxDist, 0, 1000), Left = 84, Top = 134, Width = 80 };
-        _maxDist.ValueChanged += (_, _) => BuiltinEsp.MaxDist = (float)_maxDist.Value;
-
-        aimPage.Controls.Add(Lbl("Bone", 14, 172));
-        _bone = new ComboBox { Left = 64, Top = 168, Width = 140, DropDownStyle = ComboBoxStyle.DropDownList };
+        aimPage.Controls.Add(Lbl("Bone", 14, 132));
+        _bone = new ComboBox { Left = 64, Top = 128, Width = 140, DropDownStyle = ComboBoxStyle.DropDownList };
         _bone.Items.AddRange(new object[] { "auto", "head", "neck", "chest", "pelvis", "upperarm", "forearm", "hand", "thigh", "shin", "foot" });
         _bone.SelectedItem = _bone.Items.Contains(BuiltinEsp.AimBone) ? BuiltinEsp.AimBone : "head";
         _bone.SelectedIndexChanged += (_, _) => BuiltinEsp.AimBone = (string)_bone.SelectedItem;
 
-        _fovCircle = Check("Draw FOV circle", 14, 200, BuiltinEsp.AimDrawFov, v => BuiltinEsp.AimDrawFov = v);
-        _visOnly = Check("Visible only (no wall lock)", 14, 226, BuiltinEsp.AimVisibleOnly, v => BuiltinEsp.AimVisibleOnly = v);
+        _fovCircle = Check("Draw FOV circle", 14, 160, BuiltinEsp.AimDrawFov, v => BuiltinEsp.AimDrawFov = v);
+        _visOnly = Check("Visible only (no wall lock)", 14, 186, BuiltinEsp.AimVisibleOnly, v => BuiltinEsp.AimVisibleOnly = v);
 
-        aimPage.Controls.Add(Lbl("Lead", 14, 256));
-        _predict = new TrackBar { Minimum = 0, Maximum = 250, TickFrequency = 5, Value = (int)Math.Clamp(BuiltinEsp.AimPredictMs, 0, 250), Left = 84, Top = 246, Width = 250, Height = 45 };
-        _predictVal = Lbl(((int)BuiltinEsp.AimPredictMs) + "ms", 344, 256);
+        aimPage.Controls.Add(Lbl("Lead", 14, 216));
+        _predict = new TrackBar { Minimum = 0, Maximum = 250, TickFrequency = 5, Value = (int)Math.Clamp(BuiltinEsp.AimPredictMs, 0, 250), Left = 84, Top = 206, Width = 250, Height = 45 };
+        _predictVal = Lbl(((int)BuiltinEsp.AimPredictMs) + "ms", 344, 216);
         _predict.ValueChanged += (_, _) => { BuiltinEsp.AimPredictMs = _predict.Value; _predictVal.Text = _predict.Value + "ms"; };
 
-        aimPage.Controls.Add(Lbl("Track", 14, 288));
-        _track = new TrackBar { Minimum = 0, Maximum = 150, TickFrequency = 5, Value = (int)Math.Clamp(BuiltinEsp.AimTrack * 100f, 0, 150), Left = 84, Top = 278, Width = 250, Height = 45 };
-        _trackVal = Lbl((BuiltinEsp.AimTrack * 100f).ToString("0") + "%", 344, 288);
+        aimPage.Controls.Add(Lbl("Track", 14, 248));
+        _track = new TrackBar { Minimum = 0, Maximum = 150, TickFrequency = 5, Value = (int)Math.Clamp(BuiltinEsp.AimTrack * 100f, 0, 150), Left = 84, Top = 238, Width = 250, Height = 45 };
+        _trackVal = Lbl((BuiltinEsp.AimTrack * 100f).ToString("0") + "%", 344, 248);
         _track.ValueChanged += (_, _) => { BuiltinEsp.AimTrack = _track.Value / 100f; _trackVal.Text = _track.Value + "%"; };
 
-        _holdAim = Check("Hold to aim", 14, 318, BuiltinEsp.AimHold, v =>
+        _holdAim = Check("Hold to aim", 14, 278, BuiltinEsp.AimHold, v =>
         {
             BuiltinEsp.AimHold = v;
             if (_bind != null) _bind.Enabled = v;
@@ -127,14 +155,14 @@ public sealed class SettingsForm : Form
         });
         _bind = new Button
         {
-            Left = 140, Top = 314, Width = 220, Height = 26,
+            Left = 140, Top = 274, Width = 220, Height = 26,
             Text = "Key: " + Program.KeyLabel(BuiltinEsp.AimHoldKey),
             Enabled = BuiltinEsp.AimHold,
             FlatStyle = FlatStyle.System
         };
         _bind.Click += (_, _) => StartCapture();
 
-        var blockGroup = new GroupBox { Text = "Never lock these parts", Left = 14, Top = 350, Width = 346, Height = 146 };
+        var blockGroup = new GroupBox { Text = "Never lock these parts", Left = 14, Top = 310, Width = 346, Height = 156 };
         var parts = new (string key, string label)[]
         {
             ("head", "Head"), ("neck", "Neck"), ("chest", "Chest"), ("pelvis", "Pelvis"),
@@ -162,36 +190,42 @@ public sealed class SettingsForm : Form
 
         aimPage.Controls.AddRange(new Control[]
         {
-            _aim, _smooth, _smoothVal, _fov, _fovMode, _fovVal, _maxDist,
+            _aim, _smooth, _smoothVal, _fov, _fovMode, _fovVal,
             _bone, _fovCircle, _visOnly, _predict, _predictVal, _track, _trackVal,
             _holdAim, _bind, blockGroup
         });
 
         // ---------------- DISPLAY ----------------
-        var displayPage = new TabPage("DISPLAY");
+        var displayPage = new TabPage("DISPLAY") { BackColor = Color.White, Padding = new Padding(10) };
         _overlay = Check("Draw overlay", 14, 16, Program.OverlayVisible, v => Program.SetOverlayVisible(v));
         _crosshair = Check("Draw crosshair", 14, 44, BuiltinEsp.DrawCrosshair, v => BuiltinEsp.DrawCrosshair = v);
-        _status = new Label { Left = 14, Top = 82, Width = 400, Height = 40, ForeColor = Color.FromArgb(70, 70, 70), Text = Program.Status };
+        _statusText = Check("Show status text (top-left)", 14, 72, BuiltinEsp.ShowStatus, v => BuiltinEsp.ShowStatus = v);
+        _status = new Label { Left = 14, Top = 110, Width = 400, Height = 40, ForeColor = Color.FromArgb(70, 70, 70), Text = Program.Status };
         var hint = new Label
         {
-            Left = 14, Top = 130, Width = 400, Height = 120,
-            ForeColor = Color.FromArgb(110, 110, 110),
+            Left = 14, Top = 158, Width = 400, Height = 140,
+            ForeColor = Color.FromArgb(120, 120, 120),
             Text = "Insert / F8  settings window\nF7  overlay on/off\nF9  aim on/off\nF10  panic hide\nEnd  quit\n\nVersion " + Program.Version
         };
-        displayPage.Controls.AddRange(new Control[] { _overlay, _crosshair, _status, hint });
+        displayPage.Controls.AddRange(new Control[] { _overlay, _crosshair, _statusText, _status, hint });
 
         // ---------------- TOOLS ----------------
-        var toolsPage = new TabPage("TOOLS");
+        var toolsPage = new TabPage("TOOLS") { BackColor = Color.White, Padding = new Padding(10) };
         var cAll = Btn("1-Click Clean (cache + fingerprint + profile)", 14, 18);
         cAll.Width = 396; cAll.Height = 34;
         var cleanVal = new Label
         {
-            Left = 14, Top = 60, Width = 400, Height = 90,
+            Left = 14, Top = 60, Width = 400, Height = 110,
             ForeColor = Color.FromArgb(90, 90, 90),
             Text = "Closes the game browser, clears cache, clears the spoofed device/MAC fingerprint, then resets the profile to a fresh identity.\n\nLog: " + Program.LogPath
         };
         cAll.Click += (_, _) => cleanVal.Text = Program.RunClean("all", true);
         toolsPage.Controls.AddRange(new Control[] { cAll, cleanVal });
+
+        espPage.BackColor = Color.White;
+        espPage.Padding = new Padding(10);
+        aimPage.BackColor = Color.White;
+        aimPage.Padding = new Padding(10);
 
         tabs.TabPages.AddRange(new[] { espPage, aimPage, displayPage, toolsPage });
 
@@ -204,14 +238,18 @@ public sealed class SettingsForm : Form
         };
 
         // Buttons
-        var save = Btn("Save", 258, 574); save.Width = 86;
-        var hide = Btn("Close", 350, 574); hide.Width = 46;
-        var exit = Btn("Exit", 402, 574); exit.Width = 46;
+        var save = Btn("Save", 250, 580); save.Width = 94;
+        var hide = Btn("Close", 348, 580); hide.Width = 50;
+        var exit = Btn("Exit", 402, 580); exit.Width = 50;
+        save.BackColor = Color.FromArgb(37, 99, 235);
+        save.ForeColor = Color.White;
+        save.FlatStyle = FlatStyle.Flat;
+        save.FlatAppearance.BorderSize = 0;
         save.Click += (_, _) => { Program.SaveConfig(); Program.Log("settings saved"); };
         hide.Click += (_, _) => Hide();
         exit.Click += (_, _) => Program.RequestExit();
 
-        Controls.AddRange(new Control[] { title, tabs, save, hide, exit });
+        Controls.AddRange(new Control[] { header, tabs, save, hide, exit });
     }
 
     void UpdateFovUi()

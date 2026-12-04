@@ -25,7 +25,7 @@ public static class Program
     static long _lastCenterLog;
 
     public static string Status { get; private set; } = "starting";
-    public const string Version = "0.7.3";
+    public const string Version = "0.8.0";
     public static string ProfileDir { get; private set; } = "";
     public static string LogPath => _logPath;    public static void SetProfileDir(string path) => ProfileDir = path ?? "";
     public static Action BrowserCloser;
@@ -120,6 +120,7 @@ public static class Program
                 ["teamColor"] = BuiltinEsp.TeamColor.ToArgb(),
                 ["aimDrawFov"] = BuiltinEsp.AimDrawFov,
                 ["crosshair"] = BuiltinEsp.DrawCrosshair,
+                ["statusText"] = BuiltinEsp.ShowStatus,
                 ["aimVisibleOnly"] = BuiltinEsp.AimVisibleOnly,
                 ["aimHold"] = BuiltinEsp.AimHold,
                 ["aimHoldKey"] = BuiltinEsp.AimHoldKey,
@@ -282,7 +283,7 @@ public static class Program
         if (Get("aimFovPx") is { } fp && float.TryParse(fp, out var fpf)) BuiltinEsp.AimFovPx = Math.Clamp(fpf, 1, 1400);
         BuiltinEsp.AimFovPx = Math.Clamp(BuiltinEsp.AimFovPx, 1, 1400);
         BuiltinEsp.AimFovDeg = Math.Clamp(BuiltinEsp.AimFovDeg, 1, 180);
-        if (Get("maxDist") is { } md && float.TryParse(md, out var mdf)) BuiltinEsp.MaxDist = mdf;
+        
         if (Get("showBox") is { } sb) BuiltinEsp.ShowBox = Truthy(sb);
         if (Get("showHp") is { } sh) BuiltinEsp.ShowHp = Truthy(sh);
         if (Get("showName") is { } sn) BuiltinEsp.ShowName = Truthy(sn);
@@ -291,6 +292,7 @@ public static class Program
         if (Get("teamColor") is { } tc && int.TryParse(tc, out var tci)) BuiltinEsp.TeamColor = Color.FromArgb(tci);
         if (Get("aimDrawFov") is { } df) BuiltinEsp.AimDrawFov = Truthy(df);
         if (Get("crosshair") is { } ch) BuiltinEsp.DrawCrosshair = Truthy(ch);
+        if (Get("statusText") is { } st) BuiltinEsp.ShowStatus = Truthy(st);
         if (Get("aimVisibleOnly") is { } vo) BuiltinEsp.AimVisibleOnly = Truthy(vo);
         if (Get("aimHold") is { } ah) BuiltinEsp.AimHold = Truthy(ah);
         if (Get("aimHoldKey") is { } hk && !string.IsNullOrWhiteSpace(hk)) BuiltinEsp.AimHoldKey = hk;

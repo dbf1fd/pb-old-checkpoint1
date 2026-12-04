@@ -17,6 +17,7 @@ struct OverlayConfig {
     bool drawFov = true;
     bool drawLock = true;
     bool showCross = true;
+    bool showStatus = true;
 };
 
 class Overlay {
@@ -32,6 +33,7 @@ public:
         _ringHas = has; _ringX = x; _ringY = y; _ringR = rCss;
     }
     void SetCross(bool on) { cfg.showCross = on; }
+    void SetStatusVisible(bool on) { cfg.showStatus = on; }
     void SetStatus(const std::string& s) {
         std::lock_guard<std::mutex> lk(_statusMutex);
         _status = s;
