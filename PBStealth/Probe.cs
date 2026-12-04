@@ -141,21 +141,27 @@ public static class Probe
     /// old in-page aimbot used). Works without pointer lock and without touching
     /// Input events. fovPx is converted to an angular cone from the camera fov.
     /// </summary>
-    public static string AimJs(float fovPx, float smooth) => AimJs(fovPx, smooth, 1f, 16f);
+    public static string AimJs(float fovPx, float smooth) => AimJs(fovPx, smooth, 1f, 16f, false);
+
+    public static string AimJs(float fovPx, float smooth, float dpr, float dtMs) =>
+        AimJs(fovPx, smooth, dpr, dtMs, false);
 
     /// <summary>
     /// Aim in camera-angular space. fovPx is the drawn FOV circle in *physical* px,
     /// so it is divided by dpr before converting to an angular ellipse (x uses the
     /// horizontal fov, y the vertical). Target point is the real Head bone.
+    /// visibleOnly raycasts eye -> head with the game's own Rapier world and skips
+    /// targets behind cover, matching the game's "Aim pre (hitscan)" path.
     /// Returns JSON: {ok,id,sx,sy,dx,dy,dist} so the overlay draws the same point
     /// the game just aimed at, instead of a second independent guess.
     /// </summary>
-    public static string AimJs(float fovPx, float smooth, float dpr, float dtMs)
+    public static string AimJs(float fovPx, float smooth, float dpr, float dtMs, bool visibleOnly)
     {
         string f = fovPx.ToString("0.###", CultureInfo.InvariantCulture);
         string s = smooth.ToString("0.###", CultureInfo.InvariantCulture);
         string d = Math.Max(1f, dpr).ToString("0.###", CultureInfo.InvariantCulture);
         string dt = Math.Clamp(dtMs, 1f, 100f).ToString("0.###", CultureInfo.InvariantCulture);
+        string v = visibleOnly ? "true" : "false";
         return $$"""
 (() => {
   try {
@@ -166,15 +172,16 @@ public static class Probe
       return null;
     }
     const h = findPb(window, 0);
-    if (!h) return 'no-pb';
+    if (!h) return '{"ok":false,"why":"no-pb"}';
     const pb = h.__pb;
-    if (!pb || !pb.player || typeof pb.player.addLook !== 'function') return 'no-addLook';
-    if (!pb.me || pb.me.alive === false) return 'dead';
+    if (!pb || !pb.player || typeof pb.player.addLook !== 'function') return '{"ok":false,"why":"no-addLook"}';
+    if (!pb.me || pb.me.alive === false) return '{"ok":false,"why":"dead"}';
     const cam = pb.camera || pb.player.camera;
-    if (!cam || !cam.matrixWorld) return 'no-cam';
+    if (!cam || !cam.matrixWorld) return '{"ok":false,"why":"no-cam"}';
     const e = cam.matrixWorld.elements;
     const cx = e[12], cy = e[13], cz = e[14];
     const dpr = {{d}} || 1;
+    const visibleOnly = {{v}};
     const vfov = (cam.fov || 70) * Math.PI / 180;
     const halfH = (h.innerHeight || 1) / 2;
     const halfW = (h.innerWidth || 1) / 2;
@@ -214,6 +221,34 @@ public static class Probe
       return [f[0], f[1] + 1.63 * (crouch ? 0.66 : 1), f[2]];
     }
 
+    /* World raycast with the game's own physics (same shape esp.js uses). Returns
+       true = blocked, false = clear, null = no usable ray API in this build. */
+    function blocked(ox, oy, oz, tx, ty, tz) {
+      const R = (pb.R && pb.R.Ray) || (pb.player && pb.player.RAPIER && pb.player.RAPIER.Ray);
+      const world = pb.world || (pb.player && pb.player.world);
+      const dx = tx - ox, dy = ty - oy, dz = tz - oz;
+      const dist = Math.hypot(dx, dy, dz);
+      if (dist < 0.05) return false;
+      const nx = dx / dist, ny = dy / dist, nz = dz / dist;
+      const maxToi = Math.max(0.01, dist - 0.12);
+      if (R && world && typeof world.castRay === 'function') {
+        try {
+          const ray = new R({ x: ox, y: oy, z: oz }, { x: nx, y: ny, z: nz });
+          const hit = world.castRay(ray, maxToi, true, undefined, undefined,
+                                    pb.player && pb.player.collider, undefined, pb.notGlass);
+          return !!hit;
+        } catch (e4) {}
+      }
+      try {
+        const sim = pb.sim || (pb.world && pb.world.sim) || null;
+        if (sim && typeof sim.traceRay === 'function') {
+          const r = sim.traceRay({ x: ox, y: oy, z: oz }, { x: nx, y: ny, z: nz }, maxToi);
+          return !!r;
+        }
+      } catch (e5) {}
+      return null;
+    }
+
     const me = pb.me;
     let list = [];
     try { list = (pb.actors && pb.actors()) || []; } catch (e2) {}
@@ -237,6 +272,7 @@ public static class Probe
       /* elliptical cone: FOV circle is isotropic on screen, so x/y limits differ */
       const n = (dyaw / maxAngH) * (dyaw / maxAngH) + (dpitch / maxAngV) * (dpitch / maxAngV);
       if (n > 1) continue;
+      if (visibleOnly && blocked(cx, cy, cz, t[0], t[1], t[2]) === true) continue;
       if (!best || n < best.n) best = { n: n, dp: dpitch, dy: dyaw, t: t, a: a, d: Math.hypot(dx, dy, dz) };
     }
     if (!best) return JSON.stringify({ ok: false, why: 'no-target' });

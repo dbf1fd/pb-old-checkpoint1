@@ -11,6 +11,10 @@ public static class BuiltinEsp
     public static float AimSmooth = 8f;
     public static float AimFov = 220f;     // physical px from crosshair
     public static float MaxDist = 0f;      // 0 = unlimited
+    public static bool AimDrawFov = true;  // draw the FOV circle
+    public static bool AimVisibleOnly = true; // raycast eye -> bone, skip wall locks
+    public static bool AimHold = false;    // require the hold key
+    public static string AimHoldKey = "None";
     /// <summary>Result of the last AimJs call — the exact point the game aimed at.</summary>
     public static Probe.AimOut LastAim;
 
@@ -79,7 +83,8 @@ public static class BuiltinEsp
 
         if (AimOn)
         {
-            ov.Circle(cx, cy, AimFov, Color.FromArgb(90, 255, 255, 255), 1f);
+            if (AimDrawFov)
+                ov.Circle(cx, cy, AimFov, Color.FromArgb(90, 255, 255, 255), 1f);
             ov.Line(cx - 6, cy, cx + 6, cy, Color.FromArgb(200, 0, 255, 200), 1.2f);
             ov.Line(cx, cy - 6, cx, cy + 6, Color.FromArgb(200, 0, 255, 200), 1.2f);
 

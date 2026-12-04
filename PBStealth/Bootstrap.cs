@@ -81,6 +81,7 @@ internal static class Bootstrap
     {
         var opt = Options.Parse(args);
         Program.SetProfileDir(opt.Profile);
+        Program.LoadConfigFile();
         Program.Log("bootstrap: " + string.Join(' ', args));
 
         if (opt.Clean)
@@ -292,14 +293,14 @@ internal static class Bootstrap
 
             if (store.Get(out FrameData frame, out long seq))
             {
-                if (BuiltinEsp.AimOn && stealth && now - lastAimEval >= 16)
+                if (BuiltinEsp.AimOn && stealth && Program.AimHeldNow() && now - lastAimEval >= 16)
                 {
                     long prevAim = lastAimEval;
                     lastAimEval = now;
                     try
                     {
                         float dt = prevAim == 0 ? 16f : Math.Clamp((float)(now - prevAim), 1f, 100f);
-                        var aimOut = Probe.ParseAim(cdp.Eval(Probe.AimJs(BuiltinEsp.AimFov, BuiltinEsp.AimSmooth, lastDpr, dt), 1500));
+                        var aimOut = Probe.ParseAim(cdp.Eval(Probe.AimJs(BuiltinEsp.AimFov, BuiltinEsp.AimSmooth, lastDpr, dt, BuiltinEsp.AimVisibleOnly), 1500));
                         BuiltinEsp.LastAim = aimOut;
                         if (overlayReady) overlay.Lock(aimOut.Ok, aimOut.Sx ?? 0, aimOut.Sy ?? 0);
                     }
@@ -322,7 +323,7 @@ internal static class Bootstrap
                     if (BrowserLocator.FindGameViewport(frame.W, frame.H, frame.Dpr, out int ox, out int oy, out double scale))
                         overlay.Viewport(ox, oy, scale);
 
-                    overlay.Flags(BuiltinEsp.EspOn, BuiltinEsp.ShowHp, BuiltinEsp.ShowName, BuiltinEsp.ShowDist, true, true);
+                    overlay.Flags(BuiltinEsp.EspOn, BuiltinEsp.ShowHp, BuiltinEsp.ShowName, BuiltinEsp.ShowDist, BuiltinEsp.AimDrawFov, true);
                     overlay.Fov(BuiltinEsp.AimFov);
                     overlay.Status($"v{Program.Version} frames:{frames} fps:{fps} players:{frame.Players.Count} aim:{(BuiltinEsp.AimOn ? "on" : "off")} {(frame.Ok ? "" : frame.Why)}");
                 }

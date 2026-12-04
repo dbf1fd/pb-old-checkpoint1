@@ -125,3 +125,5 @@ Ban เกิดหลังแมตช์ ไม่ใช่ตอนต่อ
 - `976f086` — aim อ่านกระดูกหัวจริง + 1-Click Clean (ใช้เทส, ไม่โดน ณ 23:4x)
 - `d628a66`..`afff444` — bootstrap เดิม (Runtime/console/symbol/SendInput) → โดนแบน
 - `735148e` / tag `v0.5.5` — stealth default, ถอด domain/console/symbol/SendInput
+- `v0.5.6` — Aim UI: FOV circle toggle, FOV 1–1400, hold key, Visible Check
+  (`aim_visible_only` semantics: eye→head raycast, skip blocked; `sim.traceRay` fallback)

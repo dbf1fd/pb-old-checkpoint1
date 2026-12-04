@@ -59,6 +59,20 @@ PBStealth.exe --legacy
 
 Hotkeys: `Insert` overlay · `F8` settings · `F9` aim · `F10` panic · `End` quit.
 
+## Aim options (Settings / F8)
+
+| control | config key | notes |
+|---|---|---|
+| Draw FOV circle | `aimDrawFov` | overlay ring toggle (Insert hides the whole overlay) |
+| FOV | `aimFov` | 1–1400 physical px; slider can go down to 1 |
+| Smooth | `aimSmooth` | 1–30 (6–10 recommended) |
+| Visible only | `aimVisibleOnly` | eye→head raycast with the game's Rapier world; blocked targets are skipped (no wall lock) |
+| Hold to aim | `aimHold` + `aimHoldKey` | keyboard hold key: Shift/Ctrl/Alt/Space/Tab/F/G/V/C/Q/E/X/Z/Mouse4/Mouse5 |
+
+Visible check runs inside `Probe.AimJs`: `world.castRay(eye → Bip01_Head, dist-0.12m)`
+with the player collider excluded; if the build exposes no ray API it falls back to
+`pb.sim.traceRay` and finally treats the target as visible (compat mode).
+
 ## Architecture
 
 ```

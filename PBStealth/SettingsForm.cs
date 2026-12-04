@@ -5,10 +5,11 @@ namespace PBStealth;
 /// <summary>Simple settings window (F8 / tray). Applies live and writes config.json on close.</summary>
 public sealed class SettingsForm : Form
 {
-    CheckBox _esp, _aim, _box, _hp, _name, _dist, _overlay;
+    CheckBox _esp, _aim, _box, _hp, _name, _dist, _overlay, _fovCircle, _visOnly, _holdAim;
     TrackBar _smooth, _fov;
     Label _smoothVal, _fovVal, _status;
     NumericUpDown _maxDist;
+    ComboBox _holdKey;
     Button _enemyColor, _teamColor;
 
     public SettingsForm()
@@ -18,7 +19,7 @@ public sealed class SettingsForm : Form
         StartPosition = FormStartPosition.CenterScreen;
         TopMost = true;
         ShowInTaskbar = true;
-        ClientSize = new Size(382, 664);
+        ClientSize = new Size(382, 776);
         MaximizeBox = false;
         MinimizeBox = false;
 
@@ -44,7 +45,7 @@ public sealed class SettingsForm : Form
         espGroup.Controls.AddRange(new Control[] { _esp, _box, _hp, _name, _dist, _enemyColor, _teamColor });
 
         // Aim
-        var aimGroup = Group("Aim assist", 10, 172, 362, 196);
+        var aimGroup = Group("Aim assist", 10, 172, 362, 292);
         _aim = Check("Enable aim assist", 14, 22, BuiltinEsp.AimOn, v => BuiltinEsp.AimOn = v);
 
         aimGroup.Controls.Add(Lbl("Smooth", 14, 54));
@@ -53,23 +54,46 @@ public sealed class SettingsForm : Form
         _smooth.ValueChanged += (_, _) => { BuiltinEsp.AimSmooth = _smooth.Value; _smoothVal.Text = _smooth.Value.ToString(); };
 
         aimGroup.Controls.Add(Lbl("FOV", 14, 110));
-        _fov = new TrackBar { Minimum = 50, Maximum = 1400, TickFrequency = 50, Value = (int)Math.Clamp(BuiltinEsp.AimFov, 50, 1400), Left = 58, Top = 100, Width = 246, Height = 45 };
+        _fov = new TrackBar { Minimum = 1, Maximum = 1400, TickFrequency = 10, Value = (int)Math.Clamp(BuiltinEsp.AimFov, 1, 1400), Left = 58, Top = 100, Width = 246, Height = 45 };
         _fovVal = Lbl(((int)BuiltinEsp.AimFov).ToString(), 310, 110);
         _fov.ValueChanged += (_, _) => { BuiltinEsp.AimFov = _fov.Value; _fovVal.Text = _fov.Value.ToString(); };
 
         aimGroup.Controls.Add(Lbl("Max dist", 14, 164));
         _maxDist = new NumericUpDown { Minimum = 0, Maximum = 1000, Increment = 5, Value = (decimal)Math.Clamp(BuiltinEsp.MaxDist, 0, 1000), Left = 90, Top = 160, Width = 90 };
         _maxDist.ValueChanged += (_, _) => BuiltinEsp.MaxDist = (float)_maxDist.Value;
-        aimGroup.Controls.AddRange(new Control[] { _aim, _smooth, _smoothVal, _fov, _fovVal, _maxDist });
+
+        _fovCircle = Check("Draw FOV circle", 14, 190, BuiltinEsp.AimDrawFov, v => BuiltinEsp.AimDrawFov = v);
+        _visOnly = Check("Visible only (no wall lock)", 14, 216, BuiltinEsp.AimVisibleOnly, v => BuiltinEsp.AimVisibleOnly = v);
+
+        _holdAim = Check("Hold to aim", 14, 242, BuiltinEsp.AimHold, v =>
+        {
+            BuiltinEsp.AimHold = v;
+            if (_holdKey != null) _holdKey.Enabled = v;
+        });
+        _holdKey = new ComboBox
+        {
+            Left = 130, Top = 238, Width = 120,
+            DropDownStyle = ComboBoxStyle.DropDownList,
+            Enabled = BuiltinEsp.AimHold
+        };
+        _holdKey.Items.AddRange(Program.AimHoldKeys);
+        _holdKey.SelectedItem = Program.AimHoldKeys.Contains(BuiltinEsp.AimHoldKey) ? BuiltinEsp.AimHoldKey : "None";
+        _holdKey.SelectedIndexChanged += (_, _) => BuiltinEsp.AimHoldKey = (string)_holdKey.SelectedItem;
+
+        aimGroup.Controls.AddRange(new Control[]
+        {
+            _aim, _smooth, _smoothVal, _fov, _fovVal, _maxDist,
+            _fovCircle, _visOnly, _holdAim, _holdKey
+        });
 
         // Overlay
-        var uiGroup = Group("Overlay / status", 10, 376, 362, 96);
+        var uiGroup = Group("Overlay / status", 10, 472, 362, 96);
         _overlay = Check("Draw overlay", 14, 22, Program.OverlayVisible, v => Program.SetOverlayVisible(v));
         _status = new Label { Left = 14, Top = 50, Width = 334, Height = 36, ForeColor = Color.FromArgb(60, 60, 60), Text = Program.Status };
         uiGroup.Controls.AddRange(new Control[] { _overlay, _status });
 
         // Cleanup — single click does everything
-        var cleanGroup = Group("Cleanup", 10, 480, 362, 118);
+        var cleanGroup = Group("Cleanup", 10, 576, 362, 118);
         var cAll = Btn("1-Click Clean (cache + fingerprint + profile)", 14, 24);
         cAll.Width = 334; cAll.Height = 34;
         var cleanVal = new Label { Left = 14, Top = 64, Width = 334, Height = 44, ForeColor = Color.FromArgb(60, 60, 60), Text = "Closes the game browser, clears cache, clears the spoofed device/MAC fingerprint, then resets the profile to a fresh identity." };
@@ -77,9 +101,9 @@ public sealed class SettingsForm : Form
         cleanGroup.Controls.AddRange(new Control[] { cAll, cleanVal });
 
         // Buttons
-        var save = Btn("Save", 10, 610);
-        var hide = Btn("Close", 104, 610);
-        var exit = Btn("Exit", 198, 610);
+        var save = Btn("Save", 10, 706);
+        var hide = Btn("Close", 104, 706);
+        var exit = Btn("Exit", 198, 706);
         save.Click += (_, _) => { Program.SaveConfig(); Program.Log("settings saved"); };
         hide.Click += (_, _) => Hide();
         exit.Click += (_, _) => Program.RequestExit();

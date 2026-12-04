@@ -21,9 +21,10 @@ public static class Program
     static bool _exiting;
     static string _lastWinMap;
     static long _lastAimTick;
+    static long _lastAimLog;
 
     public static string Status { get; private set; } = "starting";
-    public const string Version = "0.5.5";
+    public const string Version = "0.5.6";
     public static string ProfileDir { get; private set; } = "";
     public static void SetProfileDir(string path) => ProfileDir = path ?? "";
     public static Action BrowserCloser;
@@ -87,6 +88,10 @@ public static class Program
                 ["showDist"] = BuiltinEsp.ShowDist,
                 ["enemyColor"] = BuiltinEsp.EnemyColor.ToArgb(),
                 ["teamColor"] = BuiltinEsp.TeamColor.ToArgb(),
+                ["aimDrawFov"] = BuiltinEsp.AimDrawFov,
+                ["aimVisibleOnly"] = BuiltinEsp.AimVisibleOnly,
+                ["aimHold"] = BuiltinEsp.AimHold,
+                ["aimHoldKey"] = BuiltinEsp.AimHoldKey,
                 ["overlay"] = _overlay?.DrawEnabled ?? true
             };
             File.WriteAllText(Path.Combine(AppContext.BaseDirectory, "config.json"),
@@ -96,6 +101,78 @@ public static class Program
     }
 
     static bool Truthy(string s) => s == "1" || s.Equals("true", StringComparison.OrdinalIgnoreCase) || s.Equals("yes", StringComparison.OrdinalIgnoreCase);
+
+    public static readonly string[] AimHoldKeys =
+    {
+        "None", "Shift", "Ctrl", "Alt", "Space", "Tab", "F", "G", "V", "C", "Q", "E", "X", "Z", "Mouse4", "Mouse5"
+    };
+
+    public static int VkForAimKey(string key)
+    {
+        switch (key)
+        {
+            case "Shift": return 0x10;
+            case "Ctrl": return 0x11;
+            case "Alt": return 0x12;
+            case "Space": return 0x20;
+            case "Tab": return 0x09;
+            case "Mouse4": return 0x05;
+            case "Mouse5": return 0x06;
+            default:
+                if (key is { Length: 1 }) return char.ToUpperInvariant(key[0]);
+                return 0;
+        }
+    }
+
+    [System.Runtime.InteropServices.DllImport("user32.dll")]
+    static extern short GetAsyncKeyState(int vk);
+
+    public static bool KeyHeld(int vk) => vk != 0 && (GetAsyncKeyState(vk) & 0x8000) != 0;
+
+    /// <summary>True when aim is allowed to run: no hold configured, or the hold key is down.</summary>
+    public static bool AimHeldNow()
+    {
+        if (!BuiltinEsp.AimHold) return true;
+        int vk = VkForAimKey(BuiltinEsp.AimHoldKey);
+        return vk == 0 || KeyHeld(vk);
+    }
+
+    public static void ApplyConfig(JsonElement root)
+    {
+        string Get(string k) =>
+            root.TryGetProperty(k, out var v)
+                ? (v.ValueKind == JsonValueKind.String ? v.GetString() : v.ToString())
+                : null;
+
+        if (Get("esp") is { } esp) BuiltinEsp.EspOn = Truthy(esp);
+        if (Get("aim") is { } aim) BuiltinEsp.AimOn = Truthy(aim);
+        if (Get("aimSmooth") is { } g && float.TryParse(g, out var gf)) BuiltinEsp.AimSmooth = Math.Clamp(gf, 1, 30);
+        if (Get("aimFov") is { } f && float.TryParse(f, out var ff)) BuiltinEsp.AimFov = Math.Clamp(ff, 1, 1400);
+        if (Get("maxDist") is { } md && float.TryParse(md, out var mdf)) BuiltinEsp.MaxDist = mdf;
+        if (Get("showBox") is { } sb) BuiltinEsp.ShowBox = Truthy(sb);
+        if (Get("showHp") is { } sh) BuiltinEsp.ShowHp = Truthy(sh);
+        if (Get("showName") is { } sn) BuiltinEsp.ShowName = Truthy(sn);
+        if (Get("showDist") is { } sd) BuiltinEsp.ShowDist = Truthy(sd);
+        if (Get("enemyColor") is { } ec && int.TryParse(ec, out var eci)) BuiltinEsp.EnemyColor = Color.FromArgb(eci);
+        if (Get("teamColor") is { } tc && int.TryParse(tc, out var tci)) BuiltinEsp.TeamColor = Color.FromArgb(tci);
+        if (Get("aimDrawFov") is { } df) BuiltinEsp.AimDrawFov = Truthy(df);
+        if (Get("aimVisibleOnly") is { } vo) BuiltinEsp.AimVisibleOnly = Truthy(vo);
+        if (Get("aimHold") is { } ah) BuiltinEsp.AimHold = Truthy(ah);
+        if (Get("aimHoldKey") is { } hk && !string.IsNullOrWhiteSpace(hk)) BuiltinEsp.AimHoldKey = hk;
+        BuiltinEsp.AimFov = Math.Clamp(BuiltinEsp.AimFov, 1, 1400);
+    }
+
+    public static void LoadConfigFile()
+    {
+        try
+        {
+            string path = Path.Combine(AppContext.BaseDirectory, "config.json");
+            if (!File.Exists(path)) return;
+            using var doc = JsonDocument.Parse(File.ReadAllText(path));
+            if (doc.RootElement.ValueKind == JsonValueKind.Object) ApplyConfig(doc.RootElement);
+        }
+        catch (Exception e) { Log("config: " + e.Message); }
+    }
 
     public static void CreateTray()
     {
@@ -279,17 +356,7 @@ public static class Program
         ProfileDir = profile;
 
         _config = LoadConfig(Path.Combine(AppContext.BaseDirectory, "config.json"));
-        if (_config.TryGetValue("esp", out var esp)) BuiltinEsp.EspOn = Truthy(esp);
-        if (_config.TryGetValue("aim", out var aim)) BuiltinEsp.AimOn = Truthy(aim);
-        if (_config.TryGetValue("aimSmooth", out var g) && float.TryParse(g, out var gf)) BuiltinEsp.AimSmooth = Math.Clamp(gf, 1, 30);
-        if (_config.TryGetValue("aimFov", out var f) && float.TryParse(f, out var ff)) BuiltinEsp.AimFov = ff;
-        if (_config.TryGetValue("maxDist", out var md) && float.TryParse(md, out var mdf)) BuiltinEsp.MaxDist = mdf;
-        if (_config.TryGetValue("showBox", out var sb)) BuiltinEsp.ShowBox = Truthy(sb);
-        if (_config.TryGetValue("showHp", out var sh)) BuiltinEsp.ShowHp = Truthy(sh);
-        if (_config.TryGetValue("showName", out var sn)) BuiltinEsp.ShowName = Truthy(sn);
-        if (_config.TryGetValue("showDist", out var sd)) BuiltinEsp.ShowDist = Truthy(sd);
-        if (_config.TryGetValue("enemyColor", out var ec) && int.TryParse(ec, out var eci)) BuiltinEsp.EnemyColor = Color.FromArgb(eci);
-        if (_config.TryGetValue("teamColor", out var tc) && int.TryParse(tc, out var tci)) BuiltinEsp.TeamColor = Color.FromArgb(tci);
+        ApplyConfig(JsonSerializer.SerializeToElement(_config));
 
         if (cleanAction != null)
         {
@@ -418,16 +485,21 @@ public static class Program
 
             try
             {
-                if (BuiltinEsp.AimOn && snap.Ok)
+                if (BuiltinEsp.AimOn && snap.Ok && AimHeldNow())
                 {
                     try
                     {
                         long nowMs = Environment.TickCount64;
-                        float dtMs = _lastAimTick == 0 ? 16f : (float)(nowMs - _lastAimTick);
+                        float dtMs = _lastAimTick == 0 ? 16f : Math.Clamp((float)(nowMs - _lastAimTick), 1f, 100f);
                         _lastAimTick = nowMs;
-                        var ar = Probe.ParseAim(eval(Probe.AimJs(BuiltinEsp.AimFov, BuiltinEsp.AimSmooth, snap.Dpr, dtMs)));
+                        var ar = Probe.ParseAim(eval(Probe.AimJs(BuiltinEsp.AimFov, BuiltinEsp.AimSmooth, snap.Dpr, dtMs, BuiltinEsp.AimVisibleOnly)));
                         BuiltinEsp.LastAim = ar;
-                        if (!ar.Ok && ar.Why != "no-target") Log("aim: " + ar.Why);
+                        bool known = ar.Why is "no-target" or "dead" or "no-pb" or "no-addLook" or "no-cam" or "";
+                        if (!ar.Ok && !known && Environment.TickCount64 - _lastAimLog > 5000)
+                        {
+                            _lastAimLog = Environment.TickCount64;
+                            Log("aim: " + ar.Why);
+                        }
                     }
                     catch (Exception e) { Log("aim: " + e.Message); }
                 }
