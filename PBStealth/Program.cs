@@ -24,7 +24,7 @@ public static class Program
     static long _lastAimLog;
 
     public static string Status { get; private set; } = "starting";
-    public const string Version = "0.5.7";
+    public const string Version = "0.5.8";
     public static string ProfileDir { get; private set; } = "";
     public static void SetProfileDir(string path) => ProfileDir = path ?? "";
     public static Action BrowserCloser;
@@ -92,6 +92,8 @@ public static class Program
                 ["aimVisibleOnly"] = BuiltinEsp.AimVisibleOnly,
                 ["aimHold"] = BuiltinEsp.AimHold,
                 ["aimHoldKey"] = BuiltinEsp.AimHoldKey,
+                ["aimBone"] = BuiltinEsp.AimBone,
+                ["aimBlock"] = BuiltinEsp.AimBlock,
                 ["overlay"] = _overlay?.DrawEnabled ?? true
             };
             File.WriteAllText(Path.Combine(AppContext.BaseDirectory, "config.json"),
@@ -121,6 +123,8 @@ public static class Program
             case "Mouse4": return 0x05;
             case "Mouse5": return 0x06;
         }
+        if (key.StartsWith("VK:", StringComparison.OrdinalIgnoreCase) &&
+            int.TryParse(key[3..], out int raw)) return raw;
         if (key.Length >= 2 && (key[0] == 'F' || key[0] == 'f') && int.TryParse(key[1..], out int fn) && fn >= 1 && fn <= 12)
             return 0x70 + (fn - 1);
         if (key is { Length: 1 })
@@ -131,7 +135,7 @@ public static class Program
         return 0;
     }
 
-    /// <summary>Names a captured key, or null when the key is not bindable.</summary>
+    /// <summary>Names a captured key. Unknown keys fall back to VK:nn so every key binds.</summary>
     public static string KeyNameFromVk(int vk)
     {
         if (vk >= 0x70 && vk <= 0x7B) return "F" + (vk - 0x70 + 1);
@@ -144,7 +148,23 @@ public static class Program
         if (vk == 0x06) return "Mouse5";
         if (vk >= 'A' && vk <= 'Z') return ((char)vk).ToString();
         if (vk >= '0' && vk <= '9') return ((char)vk).ToString();
-        return null;
+        return "VK:" + vk;
+    }
+
+    /// <summary>Readable label for a stored bind value.</summary>
+    public static string KeyLabel(string key)
+    {
+        if (string.IsNullOrWhiteSpace(key)) return "None";
+        if (!key.StartsWith("VK:", StringComparison.OrdinalIgnoreCase)) return key;
+        if (!int.TryParse(key[3..], out int vk)) return key;
+        return vk switch
+        {
+            186 => ";", 187 => "=", 188 => ",", 189 => "-", 190 => ".",
+            191 => "/", 192 => "`", 219 => "[", 220 => "\\", 221 => "]", 222 => "'",
+            0x0D => "Enter", 0x1B => "Esc", 0x08 => "Backspace",
+            0x25 => "Left", 0x26 => "Up", 0x27 => "Right", 0x28 => "Down",
+            _ => "VK" + vk,
+        };
     }
 
     [System.Runtime.InteropServices.DllImport("user32.dll")]
@@ -182,6 +202,8 @@ public static class Program
         if (Get("aimVisibleOnly") is { } vo) BuiltinEsp.AimVisibleOnly = Truthy(vo);
         if (Get("aimHold") is { } ah) BuiltinEsp.AimHold = Truthy(ah);
         if (Get("aimHoldKey") is { } hk && !string.IsNullOrWhiteSpace(hk)) BuiltinEsp.AimHoldKey = hk;
+        if (Get("aimBone") is { } ab && !string.IsNullOrWhiteSpace(ab)) BuiltinEsp.AimBone = ab;
+        if (Get("aimBlock") is { } ablk) BuiltinEsp.AimBlock = ablk;
         BuiltinEsp.AimFov = Math.Clamp(BuiltinEsp.AimFov, 1, 1400);
     }
 
@@ -525,7 +547,7 @@ public static class Program
                         float dtMs = _lastAimTick == 0 ? 16f : Math.Clamp((float)(nowMs - _lastAimTick), 1f, 100f);
                         _lastAimTick = nowMs;
                         string prefer = Environment.TickCount64 - BuiltinEsp.AimLockAt < 500 ? BuiltinEsp.AimLockId : "";
-                        var ar = Probe.ParseAim(eval(Probe.AimJs(BuiltinEsp.AimFov, BuiltinEsp.AimSmooth, snap.Dpr, dtMs, BuiltinEsp.AimVisibleOnly, prefer)));
+                        var ar = Probe.ParseAim(eval(Probe.AimJs(BuiltinEsp.AimFov, BuiltinEsp.AimSmooth, snap.Dpr, dtMs, BuiltinEsp.AimVisibleOnly, prefer, BuiltinEsp.AimBone, BuiltinEsp.AimBlock)));
                         BuiltinEsp.LastAim = ar;
                         if (ar.Ok) { BuiltinEsp.AimLockId = ar.Id; BuiltinEsp.AimLockAt = Environment.TickCount64; }
                         else if (!string.IsNullOrEmpty(BuiltinEsp.AimLockId) && Environment.TickCount64 - BuiltinEsp.AimLockAt > 500) BuiltinEsp.AimLockId = "";

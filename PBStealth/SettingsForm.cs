@@ -9,6 +9,8 @@ public sealed class SettingsForm : Form
     TrackBar _smooth, _fov;
     Label _smoothVal, _fovVal, _status;
     NumericUpDown _maxDist;
+    ComboBox _bone;
+    CheckBox[] _blockChecks;
     Button _bind;
     bool _capturing;
     Button _enemyColor, _teamColor;
@@ -20,7 +22,7 @@ public sealed class SettingsForm : Form
         StartPosition = FormStartPosition.CenterScreen;
         TopMost = true;
         ShowInTaskbar = true;
-        ClientSize = new Size(382, 776);
+        ClientSize = new Size(382, 946);
         MaximizeBox = false;
         MinimizeBox = false;
 
@@ -46,7 +48,7 @@ public sealed class SettingsForm : Form
         espGroup.Controls.AddRange(new Control[] { _esp, _box, _hp, _name, _dist, _enemyColor, _teamColor });
 
         // Aim
-        var aimGroup = Group("Aim assist", 10, 172, 362, 292);
+        var aimGroup = Group("Aim assist", 10, 172, 362, 318);
         _aim = Check("Enable aim assist", 14, 22, BuiltinEsp.AimOn, v => BuiltinEsp.AimOn = v);
 
         aimGroup.Controls.Add(Lbl("Smooth", 14, 54));
@@ -75,17 +77,54 @@ public sealed class SettingsForm : Form
         _bind = new Button
         {
             Left = 130, Top = 238, Width = 156, Height = 26,
-            Text = "Key: " + BuiltinEsp.AimHoldKey,
+            Text = "Key: " + Program.KeyLabel(BuiltinEsp.AimHoldKey),
             Enabled = BuiltinEsp.AimHold,
             FlatStyle = FlatStyle.System
         };
         _bind.Click += (_, _) => StartCapture();
 
+        aimGroup.Controls.Add(Lbl("Bone", 14, 272));
+        _bone = new ComboBox
+        {
+            Left = 60, Top = 268, Width = 140,
+            DropDownStyle = ComboBoxStyle.DropDownList
+        };
+        _bone.Items.AddRange(new object[] { "auto", "head", "neck", "chest", "pelvis", "upperarm", "forearm", "hand", "thigh", "shin", "foot" });
+        _bone.SelectedItem = Array.IndexOf(_bone.Items.Cast<object>().ToArray(), BuiltinEsp.AimBone) >= 0 ? BuiltinEsp.AimBone : "head";
+        _bone.SelectedIndexChanged += (_, _) => BuiltinEsp.AimBone = (string)_bone.SelectedItem;
+
         aimGroup.Controls.AddRange(new Control[]
         {
             _aim, _smooth, _smoothVal, _fov, _fovVal, _maxDist,
-            _fovCircle, _visOnly, _holdAim, _bind
+            _fovCircle, _visOnly, _holdAim, _bind, _bone
         });
+
+        // Aim points that must never be locked
+        var pointsGroup = Group("Never lock these parts", 10, 498, 362, 132);
+        var parts = new (string key, string label)[]
+        {
+            ("head", "Head"), ("neck", "Neck"), ("chest", "Chest"), ("pelvis", "Pelvis"),
+            ("upperarm", "UpperArm"), ("forearm", "Forearm"), ("hand", "Hand"),
+            ("thigh", "Thigh"), ("shin", "Shin"), ("foot", "Foot"),
+        };
+        var blocked = new HashSet<string>(
+            (BuiltinEsp.AimBlock ?? "").Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries));
+        _blockChecks = new CheckBox[parts.Length];
+        for (int i = 0; i < parts.Length; i++)
+        {
+            int col = i / 5, row = i % 5;
+            var cb = new CheckBox
+            {
+                Text = parts[i].label,
+                Left = 14 + col * 172,
+                Top = 22 + row * 20,
+                AutoSize = true,
+                Checked = blocked.Contains(parts[i].key)
+            };
+            cb.CheckedChanged += (_, _) => RebuildBlockList();
+            _blockChecks[i] = cb;
+            pointsGroup.Controls.Add(cb);
+        }
 
         KeyPreview = true;
         KeyDown += (_, e) => CaptureKey(e.KeyValue);
@@ -96,13 +135,13 @@ public sealed class SettingsForm : Form
         };
 
         // Overlay
-        var uiGroup = Group("Overlay / status", 10, 472, 362, 96);
+        var uiGroup = Group("Overlay / status", 10, 638, 362, 96);
         _overlay = Check("Draw overlay", 14, 22, Program.OverlayVisible, v => Program.SetOverlayVisible(v));
         _status = new Label { Left = 14, Top = 50, Width = 334, Height = 36, ForeColor = Color.FromArgb(60, 60, 60), Text = Program.Status };
         uiGroup.Controls.AddRange(new Control[] { _overlay, _status });
 
         // Cleanup — single click does everything
-        var cleanGroup = Group("Cleanup", 10, 576, 362, 118);
+        var cleanGroup = Group("Cleanup", 10, 742, 362, 118);
         var cAll = Btn("1-Click Clean (cache + fingerprint + profile)", 14, 24);
         cAll.Width = 334; cAll.Height = 34;
         var cleanVal = new Label { Left = 14, Top = 64, Width = 334, Height = 44, ForeColor = Color.FromArgb(60, 60, 60), Text = "Closes the game browser, clears cache, clears the spoofed device/MAC fingerprint, then resets the profile to a fresh identity." };
@@ -110,14 +149,27 @@ public sealed class SettingsForm : Form
         cleanGroup.Controls.AddRange(new Control[] { cAll, cleanVal });
 
         // Buttons
-        var save = Btn("Save", 10, 706);
-        var hide = Btn("Close", 104, 706);
-        var exit = Btn("Exit", 198, 706);
+        var save = Btn("Save", 10, 872);
+        var hide = Btn("Close", 104, 872);
+        var exit = Btn("Exit", 198, 872);
         save.Click += (_, _) => { Program.SaveConfig(); Program.Log("settings saved"); };
         hide.Click += (_, _) => Hide();
         exit.Click += (_, _) => Program.RequestExit();
 
-        Controls.AddRange(new Control[] { espGroup, aimGroup, uiGroup, cleanGroup, save, hide, exit });
+        Controls.AddRange(new Control[] { espGroup, aimGroup, pointsGroup, uiGroup, cleanGroup, save, hide, exit });
+    }
+
+    void RebuildBlockList()
+    {
+        var parts = new[]
+        {
+            "head", "neck", "chest", "pelvis",
+            "upperarm", "forearm", "hand", "thigh", "shin", "foot"
+        };
+        var on = new List<string>();
+        for (int i = 0; i < _blockChecks.Length && i < parts.Length; i++)
+            if (_blockChecks[i].Checked) on.Add(parts[i]);
+        BuiltinEsp.AimBlock = string.Join(",", on);
     }
 
     void StartCapture()
@@ -132,17 +184,16 @@ public sealed class SettingsForm : Form
     {
         if (!_capturing) return;
         _capturing = false;
-        _bind.Text = "Key: " + BuiltinEsp.AimHoldKey;
+        _bind.Text = "Key: " + Program.KeyLabel(BuiltinEsp.AimHoldKey);
     }
 
     void CaptureKey(int vk)
     {
         if (!_capturing) return;
         string name = Program.KeyNameFromVk(vk);
-        if (name == null) return;
         BuiltinEsp.AimHoldKey = name;
         _capturing = false;
-        _bind.Text = "Key: " + name;
+        _bind.Text = "Key: " + Program.KeyLabel(name);
     }
 
     static GroupBox Group(string text, int x, int y, int w, int h) =>

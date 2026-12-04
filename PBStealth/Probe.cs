@@ -158,17 +158,17 @@ public static class Probe
     /// the game just aimed at, instead of a second independent guess.
     /// </summary>
     public static string AimJs(float fovPx, float smooth, float dpr, float dtMs, bool visibleOnly,
-                               string preferId = null)
+                               string preferId = null, string bone = "head", string blockCsv = "")
     {
         string f = fovPx.ToString("0.###", CultureInfo.InvariantCulture);
         string s = smooth.ToString("0.###", CultureInfo.InvariantCulture);
         string d = Math.Max(1f, dpr).ToString("0.###", CultureInfo.InvariantCulture);
         string dt = Math.Clamp(dtMs, 1f, 100f).ToString("0.###", CultureInfo.InvariantCulture);
         string v = visibleOnly ? "true" : "false";
-        string p = JsonSerializer.Serialize(preferId ?? "", new JsonSerializerOptions
-        {
-            Encoder = System.Text.Encodings.Web.JavaScriptEncoder.UnsafeRelaxedJsonEscaping
-        });
+        var jsonOpts = new JsonSerializerOptions { Encoder = System.Text.Encodings.Web.JavaScriptEncoder.UnsafeRelaxedJsonEscaping };
+        string p = JsonSerializer.Serialize(preferId ?? "", jsonOpts);
+        string bq = JsonSerializer.Serialize(string.IsNullOrWhiteSpace(bone) ? "head" : bone, jsonOpts);
+        string blk = JsonSerializer.Serialize(blockCsv ?? "", jsonOpts);
         return $$"""
 (() => {
   try {
@@ -190,6 +190,8 @@ public static class Probe
     const dpr = {{d}} || 1;
     const visibleOnly = {{v}};
     const prefer = {{p}};
+    const boneMode = {{bq}};
+    const blockSet = new Set(String({{blk}}).split(',').map(x => x.trim()).filter(Boolean));
     const vfov = (cam.fov || 70) * Math.PI / 180;
     const vw = h.innerWidth || 1, vh = h.innerHeight || 1;
     const halfW = vw / 2, halfH = vh / 2;
@@ -218,36 +220,65 @@ public static class Probe
       };
     }
 
-    function headOf(r, a) {
-      if (r) {
-        let b = null;
-        try {
-          if (r.getObjectByName) b = r.getObjectByName('Bip01_Head') || r.getObjectByName('Head');
-          if (!b && r.traverse) r.traverse(function (n) {
-            if (!b && n.isBone === true && /head|skull/i.test(n.name || '')) b = n;
-          });
-        } catch (e3) {}
-        if (b) {
-          try { b.updateWorldMatrix(true, false); } catch (e3) {}
-          const be = b.matrixWorld && b.matrixWorld.elements;
-          if (be && isFinite(be[12]) && isFinite(be[13]) && isFinite(be[14]))
-            return [be[12], be[13], be[14]];
-        }
-      }
-      let f = null;
-      if (r) {
-        try { r.updateWorldMatrix(true, false); const re = r.matrixWorld && r.matrixWorld.elements; if (re) f = [re[12], re[13], re[14]]; } catch (e3) {}
-      }
-      if (!f) {
-        const p2 = a.pos || a.position || a.curFeet || a.visualFeet;
-        if (!p2) return null;
-        f = Array.isArray(p2) ? [p2[0], p2[1], p2[2]] : [p2.x, p2.y, p2.z];
-      }
-      /* game stand height 1.63, crouch scale 0.66 */
+    const PART_BONES = {
+      head: ['Head'],
+      neck: ['Neck'],
+      chest: ['Spine3', 'Spine2', 'Spine', 'Chest'],
+      pelvis: ['Pelvis', 'Hips', 'Root'],
+      upperarm: ['L_UpperArm', 'R_UpperArm'],
+      forearm: ['L_Forearm', 'R_Forearm'],
+      hand: ['L_Hand', 'R_Hand'],
+      thigh: ['L_Thigh', 'R_Thigh'],
+      shin: ['L_Calf', 'R_Calf'],
+      foot: ['L_Foot', 'R_Foot'],
+    };
+    const PART_HEIGHT = {
+      head: 1.63, neck: 1.48, chest: 1.25, pelvis: 0.98,
+      upperarm: 1.35, forearm: 1.12, hand: 0.98,
+      thigh: 0.78, shin: 0.45, foot: 0.12,
+    };
+    const AUTO_ORDER = ['head','neck','chest','pelvis','thigh','shin','foot','upperarm','forearm','hand'];
+
+    function boneWorld(r, name) {
+      if (!r) return null;
+      let b = null;
+      try {
+        if (r.getObjectByName) b = r.getObjectByName('Bip01_' + name) || r.getObjectByName(name);
+        if (!b && r.traverse) r.traverse(function (n) {
+          if (!b && n.isBone === true && (n.name === name || n.name === 'Bip01_' + name)) b = n;
+        });
+      } catch (e3) {}
+      if (!b) return null;
+      try { b.updateWorldMatrix(true, false); } catch (e3) {}
+      const be = b.matrixWorld && b.matrixWorld.elements;
+      if (be && isFinite(be[12]) && isFinite(be[13]) && isFinite(be[14])) return [be[12], be[13], be[14]];
+      return null;
+    }
+    function feetWorld(r, a) {
+      if (r) { try { r.updateWorldMatrix(true, false); const re = r.matrixWorld && r.matrixWorld.elements; if (re) return [re[12], re[13], re[14]]; } catch (e3) {} }
+      const p2 = a.pos || a.position || a.curFeet || a.visualFeet;
+      if (!p2) return null;
+      return Array.isArray(p2) ? [p2[0], p2[1], p2[2]] : [p2.x, p2.y, p2.z];
+    }
+    function partPoints(r, a, part) {
+      const names = PART_BONES[part] || ['Head'];
+      const out = [];
+      for (const nm of names) { const w = boneWorld(r, nm); if (w) out.push(w); }
+      if (out.length) return out;
+      const f = feetWorld(r, a);
+      if (!f) return out;
       let crouch = false;
       try { crouch = !!(a.crouch != null ? a.crouch : (typeof a.isCrouching === 'function' ? a.isCrouching() : false)); } catch (e3) {}
-      return [f[0], f[1] + 1.63 * (crouch ? 0.66 : 1), f[2]];
+      const hh = (PART_HEIGHT[part] != null ? PART_HEIGHT[part] : 1.63) * (crouch ? 0.66 : 1);
+      out.push([f[0], f[1] + hh, f[2]]);
+      return out;
     }
+    function aimParts() {
+      if (boneMode === 'auto') return AUTO_ORDER.filter(p2 => !blockSet.has(p2));
+      if (blockSet.has(boneMode)) return AUTO_ORDER.filter(p2 => !blockSet.has(p2));
+      return [boneMode];
+    }
+    const parts = aimParts();
 
     /* World raycast with the game's own physics (same shape esp.js uses). Returns
        true = blocked, false = clear, null = no usable ray API in this build. */
@@ -286,16 +317,22 @@ public static class Probe
       if (!a || a === me || a.alive === false) continue;
       if (a.team != null && me.team != null && a.team === me.team) continue;
       const r = a.visualRoot || (a.visual && a.visual.root);
-      const t = headOf(r, a);
-      if (!t) continue;
 
-      /* screen-space gate: the same unit as the drawn FOV circle */
-      const sp = proj(t[0], t[1], t[2]);
-      if (!sp) continue;
-      const px = sp.x - halfW, py = sp.y - halfH;
-      const pix2 = px * px + py * py;
-      if (pix2 > R2) continue;
+      /* best bone of this actor inside the circle, in screen pixels */
+      let pick = null;
+      for (const part of parts) {
+        for (const t of partPoints(r, a, part)) {
+          const sp = proj(t[0], t[1], t[2]);
+          if (!sp) continue;
+          const px = sp.x - halfW, py = sp.y - halfH;
+          const pix2 = px * px + py * py;
+          if (pix2 > R2) continue;
+          if (!pick || pix2 < pick.pix2) pick = { pix2: pix2, t: t, part: part };
+        }
+      }
+      if (!pick) continue;
 
+      const t = pick.t;
       const dx = t[0] - cx, dy = t[1] - cy, dz = t[2] - cz;
       const horiz = Math.hypot(dx, dz);
       if (horiz < 0.2) continue;
@@ -304,7 +341,7 @@ public static class Probe
       if (visibleOnly && blocked(cx, cy, cz, t[0], t[1], t[2], dist) === true) continue;
 
       const id = String(a.name || a.nick || a.id || '');
-      const score = Math.sqrt(pix2) * (prefer && id === prefer ? 0.65 : 1.0);
+      const score = Math.sqrt(pick.pix2) * (prefer && id === prefer ? 0.65 : 1.0);
       if (best && score >= best.score) continue;
 
       const tyaw = Math.atan2(-dx, -dz);
@@ -312,7 +349,7 @@ public static class Probe
       let dyaw = tyaw - (pb.player.yaw || 0);
       while (dyaw > Math.PI) dyaw -= 2 * Math.PI;
       while (dyaw < -Math.PI) dyaw += 2 * Math.PI;
-      best = { score: score, dp: tpitch - (pb.player.pitch || 0), dy: dyaw, t: t, id: id, d: dist };
+      best = { score: score, dp: tpitch - (pb.player.pitch || 0), dy: dyaw, t: t, id: id, d: dist, part: pick.part };
     }
     if (!best) return JSON.stringify({ ok: false, why: 'no-target' });
     const rate = 1 - Math.exp(-({{dt}} / 1000) * {{s}} * 5);
@@ -328,6 +365,7 @@ public static class Probe
     return JSON.stringify({
       ok: true,
       id: best.id,
+      part: best.part,
       x: best.t[0], y: best.t[1], z: best.t[2],
       sx: sx, sy: sy, dist: best.d,
       dx: best.dy, dy: best.dp

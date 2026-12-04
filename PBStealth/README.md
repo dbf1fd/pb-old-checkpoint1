@@ -80,7 +80,9 @@ Hotkeys: `Insert` overlay · `F8` settings · `F9` aim · `F10` panic · `End` q
 | FOV | `aimFov` | 1–1400 physical px; slider can go down to 1 |
 | Smooth | `aimSmooth` | 1–30 (6–10 recommended) |
 | Visible only | `aimVisibleOnly` | eye→head raycast with the game's Rapier world; blocked targets are skipped (no wall lock) |
-| Hold to aim | `aimHold` + `aimHoldKey` | click `Key: ...`, then press the key you want (letters, digits, F1–F12, Shift/Ctrl/Alt/Space/Tab, Mouse4/5) |
+| Bone | `aimBone` | `auto` = nearest bone inside the ring; or force head/neck/chest/pelvis/upperarm/forearm/hand/thigh/shin/foot |
+| Never lock | `aimBlock` | csv of parts that must never be picked (checkboxes in Settings) |
+| Hold to aim | `aimHold` + `aimHoldKey` | click `Key: ...`, then press any key (letters, digits, F1–F12, Shift/Ctrl/Alt/Space/Tab, Mouse4/5, and OEM keys like `[ ] { } ; ' / \`) |
 
 FOV circle = lock area exactly: `AimJs` projects each head to screen space and
 compares the pixel distance against the same radius the overlay draws (CSS px =

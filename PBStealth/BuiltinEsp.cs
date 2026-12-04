@@ -15,6 +15,8 @@ public static class BuiltinEsp
     public static bool AimVisibleOnly = true; // raycast eye -> bone, skip wall locks
     public static bool AimHold = false;    // require the hold key
     public static string AimHoldKey = "None";
+    public static string AimBone = "head";      // head|neck|chest|pelvis|upperarm|forearm|hand|thigh|shin|foot|auto
+    public static string AimBlock = "";         // csv of parts never locked
     public static string AimLockId = "";   // preferred target (hysteresis)
     public static long AimLockAt;
     /// <summary>Result of the last AimJs call — the exact point the game aimed at.</summary>
