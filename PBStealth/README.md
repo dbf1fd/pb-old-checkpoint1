@@ -45,6 +45,9 @@ PBStealth.exe --license .\license.dat
 PBStealth.exe --mint-license      # writes license.dat bound to this machine
 PBStealth.exe --strict-license
 
+# wipe cache + fingerprint + profile (add --launch-shootingpoint to relaunch after)
+PBStealth.exe --clean --profile "%TEMP%\pbstealth-profile"
+
 # old pipeline
 PBStealth.exe --legacy
 ```

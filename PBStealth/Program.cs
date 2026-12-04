@@ -25,6 +25,8 @@ public static class Program
     public static string Status { get; private set; } = "starting";
     public static string ProfileDir { get; private set; } = "";
     public static void SetProfileDir(string path) => ProfileDir = path ?? "";
+    public static Action BrowserCloser;
+    public static Process BrowserProcess;
     public static Overlay OverlayForm => _overlay;
     public static bool Exiting => _exiting;
     public static SynchronizationContext UiContext;
@@ -131,10 +133,26 @@ public static class Program
             if (r != DialogResult.Yes) return "cancelled";
         }
 
-        if (action == "all") CloseGameBrowser();
+        if (action == "all")
+        {
+            // Kill the instance we launched, then ask any attached browser to quit.
+            try
+            {
+                if (BrowserProcess != null && !BrowserProcess.HasExited)
+                {
+                    Log("clean: killing launched browser pid " + BrowserProcess.Id);
+                    BrowserProcess.Kill(entireProcessTree: true);
+                    BrowserProcess.WaitForExit(4000);
+                }
+            }
+            catch (Exception e) { Log("clean: kill failed: " + e.Message); }
+
+            try { BrowserCloser?.Invoke(); } catch (Exception e) { Log("clean: browser.close failed: " + e.Message); }
+            Thread.Sleep(1200);
+        }
 
         string msg = Cleaner.Report(action);
-        if (msg.Contains("locked") || msg.Contains("failed"))
+        if (confirm && (msg.Contains("locked") || msg.Contains("failed")))
             MessageBox.Show(msg + "\n\nClose the browser and try again.", "PBStealth clean", MessageBoxButtons.OK, MessageBoxIcon.Warning);
         return msg;
     }
@@ -179,6 +197,7 @@ public static class Program
     [STAThread]
     static void LegacyMain(string[] args)
     {
+        BrowserCloser = CloseGameBrowser;
         Application.SetHighDpiMode(HighDpiMode.PerMonitorV2);
         Application.EnableVisualStyles();
         Application.SetCompatibleTextRenderingDefault(false);

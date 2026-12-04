@@ -117,7 +117,7 @@ internal static class BrowserLocator
         return false;
     }
 
-    public static bool Launch(string exe, int port, string profile, string url, bool mobile, string ua)
+    public static Process Launch(string exe, int port, string profile, string url, bool mobile, string ua)
     {
         Directory.CreateDirectory(profile);
         string mobileUa = string.IsNullOrWhiteSpace(ua)
@@ -131,13 +131,12 @@ internal static class BrowserLocator
             (mobile ? $"--touch-events=enabled --user-agent=\"{mobileUa}\" " : "") +
             $"--new-window \"{url}\"";
 
-        Process.Start(new ProcessStartInfo
+        return Process.Start(new ProcessStartInfo
         {
             FileName = exe,
             Arguments = args,
             UseShellExecute = false
         });
-        return true;
     }
 
     /// <summary>Page target's ws path, e.g. /devtools/page/ABCD.</summary>

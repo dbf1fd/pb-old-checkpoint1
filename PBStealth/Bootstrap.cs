@@ -20,6 +20,7 @@ internal static class Bootstrap
         public bool NoInject;
         public bool StrictLicense;
         public bool MintLicense;
+        public bool Clean;
         public bool OpenSettings;
         public bool Dma;
         public string DmaFile;
@@ -48,6 +49,7 @@ internal static class Bootstrap
                     case "--settings": o.OpenSettings = true; break;
                     case "--strict-license": o.StrictLicense = true; break;
                     case "--mint-license": o.MintLicense = true; break;
+                    case "--clean": o.Clean = true; break;
                     case "--dma": o.Dma = true; break;
                     case "--dma-file": o.DmaFile = Next(); break;
                     case "--license": o.LicensePath = Next(); break;
@@ -74,6 +76,12 @@ internal static class Bootstrap
         var opt = Options.Parse(args);
         Program.SetProfileDir(opt.Profile);
         Program.Log("bootstrap: " + string.Join(' ', args));
+
+        if (opt.Clean)
+        {
+            Program.Log(Program.RunClean("all", false));
+            if (!opt.Launch) return 0;
+        }
         Program.Log("dma: " + (opt.Dma ? "requested" : "off"));
 
         string exeDir = AppContext.BaseDirectory;
@@ -122,7 +130,7 @@ internal static class Bootstrap
                 Program.Log("browser: none found");
                 return 3;
             }
-            BrowserLocator.Launch(browser, port, opt.Profile, opt.Url, opt.Mobile, opt.UserAgent);
+            Program.BrowserProcess = BrowserLocator.Launch(browser, port, opt.Profile, opt.Url, opt.Mobile, opt.UserAgent);
             Program.Log("browser: launched " + browser + " port " + port);
         }
 
@@ -146,6 +154,11 @@ internal static class Bootstrap
             return 6;
         }
         Program.Log("cdp: connected " + wsPath);
+        Program.BrowserCloser = () =>
+        {
+            try { cdp.Call("Browser.close", null, 1500); }
+            catch (Exception e) { Program.Log("browser.close: " + e.Message); }
+        };
 
         var store = new FrameStore();
         var overlay = new NativeOverlay();

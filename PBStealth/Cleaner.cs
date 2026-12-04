@@ -45,12 +45,23 @@ public static class Cleaner
     public static string ResetProfile()
     {
         string p = Program.ProfileDir;
-        if (string.IsNullOrEmpty(p) || !Directory.Exists(p)) return "profile: nothing to delete";
+        if (string.IsNullOrEmpty(p)) return "profile: no profile path";
+        if (!Directory.Exists(p))
+        {
+            try { Directory.CreateDirectory(p); } catch { }
+            return "profile: nothing to delete";
+        }
 
         long freed = SizeOf(p);
-        if (TryDelete(p)) { Directory.CreateDirectory(p); return $"profile reset: {Human(freed)} freed"; }
+        ClearAttributes(p);
+        if (TryDelete(p))
+        {
+            try { Directory.CreateDirectory(p); } catch { }
+            return $"profile reset: {Human(freed)} freed";
+        }
 
         string old = p + ".old-" + DateTime.Now.ToString("yyyyMMdd-HHmmss");
+        ClearAttributes(p);
         try
         {
             Directory.Move(p, old);
@@ -87,14 +98,26 @@ public static class Cleaner
 
     static bool TryDelete(string dir)
     {
-        for (int i = 0; i < 3; i++)
+        for (int i = 0; i < 8; i++)
         {
             try { Directory.Delete(dir, true); return true; }
             catch (DirectoryNotFoundException) { return true; }
-            catch (IOException) { Thread.Sleep(120); }
-            catch (UnauthorizedAccessException) { Thread.Sleep(120); }
+            catch (IOException) { Thread.Sleep(250); }
+            catch (UnauthorizedAccessException) { ClearAttributes(dir); Thread.Sleep(250); }
         }
         return false;
+    }
+
+    static void ClearAttributes(string dir)
+    {
+        try
+        {
+            foreach (var d in Directory.EnumerateDirectories(dir, "*", SearchOption.AllDirectories))
+                try { File.SetAttributes(d, FileAttributes.Directory); } catch { }
+            foreach (var f in Directory.EnumerateFiles(dir, "*", SearchOption.AllDirectories))
+                try { File.SetAttributes(f, FileAttributes.Normal); } catch { }
+        }
+        catch { }
     }
 
     static bool TryNukeFiles(string dir)
