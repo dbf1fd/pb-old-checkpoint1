@@ -25,12 +25,14 @@ public static class Program
     static long _lastCenterLog;
 
     public static string Status { get; private set; } = "starting";
-    public const string Version = "0.8.1";
+    public const string Version = "0.8.2";
     public static string ProfileDir { get; private set; } = "";
     public static string LogPath => _logPath;
     public static string LicenseServer = LicenseClient.DefaultServer;
     public static string LicenseKey = "";
-    public static string LicenseStatus = "not activated";    public static void SetProfileDir(string path) => ProfileDir = path ?? "";
+    public static string LicenseStatus = "not activated";
+    public static bool FeaturesLocked;
+    public static string BrowserPath = "";    public static void SetProfileDir(string path) => ProfileDir = path ?? "";
     public static Action BrowserCloser;
     public static Process BrowserProcess;
     public static Overlay OverlayForm => _overlay;
@@ -126,6 +128,7 @@ public static class Program
                 ["statusText"] = BuiltinEsp.ShowStatus,
                 ["licenseKey"] = LicenseKey,
                 ["licenseServer"] = LicenseServer,
+                ["browserPath"] = BrowserPath,
                 ["aimVisibleOnly"] = BuiltinEsp.AimVisibleOnly,
                 ["aimHold"] = BuiltinEsp.AimHold,
                 ["aimHoldKey"] = BuiltinEsp.AimHoldKey,
@@ -300,6 +303,7 @@ public static class Program
         if (Get("statusText") is { } st) BuiltinEsp.ShowStatus = Truthy(st);
         if (Get("licenseKey") is { } lk) LicenseKey = lk ?? "";
         if (Get("licenseServer") is { } ls && !string.IsNullOrWhiteSpace(ls)) LicenseServer = ls;
+        if (Get("browserPath") is { } bp) BrowserPath = bp ?? "";
         if (Get("aimVisibleOnly") is { } vo) BuiltinEsp.AimVisibleOnly = Truthy(vo);
         if (Get("aimHold") is { } ah) BuiltinEsp.AimHold = Truthy(ah);
         if (Get("aimHoldKey") is { } hk && !string.IsNullOrWhiteSpace(hk)) BuiltinEsp.AimHoldKey = hk;
@@ -339,8 +343,7 @@ public static class Program
 
     /// <summary>Server key when present, else the local license.dat, else trial.</summary>
     public static bool CheckLicense(out string message)
-    {
-        if (!string.IsNullOrWhiteSpace(LicenseKey))
+    {        if (!string.IsNullOrWhiteSpace(LicenseKey))
         {
             var r = LicenseClient.Activate(LicenseServer, LicenseKey);
             LicenseStatus = r.Ok
@@ -360,6 +363,26 @@ public static class Program
         LicenseStatus = "trial (" + err + ")";
         message = LicenseStatus;
         return false;
+    }
+
+    static long _lastLicCheck;
+
+    /// <summary>Re-check the server key every 5 minutes; lock features if it fails.</summary>
+    public static void RevalidateIfDue()
+    {
+        if (string.IsNullOrWhiteSpace(LicenseKey)) return;
+        long now = Environment.TickCount64;
+        if (now - _lastLicCheck < 300_000) return;
+        _lastLicCheck = now;
+        var r = LicenseClient.Activate(LicenseServer, LicenseKey);
+        if (!r.Ok)
+        {
+            FeaturesLocked = true;
+            BuiltinEsp.EspOn = false;
+            BuiltinEsp.AimOn = false;
+            LicenseStatus = r.Reason;
+            Log("license: revalidation failed (" + r.Reason + ") — features locked");
+        }
     }
 
     public static void CreateTray()
@@ -474,6 +497,15 @@ public static class Program
     static void LegacyMain(string[] args)
     {
         BrowserCloser = CloseGameBrowser;
+        LoadConfigFile();
+        if (!CheckLicense(out string licEarly))
+        {
+            FeaturesLocked = true;
+            BuiltinEsp.EspOn = false;
+            BuiltinEsp.AimOn = false;
+            Log("license: locked (" + licEarly + ") — TOOLS → Activate, then restart");
+        }
+        else Log("license: " + licEarly);
         Application.SetHighDpiMode(HighDpiMode.PerMonitorV2);
         Application.EnableVisualStyles();
         Application.SetCompatibleTextRenderingDefault(false);
@@ -524,7 +556,7 @@ public static class Program
 
         string url = "https://shootingpoint.xyz/";
         int port = 9222;
-        string browser = null;
+        string browser = !string.IsNullOrWhiteSpace(BrowserPath) && File.Exists(BrowserPath) ? BrowserPath : null;
         string profile = Path.Combine(Path.GetTempPath(), "pbstealth-profile");
         bool attach = false, noFetch = false, mobile = false, openSettings = false, noNav = false;
         string ua = null;
@@ -554,18 +586,6 @@ public static class Program
 
         _config = LoadConfig(Path.Combine(AppContext.BaseDirectory, "config.json"));
         ApplyConfig(JsonSerializer.SerializeToElement(_config));
-
-        bool licensed = CheckLicense(out string legacyLic);
-        if (!licensed)
-        {
-            if (_config.TryGetValue("strictLicense", out var sl) && Truthy(sl))
-            {
-                Log("license: " + legacyLic);
-                return;
-            }
-            Log("license: trial mode (" + legacyLic + ")");
-        }
-        else Log("license: " + legacyLic);
 
         if (cleanAction != null)
         {
@@ -602,6 +622,7 @@ public static class Program
 
         try
         {
+            if (FeaturesLocked) throw new InvalidOperationException("license required");
             if (!attach)
             {
                 LaunchBrowser(browser, port, profile, mobile, ua);
@@ -661,6 +682,7 @@ public static class Program
         bool inited = false;
         while (!_cts.IsCancellationRequested)
         {
+            RevalidateIfDue();
             Snapshot snap;
             try
             {
@@ -695,7 +717,7 @@ public static class Program
 
             try
             {
-                if (BuiltinEsp.AimOn && snap.Ok && AimHeldNow())
+                if (BuiltinEsp.AimOn && snap.Ok && !Program.FeaturesLocked && AimHeldNow())
                 {
                     try
                     {

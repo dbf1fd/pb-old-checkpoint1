@@ -145,9 +145,27 @@ Server: `https://pb-license-server.l41nzxgen1c3.workers.dev` (client endpoint
 | GUI | TOOLS tab → License key → Activate |
 
 Re-activating on the same machine is idempotent; a different hwid returns
-`hwid_mismatch` until an admin resets the HWID. Without a key the local
-`license.dat` (HMAC) path still works, otherwise the app runs in trial mode
-unless `--strict-license` is set.
+`hwid_mismatch` until an admin resets the HWID. **A valid license is mandatory**:
+without it the app starts locked (overlay shows LICENSE REQUIRED, browser/CDP is
+not started, ESP/aim are off) and opens TOOLS so the key can be entered. Use
+`--allow-trial` only for development. The key is re-checked with the server every
+5 minutes and features lock again if the check fails.
+
+Browser choice: DISPLAY → *Play through* lists every Chromium found on the machine
+(Chrome/Brave/Edge); *Rescan* re-scans. Auto (scan) keeps the built-in search.
+
+### Code protection
+
+```powershell
+cd PBStealth
+.\protect.ps1     # build + Obfuscar: symbol renaming + string hiding
+```
+
+Output: `bin\Release-old-protected\PBStealth.exe`. This raises the effort needed
+to read the IL but is not encryption: a determined attacker can still patch a
+client-side check. Real strength comes from server-side validation (already used)
+and a signed token verified with a public key. Send the ed25519 public key and I
+will add `token_sig_b64` verification; without it the client trusts TLS only.
 
 ## Plugin API
 

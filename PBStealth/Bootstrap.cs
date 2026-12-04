@@ -22,6 +22,7 @@ internal static class Bootstrap
         public bool Domains;
         public bool SendInputAim;
         public bool StrictLicense;
+        public bool AllowTrial;
         public bool MintLicense;
         public bool Clean;
         public bool OpenSettings;
@@ -56,6 +57,7 @@ internal static class Bootstrap
                     case "--sendinput": o.SendInputAim = true; break;
                     case "--settings": o.OpenSettings = true; break;
                     case "--strict-license": o.StrictLicense = true; break;
+                    case "--allow-trial": o.AllowTrial = true; break;
                     case "--mint-license": o.MintLicense = true; break;
                     case "--clean": o.Clean = true; break;
                     case "--dma": o.Dma = true; break;
@@ -109,6 +111,20 @@ internal static class Bootstrap
         }
 
         bool licensed = Program.CheckLicense(out string licMsg);
+        if (!licensed && !opt.AllowTrial)
+        {
+            Program.FeaturesLocked = true;
+            Program.Log("license: locked (" + licMsg + ")");
+            StartUiThread();
+            Program.OpenSettings();
+            MessageBox.Show(
+                "PBStealth ต้องมี license ก่อนใช้งาน\n\n" + licMsg +
+                "\n\nใส่คีย์ในแท็บ TOOLS แล้วกด Activate\nเมื่อ Activate สำเร็จ โปรแกรมจะทำงานต่อเอง",
+                "PBStealth license", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+            while (Program.FeaturesLocked && !Program.Exiting) Thread.Sleep(400);
+            if (Program.Exiting) return 2;
+            licensed = true;
+        }
         if (!licensed)
         {
             if (opt.StrictLicense)
@@ -143,6 +159,8 @@ internal static class Bootstrap
         if (!haveEndpoint && !opt.AttachOnly)
         {
             string browser = opt.BrowserPath;
+            if (string.IsNullOrWhiteSpace(browser) && !string.IsNullOrWhiteSpace(Program.BrowserPath) && File.Exists(Program.BrowserPath))
+                browser = Program.BrowserPath;
             if (browser == null && !BrowserLocator.FindBrowser(out browser))
             {
                 Program.Log("browser: none found");
@@ -244,6 +262,7 @@ internal static class Bootstrap
 
         while (!Program.Exiting)
         {
+            Program.RevalidateIfDue();
             bool keyAim = KeyDown(0x78);      // F9
             bool keyOverlay = KeyDown(0x2D);  // Insert -> settings window
             bool keyPanic = KeyDown(0x79);    // F10
@@ -412,8 +431,12 @@ internal static class Bootstrap
     static bool _loggedParseFail;
     static long _lastAimLog;
 
+    static bool _uiStarted;
+
     static void StartUiThread()
     {
+        if (_uiStarted) return;
+        _uiStarted = true;
         var thread = new Thread(() =>
         {
             var pump = new Form { Text = "pbs-ui", ShowInTaskbar = false, Opacity = 0, Width = 1, Height = 1 };

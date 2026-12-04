@@ -1,0 +1,12 @@
+﻿<?xml version="1.0"?>
+<Obfuscator>
+  <Var name="InPath" value="bin\Release-old\net8.0-windows" />
+  <Var name="OutPath" value="bin\Release-old-protected" />
+  <Var name="ExtraFrameworkFolders" value="C:\Program Files\dotnet\packs\Microsoft.WindowsDesktop.App.Ref\8.0.33\ref\net8.0;C:\Program Files\dotnet\packs\Microsoft.NETCore.App.Ref\8.0.33\ref\net8.0" />
+  <Var name="HideStrings" value="true" />
+  <Var name="KeepPublicApi" value="true" />
+  <Var name="RenameProperties" value="true" />
+  <Var name="RenameEvents" value="true" />
+  <Var name="RenameFields" value="true" />
+  <Module file="$(InPath)\PBStealth.dll" />
+</Obfuscator>

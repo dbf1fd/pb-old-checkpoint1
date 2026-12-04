@@ -200,14 +200,39 @@ public sealed class SettingsForm : Form
         _overlay = Check("Draw overlay", 14, 16, Program.OverlayVisible, v => Program.SetOverlayVisible(v));
         _crosshair = Check("Draw crosshair", 14, 44, BuiltinEsp.DrawCrosshair, v => BuiltinEsp.DrawCrosshair = v);
         _statusText = Check("Show status text (top-left)", 14, 72, BuiltinEsp.ShowStatus, v => BuiltinEsp.ShowStatus = v);
-        _status = new Label { Left = 14, Top = 110, Width = 400, Height = 40, ForeColor = Color.FromArgb(70, 70, 70), Text = Program.Status };
+
+        var browserLabel = new Label { Text = "Play through", Left = 14, Top = 106, Width = 90, Height = 18 };
+        var browserCombo = new ComboBox { Left = 110, Top = 102, Width = 250, DropDownStyle = ComboBoxStyle.DropDownList };
+        var browsers = BrowserLocator.FindAll();
+        browserCombo.Items.Add("Auto (scan)");
+        foreach (var (name, path) in browsers) browserCombo.Items.Add(name + " — " + path);
+        int current = 0;
+        for (int i = 0; i < browsers.Count; i++)
+            if (string.Equals(browsers[i].Path, Program.BrowserPath, StringComparison.OrdinalIgnoreCase)) current = i + 1;
+        browserCombo.SelectedIndex = current;
+        browserCombo.SelectedIndexChanged += (_, _) =>
+        {
+            Program.BrowserPath = browserCombo.SelectedIndex <= 0 ? "" : browsers[browserCombo.SelectedIndex - 1].Path;
+        };
+        var rescan = Btn("Rescan", 366, 100); rescan.Width = 62; rescan.Height = 26;
+        rescan.Click += (_, _) =>
+        {
+            browsers = BrowserLocator.FindAll();
+            browserCombo.Items.Clear();
+            browserCombo.Items.Add("Auto (scan)");
+            foreach (var (name, path) in browsers) browserCombo.Items.Add(name + " — " + path);
+            browserCombo.SelectedIndex = 0;
+            Program.BrowserPath = "";
+        };
+
+        _status = new Label { Left = 14, Top = 146, Width = 400, Height = 40, ForeColor = Color.FromArgb(70, 70, 70), Text = Program.Status };
         var hint = new Label
         {
-            Left = 14, Top = 158, Width = 400, Height = 140,
+            Left = 14, Top = 192, Width = 400, Height = 140,
             ForeColor = Color.FromArgb(120, 120, 120),
             Text = "Insert / F8  settings window\nF7  overlay on/off\nF9  aim on/off\nF10  panic hide\nEnd  quit\n\nVersion " + Program.Version
         };
-        displayPage.Controls.AddRange(new Control[] { _overlay, _crosshair, _statusText, _status, hint });
+        displayPage.Controls.AddRange(new Control[] { _overlay, _crosshair, _statusText, browserLabel, browserCombo, rescan, _status, hint });
 
         // ---------------- TOOLS ----------------
         var toolsPage = new TabPage("TOOLS") { BackColor = Color.White, Padding = new Padding(10) };
@@ -240,9 +265,16 @@ public sealed class SettingsForm : Form
                 BeginInvoke(new Action(() =>
                 {
                     var r = t.Result;
+                    if (r.Ok)
+                    {
+                        Program.FeaturesLocked = false;
+                        BuiltinEsp.EspOn = true;
+                        BuiltinEsp.AimOn = false;
+                    }
                     licInfo.Text = (r.Ok ? "✓ " : "✗ ") + Program.LicenseStatus +
                                    "\n" + (r.ExpiresLocal?.ToString("yyyy-MM-dd HH:mm") ?? "-") +
-                                   "  ·  " + Program.LicenseServer;
+                                   "  ·  " + Program.LicenseServer +
+                                   (r.Ok ? "   (restart เพื่อเริ่มใช้งานเต็ม)" : "");
                 }));
             });
         };

@@ -41,6 +41,11 @@ public static class BuiltinEsp
     public static void Render(IHost host, Snapshot s)
     {
         var ov = host.Overlay;
+        if (Program.FeaturesLocked)
+        {
+            ov.Text(24, 24, "PBStealth — LICENSE REQUIRED (Insert/F8 → TOOLS → Activate)", Color.FromArgb(255, 90, 90, 255), 16);
+            return;
+        }
         if (!s.Ok)
         {
             ov.Text(24, 24, "PBStealth: waiting (" + (s.Why ?? "no state") + ")", Color.FromArgb(220, 255, 200, 60), 14);

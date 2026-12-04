@@ -59,6 +59,23 @@ internal static class BrowserLocator
         return false;
     }
 
+    /// <summary>Every Chromium-family browser found on this machine.</summary>
+    public static List<(string Name, string Path)> FindAll()
+    {
+        var list = new List<(string, string)>();
+        var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        foreach (var c in Candidates)
+        {
+            if (!File.Exists(c) || !seen.Add(c)) continue;
+            string name = c.Contains("chrome", StringComparison.OrdinalIgnoreCase) ? "Chrome"
+                        : c.Contains("brave", StringComparison.OrdinalIgnoreCase) ? "Brave"
+                        : c.Contains("msedge", StringComparison.OrdinalIgnoreCase) ? "Edge"
+                        : Path.GetFileNameWithoutExtension(c);
+            list.Add((name, c));
+        }
+        return list;
+    }
+
     /// <summary>Reads DevToolsActivePort (first line = port) from every known profile root.</summary>
     public static bool TryDevToolsPort(out int port)
     {
