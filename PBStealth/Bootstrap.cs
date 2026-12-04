@@ -314,8 +314,9 @@ internal static class Bootstrap
                         float dt = prevAim == 0 ? 16f : Math.Clamp((float)(now - prevAim), 1f, 50f);
                         string prefer = now - BuiltinEsp.AimLockAt < 500 ? BuiltinEsp.AimLockId : "";
                         double pxPerCss = lastScale > 0.2 ? lastScale : (lastDpr > 0 ? lastDpr : 1);
-                        var aimOut = Probe.ParseAim(cdp.Eval(Probe.AimJs(BuiltinEsp.ActiveFov, BuiltinEsp.AimSmooth, (float)pxPerCss, dt, BuiltinEsp.AimVisibleOnly, prefer, BuiltinEsp.AimBone, BuiltinEsp.AimBlock, BuiltinEsp.AimFovMode, BuiltinEsp.AimBaseFov), 1500));
+                        var aimOut = Probe.ParseAim(cdp.Eval(Probe.AimJs(BuiltinEsp.ActiveFov, BuiltinEsp.AimSmooth, (float)pxPerCss, dt, BuiltinEsp.AimVisibleOnly, prefer, BuiltinEsp.AimBone, BuiltinEsp.AimBlock, BuiltinEsp.AimFovMode, BuiltinEsp.AimBaseFov, (int)BuiltinEsp.AimPredictMs, BuiltinEsp.AimTrack, Program.AimHistoryJson()), 1500));
                         BuiltinEsp.LastAim = aimOut;
+                        Program.AimHistoryUpdate(aimOut.Heads, now);
                         if (aimOut.Ok) { BuiltinEsp.AimLockId = aimOut.Id; BuiltinEsp.AimLockAt = now; }
                         else if (!string.IsNullOrEmpty(BuiltinEsp.AimLockId) && now - BuiltinEsp.AimLockAt > 500) BuiltinEsp.AimLockId = "";
                         if (overlayReady) overlay.Lock(aimOut.Ok, aimOut.Sx ?? 0, aimOut.Sy ?? 0);

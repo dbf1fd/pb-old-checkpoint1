@@ -25,7 +25,7 @@ public static class Program
     static long _lastCenterLog;
 
     public static string Status { get; private set; } = "starting";
-    public const string Version = "0.7.1";
+    public const string Version = "0.7.2";
     public static string ProfileDir { get; private set; } = "";
     public static string LogPath => _logPath;    public static void SetProfileDir(string path) => ProfileDir = path ?? "";
     public static Action BrowserCloser;
@@ -125,6 +125,8 @@ public static class Program
                 ["aimHoldKey"] = BuiltinEsp.AimHoldKey,
                 ["aimBone"] = BuiltinEsp.AimBone,
                 ["aimBlock"] = BuiltinEsp.AimBlock,
+                ["aimPredictMs"] = (int)Math.Round(BuiltinEsp.AimPredictMs),
+                ["aimTrack"] = Math.Round(BuiltinEsp.AimTrack, 2),
                 ["overlay"] = _overlay?.DrawEnabled ?? true
             };
             File.WriteAllText(Path.Combine(AppContext.BaseDirectory, "config.json"),
@@ -211,6 +213,56 @@ public static class Program
         return vk == 0 || KeyHeld(vk);
     }
 
+    static readonly object _aimHistLock = new();
+    static readonly Dictionary<string, List<(long t, float x, float y, float z)>> _aimHist = new();
+
+    public static string AimHistoryJson()
+    {
+        lock (_aimHistLock)
+        {
+            var sb = new System.Text.StringBuilder("{");
+            bool first = true;
+            foreach (var kv in _aimHist)
+            {
+                if (kv.Value.Count == 0) continue;
+                if (!first) sb.Append(',');
+                first = false;
+                sb.Append(JsonSerializer.Serialize(kv.Key)).Append(":[");
+                int start = Math.Max(0, kv.Value.Count - 6);
+                for (int i = start; i < kv.Value.Count; i++)
+                {
+                    if (i > start) sb.Append(',');
+                    var p = kv.Value[i];
+                    sb.Append('[').Append(p.x.ToString("0.###", System.Globalization.CultureInfo.InvariantCulture))
+                      .Append(',').Append(p.y.ToString("0.###", System.Globalization.CultureInfo.InvariantCulture))
+                      .Append(',').Append(p.z.ToString("0.###", System.Globalization.CultureInfo.InvariantCulture)).Append(']');
+                }
+                sb.Append(']');
+            }
+            sb.Append('}');
+            return sb.ToString();
+        }
+    }
+
+    public static void AimHistoryUpdate(Dictionary<string, float[]> heads, long now)
+    {
+        if (heads == null) return;
+        lock (_aimHistLock)
+        {
+            foreach (var kv in heads)
+            {
+                if (!_aimHist.TryGetValue(kv.Key, out var list))
+                {
+                    list = new List<(long, float, float, float)>();
+                    _aimHist[kv.Key] = list;
+                }
+                list.Add((now, kv.Value[0], kv.Value[1], kv.Value[2]));
+                while (list.Count > 8 || (list.Count > 1 && now - list[0].t > 320))
+                    list.RemoveAt(0);
+            }
+        }
+    }
+
     public static void ApplyConfig(JsonElement root)
     {
         string Get(string k) =>
@@ -244,6 +296,8 @@ public static class Program
         if (Get("aimHoldKey") is { } hk && !string.IsNullOrWhiteSpace(hk)) BuiltinEsp.AimHoldKey = hk;
         if (Get("aimBone") is { } ab && !string.IsNullOrWhiteSpace(ab)) BuiltinEsp.AimBone = ab;
         if (Get("aimBlock") is { } ablk) BuiltinEsp.AimBlock = ablk;
+        if (Get("aimPredictMs") is { } ap && float.TryParse(ap, out var apf)) BuiltinEsp.AimPredictMs = Math.Clamp(apf, 0, 250);
+        if (Get("aimTrack") is { } at && float.TryParse(at, out var atf)) BuiltinEsp.AimTrack = Math.Clamp(atf, 0, 1.5f);
         BuiltinEsp.AimFovMode = BuiltinEsp.AimFovMode == "deg" ? "deg" : "px";
     }
 
@@ -590,8 +644,9 @@ public static class Program
                         string prefer = Environment.TickCount64 - BuiltinEsp.AimLockAt < 500 ? BuiltinEsp.AimLockId : "";
                         if (snap.CamFov > 1f && snap.CamFov > BuiltinEsp.AimBaseFov)
                             BuiltinEsp.AimBaseFov = Math.Min(120f, snap.CamFov);
-                        var ar = Probe.ParseAim(eval(Probe.AimJs(BuiltinEsp.ActiveFov, BuiltinEsp.AimSmooth, snap.ScaleX, dtMs, BuiltinEsp.AimVisibleOnly, prefer, BuiltinEsp.AimBone, BuiltinEsp.AimBlock, BuiltinEsp.AimFovMode, BuiltinEsp.AimBaseFov)));
+                        var ar = Probe.ParseAim(eval(Probe.AimJs(BuiltinEsp.ActiveFov, BuiltinEsp.AimSmooth, snap.ScaleX, dtMs, BuiltinEsp.AimVisibleOnly, prefer, BuiltinEsp.AimBone, BuiltinEsp.AimBlock, BuiltinEsp.AimFovMode, BuiltinEsp.AimBaseFov, (int)BuiltinEsp.AimPredictMs, BuiltinEsp.AimTrack, AimHistoryJson())));
                         BuiltinEsp.LastAim = ar;
+                        AimHistoryUpdate(ar.Heads, nowMs);
                         if (ar.Ok) { BuiltinEsp.AimLockId = ar.Id; BuiltinEsp.AimLockAt = Environment.TickCount64; }
                         else if (!string.IsNullOrEmpty(BuiltinEsp.AimLockId) && Environment.TickCount64 - BuiltinEsp.AimLockAt > 500) BuiltinEsp.AimLockId = "";
                         bool known = ar.Why is "no-target" or "dead" or "no-pb" or "no-addLook" or "no-cam" or "";

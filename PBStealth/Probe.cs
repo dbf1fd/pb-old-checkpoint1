@@ -155,7 +155,8 @@ public static class Probe
     /// </summary>
     public static string AimJs(float fovPx, float smooth, float dpr, float dtMs, bool visibleOnly,
                                string preferId = null, string bone = "head", string blockCsv = "",
-                               string fovMode = "px", float baseFov = 0f)
+                               string fovMode = "px", float baseFov = 0f,
+                               int predictMs = 0, float track = 1f, string historyJson = "{}")
     {
         string f = fovPx.ToString("0.###", CultureInfo.InvariantCulture);
         string s = smooth.ToString("0.###", CultureInfo.InvariantCulture);
@@ -168,6 +169,11 @@ public static class Probe
         string blk = JsonSerializer.Serialize(blockCsv ?? "", jsonOpts);
         string fm = JsonSerializer.Serialize(fovMode == "deg" ? "deg" : "px", jsonOpts);
         string bf = Math.Max(0f, baseFov).ToString("0.###", CultureInfo.InvariantCulture);
+        string pmMs = Math.Clamp(predictMs, 0, 250).ToString(CultureInfo.InvariantCulture);
+        string trk = Math.Clamp(track, 0f, 1.5f).ToString("0.##", CultureInfo.InvariantCulture);
+        string hj = string.IsNullOrWhiteSpace(historyJson) || !historyJson.TrimStart().StartsWith("{")
+            ? "{}"
+            : historyJson;
         return $$"""
 (() => {
   try {
@@ -198,6 +204,10 @@ public static class Probe
     const prefer = {{p}};
     const boneMode = {{bq}};
     const blockSet = new Set(String({{blk}}).split(',').map(x => x.trim()).filter(Boolean));
+    const predictMs = {{pmMs}};
+    const trackMul = {{trk}};
+    let histObj = {};
+    try { histObj = {{hj}} || {}; } catch (e0) { histObj = {}; }
     const vw = h.innerWidth || 1, vh = h.innerHeight || 1;
 
     /* project into the real game canvas, not the browser viewport (reference runtime
@@ -328,6 +338,34 @@ public static class Probe
       return [boneMode];
     }
     const parts = aimParts();
+    const stepSec = Math.max(1, {{dt}}) / 1000;
+    function predictPoint(id, cur) {
+      if (!(predictMs > 0)) return cur;
+      const h = histObj && histObj[id];
+      if (!h || !h.length) return cur;
+      const pts = h.slice(-6);
+      pts.push([cur[0], cur[1], cur[2]]);
+      const n = pts.length;
+      if (n < 2) return cur;
+      let st = 0, stt = 0, sx = 0, sy = 0, sz = 0, stx = 0, sty = 0, stz = 0;
+      for (let i = 0; i < n; i++) {
+        const t = i * stepSec, p = pts[i];
+        st += t; stt += t * t; sx += p[0]; sy += p[1]; sz += p[2];
+        stx += t * p[0]; sty += t * p[1]; stz += t * p[2];
+      }
+      const den = n * stt - st * st;
+      if (Math.abs(den) < 1e-9) return cur;
+      let vx = (n * stx - st * sx) / den, vy = (n * sty - st * sy) / den, vz = (n * stz - st * sz) / den;
+      const sp = Math.hypot(vx, vy, vz);
+      const cap = 12;
+      if (sp > cap) { const k = cap / sp; vx *= k; vy *= k; vz *= k; }
+      const lead = (Math.min(250, Math.max(0, predictMs)) / 1000) * Math.max(0, trackMul);
+      let px = cur[0] + vx * lead, py = cur[1] + vy * lead, pz = cur[2] + vz * lead;
+      const ddx = px - cur[0], ddy = py - cur[1], ddz = pz - cur[2];
+      const mag = Math.hypot(ddx, ddy, ddz);
+      if (mag > 2) { const k = 2 / mag; px = cur[0] + ddx * k; py = cur[1] + ddy * k; pz = cur[2] + ddz * k; }
+      return [px, py, pz];
+    }
 
     /* World raycast with the game's own physics (same shape esp.js uses). Returns
        true = blocked, false = clear, null = no usable ray API in this build.
@@ -381,7 +419,9 @@ public static class Probe
     if (!list.length) { try { list = [...(pb.remotes ? pb.remotes.values() : []), ...(pb.bots || [])]; } catch (e2) {} }
     let best = null;
     let inRing = 0, blockedCount = 0;
-    for (const a of list) {
+    const heads = {};
+    for (let ai = 0; ai < list.length; ai++) {
+      const a = list[ai];
       if (!a || a === me || a.alive === false) continue;
       if (a.team != null && me.team != null && a.team === me.team) continue;
       const r = a.visualRoot || (a.visual && a.visual.root);
@@ -399,17 +439,24 @@ public static class Probe
         }
       }
       if (!pick) continue;
+
+      const head = pick.t;
+      const id = String(a.name || a.nick || a.id || ('#' + ai));
+      heads[id] = [head[0], head[1], head[2]];
       inRing++;
 
-      const t = pick.t;
-      const dx = t[0] - cx, dy = t[1] - cy, dz = t[2] - cz;
+      const dx0 = head[0] - cx, dy0 = head[1] - cy, dz0 = head[2] - cz;
+      const horiz0 = Math.hypot(dx0, dz0);
+      if (horiz0 < 0.2) continue;
+      const dist = Math.hypot(dx0, dy0, dz0);
+
+      if (visibleOnly && blocked(cx, cy, cz, head[0], head[1], head[2], dist) === true) { blockedCount++; continue; }
+
+      const tp = predictPoint(id, head);
+      const dx = tp[0] - cx, dy = tp[1] - cy, dz = tp[2] - cz;
       const horiz = Math.hypot(dx, dz);
       if (horiz < 0.2) continue;
-      const dist = Math.hypot(dx, dy, dz);
 
-      if (visibleOnly && blocked(cx, cy, cz, t[0], t[1], t[2], dist) === true) { blockedCount++; continue; }
-
-      const id = String(a.name || a.nick || a.id || '');
       const score = Math.sqrt(pick.pix2) * (prefer && id === prefer ? 0.65 : 1.0);
       if (best && score >= best.score) continue;
 
@@ -418,7 +465,7 @@ public static class Probe
       let dyaw = tyaw - (pb.player.yaw || 0);
       while (dyaw > Math.PI) dyaw -= 2 * Math.PI;
       while (dyaw < -Math.PI) dyaw += 2 * Math.PI;
-      best = { score: score, dp: tpitch - (pb.player.pitch || 0), dy: dyaw, t: t, id: id, d: dist, part: pick.part };
+      best = { score: score, dp: tpitch - (pb.player.pitch || 0), dy: dyaw, t: tp, id: id, d: dist, part: pick.part };
     }
     if (!best) return JSON.stringify({
       ok: false,
@@ -444,6 +491,7 @@ public static class Probe
       x: best.t[0], y: best.t[1], z: best.t[2],
       sx: sx, sy: sy, dist: best.d,
       dx: best.dy, dy: best.dp,
+      heads: heads,
       cx: centerX, cy: centerY, radius: radiusCss, full: fovFull, mode: fovMode, base: baseFov,
       inRing: inRing, blocked: blockedCount,
       psx: psx, psy: psy, vw: vw, vh: vh, rx: rect.x, ry: rect.y, rw: rect.w, rh: rect.h
@@ -471,6 +519,7 @@ public static class Probe
         public int Vw, Vh;
         public float Rx, Ry, Rw, Rh;   // canvas rect (CSS px)
         public int InRing, Blocked;
+        public Dictionary<string, float[]> Heads = new();
     }
 
     /// <summary>Parse AimJs output. Empty/legacy strings ("ok", "no-target") give Ok=false.</summary>
@@ -498,6 +547,17 @@ public static class Probe
             o.Base = F(r, "base");
             o.InRing = I(r, "inRing");
             o.Blocked = I(r, "blocked");
+            if (r.TryGetProperty("heads", out var headsEl) && headsEl.ValueKind == JsonValueKind.Object)
+            {
+                foreach (var hp in headsEl.EnumerateObject())
+                {
+                    if (hp.Value.ValueKind != JsonValueKind.Array || hp.Value.GetArrayLength() != 3) continue;
+                    o.Heads[hp.Name] = new[]
+                    {
+                        hp.Value[0].GetSingle(), hp.Value[1].GetSingle(), hp.Value[2].GetSingle()
+                    };
+                }
+            }
             o.Psx = F(r, "psx"); o.Psy = F(r, "psy");
             o.Vw = I(r, "vw"); o.Vh = I(r, "vh");
             o.Rx = F(r, "rx"); o.Ry = F(r, "ry"); o.Rw = F(r, "rw"); o.Rh = F(r, "rh");

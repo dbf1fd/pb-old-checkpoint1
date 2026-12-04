@@ -6,9 +6,9 @@ namespace PBStealth;
 public sealed class SettingsForm : Form
 {
     CheckBox _esp, _aim, _box, _hp, _name, _dist, _overlay, _crosshair, _fovCircle, _visOnly, _holdAim;
-    TrackBar _smooth, _fov;
+    TrackBar _smooth, _fov, _predict, _track;
     ComboBox _fovMode;
-    Label _smoothVal, _fovVal, _status;
+    Label _smoothVal, _fovVal, _predictVal, _trackVal, _status;
     NumericUpDown _maxDist;
     ComboBox _bone;
     CheckBox[] _blockChecks;
@@ -109,7 +109,17 @@ public sealed class SettingsForm : Form
         _fovCircle = Check("Draw FOV circle", 14, 200, BuiltinEsp.AimDrawFov, v => BuiltinEsp.AimDrawFov = v);
         _visOnly = Check("Visible only (no wall lock)", 14, 226, BuiltinEsp.AimVisibleOnly, v => BuiltinEsp.AimVisibleOnly = v);
 
-        _holdAim = Check("Hold to aim", 14, 254, BuiltinEsp.AimHold, v =>
+        aimPage.Controls.Add(Lbl("Lead", 14, 256));
+        _predict = new TrackBar { Minimum = 0, Maximum = 250, TickFrequency = 5, Value = (int)Math.Clamp(BuiltinEsp.AimPredictMs, 0, 250), Left = 84, Top = 246, Width = 250, Height = 45 };
+        _predictVal = Lbl(((int)BuiltinEsp.AimPredictMs) + "ms", 344, 256);
+        _predict.ValueChanged += (_, _) => { BuiltinEsp.AimPredictMs = _predict.Value; _predictVal.Text = _predict.Value + "ms"; };
+
+        aimPage.Controls.Add(Lbl("Track", 14, 288));
+        _track = new TrackBar { Minimum = 0, Maximum = 150, TickFrequency = 5, Value = (int)Math.Clamp(BuiltinEsp.AimTrack * 100f, 0, 150), Left = 84, Top = 278, Width = 250, Height = 45 };
+        _trackVal = Lbl((BuiltinEsp.AimTrack * 100f).ToString("0") + "%", 344, 288);
+        _track.ValueChanged += (_, _) => { BuiltinEsp.AimTrack = _track.Value / 100f; _trackVal.Text = _track.Value + "%"; };
+
+        _holdAim = Check("Hold to aim", 14, 318, BuiltinEsp.AimHold, v =>
         {
             BuiltinEsp.AimHold = v;
             if (_bind != null) _bind.Enabled = v;
@@ -117,14 +127,14 @@ public sealed class SettingsForm : Form
         });
         _bind = new Button
         {
-            Left = 140, Top = 250, Width = 220, Height = 26,
+            Left = 140, Top = 314, Width = 220, Height = 26,
             Text = "Key: " + Program.KeyLabel(BuiltinEsp.AimHoldKey),
             Enabled = BuiltinEsp.AimHold,
             FlatStyle = FlatStyle.System
         };
         _bind.Click += (_, _) => StartCapture();
 
-        var blockGroup = new GroupBox { Text = "Never lock these parts", Left = 14, Top = 288, Width = 346, Height = 158 };
+        var blockGroup = new GroupBox { Text = "Never lock these parts", Left = 14, Top = 350, Width = 346, Height = 146 };
         var parts = new (string key, string label)[]
         {
             ("head", "Head"), ("neck", "Neck"), ("chest", "Chest"), ("pelvis", "Pelvis"),
@@ -153,7 +163,8 @@ public sealed class SettingsForm : Form
         aimPage.Controls.AddRange(new Control[]
         {
             _aim, _smooth, _smoothVal, _fov, _fovMode, _fovVal, _maxDist,
-            _bone, _fovCircle, _visOnly, _holdAim, _bind, blockGroup
+            _bone, _fovCircle, _visOnly, _predict, _predictVal, _track, _trackVal,
+            _holdAim, _bind, blockGroup
         });
 
         // ---------------- DISPLAY ----------------

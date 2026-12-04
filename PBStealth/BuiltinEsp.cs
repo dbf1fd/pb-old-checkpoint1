@@ -21,6 +21,8 @@ public static class BuiltinEsp
     public static bool AimVisibleOnly = true; // raycast eye -> bone, skip wall locks
     public static bool AimHold = false;    // require the hold key
     public static string AimHoldKey = "None";
+    public static float AimPredictMs = 30f;
+    public static float AimTrack = 1.0f;
     public static string AimBone = "head";      // head|neck|chest|pelvis|upperarm|forearm|hand|thigh|shin|foot|auto
     public static string AimBlock = "";         // csv of parts never locked
     public static string AimLockId = "";   // preferred target (hysteresis)
