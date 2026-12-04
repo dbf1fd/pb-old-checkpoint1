@@ -206,7 +206,7 @@ internal static class Bootstrap
             {
                 overlayReady = true;
                 overlay.Flags(BuiltinEsp.EspOn, BuiltinEsp.ShowHp, BuiltinEsp.ShowName, BuiltinEsp.ShowDist, true, true);
-                overlay.Fov(BuiltinEsp.AimFov);
+                overlay.Fov(BuiltinEsp.AimFovPx);
                 Program.Log("overlay: pbs_overlay.dll ready");
             }
             else Program.Log("overlay: " + ovErr);
@@ -288,6 +288,8 @@ internal static class Bootstrap
                     if (!string.IsNullOrEmpty(json) && FrameData.TryParse(json, out FrameData probeFrame))
                     {
                         lastDpr = probeFrame.Dpr > 0 ? probeFrame.Dpr : 1f;
+                        if (probeFrame.CamFov > 1f && probeFrame.CamFov > BuiltinEsp.AimBaseFov)
+                            BuiltinEsp.AimBaseFov = Math.Min(120f, probeFrame.CamFov);
                         store.Set(probeFrame);
                         overlay.Frame(json);
                     }
@@ -312,7 +314,7 @@ internal static class Bootstrap
                         float dt = prevAim == 0 ? 16f : Math.Clamp((float)(now - prevAim), 1f, 100f);
                         string prefer = now - BuiltinEsp.AimLockAt < 500 ? BuiltinEsp.AimLockId : "";
                         double pxPerCss = lastScale > 0.2 ? lastScale : (lastDpr > 0 ? lastDpr : 1);
-                        var aimOut = Probe.ParseAim(cdp.Eval(Probe.AimJs(BuiltinEsp.AimFov, BuiltinEsp.AimSmooth, (float)pxPerCss, dt, BuiltinEsp.AimVisibleOnly, prefer, BuiltinEsp.AimBone, BuiltinEsp.AimBlock), 1500));
+                        var aimOut = Probe.ParseAim(cdp.Eval(Probe.AimJs(BuiltinEsp.ActiveFov, BuiltinEsp.AimSmooth, (float)pxPerCss, dt, BuiltinEsp.AimVisibleOnly, prefer, BuiltinEsp.AimBone, BuiltinEsp.AimBlock, BuiltinEsp.AimFovMode, BuiltinEsp.AimBaseFov), 1500));
                         BuiltinEsp.LastAim = aimOut;
                         if (aimOut.Ok) { BuiltinEsp.AimLockId = aimOut.Id; BuiltinEsp.AimLockAt = now; }
                         else if (!string.IsNullOrEmpty(BuiltinEsp.AimLockId) && now - BuiltinEsp.AimLockAt > 500) BuiltinEsp.AimLockId = "";
@@ -341,8 +343,8 @@ internal static class Bootstrap
                 {
                     overlay.Flags(BuiltinEsp.EspOn, BuiltinEsp.ShowHp, BuiltinEsp.ShowName, BuiltinEsp.ShowDist, BuiltinEsp.AimDrawFov, true);
                     overlay.Crosshair(BuiltinEsp.DrawCrosshair);
-                    overlay.Fov(BuiltinEsp.AimFov);
-                    if (BuiltinEsp.LastAim is { Cx: { } acx, Cy: { } acy, Radius: { } ar })
+                    overlay.Fov(BuiltinEsp.AimFovPx);
+                    if (BuiltinEsp.LastAim is { Full: false, Cx: { } acx, Cy: { } acy, Radius: { } ar })
                         overlay.AimRing(true, acx, acy, ar);
                     else overlay.AimRing(false, 0, 0, 0);
                     overlay.Status($"v{Program.Version} frames:{frames} fps:{fps} players:{frame.Players.Count} aim:{(BuiltinEsp.AimOn ? "on" : "off")} {(frame.Ok ? "" : frame.Why)}");

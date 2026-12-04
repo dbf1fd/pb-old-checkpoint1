@@ -7,6 +7,7 @@ public sealed class SettingsForm : Form
 {
     CheckBox _esp, _aim, _box, _hp, _name, _dist, _overlay, _crosshair, _fovCircle, _visOnly, _holdAim;
     TrackBar _smooth, _fov;
+    ComboBox _fovMode;
     Label _smoothVal, _fovVal, _status;
     NumericUpDown _maxDist;
     ComboBox _bone;
@@ -66,9 +67,34 @@ public sealed class SettingsForm : Form
         _smooth.ValueChanged += (_, _) => { BuiltinEsp.AimSmooth = _smooth.Value; _smoothVal.Text = _smooth.Value.ToString(); };
 
         aimPage.Controls.Add(Lbl("FOV", 14, 94));
-        _fov = new TrackBar { Minimum = 1, Maximum = 1400, TickFrequency = 20, Value = (int)Math.Clamp(BuiltinEsp.AimFov, 1, 1400), Left = 74, Top = 84, Width = 280, Height = 45 };
-        _fovVal = Lbl(((int)BuiltinEsp.AimFov).ToString(), 364, 94);
-        _fov.ValueChanged += (_, _) => { BuiltinEsp.AimFov = _fov.Value; _fovVal.Text = _fov.Value.ToString(); };
+        _fovMode = new ComboBox
+        {
+            Left = 64, Top = 88, Width = 100,
+            DropDownStyle = ComboBoxStyle.DropDownList
+        };
+        _fovMode.Items.AddRange(new object[] { "Degrees", "Pixels" });
+        _fovMode.SelectedIndex = BuiltinEsp.AimFovMode == "px" ? 1 : 0;
+        _fov = new TrackBar { Left = 174, Top = 84, Width = 180, Height = 45 };
+        _fovVal = Lbl("", 364, 94);
+        _fov.ValueChanged += (_, _) =>
+        {
+            if (BuiltinEsp.AimFovMode == "deg")
+            {
+                BuiltinEsp.AimFovDeg = _fov.Value;
+                _fovVal.Text = _fov.Value + "°";
+            }
+            else
+            {
+                BuiltinEsp.AimFovPx = _fov.Value;
+                _fovVal.Text = _fov.Value + "px";
+            }
+        };
+        _fovMode.SelectedIndexChanged += (_, _) =>
+        {
+            BuiltinEsp.AimFovMode = _fovMode.SelectedIndex == 1 ? "px" : "deg";
+            UpdateFovUi();
+        };
+        UpdateFovUi();
 
         aimPage.Controls.Add(Lbl("Max dist", 14, 138));
         _maxDist = new NumericUpDown { Minimum = 0, Maximum = 1000, Increment = 5, Value = (decimal)Math.Clamp(BuiltinEsp.MaxDist, 0, 1000), Left = 84, Top = 134, Width = 80 };
@@ -126,7 +152,7 @@ public sealed class SettingsForm : Form
 
         aimPage.Controls.AddRange(new Control[]
         {
-            _aim, _smooth, _smoothVal, _fov, _fovVal, _maxDist,
+            _aim, _smooth, _smoothVal, _fov, _fovMode, _fovVal, _maxDist,
             _bone, _fovCircle, _visOnly, _holdAim, _bind, blockGroup
         });
 
@@ -175,6 +201,27 @@ public sealed class SettingsForm : Form
         exit.Click += (_, _) => Program.RequestExit();
 
         Controls.AddRange(new Control[] { title, tabs, save, hide, exit });
+    }
+
+    void UpdateFovUi()
+    {
+        if (_fov == null) return;
+        if (BuiltinEsp.AimFovMode == "deg")
+        {
+            _fov.Minimum = 1;
+            _fov.Maximum = 180;
+            _fov.TickFrequency = 5;
+            _fov.Value = (int)Math.Clamp(BuiltinEsp.AimFovDeg, 1, 180);
+            _fovVal.Text = _fov.Value + "°";
+        }
+        else
+        {
+            _fov.Minimum = 1;
+            _fov.Maximum = 1400;
+            _fov.TickFrequency = 20;
+            _fov.Value = (int)Math.Clamp(BuiltinEsp.AimFovPx, 1, 1400);
+            _fovVal.Text = _fov.Value + "px";
+        }
     }
 
     void RebuildBlockList()

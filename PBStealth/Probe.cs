@@ -120,7 +120,7 @@ public static class Probe
     const o = originOf(host);
     const dpr = host.devicePixelRatio || 1;
     return JSON.stringify({
-      ok: true, w: w, h: h, dpr: dpr, ox: o.x, oy: o.y,
+      ok: true, w: w, h: h, dpr: dpr, cf: (cam && cam.fov) || 0, ox: o.x, oy: o.y,
       me: me ? {
         hp: (me.hp == null ? null : me.hp),
         mx: (me.maxHp == null ? null : me.maxHp),
@@ -154,7 +154,8 @@ public static class Probe
     /// and skips cover. Returns the exact point and centre the gate used.
     /// </summary>
     public static string AimJs(float fovPx, float smooth, float dpr, float dtMs, bool visibleOnly,
-                               string preferId = null, string bone = "head", string blockCsv = "")
+                               string preferId = null, string bone = "head", string blockCsv = "",
+                               string fovMode = "px", float baseFov = 0f)
     {
         string f = fovPx.ToString("0.###", CultureInfo.InvariantCulture);
         string s = smooth.ToString("0.###", CultureInfo.InvariantCulture);
@@ -165,6 +166,8 @@ public static class Probe
         string p = JsonSerializer.Serialize(preferId ?? "", jsonOpts);
         string bq = JsonSerializer.Serialize(string.IsNullOrWhiteSpace(bone) ? "head" : bone, jsonOpts);
         string blk = JsonSerializer.Serialize(blockCsv ?? "", jsonOpts);
+        string fm = JsonSerializer.Serialize(fovMode == "deg" ? "deg" : "px", jsonOpts);
+        string bf = Math.Max(0f, baseFov).ToString("0.###", CultureInfo.InvariantCulture);
         return $$"""
 (() => {
   try {
@@ -218,8 +221,20 @@ public static class Probe
     } catch (e7) {}
     const centerX = rect.x + rect.w / 2, centerY = rect.y + rect.h / 2;
 
-    const fovCss = {{f}} / dpr;                       /* physical px -> CSS px */
-    const R2 = fovCss * fovCss;
+    const fovCss = {{f}};/* raw setting: deg or physical px */
+    const fovMode = {{fm}};
+    const baseFov = {{bf}};
+    const fovFull = fovMode === 'deg' ? fovCss >= 175 : false;
+    let radiusCss;
+    if (fovMode === 'deg') {
+      const deg = Math.max(0.1, Math.min(179, fovCss)) * Math.PI / 180;
+      const base = ((baseFov > 1 ? baseFov : (cam.fov || 70))) * Math.PI / 180;
+      radiusCss = Math.tan(deg / 2) / Math.tan(base / 2) * (rect.h / 2);
+      if (fovFull) radiusCss = Math.hypot(rect.w, rect.h);
+    } else {
+      radiusCss = fovCss / dpr;
+    }
+    const R2 = radiusCss * radiusCss;
 
     const pe = cam.projectionMatrix && cam.projectionMatrix.elements;
     const ve = cam.matrixWorldInverse && cam.matrixWorldInverse.elements;
@@ -409,7 +424,7 @@ public static class Probe
       ok: false,
       why: (inRing > 0 && blockedCount >= inRing) ? 'blocked' : 'no-target',
       inRing: inRing, blocked: blockedCount,
-      cx: centerX, cy: centerY, radius: fovCss,
+      cx: centerX, cy: centerY, radius: radiusCss, full: fovFull, mode: fovMode, base: baseFov,
       psx: psx, psy: psy, vw: vw, vh: vh, rx: rect.x, ry: rect.y, rw: rect.w, rh: rect.h
     });
     const rate = 1 - Math.exp(-({{dt}} / 1000) * {{s}} * 5);
@@ -429,7 +444,7 @@ public static class Probe
       x: best.t[0], y: best.t[1], z: best.t[2],
       sx: sx, sy: sy, dist: best.d,
       dx: best.dy, dy: best.dp,
-      cx: centerX, cy: centerY, radius: fovCss,
+      cx: centerX, cy: centerY, radius: radiusCss, full: fovFull, mode: fovMode, base: baseFov,
       inRing: inRing, blocked: blockedCount,
       psx: psx, psy: psy, vw: vw, vh: vh, rx: rect.x, ry: rect.y, rw: rect.w, rh: rect.h
     });
@@ -449,6 +464,9 @@ public static class Probe
         public float X, Y, Z, Dist;
         public float? Sx, Sy;   // game CSS px of the point we aimed at
         public float? Cx, Cy, Radius;  // centre/radius the gate used (CSS px)
+        public bool Full;
+        public string Mode = "px";
+        public float Base;
         public float Psx, Psy;         // |m00|, |m11|
         public int Vw, Vh;
         public float Rx, Ry, Rw, Rh;   // canvas rect (CSS px)
@@ -475,6 +493,9 @@ public static class Probe
             o.X = F(r, "x"); o.Y = F(r, "y"); o.Z = F(r, "z"); o.Dist = F(r, "dist");
             o.Sx = FN(r, "sx"); o.Sy = FN(r, "sy");
             o.Cx = FN(r, "cx"); o.Cy = FN(r, "cy"); o.Radius = FN(r, "radius");
+            o.Full = r.TryGetProperty("full", out var fullEl) && fullEl.ValueKind == JsonValueKind.True;
+            o.Mode = r.TryGetProperty("mode", out var modeEl) && modeEl.ValueKind == JsonValueKind.String ? modeEl.GetString() : "px";
+            o.Base = F(r, "base");
             o.InRing = I(r, "inRing");
             o.Blocked = I(r, "blocked");
             o.Psx = F(r, "psx"); o.Psy = F(r, "psy");
@@ -501,6 +522,7 @@ public static class Probe
             s.W = I(r, "w");
             s.H = I(r, "h");
             s.Dpr = F(r, "dpr", 1f);
+            s.CamFov = F(r, "cf", 0f);
             s.Ox = F(r, "ox", 0f);
             s.Oy = F(r, "oy", 0f);
             s.ScaleX = s.Dpr;

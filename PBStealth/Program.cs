@@ -25,7 +25,7 @@ public static class Program
     static long _lastCenterLog;
 
     public static string Status { get; private set; } = "starting";
-    public const string Version = "0.6.1";
+    public const string Version = "0.7.0";
     public static string ProfileDir { get; private set; } = "";
     public static string LogPath => _logPath;    public static void SetProfileDir(string path) => ProfileDir = path ?? "";
     public static Action BrowserCloser;
@@ -107,7 +107,10 @@ public static class Program
                 ["esp"] = BuiltinEsp.EspOn,
                 ["aim"] = BuiltinEsp.AimOn,
                 ["aimSmooth"] = Math.Round(BuiltinEsp.AimSmooth, 1),
-                ["aimFov"] = (int)Math.Round(BuiltinEsp.AimFov),
+                ["aimFov"] = (int)Math.Round(BuiltinEsp.ActiveFov),
+                ["aimFovMode"] = BuiltinEsp.AimFovMode,
+                ["aimFovDeg"] = Math.Round(BuiltinEsp.AimFovDeg, 1),
+                ["aimFovPx"] = (int)Math.Round(BuiltinEsp.AimFovPx),
                 ["maxDist"] = (int)Math.Round(BuiltinEsp.MaxDist),
                 ["showBox"] = BuiltinEsp.ShowBox,
                 ["showHp"] = BuiltinEsp.ShowHp,
@@ -218,7 +221,15 @@ public static class Program
         if (Get("esp") is { } esp) BuiltinEsp.EspOn = Truthy(esp);
         if (Get("aim") is { } aim) BuiltinEsp.AimOn = Truthy(aim);
         if (Get("aimSmooth") is { } g && float.TryParse(g, out var gf)) BuiltinEsp.AimSmooth = Math.Clamp(gf, 1, 30);
-        if (Get("aimFov") is { } f && float.TryParse(f, out var ff)) BuiltinEsp.AimFov = Math.Clamp(ff, 1, 1400);
+        if (Get("aimFov") is { } f && float.TryParse(f, out var ff))
+        {
+            if (Get("aimFovMode") == null) { BuiltinEsp.AimFovMode = "px"; BuiltinEsp.AimFovPx = Math.Clamp(ff, 1, 1400); }
+        }
+        if (Get("aimFovMode") is { } fm && (fm == "deg" || fm == "px")) BuiltinEsp.AimFovMode = fm;
+        if (Get("aimFovDeg") is { } fd && float.TryParse(fd, out var fdf)) BuiltinEsp.AimFovDeg = Math.Clamp(fdf, 1, 180);
+        if (Get("aimFovPx") is { } fp && float.TryParse(fp, out var fpf)) BuiltinEsp.AimFovPx = Math.Clamp(fpf, 1, 1400);
+        BuiltinEsp.AimFovPx = Math.Clamp(BuiltinEsp.AimFovPx, 1, 1400);
+        BuiltinEsp.AimFovDeg = Math.Clamp(BuiltinEsp.AimFovDeg, 1, 180);
         if (Get("maxDist") is { } md && float.TryParse(md, out var mdf)) BuiltinEsp.MaxDist = mdf;
         if (Get("showBox") is { } sb) BuiltinEsp.ShowBox = Truthy(sb);
         if (Get("showHp") is { } sh) BuiltinEsp.ShowHp = Truthy(sh);
@@ -233,7 +244,7 @@ public static class Program
         if (Get("aimHoldKey") is { } hk && !string.IsNullOrWhiteSpace(hk)) BuiltinEsp.AimHoldKey = hk;
         if (Get("aimBone") is { } ab && !string.IsNullOrWhiteSpace(ab)) BuiltinEsp.AimBone = ab;
         if (Get("aimBlock") is { } ablk) BuiltinEsp.AimBlock = ablk;
-        BuiltinEsp.AimFov = Math.Clamp(BuiltinEsp.AimFov, 1, 1400);
+        BuiltinEsp.AimFovMode = BuiltinEsp.AimFovMode == "deg" ? "deg" : "px";
     }
 
     public static void LoadConfigFile()
@@ -577,7 +588,9 @@ public static class Program
                         float dtMs = _lastAimTick == 0 ? 16f : Math.Clamp((float)(nowMs - _lastAimTick), 1f, 100f);
                         _lastAimTick = nowMs;
                         string prefer = Environment.TickCount64 - BuiltinEsp.AimLockAt < 500 ? BuiltinEsp.AimLockId : "";
-                        var ar = Probe.ParseAim(eval(Probe.AimJs(BuiltinEsp.AimFov, BuiltinEsp.AimSmooth, snap.ScaleX, dtMs, BuiltinEsp.AimVisibleOnly, prefer, BuiltinEsp.AimBone, BuiltinEsp.AimBlock)));
+                        if (snap.CamFov > 1f && snap.CamFov > BuiltinEsp.AimBaseFov)
+                            BuiltinEsp.AimBaseFov = Math.Min(120f, snap.CamFov);
+                        var ar = Probe.ParseAim(eval(Probe.AimJs(BuiltinEsp.ActiveFov, BuiltinEsp.AimSmooth, snap.ScaleX, dtMs, BuiltinEsp.AimVisibleOnly, prefer, BuiltinEsp.AimBone, BuiltinEsp.AimBlock, BuiltinEsp.AimFovMode, BuiltinEsp.AimBaseFov)));
                         BuiltinEsp.LastAim = ar;
                         if (ar.Ok) { BuiltinEsp.AimLockId = ar.Id; BuiltinEsp.AimLockAt = Environment.TickCount64; }
                         else if (!string.IsNullOrEmpty(BuiltinEsp.AimLockId) && Environment.TickCount64 - BuiltinEsp.AimLockAt > 500) BuiltinEsp.AimLockId = "";

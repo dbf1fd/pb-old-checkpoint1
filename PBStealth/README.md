@@ -78,7 +78,7 @@ Hotkeys: `Insert`/`F8` settings window · `F7` overlay · `F9` aim · `F10` pani
 |---|---|---|
 | Draw FOV circle | `aimDrawFov` | overlay ring toggle (Insert hides the whole overlay) |
 | Draw crosshair | `crosshair` | centre cross drawn on the overlay |
-| FOV | `aimFov` | 1–1400 physical px; slider can go down to 1 |
+| FOV | `aimFovMode` + `aimFovDeg` / `aimFovPx` | `Degrees` (1–180, esp.js-style: pixel radius = tan(fov/2)/tan(baseFov/2)·H/2, 180 = full screen, no ring) or `Pixels` (1–1400 physical px) |
 | Smooth | `aimSmooth` | 1–30 (6–10 recommended) |
 | Visible only | `aimVisibleOnly` | eye→head raycast with the game's Rapier world; blocked targets are skipped (no wall lock) |
 | Bone | `aimBone` | `auto` = nearest bone inside the ring; or force head/neck/chest/pelvis/upperarm/forearm/hand/thigh/shin/foot |

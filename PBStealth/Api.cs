@@ -48,6 +48,7 @@ public sealed class Snapshot
     public int W { get; set; }
     public int H { get; set; }
     public float Dpr { get; set; } = 1f;
+    public float CamFov { get; set; }
     /// <summary>Physical screen origin of the game viewport (physical px).</summary>
     public float Ox { get; set; }
     public float Oy { get; set; }

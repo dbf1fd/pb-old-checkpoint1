@@ -29,6 +29,7 @@ internal sealed class FrameData
     public string Why = "waiting";
     public int W, H;
     public float Dpr = 1;
+    public float CamFov;
     public bool MeAlive;
     public int? MeTeam;
     public int? MeHp;
@@ -49,6 +50,7 @@ internal sealed class FrameData
             frame.W = GetInt(r, "w") ?? 0;
             frame.H = GetInt(r, "h") ?? 0;
             frame.Dpr = GetFloat(r, "dpr") ?? 1;
+            frame.CamFov = GetFloat(r, "cf") ?? 0;
 
             if (r.TryGetProperty("me", out var me) && me.ValueKind == JsonValueKind.Object)
             {

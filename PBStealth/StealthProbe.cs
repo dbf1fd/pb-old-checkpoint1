@@ -118,7 +118,7 @@ internal static class StealthProbe
 
     return JSON.stringify({
       ok: true, why: "", ts: Date.now(),
-      w: w, h: h, dpr: host.devicePixelRatio || 1,
+      w: w, h: h, dpr: host.devicePixelRatio || 1, cf: (cam && cam.fov) || 0,
       me: me ? {
         hp: me.hp == null ? null : me.hp,
         team: me.team == null ? null : me.team,

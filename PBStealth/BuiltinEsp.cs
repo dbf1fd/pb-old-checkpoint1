@@ -10,6 +10,11 @@ public static class BuiltinEsp
     public static bool AimOn = false;
     public static float AimSmooth = 8f;
     public static float AimFov = 220f;     // physical px from crosshair
+    public static string AimFovMode = "deg";   // "deg" | "px"
+    public static float AimFovDeg = 8f;        // esp.js-style angular radius (1..180)
+    public static float AimFovPx = 220f;
+    public static float AimBaseFov = 0f;       // max camera fov seen (unscoped)
+    public static float ActiveFov => AimFovMode == "px" ? AimFovPx : AimFovDeg;
     public static float MaxDist = 0f;      // 0 = unlimited
     public static bool AimDrawFov = true;  // draw the FOV circle
     public static bool DrawCrosshair = true; // centre crosshair
@@ -92,8 +97,10 @@ public static class BuiltinEsp
             float axc = aim?.Cx is float acx ? s.Sx(acx) : cx;
             float ayc = aim?.Cy is float acy ? s.Sy(acy) : cy;
 
-            if (AimDrawFov)
-                ov.Circle(axc, ayc, AimFov, Color.FromArgb(90, 255, 255, 255), 1f);
+            bool full = aim?.Full ?? false;
+            float rad = aim?.Radius is float rr && !full ? rr * (float)s.ScaleX : AimFovPx;
+            if (AimDrawFov && !full)
+                ov.Circle(axc, ayc, Math.Max(1f, rad), Color.FromArgb(90, 255, 255, 255), 1f);
             if (DrawCrosshair)
             {
                 ov.Line(axc - 6, ayc, axc + 6, ayc, Color.FromArgb(200, 0, 255, 200), 1.2f);
