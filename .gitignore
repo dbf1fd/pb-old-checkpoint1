@@ -27,3 +27,9 @@ dump/artifacts/
 .vs/
 .idea/
 *.swp
+
+# native
+native/build/
+native/third_party/
+wait.txt
+/shootingpoint_runtime.exe

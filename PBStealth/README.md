@@ -1,64 +1,85 @@
 # PBStealth
 
-External overlay + input + CDP state reader for the PB web client. No content
-script, no DOM canvas, no page globals: the game page is never modified by our
-own code. The only in-page change is the guard's host-flag const rewritten
-inside the network response (digest-neutral), so the game exposes its own
-`window.__pb` for reading.
+Chromium → CDP → in-page reader → ImGui overlay, with the game page never touched
+by our own DOM code. Two pipelines exist:
+
+- **default (bootstrap)** — WinHTTP WebSocket CDP, single JS payload keyed by
+  `Symbol.for(...)`, frame ingest from `Runtime.consoleAPICalled`, ImGui + D3D11 +
+  DirectComposition overlay from `pbs_overlay.dll`.
+- **--legacy** — the original .NET `ClientWebSocket` + `Runtime.evaluate` per-frame
+  probe and GDI+ `UpdateLayeredWindow` overlay (kept while the new path matures).
 
 ## Build
 
 ```powershell
-cd C:\Users\YoruDekD\Documents\PB-old\PBStealth
+# overlay helper first (MSVC + CMake)
+native\build.ps1
+
+# then the managed app; build.ps1 copies pbs_overlay.dll next to the exe
+cd PBStealth
 .\build.ps1
 ```
 
-Output: `bin\Release\net8.0-windows\PBStealth.exe`
+Output: `PBStealth\bin\Release\net8.0-windows\PBStealth.exe`
 
 ## Run
 
 ```powershell
-# launches Chrome with a fresh debug profile, arms guard fetch-patch, navigates
-.\bin\Release\net8.0-windows\PBStealth.exe
+# launch Chromium, arm CDP, inject the reader, start the overlay
+PBStealth.exe
 
-# custom browser / port / url
-PBStealth.exe --browser "C:\Program Files\BraveSoftware\Brave-Browser\Application\brave.exe" --port 9222 --url https://shootingpoint.xyz/
+# reuse an already-running Chromium (DevToolsActivePort or port scan 9222-9232)
+PBStealth.exe --chrome
 
-# attach to an already-open browser started with --remote-debugging-port=9222
-PBStealth.exe --attach --no-fetch
+# attach without launching anything
+PBStealth.exe --attach --port 9222
 
-# mobile UA spoof
-PBStealth.exe --mobile
+# explicit launch target + mobile UA
+PBStealth.exe --launch-shootingpoint --mobile
+
+# optional DMA backend (vmm.dll)
+PBStealth.exe --dma --dma-file "C:\tools\vmm.dll"
+
+# licensing (trial unless --strict-license)
+PBStealth.exe --license .\license.dat
+PBStealth.exe --mint-license      # writes license.dat bound to this machine
+PBStealth.exe --strict-license
+
+# old pipeline
+PBStealth.exe --legacy
 ```
 
-Hotkeys (global): `Insert` overlay on/off · `F8` settings window · `F9` aim assist · `F10` panic (hide all) · `End` quit
-Tray icon: double-click or right-click for Settings / toggles / Exit.
+Hotkeys: `Insert` overlay · `F9` aim · `F10` panic · `End` quit.
 
-## What it does
+## Architecture
 
-- **CDP client** — raw WebSocket, only `Runtime.evaluate`, `Fetch.*`, `Page.navigate`.
-  No `Runtime.enable`, no `Debugger.enable`, no `Page.enable`.
-- **GuardPatcher** — intercepts `*pb-guard-*.js*` at Response stage and applies
-  two digest-neutral source edits: the host-flag const initializer -> `!0`, and
-  `__pb.*|` inserted into the `GLOBAL_ALLOW` regex so the debug globals the
-  host flag exposes are not counted as unknown globals. Every function body
-  stays byte-identical, so the 9097 attest digest matches the shipped build.
-  The guard's own `fetch()` integrity checks (XHR) receive the original bytes.
-- **Overlay** — `WS_EX_LAYERED|WS_EX_TRANSPARENT|WS_EX_TOPMOST|WS_EX_NOACTIVATE`,
-  ARGB bitmap blitted with `UpdateLayeredWindow`. Nothing in the DOM.
-  The game viewport's screen rect is read from the browser's
-  `Chrome_RenderWidgetHostHWND` child (`WindowMap`), not from
-  `window.screenX/Y` — Chrome reports `screenY=1` even when the toolbar puts
-  the page at y=81, which shifted the overlay by ~80 px in windowed mode.
-- **Input** — `SendInput` for plugin/tool use (`isTrusted == true`). Built-in
-  aim assist uses the game's own `player.addLook(pitch, yaw)` (angular, works
-  without pointer lock), not pixel mouse movement.
-- **Projection** — mirrors the game's nametag math: `pb.camera` world matrix +
-  `visualRoot.position` (local), head at +1.8, viewport = innerWidth/Height.
-- **Plugins** — `plugins\*.dll` implementing `PBStealth.Api.IPlugin`.
-- **Settings GUI** — `F8` or the tray icon opens a small window for ESP toggles,
-  colors, aim gain/FOV/max distance and overlay. Changes apply live and are
-  written to `config.json` on close.
+```
+Bootstrap (args: --chrome --dma --dma-file --launch-shootingpoint --license)
+  → BrowserLocator   known paths, DevToolsActivePort, port scan 9222-9232
+  → CDP client       WinHTTP WebSocket: Runtime.enable/evaluate/callFunctionOn/
+                     queryObjects, Target.setAutoAttach, executionContext tracking
+  → Reader payload   one JS block, state under Symbol.for("sffx.state"),
+                     Symbol.for("sffx.frame"), Symbol.for("pb.pmap.stream")
+  → Frame ingest     console.debug("sffx.frame", json) → Runtime.consoleAPICalled
+  → Overlay          pbs_overlay.dll: ImGui + D3D11/DXGI + DComp,
+                     WDA_EXCLUDEFROMCAPTURE, click-through, topmost
+  → Input            SendInput (OS-level, isTrusted == true)
+  → DMA (optional)   vmm.dll / VMMDLL_Initialize / VMMDLL_MemReadEx
+```
+
+Nothing is written on `window`; the page sees only the symbol-keyed object your
+own reader created.
+
+## Legacy notes
+
+- **GuardPatcher** — intercepts `*pb-guard-*.js*` at the Response stage and
+  applies two digest-neutral source edits: host-flag const → `!0`, and
+  `__pb.*|` inserted into `GLOBAL_ALLOW`. Function bodies stay byte-identical so
+  the attest digest still matches.
+- **WindowMap** — viewport screen rect from `Chrome_RenderWidgetHostHWND`
+  (Chrome reports `screenY=1` even when the toolbar puts the page at y≈81).
+- **Projection** — probe mirrors nametags: camera world matrix + visualRoot world
+  translation, head from the real `Bip01_Head` bone (1.63/0.66 fallback).
 
 ## Plugin API
 
@@ -79,18 +100,16 @@ public sealed class MyPlugin : IPlugin {
 }
 ```
 
-Overlay coordinates are **physical screen pixels**. Convert game viewport coords
-with `snapshot.Sx()/Sy()`.
+Overlay coordinates are **physical screen pixels**; plugins run on the legacy
+pipeline. The new overlay is driven by `pbs_overlay.dll` with game-viewport CSS
+coordinates.
 
 ## Notes / limits
 
-- `window.__pb` exists only because GuardPatcher forces the host flag. If the
-  guard is not intercepted (`--no-fetch`/attach) and the page is on the live
-  host, state reads return `no-pb`.
-- The probe reads `pb.me`, `pb.player.camera`, `pb.actors()` / `pb.remotes` /
-  `pb.bots`. If a future build renames them, adjust `Probe.Js`.
-- Do not enable `Debugger`/`Runtime` domains. The guard's `debugger` probe reads
-  0 ms only when the debugger domain is off.
-- Recoil: aim assist does not change recoil. Do not zero vertical recoil 100%
-  for long automatic bursts (server-side `recoil-tamper` check, >60% of 12+
-  shots under 0.8°).
+- `window.__pb` only exists because GuardPatcher forces the host flag; with
+  `--attach` on the live host the reader reports `no-pb`.
+- The reader reads `pb.me`, `pb.camera`, `pb.actors()` / `pb.remotes` / `pb.bots`.
+  If a build renames them, adjust `ReaderPayload.cs` and `Probe.cs` together.
+- Do not enable `Debugger`. The guard's `debugger` probe must stay at 0 ms.
+- Recoil: aim assist does not touch recoil. Do not zero vertical recoil 100% for
+  long bursts (server-side `recoil-tamper` check).

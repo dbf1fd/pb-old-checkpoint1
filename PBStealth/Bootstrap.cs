@@ -1,0 +1,342 @@
+using System.Diagnostics;
+
+namespace PBStealth;
+
+/// <summary>
+/// New default entry point: Chromium → WinHTTP WebSocket CDP → single in-page
+/// reader → frame ingest → ImGui/D3D11 overlay → SendInput aim. Old GDI pipeline
+/// stays available with --legacy.
+/// </summary>
+internal static class Bootstrap
+{
+    sealed class Options
+    {
+        public bool UseChrome;          // --chrome: reuse an existing DevTools endpoint when present
+        public bool AttachOnly;         // --attach: never launch
+        public bool Launch;             // --launch-shootingpoint
+        public bool Mobile;
+        public bool NoOverlay;
+        public bool NoInject;
+        public bool StrictLicense;
+        public bool MintLicense;
+        public bool Dma;
+        public string DmaFile;
+        public string LicensePath;
+        public string BrowserPath;
+        public string Profile = Path.Combine(Path.GetTempPath(), "pbstealth-profile");
+        public string Url = "https://shootingpoint.xyz/";
+        public string UserAgent;
+        public int Port = 9222;
+
+        public static Options Parse(string[] args)
+        {
+            var o = new Options();
+            for (int i = 0; i < args.Length; i++)
+            {
+                string a = args[i];
+                string Next() => i + 1 < args.Length ? args[++i] : null;
+                switch (a)
+                {
+                    case "--chrome": o.UseChrome = true; break;
+                    case "--attach": o.AttachOnly = true; break;
+                    case "--launch-shootingpoint": o.Launch = true; break;
+                    case "--mobile": o.Mobile = true; break;
+                    case "--no-overlay": o.NoOverlay = true; break;
+                    case "--no-inject": o.NoInject = true; break;
+                    case "--strict-license": o.StrictLicense = true; break;
+                    case "--mint-license": o.MintLicense = true; break;
+                    case "--dma": o.Dma = true; break;
+                    case "--dma-file": o.DmaFile = Next(); break;
+                    case "--license": o.LicensePath = Next(); break;
+                    case "--browser": o.BrowserPath = Next(); break;
+                    case "--profile": o.Profile = Next() ?? o.Profile; break;
+                    case "--url": o.Url = Next() ?? o.Url; break;
+                    case "--ua": o.UserAgent = Next(); break;
+                    case "--port": if (int.TryParse(Next(), out int p)) o.Port = p; break;
+                    default:
+                        if (a.StartsWith("--port=", StringComparison.Ordinal) &&
+                            int.TryParse(a[7..], out int pe)) o.Port = pe;
+                        else if (a.StartsWith("--license=", StringComparison.Ordinal)) o.LicensePath = a[10..];
+                        else if (a.StartsWith("--dma-file=", StringComparison.Ordinal)) o.DmaFile = a[11..];
+                        break;
+                }
+            }
+            if (o.Launch && o.AttachOnly) o.AttachOnly = false;
+            return o;
+        }
+    }
+
+    public static int Run(string[] args)
+    {
+        var opt = Options.Parse(args);
+        Program.Log("bootstrap: " + string.Join(' ', args));
+        Program.Log("dma: " + (opt.Dma ? "requested" : "off"));
+
+        string exeDir = AppContext.BaseDirectory;
+        string licensePath = opt.LicensePath ?? Path.Combine(exeDir, "license.dat");
+
+        if (opt.MintLicense)
+        {
+            bool minted = LicenseGate.Mint(licensePath, out string mintErr);
+            Program.Log("mint-license: " + (minted ? "ok" : mintErr));
+            return minted ? 0 : 1;
+        }
+
+        if (!LicenseGate.Verify(licensePath, out string licErr))
+        {
+            if (opt.StrictLicense)
+            {
+                Program.Log("license: " + licErr);
+                return 2;
+            }
+            Program.Log("license: trial mode (" + licErr + ")");
+        }
+        else Program.Log("license: ok (" + LicenseGate.MachineId() + ")");
+
+        var dma = new DmaBackend();
+        if (opt.Dma)
+        {
+            dma.Load(opt.DmaFile);
+            Program.Log(dma.Status);
+        }
+
+        int port = opt.Port;
+        bool haveEndpoint = false;
+
+        if (opt.UseChrome)
+        {
+            if (BrowserLocator.TryDevToolsPort(out int found)) { port = found; haveEndpoint = true; }
+            else if ((port = BrowserLocator.ScanPorts()) != 0) haveEndpoint = true;
+            Program.Log(haveEndpoint ? "chrome: attached to port " + port : "chrome: no DevTools endpoint found");
+        }
+
+        if (!haveEndpoint && !opt.AttachOnly)
+        {
+            string browser = opt.BrowserPath;
+            if (browser == null && !BrowserLocator.FindBrowser(out browser))
+            {
+                Program.Log("browser: none found");
+                return 3;
+            }
+            BrowserLocator.Launch(browser, port, opt.Profile, opt.Url, opt.Mobile, opt.UserAgent);
+            Program.Log("browser: launched " + browser + " port " + port);
+        }
+
+        if (!BrowserLocator.WaitForPort(port, 20000))
+        {
+            Program.Log("cdp: port " + port + " never opened");
+            return 4;
+        }
+
+        if (!BrowserLocator.PageWsPath(port, out string wsPath, out string wsErr))
+        {
+            Program.Log("cdp: " + wsErr);
+            return 5;
+        }
+
+        var cdp = new CdpSession();
+        cdp.Log += m => Program.Log(m);
+        if (!cdp.Connect("127.0.0.1", port, wsPath, out string connErr))
+        {
+            Program.Log("cdp: " + connErr);
+            return 6;
+        }
+        Program.Log("cdp: connected " + wsPath);
+
+        var store = new FrameStore();
+        var overlay = new NativeOverlay();
+        bool overlayReady = false;
+
+        cdp.Event += ev => OnCdpEvent(cdp, ev, store, overlay);
+
+        try
+        {
+            cdp.EnableAutoAttach();
+            cdp.Call("Runtime.enable", null, 3000);
+            cdp.Call("Page.enable", null, 3000);
+        }
+        catch (Exception e) { Program.Log("cdp enable: " + e.Message); }
+
+        if (!opt.NoInject)
+        {
+            try { Program.Log("inject: " + cdp.Eval(ReaderPayload.Js, 4000)); }
+            catch (Exception e) { Program.Log("inject: " + e.Message); }
+        }
+
+        if (!opt.NoOverlay)
+        {
+            if (overlay.Load(out string ovErr) && overlay.Start())
+            {
+                overlayReady = true;
+                overlay.Flags(BuiltinEsp.EspOn, BuiltinEsp.ShowHp, BuiltinEsp.ShowName, BuiltinEsp.ShowDist, true, true);
+                overlay.Fov(BuiltinEsp.AimFov);
+                Program.Log("overlay: pbs_overlay.dll ready");
+            }
+            else Program.Log("overlay: " + ovErr);
+        }
+
+        var input = new NativeInput();
+        long lastAimTick = 0;
+        int frames = 0, fps = 0;
+        long fpsAt = Environment.TickCount64;
+        int fpsBase = 0;
+        long lastFrameLog = Environment.TickCount64;
+        double carryX = 0, carryY = 0;
+        bool overlayVisible = true;
+        bool lastKeyAim = false, lastKeyOverlay = false, lastKeyPanic = false, lastKeyQuit = false;
+
+        while (true)
+        {
+            bool keyAim = KeyDown(0x78);      // F9
+            bool keyOverlay = KeyDown(0x2D);  // Insert
+            bool keyPanic = KeyDown(0x79);    // F10
+            bool keyQuit = KeyDown(0x23);     // End
+
+            if (keyAim && !lastKeyAim)
+            {
+                BuiltinEsp.AimOn = !BuiltinEsp.AimOn;
+                SetPageAim(cdp, BuiltinEsp.AimOn);
+                Program.Log("aim " + (BuiltinEsp.AimOn ? "ON" : "OFF"));
+            }
+            if (keyOverlay && !lastKeyOverlay)
+            {
+                overlayVisible = !overlayVisible;
+                overlay.Show(overlayVisible);
+                Program.Log("overlay " + (overlayVisible ? "ON" : "OFF"));
+            }
+            if (keyPanic && !lastKeyPanic)
+            {
+                BuiltinEsp.AimOn = false;
+                BuiltinEsp.EspOn = false;
+                SetPageAim(cdp, false);
+                overlay.Show(false);
+                Program.Log("panic");
+            }
+            if (keyQuit && !lastKeyQuit) break;
+
+            lastKeyAim = keyAim;
+            lastKeyOverlay = keyOverlay;
+            lastKeyPanic = keyPanic;
+            lastKeyQuit = keyQuit;
+
+            if (store.Get(out FrameData frame, out long seq))
+            {
+                long now = Environment.TickCount64;
+                if (BuiltinEsp.AimOn && now - lastAimTick >= 8)
+                {
+                    lastAimTick = now;
+                    TickAim(frame, input, ref carryX, ref carryY);
+                }
+
+                if (overlayReady)
+                {
+                    if (BrowserLocator.FindGameViewport(frame.W, frame.H, frame.Dpr, out int ox, out int oy, out double scale))
+                        overlay.Viewport(ox, oy, scale);
+
+                    overlay.Flags(BuiltinEsp.EspOn, BuiltinEsp.ShowHp, BuiltinEsp.ShowName, BuiltinEsp.ShowDist, true, true);
+                    overlay.Fov(BuiltinEsp.AimFov);
+                    overlay.Status($"frames:{frames} fps:{fps} players:{frame.Players.Count} aim:{(BuiltinEsp.AimOn ? "on" : "off")} {(frame.Ok ? "" : frame.Why)}");
+                }
+            }
+
+            frames++;
+            long tick = Environment.TickCount64;
+            if (tick - fpsAt >= 1000)
+            {
+                fps = frames - fpsBase;
+                fpsBase = frames;
+                fpsAt = tick;
+            }
+            if (tick - lastFrameLog >= 3000)
+            {
+                store.Get(out FrameData probe, out _);
+                Program.Log($"frames loop:{frames} events:{_cdpEvents} sffx:{_frameEvents} state:{(probe?.Ok == true ? "ok" : probe?.Why ?? "none")}");
+                lastFrameLog = tick;
+            }
+
+            Thread.Sleep(8);
+        }
+
+        overlay.Dispose();
+        cdp.Dispose();
+        dma.Dispose();
+        Program.Log("exit");
+        return 0;
+    }
+
+    static int _cdpEvents;
+    static int _frameEvents;
+    static bool _loggedParseFail;
+
+    static void OnCdpEvent(CdpSession cdp, CdpEvent ev, FrameStore store, NativeOverlay overlay)
+    {
+        _cdpEvents++;
+        if (ev.Method != "Runtime.consoleAPICalled") return;
+        if (!ev.Params.TryGetProperty("args", out var args) || args.ValueKind != System.Text.Json.JsonValueKind.Array)
+            return;
+
+        var list = args.EnumerateArray().ToArray();
+        if (list.Length < 2) return;
+
+        // console args are CDP RemoteObjects: {type:"string", value:"..."}.
+        static string StringArg(System.Text.Json.JsonElement e)
+        {
+            if (e.ValueKind != System.Text.Json.JsonValueKind.Object) return null;
+            if (!e.TryGetProperty("type", out var t) || t.ValueKind != System.Text.Json.JsonValueKind.String ||
+                t.GetString() != "string") return null;
+            return e.TryGetProperty("value", out var v) && v.ValueKind == System.Text.Json.JsonValueKind.String
+                ? v.GetString()
+                : null;
+        }
+
+        if (StringArg(list[0]) != "sffx.frame") return;
+        string json = StringArg(list[1]);
+        if (string.IsNullOrEmpty(json)) return;
+
+        if (FrameData.TryParse(json, out FrameData frame))
+        {
+            _frameEvents++;
+            store.Set(frame);
+            overlay.Frame(json);
+        }
+        else if (_frameEvents == 0 && !_loggedParseFail)
+        {
+            _loggedParseFail = true;
+            Program.Log("frame parse failed: " + FrameData.LastError);
+        }
+    }
+
+    static void TickAim(FrameData f, NativeInput input, ref double carryX, ref double carryY)
+    {
+        if (!f.Ok || !f.MeAlive || !f.Aim.Has) { carryX = carryY = 0; return; }
+
+        double dx = f.Aim.Dx, dy = f.Aim.Dy;
+        double mag = Math.Sqrt(dx * dx + dy * dy);
+        const double maxStep = 180;
+        if (mag > maxStep) { dx *= maxStep / mag; dy *= maxStep / mag; }
+        if (Math.Abs(dx) < 1.5 && Math.Abs(dy) < 1.5) return;
+
+        carryX += dx;
+        carryY += dy;
+        int stepX = (int)carryX, stepY = (int)carryY;
+        if (stepX == 0 && stepY == 0) return;
+        carryX -= stepX;
+        carryY -= stepY;
+        input.MoveRel(stepX, stepY);
+    }
+
+    static void SetPageAim(CdpSession cdp, bool on)
+    {
+        try
+        {
+            cdp.Eval("(function(){var s=globalThis[Symbol.for('sffx.state')];if(!s)return 'no-state';s.aimOn=" +
+                     (on ? "true" : "false") + ";return 'ok';})()", 1500);
+        }
+        catch { }
+    }
+
+    [System.Runtime.InteropServices.DllImport("user32.dll")]
+    static extern short GetAsyncKeyState(int key);
+
+    static bool KeyDown(int vk) => (GetAsyncKeyState(vk) & 0x8000) != 0;
+}

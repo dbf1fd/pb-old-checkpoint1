@@ -145,6 +145,19 @@ public static class Program
     [STAThread]
     static void Main(string[] args)
     {
+        // Default architecture: Chromium → WinHTTP CDP → reader → ImGui overlay.
+        // --legacy keeps the original GDI probe pipeline.
+        if (Array.IndexOf(args, "--legacy") < 0)
+        {
+            Bootstrap.Run(args);
+            return;
+        }
+        LegacyMain(args);
+    }
+
+    [STAThread]
+    static void LegacyMain(string[] args)
+    {
         Application.SetHighDpiMode(HighDpiMode.PerMonitorV2);
         Application.EnableVisualStyles();
         Application.SetCompatibleTextRenderingDefault(false);
