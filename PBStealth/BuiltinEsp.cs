@@ -11,6 +11,8 @@ public static class BuiltinEsp
     public static float AimSmooth = 8f;
     public static float AimFov = 220f;     // physical px from crosshair
     public static float MaxDist = 0f;      // 0 = unlimited
+    /// <summary>Result of the last AimJs call — the exact point the game aimed at.</summary>
+    public static Probe.AimOut LastAim;
 
     public static bool ShowBox = true;
     public static bool ShowHp = true;
@@ -81,24 +83,13 @@ public static class BuiltinEsp
             ov.Line(cx - 6, cy, cx + 6, cy, Color.FromArgb(200, 0, 255, 200), 1.2f);
             ov.Line(cx, cy - 6, cx, cy + 6, Color.FromArgb(200, 0, 255, 200), 1.2f);
 
-            Actor best = null;
-            float bestScore = float.MaxValue;
-            foreach (var a in s.Actors)
+            /* draw exactly the point AimJs locked, not a second guess */
+            var aim = LastAim;
+            if (aim != null && aim.Ok && aim.Sx is float ax && aim.Sy is float ay)
             {
-                if (a.Alive == false || !a.Visible) continue;
-                if (a.Fx is null || a.Fy is null || a.Hx is null || a.Hy is null) continue;
-                bool enemy = myTeam is null || a.Team is null || a.Team != myTeam;
-                if (!enemy) continue;
-                float tx = s.Sx(a.Hx.Value), ty = s.Sy(a.Hy.Value);
-                float dx = tx - cx, dy = ty - cy;
-                float d = MathF.Sqrt(dx * dx + dy * dy);
-                if (d > AimFov) continue;
-                float score = d + a.Dist * 0.4f;
-                if (score < bestScore) { bestScore = score; best = a; }
-            }
-            if (best != null && best.Hx is float bhx && best.Hy is float bhy)
-            {
-                ov.Circle(s.Sx(bhx), s.Sy(bhy), 4, Color.FromArgb(230, 0, 255, 200), 1.5f, true);
+                float px = s.Sx(ax), py = s.Sy(ay);
+                ov.Circle(px, py, 5, Color.FromArgb(230, 0, 255, 200), 1.5f);
+                ov.Line(cx, cy, px, py, Color.FromArgb(80, 0, 255, 200), 1f);
             }
         }
 

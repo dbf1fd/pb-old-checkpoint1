@@ -18,7 +18,7 @@ public sealed class SettingsForm : Form
         StartPosition = FormStartPosition.CenterScreen;
         TopMost = true;
         ShowInTaskbar = true;
-        ClientSize = new Size(382, 566);
+        ClientSize = new Size(382, 664);
         MaximizeBox = false;
         MinimizeBox = false;
 
@@ -68,15 +68,23 @@ public sealed class SettingsForm : Form
         _status = new Label { Left = 14, Top = 50, Width = 334, Height = 36, ForeColor = Color.FromArgb(60, 60, 60), Text = Program.Status };
         uiGroup.Controls.AddRange(new Control[] { _overlay, _status });
 
+        // Cleanup — single click does everything
+        var cleanGroup = Group("Cleanup", 10, 480, 362, 118);
+        var cAll = Btn("1-Click Clean (cache + fingerprint + profile)", 14, 24);
+        cAll.Width = 334; cAll.Height = 34;
+        var cleanVal = new Label { Left = 14, Top = 64, Width = 334, Height = 44, ForeColor = Color.FromArgb(60, 60, 60), Text = "Closes the game browser, clears cache, clears the spoofed device/MAC fingerprint, then resets the profile to a fresh identity." };
+        cAll.Click += (_, _) => cleanVal.Text = Program.RunClean("all", true);
+        cleanGroup.Controls.AddRange(new Control[] { cAll, cleanVal });
+
         // Buttons
-        var save = Btn("Save", 10, 486);
-        var hide = Btn("Close", 104, 486);
-        var exit = Btn("Exit", 198, 486);
+        var save = Btn("Save", 10, 610);
+        var hide = Btn("Close", 104, 610);
+        var exit = Btn("Exit", 198, 610);
         save.Click += (_, _) => { Program.SaveConfig(); Program.Log("settings saved"); };
         hide.Click += (_, _) => Hide();
         exit.Click += (_, _) => Program.RequestExit();
 
-        Controls.AddRange(new Control[] { espGroup, aimGroup, uiGroup, save, hide, exit });
+        Controls.AddRange(new Control[] { espGroup, aimGroup, uiGroup, cleanGroup, save, hide, exit });
     }
 
     static GroupBox Group(string text, int x, int y, int w, int h) =>

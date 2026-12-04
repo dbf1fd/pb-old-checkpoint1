@@ -56,9 +56,16 @@ public static class Probe
       };
     }
     function posOf(a) {
-      /* the game's own nametags project visualRoot.position (local) — mirror it */
+      /* world feet: the game's nametags use visualRoot world matrix, not .position */
       const r = a.visualRoot || (a.visual && a.visual.root);
-      if (r && r.position) return [r.position.x, r.position.y, r.position.z];
+      if (r) {
+        try {
+          r.updateWorldMatrix(true, false);
+          const re = r.matrixWorld && r.matrixWorld.elements;
+          if (re && isFinite(re[12]) && isFinite(re[13]) && isFinite(re[14]))
+            return [re[12], re[13], re[14]];
+        } catch (e) {}
+      }
       const p = a.pos || a.target || a.curFeet || a.visualFeet || a.position || (a.root && a.root.position);
       if (!p) return null;
       if (Array.isArray(p)) return [p[0], p[1], p[2]];
@@ -80,7 +87,9 @@ public static class Probe
       const p = posOf(a);
       if (!p) continue;
       const f = proj(p[0], p[1], p[2]);
-      const hp = proj(p[0], p[1] + 1.8, p[2]);
+      let crouch = false;
+      try { crouch = !!(a.crouch != null ? a.crouch : (typeof a.isCrouching === 'function' ? a.isCrouching() : false)); } catch (e) {}
+      const hp = proj(p[0], p[1] + 1.63 * (crouch ? 0.66 : 1), p[2]);
       const dx = p[0] - mx, dy = p[1] + 1.0 - cy0, dz = p[2] - mz;
       out.push({
         n: String(a.name || a.nick || a.id || ""),
@@ -132,10 +141,21 @@ public static class Probe
     /// old in-page aimbot used). Works without pointer lock and without touching
     /// Input events. fovPx is converted to an angular cone from the camera fov.
     /// </summary>
-    public static string AimJs(float fovPx, float smooth)
+    public static string AimJs(float fovPx, float smooth) => AimJs(fovPx, smooth, 1f, 16f);
+
+    /// <summary>
+    /// Aim in camera-angular space. fovPx is the drawn FOV circle in *physical* px,
+    /// so it is divided by dpr before converting to an angular ellipse (x uses the
+    /// horizontal fov, y the vertical). Target point is the real Head bone.
+    /// Returns JSON: {ok,id,sx,sy,dx,dy,dist} so the overlay draws the same point
+    /// the game just aimed at, instead of a second independent guess.
+    /// </summary>
+    public static string AimJs(float fovPx, float smooth, float dpr, float dtMs)
     {
         string f = fovPx.ToString("0.###", CultureInfo.InvariantCulture);
         string s = smooth.ToString("0.###", CultureInfo.InvariantCulture);
+        string d = Math.Max(1f, dpr).ToString("0.###", CultureInfo.InvariantCulture);
+        string dt = Math.Clamp(dtMs, 1f, 100f).ToString("0.###", CultureInfo.InvariantCulture);
         return $$"""
 (() => {
   try {
@@ -154,9 +174,46 @@ public static class Probe
     if (!cam || !cam.matrixWorld) return 'no-cam';
     const e = cam.matrixWorld.elements;
     const cx = e[12], cy = e[13], cz = e[14];
+    const dpr = {{d}} || 1;
     const vfov = (cam.fov || 70) * Math.PI / 180;
     const halfH = (h.innerHeight || 1) / 2;
-    const maxAng = Math.atan(({{f}} / halfH) * Math.tan(vfov / 2));
+    const halfW = (h.innerWidth || 1) / 2;
+    const fovCss = {{f}} / dpr;                       /* physical px -> CSS px */
+    const tanV = Math.tan(vfov / 2);
+    const maxAngV = Math.atan((fovCss / Math.max(1, halfH)) * tanV);
+    const maxAngH = Math.atan((fovCss / Math.max(1, halfW)) * tanV * (halfW / Math.max(1, halfH)));
+
+    function headOf(r, a) {
+      if (r) {
+        let b = null;
+        try {
+          if (r.getObjectByName) b = r.getObjectByName('Bip01_Head') || r.getObjectByName('Head');
+          if (!b && r.traverse) r.traverse(function (n) {
+            if (!b && n.isBone === true && /head|skull/i.test(n.name || '')) b = n;
+          });
+        } catch (e3) {}
+        if (b) {
+          try { b.updateWorldMatrix(true, false); } catch (e3) {}
+          const be = b.matrixWorld && b.matrixWorld.elements;
+          if (be && isFinite(be[12]) && isFinite(be[13]) && isFinite(be[14]))
+            return [be[12], be[13], be[14]];
+        }
+      }
+      let f = null;
+      if (r) {
+        try { r.updateWorldMatrix(true, false); const re = r.matrixWorld && r.matrixWorld.elements; if (re) f = [re[12], re[13], re[14]]; } catch (e3) {}
+      }
+      if (!f) {
+        const p = a.pos || a.position || a.curFeet || a.visualFeet;
+        if (!p) return null;
+        f = Array.isArray(p) ? [p[0], p[1], p[2]] : [p.x, p.y, p.z];
+      }
+      /* game stand height 1.63, crouch scale 0.66 */
+      let crouch = false;
+      try { crouch = !!(a.crouch != null ? a.crouch : (typeof a.isCrouching === 'function' ? a.isCrouching() : false)); } catch (e3) {}
+      return [f[0], f[1] + 1.63 * (crouch ? 0.66 : 1), f[2]];
+    }
+
     const me = pb.me;
     let list = [];
     try { list = (pb.actors && pb.actors()) || []; } catch (e2) {}
@@ -166,10 +223,9 @@ public static class Probe
       if (!a || a === me || a.alive === false) continue;
       if (a.team != null && me.team != null && a.team === me.team) continue;
       const r = a.visualRoot || (a.visual && a.visual.root);
-      const p = (r && r.position) ? r.position : (a.position || a.pos || a.curFeet);
-      if (!p) continue;
-      const tx = p.x, ty = p.y + 1.8, tz = p.z;
-      const dx = tx - cx, dy = ty - cy, dz = tz - cz;
+      const t = headOf(r, a);
+      if (!t) continue;
+      const dx = t[0] - cx, dy = t[1] - cy, dz = t[2] - cz;
       const horiz = Math.hypot(dx, dz);
       if (horiz < 0.2) continue;
       const tyaw = Math.atan2(-dx, -dz);
@@ -178,25 +234,87 @@ public static class Probe
       while (dyaw > Math.PI) dyaw -= 2 * Math.PI;
       while (dyaw < -Math.PI) dyaw += 2 * Math.PI;
       const dpitch = tpitch - (pb.player.pitch || 0);
-      const ang = Math.hypot(dyaw, dpitch);
-      if (ang > maxAng) continue;
-      if (!best || ang < best.ang) best = { ang: ang, dp: dpitch, dy: dyaw };
+      /* elliptical cone: FOV circle is isotropic on screen, so x/y limits differ */
+      const n = (dyaw / maxAngH) * (dyaw / maxAngH) + (dpitch / maxAngV) * (dpitch / maxAngV);
+      if (n > 1) continue;
+      if (!best || n < best.n) best = { n: n, dp: dpitch, dy: dyaw, t: t, a: a, d: Math.hypot(dx, dy, dz) };
     }
-    if (!best) return 'no-target';
-    const rate = 1 - Math.exp(-0.016 * {{s}} * 5);
+    if (!best) return JSON.stringify({ ok: false, why: 'no-target' });
+    const rate = 1 - Math.exp(-({{dt}} / 1000) * {{s}} * 5);
     pb.player.addLook(best.dp * rate, best.dy * rate);
     if (typeof pb.player.updateCamera === 'function') pb.player.updateCamera();
     if (cam.updateMatrixWorld) cam.updateMatrixWorld(true);
-    return 'ok';
+
+    /* project the exact world point we just aimed at, using the refreshed camera */
+    let sx = null, sy = null;
+    try {
+      const vmi = cam.matrixWorldInverse && cam.matrixWorldInverse.elements;
+      const pm = cam.projectionMatrix && cam.projectionMatrix.elements;
+      if (vmi && pm) {
+        function mul(m, v) {
+          return [
+            m[0]*v[0] + m[4]*v[1] + m[8]*v[2]  + m[12]*v[3],
+            m[1]*v[0] + m[5]*v[1] + m[9]*v[2]  + m[13]*v[3],
+            m[2]*v[0] + m[6]*v[1] + m[10]*v[2] + m[14]*v[3],
+            m[3]*v[0] + m[7]*v[1] + m[11]*v[2] + m[15]*v[3]
+          ];
+        }
+        let v = mul(vmi, [best.t[0], best.t[1], best.t[2], 1]);
+        v = mul(pm, v);
+        if (v[3] > 0.0001) {
+          sx = ((v[0] / v[3]) * 0.5 + 0.5) * (h.innerWidth || 0);
+          sy = (-(v[1] / v[3]) * 0.5 + 0.5) * (h.innerHeight || 0);
+        }
+      }
+    } catch (e4) {}
+
+    return JSON.stringify({
+      ok: true,
+      id: String(best.a.name || best.a.nick || best.a.id || ''),
+      x: best.t[0], y: best.t[1], z: best.t[2],
+      sx: sx, sy: sy, dist: best.d,
+      dx: best.dy, dy: best.dp
+    });
   } catch (e) {
-    return 'err:' + String((e && e.message) || e);
+    return JSON.stringify({ ok: false, why: String((e && e.message) || e) });
   }
 })()
 """;
     }
 
-    public static Snapshot Parse(string json)
+    public sealed class AimOut
     {
+        public bool Ok;
+        public string Why = "";
+        public string Id = "";
+        public float X, Y, Z, Dist;
+        public float? Sx, Sy;   // game CSS px of the point we aimed at
+    }
+
+    /// <summary>Parse AimJs output. Empty/legacy strings ("ok", "no-target") give Ok=false.</summary>
+    public static AimOut ParseAim(string json)
+    {
+        var o = new AimOut();
+        if (string.IsNullOrWhiteSpace(json)) { o.Why = "empty"; return o; }
+        try
+        {
+            using var doc = JsonDocument.Parse(json);
+            var r = doc.RootElement;
+            o.Ok = r.TryGetProperty("ok", out var ok) && ok.ValueKind == JsonValueKind.True;
+            if (!o.Ok)
+            {
+                o.Why = r.TryGetProperty("why", out var w) && w.ValueKind == JsonValueKind.String ? w.GetString() : "no-target";
+                return o;
+            }
+            o.Id = r.TryGetProperty("id", out var id) && id.ValueKind == JsonValueKind.String ? id.GetString() : "";
+            o.X = F(r, "x"); o.Y = F(r, "y"); o.Z = F(r, "z"); o.Dist = F(r, "dist");
+            o.Sx = FN(r, "sx"); o.Sy = FN(r, "sy");
+        }
+        catch (Exception e) { o.Ok = false; o.Why = "parse: " + e.Message; }
+        return o;
+    }
+
+    public static Snapshot Parse(string json)    {
         var s = new Snapshot();
         if (string.IsNullOrEmpty(json)) { s.Why = "empty"; return s; }
         try

@@ -20,8 +20,10 @@ public static class Program
     static SettingsForm _settings;
     static bool _exiting;
     static string _lastWinMap;
+    static long _lastAimTick;
 
     public static string Status { get; private set; } = "starting";
+    public static string ProfileDir { get; private set; } = "";
     public static Overlay OverlayForm => _overlay;
     public static bool Exiting => _exiting;
 
@@ -81,6 +83,11 @@ public static class Program
         menu.Items.Add("Toggle aim (F9)", null, (_, _) => BuiltinEsp.AimOn = !BuiltinEsp.AimOn);
         menu.Items.Add("Panic hide (F10)", null, (_, _) => { BuiltinEsp.EspOn = false; BuiltinEsp.AimOn = false; _overlay.DrawEnabled = false; });
         menu.Items.Add(new ToolStripSeparator());
+
+        var clean = new ToolStripMenuItem("1-Click Clean");
+        clean.Click += (_, _) => RunClean("all", true);
+        menu.Items.Add(clean);
+        menu.Items.Add(new ToolStripSeparator());
         menu.Items.Add("Exit", null, (_, _) => RequestExit());
         _tray = new NotifyIcon
         {
@@ -92,8 +99,41 @@ public static class Program
         _tray.DoubleClick += (_, _) => OpenSettings();
     }
 
-    public static void Log(string msg)
+    /// <summary>Shared by tray menu and settings buttons. Returns a status line.</summary>
+    public static string RunClean(string action, bool confirm)
     {
+        if (confirm)
+        {
+            var r = MessageBox.Show(
+                "1-Click Clean:\n\n• clears disk cache\n• clears the spoofed device/MAC fingerprint\n• resets the whole browser profile (cookies, logins, localStorage)\n\nThe game browser is closed first. Cannot be undone. Continue?",
+                "1-Click Clean", MessageBoxButtons.YesNo, MessageBoxIcon.Warning);
+            if (r != DialogResult.Yes) return "cancelled";
+        }
+
+        if (action == "all") CloseGameBrowser();
+
+        string msg = Cleaner.Report(action);
+        if (msg.Contains("locked") || msg.Contains("failed"))
+            MessageBox.Show(msg + "\n\nClose the browser and try again.", "PBStealth clean", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+        return msg;
+    }
+
+    /// <summary>Ask the attached browser to close over CDP, then give it a moment.</summary>
+    static void CloseGameBrowser()
+    {
+        try
+        {
+            if (_cdp != null && _cdp.Connected)
+            {
+                _cdp.CommandAsync("Browser.close", null, 1500).GetAwaiter().GetResult();
+                Log("clean: browser.close sent");
+            }
+        }
+        catch (Exception e) { Log("clean: browser.close failed (" + e.Message + "), using rename fallback"); }
+        Thread.Sleep(1200);
+    }
+
+    public static void Log(string msg)    {
         string line = DateTime.Now.ToString("HH:mm:ss.fff") + "  " + msg;
         lock (_logLock)
         {
@@ -159,6 +199,7 @@ public static class Program
         string profile = Path.Combine(Path.GetTempPath(), "pbstealth-profile");
         bool attach = false, noFetch = false, mobile = false, openSettings = false, noNav = false;
         string ua = null;
+        string cleanAction = null;
         string pluginsDir = Path.Combine(AppContext.BaseDirectory, "plugins");
 
         for (int i = 0; i < args.Length; i++)
@@ -176,8 +217,11 @@ public static class Program
                 case "--plugins": pluginsDir = args[++i]; break;
                 case "--settings": openSettings = true; break;
                 case "--no-nav": noNav = true; break;
+                case "--clean": cleanAction = args[++i]; break;
             }
         }
+
+        ProfileDir = profile;
 
         _config = LoadConfig(Path.Combine(AppContext.BaseDirectory, "config.json"));
         if (_config.TryGetValue("esp", out var esp)) BuiltinEsp.EspOn = Truthy(esp);
@@ -191,6 +235,14 @@ public static class Program
         if (_config.TryGetValue("showDist", out var sd)) BuiltinEsp.ShowDist = Truthy(sd);
         if (_config.TryGetValue("enemyColor", out var ec) && int.TryParse(ec, out var eci)) BuiltinEsp.EnemyColor = Color.FromArgb(eci);
         if (_config.TryGetValue("teamColor", out var tc) && int.TryParse(tc, out var tci)) BuiltinEsp.TeamColor = Color.FromArgb(tci);
+
+        if (cleanAction != null)
+        {
+            string msg = Cleaner.Report(cleanAction);
+            try { File.WriteAllText(Path.Combine(AppContext.BaseDirectory, "clean.txt"), msg); } catch { }
+            Console.WriteLine(msg);
+            return;
+        }
 
         bool firstInstance;
         _single = new Mutex(true, "PBStealth.SingleInstance", out firstInstance);
@@ -315,11 +367,16 @@ public static class Program
                 {
                     try
                     {
-                        var ar = eval(Probe.AimJs(BuiltinEsp.AimFov, BuiltinEsp.AimSmooth));
-                        if (ar != null && ar.StartsWith("err:")) Log("aim: " + ar);
+                        long nowMs = Environment.TickCount64;
+                        float dtMs = _lastAimTick == 0 ? 16f : (float)(nowMs - _lastAimTick);
+                        _lastAimTick = nowMs;
+                        var ar = Probe.ParseAim(eval(Probe.AimJs(BuiltinEsp.AimFov, BuiltinEsp.AimSmooth, snap.Dpr, dtMs)));
+                        BuiltinEsp.LastAim = ar;
+                        if (!ar.Ok && ar.Why != "no-target") Log("aim: " + ar.Why);
                     }
                     catch (Exception e) { Log("aim: " + e.Message); }
                 }
+                else BuiltinEsp.LastAim = null;
                 BuiltinEsp.Render(host, snap);
                 _plugins.Frame(host);
             }
