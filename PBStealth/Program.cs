@@ -24,7 +24,7 @@ public static class Program
     static long _lastAimLog;
 
     public static string Status { get; private set; } = "starting";
-    public const string Version = "0.5.6";
+    public const string Version = "0.5.7";
     public static string ProfileDir { get; private set; } = "";
     public static void SetProfileDir(string path) => ProfileDir = path ?? "";
     public static Action BrowserCloser;
@@ -109,8 +109,10 @@ public static class Program
 
     public static int VkForAimKey(string key)
     {
+        if (string.IsNullOrWhiteSpace(key)) return 0;
         switch (key)
         {
+            case "None": return 0;
             case "Shift": return 0x10;
             case "Ctrl": return 0x11;
             case "Alt": return 0x12;
@@ -118,10 +120,31 @@ public static class Program
             case "Tab": return 0x09;
             case "Mouse4": return 0x05;
             case "Mouse5": return 0x06;
-            default:
-                if (key is { Length: 1 }) return char.ToUpperInvariant(key[0]);
-                return 0;
         }
+        if (key.Length >= 2 && (key[0] == 'F' || key[0] == 'f') && int.TryParse(key[1..], out int fn) && fn >= 1 && fn <= 12)
+            return 0x70 + (fn - 1);
+        if (key is { Length: 1 })
+        {
+            char c = char.ToUpperInvariant(key[0]);
+            if ((c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9')) return c;
+        }
+        return 0;
+    }
+
+    /// <summary>Names a captured key, or null when the key is not bindable.</summary>
+    public static string KeyNameFromVk(int vk)
+    {
+        if (vk >= 0x70 && vk <= 0x7B) return "F" + (vk - 0x70 + 1);
+        if (vk == 0x10 || vk == 0xA0 || vk == 0xA1) return "Shift";
+        if (vk == 0x11 || vk == 0xA2 || vk == 0xA3) return "Ctrl";
+        if (vk == 0x12 || vk == 0xA4 || vk == 0xA5) return "Alt";
+        if (vk == 0x20) return "Space";
+        if (vk == 0x09) return "Tab";
+        if (vk == 0x05) return "Mouse4";
+        if (vk == 0x06) return "Mouse5";
+        if (vk >= 'A' && vk <= 'Z') return ((char)vk).ToString();
+        if (vk >= '0' && vk <= '9') return ((char)vk).ToString();
+        return null;
     }
 
     [System.Runtime.InteropServices.DllImport("user32.dll")]
@@ -501,8 +524,11 @@ public static class Program
                         long nowMs = Environment.TickCount64;
                         float dtMs = _lastAimTick == 0 ? 16f : Math.Clamp((float)(nowMs - _lastAimTick), 1f, 100f);
                         _lastAimTick = nowMs;
-                        var ar = Probe.ParseAim(eval(Probe.AimJs(BuiltinEsp.AimFov, BuiltinEsp.AimSmooth, snap.Dpr, dtMs, BuiltinEsp.AimVisibleOnly)));
+                        string prefer = Environment.TickCount64 - BuiltinEsp.AimLockAt < 500 ? BuiltinEsp.AimLockId : "";
+                        var ar = Probe.ParseAim(eval(Probe.AimJs(BuiltinEsp.AimFov, BuiltinEsp.AimSmooth, snap.Dpr, dtMs, BuiltinEsp.AimVisibleOnly, prefer)));
                         BuiltinEsp.LastAim = ar;
+                        if (ar.Ok) { BuiltinEsp.AimLockId = ar.Id; BuiltinEsp.AimLockAt = Environment.TickCount64; }
+                        else if (!string.IsNullOrEmpty(BuiltinEsp.AimLockId) && Environment.TickCount64 - BuiltinEsp.AimLockAt > 500) BuiltinEsp.AimLockId = "";
                         bool known = ar.Why is "no-target" or "dead" or "no-pb" or "no-addLook" or "no-cam" or "";
                         if (!ar.Ok && !known && Environment.TickCount64 - _lastAimLog > 5000)
                         {

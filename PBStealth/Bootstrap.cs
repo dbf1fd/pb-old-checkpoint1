@@ -300,8 +300,11 @@ internal static class Bootstrap
                     try
                     {
                         float dt = prevAim == 0 ? 16f : Math.Clamp((float)(now - prevAim), 1f, 100f);
-                        var aimOut = Probe.ParseAim(cdp.Eval(Probe.AimJs(BuiltinEsp.AimFov, BuiltinEsp.AimSmooth, lastDpr, dt, BuiltinEsp.AimVisibleOnly), 1500));
+                        string prefer = now - BuiltinEsp.AimLockAt < 500 ? BuiltinEsp.AimLockId : "";
+                        var aimOut = Probe.ParseAim(cdp.Eval(Probe.AimJs(BuiltinEsp.AimFov, BuiltinEsp.AimSmooth, lastDpr, dt, BuiltinEsp.AimVisibleOnly, prefer), 1500));
                         BuiltinEsp.LastAim = aimOut;
+                        if (aimOut.Ok) { BuiltinEsp.AimLockId = aimOut.Id; BuiltinEsp.AimLockAt = now; }
+                        else if (!string.IsNullOrEmpty(BuiltinEsp.AimLockId) && now - BuiltinEsp.AimLockAt > 500) BuiltinEsp.AimLockId = "";
                         if (overlayReady) overlay.Lock(aimOut.Ok, aimOut.Sx ?? 0, aimOut.Sy ?? 0);
                     }
                     catch { }

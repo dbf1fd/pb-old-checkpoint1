@@ -34,7 +34,7 @@ cd PBStealth
 .\build-old.ps1
 ```
 
-Output: `bin\Release-old\net8.0-windows\PBStealth.exe` — same v0.5.6 code, but
+Output: `bin\Release-old\net8.0-windows\PBStealth.exe` — same v0.5.7 code, but
 `LegacyMain` (GDI overlay, `Probe.Js`/`AimJs`) is the default. Pass `--stealth`
 to use the bootstrap pipeline from that exe. This is the only build folder that
 ships; the bootstrap build (`bin\Release`) is not produced unless someone runs
@@ -80,10 +80,15 @@ Hotkeys: `Insert` overlay · `F8` settings · `F9` aim · `F10` panic · `End` q
 | FOV | `aimFov` | 1–1400 physical px; slider can go down to 1 |
 | Smooth | `aimSmooth` | 1–30 (6–10 recommended) |
 | Visible only | `aimVisibleOnly` | eye→head raycast with the game's Rapier world; blocked targets are skipped (no wall lock) |
-| Hold to aim | `aimHold` + `aimHoldKey` | keyboard hold key: Shift/Ctrl/Alt/Space/Tab/F/G/V/C/Q/E/X/Z/Mouse4/Mouse5 |
+| Hold to aim | `aimHold` + `aimHoldKey` | click `Key: ...`, then press the key you want (letters, digits, F1–F12, Shift/Ctrl/Alt/Space/Tab, Mouse4/5) |
 
-Visible check runs inside `Probe.AimJs`: `world.castRay(eye → Bip01_Head, dist-0.12m)`
-with the player collider excluded; if the build exposes no ray API it falls back to
+FOV circle = lock area exactly: `AimJs` projects each head to screen space and
+compares the pixel distance against the same radius the overlay draws (CSS px =
+physical px / dpr), so any target inside the ring is lockable. The previous target
+id is reused for 500 ms to stop target flipping (jitter).
+
+Visible check: `world.castRay(eye → Bip01_Head, dist-0.12m)` with the player
+collider excluded; if the build exposes no ray API it falls back to
 `pb.sim.traceRay` and finally treats the target as visible (compat mode).
 
 ## Architecture

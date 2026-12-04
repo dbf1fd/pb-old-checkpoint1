@@ -9,7 +9,8 @@ public sealed class SettingsForm : Form
     TrackBar _smooth, _fov;
     Label _smoothVal, _fovVal, _status;
     NumericUpDown _maxDist;
-    ComboBox _holdKey;
+    Button _bind;
+    bool _capturing;
     Button _enemyColor, _teamColor;
 
     public SettingsForm()
@@ -68,23 +69,31 @@ public sealed class SettingsForm : Form
         _holdAim = Check("Hold to aim", 14, 242, BuiltinEsp.AimHold, v =>
         {
             BuiltinEsp.AimHold = v;
-            if (_holdKey != null) _holdKey.Enabled = v;
+            if (_bind != null) _bind.Enabled = v;
+            CancelCapture();
         });
-        _holdKey = new ComboBox
+        _bind = new Button
         {
-            Left = 130, Top = 238, Width = 120,
-            DropDownStyle = ComboBoxStyle.DropDownList,
-            Enabled = BuiltinEsp.AimHold
+            Left = 130, Top = 238, Width = 156, Height = 26,
+            Text = "Key: " + BuiltinEsp.AimHoldKey,
+            Enabled = BuiltinEsp.AimHold,
+            FlatStyle = FlatStyle.System
         };
-        _holdKey.Items.AddRange(Program.AimHoldKeys);
-        _holdKey.SelectedItem = Program.AimHoldKeys.Contains(BuiltinEsp.AimHoldKey) ? BuiltinEsp.AimHoldKey : "None";
-        _holdKey.SelectedIndexChanged += (_, _) => BuiltinEsp.AimHoldKey = (string)_holdKey.SelectedItem;
+        _bind.Click += (_, _) => StartCapture();
 
         aimGroup.Controls.AddRange(new Control[]
         {
             _aim, _smooth, _smoothVal, _fov, _fovVal, _maxDist,
-            _fovCircle, _visOnly, _holdAim, _holdKey
+            _fovCircle, _visOnly, _holdAim, _bind
         });
+
+        KeyPreview = true;
+        KeyDown += (_, e) => CaptureKey(e.KeyValue);
+        MouseDown += (_, e) =>
+        {
+            if (e.Button == MouseButtons.XButton1) CaptureKey(0x05);
+            else if (e.Button == MouseButtons.XButton2) CaptureKey(0x06);
+        };
 
         // Overlay
         var uiGroup = Group("Overlay / status", 10, 472, 362, 96);
@@ -109,6 +118,31 @@ public sealed class SettingsForm : Form
         exit.Click += (_, _) => Program.RequestExit();
 
         Controls.AddRange(new Control[] { espGroup, aimGroup, uiGroup, cleanGroup, save, hide, exit });
+    }
+
+    void StartCapture()
+    {
+        if (!BuiltinEsp.AimHold) return;
+        _capturing = true;
+        _bind.Text = "Press a key...";
+        _bind.Focus();
+    }
+
+    void CancelCapture()
+    {
+        if (!_capturing) return;
+        _capturing = false;
+        _bind.Text = "Key: " + BuiltinEsp.AimHoldKey;
+    }
+
+    void CaptureKey(int vk)
+    {
+        if (!_capturing) return;
+        string name = Program.KeyNameFromVk(vk);
+        if (name == null) return;
+        BuiltinEsp.AimHoldKey = name;
+        _capturing = false;
+        _bind.Text = "Key: " + name;
     }
 
     static GroupBox Group(string text, int x, int y, int w, int h) =>

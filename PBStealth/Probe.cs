@@ -152,16 +152,23 @@ public static class Probe
     /// horizontal fov, y the vertical). Target point is the real Head bone.
     /// visibleOnly raycasts eye -> head with the game's own Rapier world and skips
     /// targets behind cover, matching the game's "Aim pre (hitscan)" path.
+    /// Target selection happens in *screen pixels* (same unit as the drawn circle),
+    /// so anything inside the circle is lockable. preferId keeps the current lock.
     /// Returns JSON: {ok,id,sx,sy,dx,dy,dist} so the overlay draws the same point
     /// the game just aimed at, instead of a second independent guess.
     /// </summary>
-    public static string AimJs(float fovPx, float smooth, float dpr, float dtMs, bool visibleOnly)
+    public static string AimJs(float fovPx, float smooth, float dpr, float dtMs, bool visibleOnly,
+                               string preferId = null)
     {
         string f = fovPx.ToString("0.###", CultureInfo.InvariantCulture);
         string s = smooth.ToString("0.###", CultureInfo.InvariantCulture);
         string d = Math.Max(1f, dpr).ToString("0.###", CultureInfo.InvariantCulture);
         string dt = Math.Clamp(dtMs, 1f, 100f).ToString("0.###", CultureInfo.InvariantCulture);
         string v = visibleOnly ? "true" : "false";
+        string p = JsonSerializer.Serialize(preferId ?? "", new JsonSerializerOptions
+        {
+            Encoder = System.Text.Encodings.Web.JavaScriptEncoder.UnsafeRelaxedJsonEscaping
+        });
         return $$"""
 (() => {
   try {
@@ -182,13 +189,34 @@ public static class Probe
     const cx = e[12], cy = e[13], cz = e[14];
     const dpr = {{d}} || 1;
     const visibleOnly = {{v}};
+    const prefer = {{p}};
     const vfov = (cam.fov || 70) * Math.PI / 180;
-    const halfH = (h.innerHeight || 1) / 2;
-    const halfW = (h.innerWidth || 1) / 2;
+    const vw = h.innerWidth || 1, vh = h.innerHeight || 1;
+    const halfW = vw / 2, halfH = vh / 2;
     const fovCss = {{f}} / dpr;                       /* physical px -> CSS px */
     const tanV = Math.tan(vfov / 2);
-    const maxAngV = Math.atan((fovCss / Math.max(1, halfH)) * tanV);
-    const maxAngH = Math.atan((fovCss / Math.max(1, halfW)) * tanV * (halfW / Math.max(1, halfH)));
+    const R2 = fovCss * fovCss;
+
+    function mul(m, v) {
+      return [
+        m[0]*v[0] + m[4]*v[1] + m[8]*v[2]  + m[12]*v[3],
+        m[1]*v[0] + m[5]*v[1] + m[9]*v[2]  + m[13]*v[3],
+        m[2]*v[0] + m[6]*v[1] + m[10]*v[2] + m[14]*v[3],
+        m[3]*v[0] + m[7]*v[1] + m[11]*v[2] + m[15]*v[3]
+      ];
+    }
+    function proj(x, y, z) {
+      const vmi = cam.matrixWorldInverse && cam.matrixWorldInverse.elements;
+      const pm = cam.projectionMatrix && cam.projectionMatrix.elements;
+      if (!vmi || !pm) return null;
+      let v = mul(vmi, [x, y, z, 1]);
+      v = mul(pm, v);
+      if (!(v[3] > 0.0001)) return null;
+      return {
+        x: ((v[0] / v[3]) * 0.5 + 0.5) * vw,
+        y: (-(v[1] / v[3]) * 0.5 + 0.5) * vh
+      };
+    }
 
     function headOf(r, a) {
       if (r) {
@@ -211,9 +239,9 @@ public static class Probe
         try { r.updateWorldMatrix(true, false); const re = r.matrixWorld && r.matrixWorld.elements; if (re) f = [re[12], re[13], re[14]]; } catch (e3) {}
       }
       if (!f) {
-        const p = a.pos || a.position || a.curFeet || a.visualFeet;
-        if (!p) return null;
-        f = Array.isArray(p) ? [p[0], p[1], p[2]] : [p.x, p.y, p.z];
+        const p2 = a.pos || a.position || a.curFeet || a.visualFeet;
+        if (!p2) return null;
+        f = Array.isArray(p2) ? [p2[0], p2[1], p2[2]] : [p2.x, p2.y, p2.z];
       }
       /* game stand height 1.63, crouch scale 0.66 */
       let crouch = false;
@@ -223,19 +251,19 @@ public static class Probe
 
     /* World raycast with the game's own physics (same shape esp.js uses). Returns
        true = blocked, false = clear, null = no usable ray API in this build. */
-    function blocked(ox, oy, oz, tx, ty, tz) {
+    function blocked(ox, oy, oz, tx, ty, tz, dist) {
+      if (dist < 1.0) return false;                 /* point blank: never wall */
       const R = (pb.R && pb.R.Ray) || (pb.player && pb.player.RAPIER && pb.player.RAPIER.Ray);
       const world = pb.world || (pb.player && pb.player.world);
       const dx = tx - ox, dy = ty - oy, dz = tz - oz;
-      const dist = Math.hypot(dx, dy, dz);
-      if (dist < 0.05) return false;
-      const nx = dx / dist, ny = dy / dist, nz = dz / dist;
-      const maxToi = Math.max(0.01, dist - 0.12);
+      const len = Math.hypot(dx, dy, dz) || dist;
+      const nx = dx / len, ny = dy / len, nz = dz / len;
+      const maxToi = Math.max(0.01, len - 0.12);
+      const own = (pb.player && (pb.player.collider || (pb.player.body && pb.player.body.collider))) || pb.meCollider || null;
       if (R && world && typeof world.castRay === 'function') {
         try {
           const ray = new R({ x: ox, y: oy, z: oz }, { x: nx, y: ny, z: nz });
-          const hit = world.castRay(ray, maxToi, true, undefined, undefined,
-                                    pb.player && pb.player.collider, undefined, pb.notGlass);
+          const hit = world.castRay(ray, maxToi, true, undefined, undefined, own, undefined, pb.notGlass);
           return !!hit;
         } catch (e4) {}
       }
@@ -260,20 +288,31 @@ public static class Probe
       const r = a.visualRoot || (a.visual && a.visual.root);
       const t = headOf(r, a);
       if (!t) continue;
+
+      /* screen-space gate: the same unit as the drawn FOV circle */
+      const sp = proj(t[0], t[1], t[2]);
+      if (!sp) continue;
+      const px = sp.x - halfW, py = sp.y - halfH;
+      const pix2 = px * px + py * py;
+      if (pix2 > R2) continue;
+
       const dx = t[0] - cx, dy = t[1] - cy, dz = t[2] - cz;
       const horiz = Math.hypot(dx, dz);
       if (horiz < 0.2) continue;
+      const dist = Math.hypot(dx, dy, dz);
+
+      if (visibleOnly && blocked(cx, cy, cz, t[0], t[1], t[2], dist) === true) continue;
+
+      const id = String(a.name || a.nick || a.id || '');
+      const score = Math.sqrt(pix2) * (prefer && id === prefer ? 0.65 : 1.0);
+      if (best && score >= best.score) continue;
+
       const tyaw = Math.atan2(-dx, -dz);
       const tpitch = Math.atan2(dy, horiz);
       let dyaw = tyaw - (pb.player.yaw || 0);
       while (dyaw > Math.PI) dyaw -= 2 * Math.PI;
       while (dyaw < -Math.PI) dyaw += 2 * Math.PI;
-      const dpitch = tpitch - (pb.player.pitch || 0);
-      /* elliptical cone: FOV circle is isotropic on screen, so x/y limits differ */
-      const n = (dyaw / maxAngH) * (dyaw / maxAngH) + (dpitch / maxAngV) * (dpitch / maxAngV);
-      if (n > 1) continue;
-      if (visibleOnly && blocked(cx, cy, cz, t[0], t[1], t[2]) === true) continue;
-      if (!best || n < best.n) best = { n: n, dp: dpitch, dy: dyaw, t: t, a: a, d: Math.hypot(dx, dy, dz) };
+      best = { score: score, dp: tpitch - (pb.player.pitch || 0), dy: dyaw, t: t, id: id, d: dist };
     }
     if (!best) return JSON.stringify({ ok: false, why: 'no-target' });
     const rate = 1 - Math.exp(-({{dt}} / 1000) * {{s}} * 5);
@@ -282,31 +321,13 @@ public static class Probe
     if (cam.updateMatrixWorld) cam.updateMatrixWorld(true);
 
     /* project the exact world point we just aimed at, using the refreshed camera */
-    let sx = null, sy = null;
-    try {
-      const vmi = cam.matrixWorldInverse && cam.matrixWorldInverse.elements;
-      const pm = cam.projectionMatrix && cam.projectionMatrix.elements;
-      if (vmi && pm) {
-        function mul(m, v) {
-          return [
-            m[0]*v[0] + m[4]*v[1] + m[8]*v[2]  + m[12]*v[3],
-            m[1]*v[0] + m[5]*v[1] + m[9]*v[2]  + m[13]*v[3],
-            m[2]*v[0] + m[6]*v[1] + m[10]*v[2] + m[14]*v[3],
-            m[3]*v[0] + m[7]*v[1] + m[11]*v[2] + m[15]*v[3]
-          ];
-        }
-        let v = mul(vmi, [best.t[0], best.t[1], best.t[2], 1]);
-        v = mul(pm, v);
-        if (v[3] > 0.0001) {
-          sx = ((v[0] / v[3]) * 0.5 + 0.5) * (h.innerWidth || 0);
-          sy = (-(v[1] / v[3]) * 0.5 + 0.5) * (h.innerHeight || 0);
-        }
-      }
-    } catch (e4) {}
+    const lock = proj(best.t[0], best.t[1], best.t[2]);
+    const sx = lock ? lock.x : null;
+    const sy = lock ? lock.y : null;
 
     return JSON.stringify({
       ok: true,
-      id: String(best.a.name || best.a.nick || best.a.id || ''),
+      id: best.id,
       x: best.t[0], y: best.t[1], z: best.t[2],
       sx: sx, sy: sy, dist: best.d,
       dx: best.dy, dy: best.dp
