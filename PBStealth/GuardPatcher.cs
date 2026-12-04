@@ -1,0 +1,179 @@
+using System.Text;
+using System.Text.RegularExpressions;
+
+namespace PBStealth;
+
+/// <summary>
+/// CDP Fetch interception of the pb-guard module. Rewrites the host-flag const
+/// initializer to !0 (the same digest-neutral change validated against the
+/// shipped guard). Only resourceType=="Script" is rewritten; the guard's own
+/// fetch()-based integrity checks (resourceType XHR/Fetch) receive the original.
+/// </summary>
+public sealed class GuardPatcher
+{
+    readonly CdpClient _cdp;
+    readonly Action<string> _log;
+    int _hits;
+
+    public GuardPatcher(CdpClient cdp, Action<string> log)
+    {
+        _cdp = cdp;
+        _log = log;
+    }
+
+    public async Task EnableAsync()
+    {
+        _cdp.Event += OnEvent;
+        await _cdp.CommandAsync("Fetch.enable", new
+        {
+            patterns = new[]
+            {
+                new { urlPattern = "*pb-guard-*.js*", requestStage = "Response" }
+            }
+        }).ConfigureAwait(false);
+        _log("fetch interception armed (pb-guard)");
+    }
+
+    void OnEvent(string method, System.Text.Json.JsonElement p)
+    {
+        if (method != "Fetch.requestPaused") return;
+        _ = Task.Run(() => HandleAsync(p));
+    }
+
+    async Task HandleAsync(System.Text.Json.JsonElement p)
+    {
+        string reqId = p.TryGetProperty("requestId", out var rid) ? rid.GetString() : null;
+        if (reqId == null) return;
+
+        string type = p.TryGetProperty("resourceType", out var rt) ? rt.GetString() : "";
+        string url = "";
+        try { url = p.GetProperty("request").GetProperty("url").GetString(); } catch { }
+
+        if (type != "Script" || !url.Contains("pb-guard-"))
+        {
+            await ContinueAsync(reqId).ConfigureAwait(false);
+            return;
+        }
+
+        try
+        {
+            var msg = await _cdp.CommandAsync("Fetch.getResponseBody", new { requestId = reqId }).ConfigureAwait(false);
+            var res = msg.GetProperty("result");
+            bool b64 = res.TryGetProperty("base64Encoded", out var b) && b.GetBoolean();
+            string body = b64
+                ? Encoding.UTF8.GetString(Convert.FromBase64String(res.GetProperty("body").GetString()))
+                : res.GetProperty("body").GetString();
+
+            var patched = PatchGuard(body, out bool allowPatched);
+            if (patched == null)
+            {
+                _log("guard patch: host flag not found, serving original");
+                await ContinueAsync(reqId).ConfigureAwait(false);
+                return;
+            }
+
+            var outB64 = Convert.ToBase64String(Encoding.UTF8.GetBytes(patched));
+            await _cdp.CommandAsync("Fetch.fulfillRequest", new
+            {
+                requestId = reqId,
+                responseCode = 200,
+                responseHeaders = new object[]
+                {
+                    new { name = "Content-Type", value = "text/javascript; charset=utf-8" },
+                    new { name = "Cache-Control", value = "no-store" },
+                    new { name = "Access-Control-Allow-Origin", value = "*" }
+                },
+                body = outB64
+            }).ConfigureAwait(false);
+
+            _hits++;
+            _log($"guard patched: {url.Split('/').Last()} {body.Length}->{patched.Length} bytes (#{_hits}) allowlist:{allowPatched}");
+        }
+        catch (Exception e)
+        {
+            _log("guard patch failed: " + e.Message);
+            await ContinueAsync(reqId).ConfigureAwait(false);
+        }
+    }
+
+    async Task ContinueAsync(string reqId)
+    {
+        try
+        {
+            var m = await _cdp.CommandAsync("Fetch.continueResponse", new { requestId = reqId }, 4000).ConfigureAwait(false);
+            if (!m.TryGetProperty("error", out _)) return;
+        }
+        catch { }
+        try
+        {
+            var m = await _cdp.CommandAsync("Fetch.continueRequest", new { requestId = reqId }, 4000).ConfigureAwait(false);
+            if (m.TryGetProperty("error", out var err)) _log("continue error: " + err.GetRawText());
+        }
+        catch (Exception e) { _log("continue failed: " + e.Message); }
+    }
+
+    static readonly Regex[] FlagPatterns =
+    {
+        new(@"const\s+([A-Za-z_$][\w$]*)\s*=\s*typeof\s+location\s*!==[^;,]{0,160}?location\s*\[\s*[^\]]*\+\s*[""']me[""']\s*\]", RegexOptions.Compiled),
+        new(@"const\s+([A-Za-z_$][\w$]*)\s*=\s*typeof\s+location\s*!==[^;,]{0,160}?location\s*\.\s*hostname", RegexOptions.Compiled),
+        new(@"const\s+([A-Za-z_$][\w$]*)\s*=\s*typeof\s+location\s*!==\s*[A-Za-z_$][\w$]*\(\d+\)\s*&&\s*[A-Za-z_$][\w$]*\(location\[[A-Za-z_$][\w$]*\(\d+\)\]\)", RegexOptions.Compiled),
+    };
+
+    /// <summary>
+    /// Two digest-neutral source edits:
+    /// 1. GLOBAL_ALLOW regex: add __pb.* so the host-flag-exposed debug globals
+    ///    (__pb, __pbR, __pbAttest, ...) are not counted as unknown globals.
+    /// 2. host-flag const -> !0 so the game publishes window.__pb.
+    /// Neither touches a function body, so 9097 attest digests are unchanged.
+    /// Null if the host flag was not found.
+    /// </summary>
+    public static string PatchGuard(string src, out bool allowPatched)
+    {
+        allowPatched = false;
+        string s = src;
+
+        const string allowNeedle = "(?:\\d+|__cf.*|";
+        if (s.Contains(allowNeedle))
+        {
+            s = s.Replace(allowNeedle, "(?:__pb.*|\\d+|__cf.*|");
+            allowPatched = true;
+        }
+
+        foreach (var re in FlagPatterns)
+        {
+            var m = re.Match(s);
+            if (!m.Success) continue;
+            int eq = s.IndexOf('=', m.Index);
+            if (eq < 0) continue;
+            int end = ExprEnd(s, eq);
+            if (end <= eq) continue;
+            var patched = s[..(eq + 1)] + "!0" + s[end..];
+            if (patched.Length == s.Length) continue;
+            return patched;
+        }
+        return null;
+    }
+
+    public static string PatchHostFlag(string src) => PatchGuard(src, out _);
+
+    static int ExprEnd(string src, int eq)
+    {
+        int depth = 0;
+        char quote = '\0';
+        for (int i = eq + 1; i < src.Length; i++)
+        {
+            char ch = src[i];
+            if (quote != '\0')
+            {
+                if (ch == '\\') i++;
+                else if (ch == quote) quote = '\0';
+                continue;
+            }
+            if (ch == '"' || ch == '\'' || ch == '`') { quote = ch; continue; }
+            if (ch == '(' || ch == '[' || ch == '{') depth++;
+            else if (ch == ')' || ch == ']' || ch == '}') depth--;
+            else if (depth == 0 && (ch == ',' || ch == ';')) return i;
+        }
+        return src.Length;
+    }
+}

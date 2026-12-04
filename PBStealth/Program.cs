@@ -1,0 +1,407 @@
+using System.Diagnostics;
+using System.Drawing;
+using System.Text.Json;
+using PBStealth.Api;
+
+namespace PBStealth;
+
+public static class Program
+{
+    static readonly object _logLock = new();
+    static string _logPath = Path.Combine(AppContext.BaseDirectory, "PBStealth.log");
+    static CdpClient _cdp;
+    static readonly CancellationTokenSource _cts = new();
+    static Overlay _overlay;
+    static PluginManager _plugins;
+    static NativeInput _input;
+    static Dictionary<string, string> _config = new();
+    static NotifyIcon _tray;
+    static Mutex _single;
+    static SettingsForm _settings;
+    static bool _exiting;
+    static string _lastWinMap;
+
+    public static string Status { get; private set; } = "starting";
+    public static Overlay OverlayForm => _overlay;
+    public static bool Exiting => _exiting;
+
+    public static void OpenSettings()
+    {
+        try
+        {
+            if (_settings == null || _settings.IsDisposed) _settings = new SettingsForm();
+            _settings.Show();
+            _settings.BringToFront();
+            _settings.Activate();
+        }
+        catch (Exception e) { Log("settings: " + e.Message); }
+    }
+
+    public static void RequestExit()
+    {
+        SaveConfig();
+        _exiting = true;
+        _cts.Cancel();
+        try { if (_tray != null) _tray.Visible = false; } catch { }
+        Application.Exit();
+    }
+
+    public static void SaveConfig()
+    {
+        try
+        {
+            var d = new Dictionary<string, object>
+            {
+                ["esp"] = BuiltinEsp.EspOn,
+                ["aim"] = BuiltinEsp.AimOn,
+                ["aimSmooth"] = Math.Round(BuiltinEsp.AimSmooth, 1),
+                ["aimFov"] = (int)Math.Round(BuiltinEsp.AimFov),
+                ["maxDist"] = (int)Math.Round(BuiltinEsp.MaxDist),
+                ["showBox"] = BuiltinEsp.ShowBox,
+                ["showHp"] = BuiltinEsp.ShowHp,
+                ["showName"] = BuiltinEsp.ShowName,
+                ["showDist"] = BuiltinEsp.ShowDist,
+                ["enemyColor"] = BuiltinEsp.EnemyColor.ToArgb(),
+                ["teamColor"] = BuiltinEsp.TeamColor.ToArgb(),
+                ["overlay"] = _overlay?.DrawEnabled ?? true
+            };
+            File.WriteAllText(Path.Combine(AppContext.BaseDirectory, "config.json"),
+                JsonSerializer.Serialize(d, new JsonSerializerOptions { WriteIndented = true }));
+        }
+        catch (Exception e) { Log("save config: " + e.Message); }
+    }
+
+    static bool Truthy(string s) => s == "1" || s.Equals("true", StringComparison.OrdinalIgnoreCase) || s.Equals("yes", StringComparison.OrdinalIgnoreCase);
+
+    static void CreateTray()
+    {
+        var menu = new ContextMenuStrip();
+        menu.Items.Add("Settings (F8)", null, (_, _) => OpenSettings());
+        menu.Items.Add("Toggle ESP", null, (_, _) => BuiltinEsp.EspOn = !BuiltinEsp.EspOn);
+        menu.Items.Add("Toggle aim (F9)", null, (_, _) => BuiltinEsp.AimOn = !BuiltinEsp.AimOn);
+        menu.Items.Add("Panic hide (F10)", null, (_, _) => { BuiltinEsp.EspOn = false; BuiltinEsp.AimOn = false; _overlay.DrawEnabled = false; });
+        menu.Items.Add(new ToolStripSeparator());
+        menu.Items.Add("Exit", null, (_, _) => RequestExit());
+        _tray = new NotifyIcon
+        {
+            Icon = SystemIcons.Application,
+            Text = "PBStealth",
+            Visible = true,
+            ContextMenuStrip = menu
+        };
+        _tray.DoubleClick += (_, _) => OpenSettings();
+    }
+
+    public static void Log(string msg)
+    {
+        string line = DateTime.Now.ToString("HH:mm:ss.fff") + "  " + msg;
+        lock (_logLock)
+        {
+            try { Console.WriteLine(line); } catch { }
+            try { File.AppendAllText(_logPath, line + Environment.NewLine); } catch { }
+        }
+    }
+
+    [STAThread]
+    static void Main(string[] args)
+    {
+        Application.SetHighDpiMode(HighDpiMode.PerMonitorV2);
+        Application.EnableVisualStyles();
+        Application.SetCompatibleTextRenderingDefault(false);
+
+        if (args.Length >= 2 && args[0] == "--selftest")
+        {
+            string src = File.ReadAllText(args[1]);
+            string patched = GuardPatcher.PatchGuard(src, out bool allow);
+            string outp = patched == null
+                ? "FAIL: host flag not found"
+                : "OK: " + src.Length + " -> " + patched.Length + " bytes, allowlist=" + allow +
+                  "\nallow: " + patched.Contains("(?:__pb.*|") +
+                  "\nhost : " + patched.Contains("=!0,j0=");
+            File.WriteAllText(Path.Combine(AppContext.BaseDirectory, "selftest.txt"), outp);
+            return;
+        }
+
+        if (args.Length >= 1 && args[0] == "--evaltest")
+        {
+            int p = 9222;
+            for (int i = 1; i < args.Length - 1; i++) if (args[i] == "--port") p = int.Parse(args[i + 1]);
+            string outp;
+            try
+            {
+                var tg = CdpClient.ListTargetsAsync(p).GetAwaiter().GetResult();
+                var pg = tg.FirstOrDefault(t => t.Type == "page" && !string.IsNullOrEmpty(t.WebSocketUrl));
+                if (pg == null) throw new Exception("no target");
+                using var c = new CdpClient();
+                c.ConnectAsync(pg.WebSocketUrl).GetAwaiter().GetResult();
+                string a, b;
+                try { a = c.EvalAsync(Probe.Js, 2000).GetAwaiter().GetResult(); } catch (Exception e) { a = "EX " + e.Message; }
+                try { b = c.EvalAsync(Probe.AimJs(220, 8), 2000).GetAwaiter().GetResult(); } catch (Exception e) { b = "EX " + e.Message; }
+                outp = "probe=" + a + "\naim=" + b;
+            }
+            catch (Exception e) { outp = "fail: " + e.Message; }
+            File.WriteAllText(Path.Combine(AppContext.BaseDirectory, "evaltest.txt"), outp);
+            return;
+        }
+
+        if (args.Length >= 3 && args[0] == "--windowtest")
+        {
+            int w = int.Parse(args[1]), h = int.Parse(args[2]);
+            bool ok = WindowMap.Resolve(w, h, out var ox, out var oy, out var sx, out var sy);
+            File.WriteAllText(Path.Combine(AppContext.BaseDirectory, "windowtest.txt"),
+                $"ok={ok} ox={ox} oy={oy} sx={sx} sy={sy} debug={WindowMap.Debug}");
+            return;
+        }
+
+        string url = "https://shootingpoint.xyz/";
+        int port = 9222;
+        string browser = null;
+        string profile = Path.Combine(Path.GetTempPath(), "pbstealth-profile");
+        bool attach = false, noFetch = false, mobile = false, openSettings = false, noNav = false;
+        string ua = null;
+        string pluginsDir = Path.Combine(AppContext.BaseDirectory, "plugins");
+
+        for (int i = 0; i < args.Length; i++)
+        {
+            switch (args[i])
+            {
+                case "--url": url = args[++i]; break;
+                case "--port": port = int.Parse(args[++i]); break;
+                case "--browser": browser = args[++i]; break;
+                case "--profile": profile = args[++i]; break;
+                case "--attach": attach = true; break;
+                case "--no-fetch": noFetch = true; break;
+                case "--mobile": mobile = true; break;
+                case "--ua": ua = args[++i]; break;
+                case "--plugins": pluginsDir = args[++i]; break;
+                case "--settings": openSettings = true; break;
+                case "--no-nav": noNav = true; break;
+            }
+        }
+
+        _config = LoadConfig(Path.Combine(AppContext.BaseDirectory, "config.json"));
+        if (_config.TryGetValue("esp", out var esp)) BuiltinEsp.EspOn = Truthy(esp);
+        if (_config.TryGetValue("aim", out var aim)) BuiltinEsp.AimOn = Truthy(aim);
+        if (_config.TryGetValue("aimSmooth", out var g) && float.TryParse(g, out var gf)) BuiltinEsp.AimSmooth = Math.Clamp(gf, 1, 30);
+        if (_config.TryGetValue("aimFov", out var f) && float.TryParse(f, out var ff)) BuiltinEsp.AimFov = ff;
+        if (_config.TryGetValue("maxDist", out var md) && float.TryParse(md, out var mdf)) BuiltinEsp.MaxDist = mdf;
+        if (_config.TryGetValue("showBox", out var sb)) BuiltinEsp.ShowBox = Truthy(sb);
+        if (_config.TryGetValue("showHp", out var sh)) BuiltinEsp.ShowHp = Truthy(sh);
+        if (_config.TryGetValue("showName", out var sn)) BuiltinEsp.ShowName = Truthy(sn);
+        if (_config.TryGetValue("showDist", out var sd)) BuiltinEsp.ShowDist = Truthy(sd);
+        if (_config.TryGetValue("enemyColor", out var ec) && int.TryParse(ec, out var eci)) BuiltinEsp.EnemyColor = Color.FromArgb(eci);
+        if (_config.TryGetValue("teamColor", out var tc) && int.TryParse(tc, out var tci)) BuiltinEsp.TeamColor = Color.FromArgb(tci);
+
+        bool firstInstance;
+        _single = new Mutex(true, "PBStealth.SingleInstance", out firstInstance);
+        if (!firstInstance)
+        {
+            MessageBox.Show("PBStealth is already running. Use the tray icon to open it.", "PBStealth");
+            return;
+        }
+
+        _overlay = new Overlay();
+        if (_config.TryGetValue("overlay", out var ov) && !Truthy(ov)) _overlay.DrawEnabled = false;        _input = new NativeInput();
+        _plugins = new PluginManager(Log);
+
+        _overlay.Hotkey += id =>
+        {
+            switch (id)
+            {
+                case 1: _overlay.DrawEnabled = !_overlay.DrawEnabled; Log("overlay " + (_overlay.DrawEnabled ? "on" : "off")); break;
+                case 2: BuiltinEsp.AimOn = !BuiltinEsp.AimOn; Log("aim " + (BuiltinEsp.AimOn ? "ON" : "OFF")); break;
+                case 3: BuiltinEsp.EspOn = false; BuiltinEsp.AimOn = false; _overlay.DrawEnabled = false; Log("panic"); break;
+                case 4: Log("exit"); RequestExit(); break;
+                case 5: OpenSettings(); break;
+            }
+        };
+
+        try
+        {
+            if (!attach)
+            {
+                LaunchBrowser(browser, port, profile, mobile, ua);
+                WaitForPort(port, 25000);
+            }
+
+            var targets = CdpClient.ListTargetsAsync(port).GetAwaiter().GetResult();
+            var page = targets.FirstOrDefault(t => t.Type == "page" && !string.IsNullOrEmpty(t.WebSocketUrl))
+                       ?? targets.FirstOrDefault(t => !string.IsNullOrEmpty(t.WebSocketUrl));
+            if (page == null) throw new Exception("no CDP page target on port " + port);
+
+            _cdp = new CdpClient();
+            _cdp.Log += Log;
+            _cdp.ConnectAsync(page.WebSocketUrl).GetAwaiter().GetResult();
+            Log("cdp attached: " + page.Url);
+
+            if (!noFetch)
+            {
+                var gp = new GuardPatcher(_cdp, Log);
+                gp.EnableAsync().GetAwaiter().GetResult();
+            }
+
+            if (!noNav && !string.IsNullOrEmpty(url))
+            {
+                var msg = _cdp.CommandAsync("Page.navigate", new { url }).GetAwaiter().GetResult();
+                Log("navigate -> " + url);
+            }
+        }
+        catch (Exception e)
+        {
+            Log("startup failed: " + e.Message);
+        }
+
+        _plugins.LoadAll(pluginsDir);
+
+        var prober = Task.Run(ProbeLoop);
+
+        CreateTray();
+        if (openSettings) OpenSettings();
+
+        Application.Run(_overlay);
+
+        _cts.Cancel();
+        try { if (_tray != null) { _tray.Visible = false; _tray.Dispose(); } } catch { }
+        try { _plugins.Dispose(); } catch { }
+        try { _cdp?.Dispose(); } catch { }
+    }
+
+    static void ProbeLoop()
+    {
+        var eval = new Func<string, string>(js =>
+        {
+            if (_cdp == null || !_cdp.Connected) throw new InvalidOperationException("cdp down");
+            return _cdp.EvalAsync(js, 1500).GetAwaiter().GetResult();
+        });
+
+        bool inited = false;
+        while (!_cts.IsCancellationRequested)
+        {
+            Snapshot snap;
+            try
+            {
+                string json = null;
+                try { json = eval(Probe.Js); } catch { }
+                snap = Probe.Parse(json);
+            }
+            catch (Exception e)
+            {
+                snap = new Snapshot { Ok = false, Why = e.Message };
+            }
+
+            Status = snap.Ok
+                ? $"state ok · actors {snap.Actors.Count} · view {snap.W}x{snap.H} @{snap.Dpr:0.##}"
+                : "waiting: " + (snap.Why ?? "no state");
+
+            if (snap.Ok && WindowMap.Resolve(snap.W, snap.H, out var wx, out var wy, out var wsx, out var wsy))
+            {
+                snap.Ox = wx; snap.Oy = wy; snap.ScaleX = wsx; snap.ScaleY = wsy;
+                var dbg = WindowMap.Debug;
+                if (dbg != _lastWinMap) { _lastWinMap = dbg; Log("window map: " + dbg); }
+            }
+
+            var frame = new FrameOverlay();
+            var host = new Host(eval, frame, _input, _config, Log) { Snapshot = snap };
+
+            if (!inited)
+            {
+                _plugins.Init(host);
+                inited = true;
+            }
+
+            try
+            {
+                if (BuiltinEsp.AimOn && snap.Ok)
+                {
+                    try
+                    {
+                        var ar = eval(Probe.AimJs(BuiltinEsp.AimFov, BuiltinEsp.AimSmooth));
+                        if (ar != null && ar.StartsWith("err:")) Log("aim: " + ar);
+                    }
+                    catch (Exception e) { Log("aim: " + e.Message); }
+                }
+                BuiltinEsp.Render(host, snap);
+                _plugins.Frame(host);
+            }
+            catch (Exception e) { Log("frame: " + e.Message); }
+
+            _overlay.PushShapes(frame.Shapes);
+
+            Thread.Sleep(snap.Ok ? 16 : 300);
+        }
+    }
+
+    static Dictionary<string, string> LoadConfig(string path)
+    {
+        var d = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        try
+        {
+            if (!File.Exists(path)) return d;
+            using var doc = JsonDocument.Parse(File.ReadAllText(path));
+            foreach (var p in doc.RootElement.EnumerateObject())
+                d[p.Name] = p.Value.ValueKind == JsonValueKind.String ? p.Value.GetString() : p.Value.ToString();
+        }
+        catch (Exception e) { Log("config: " + e.Message); }
+        return d;
+    }
+
+    static void LaunchBrowser(string pref, int port, string profile, bool mobile, string ua)
+    {
+        string exe = FindBrowser(pref);
+        if (exe == null) throw new Exception("no browser found (use --browser <path>)");
+        Directory.CreateDirectory(profile);
+
+        string mob = "--user-agent=\"Mozilla/5.0 (Linux; Android 14; SM-S918B) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Mobile Safari/537.36\"";
+        if (!string.IsNullOrEmpty(ua)) mob = "--user-agent=\"" + ua + "\"";
+
+        string arguments =
+            $"--remote-debugging-port={port} --remote-allow-origins=* " +
+            $"--user-data-dir=\"{profile}\" --no-first-run --no-default-browser-check " +
+            "--disable-blink-features=AutomationControlled " +
+            (mobile ? mob + " --touch-events=enabled " : "") +
+            "--new-window about:blank";
+
+        Log("launch: " + exe);
+        Process.Start(new ProcessStartInfo
+        {
+            FileName = exe,
+            Arguments = arguments,
+            UseShellExecute = false
+        });
+    }
+
+    static string FindBrowser(string pref)
+    {
+        if (!string.IsNullOrEmpty(pref))
+        {
+            if (File.Exists(pref)) return pref;
+            var named = File.Exists(pref + ".exe") ? pref + ".exe" : null;
+            if (named != null) return named;
+        }
+        string[] candidates =
+        {
+            @"C:\Program Files\Google\Chrome\Application\chrome.exe",
+            @"C:\Program Files (x86)\Google\Chrome\Application\chrome.exe",
+            @"C:\Program Files\BraveSoftware\Brave-Browser\Application\brave.exe",
+            @"C:\Program Files (x86)\Microsoft\Edge\Application\msedge.exe",
+            @"C:\Program Files\Microsoft\Edge\Application\msedge.exe",
+        };
+        return candidates.FirstOrDefault(File.Exists);
+    }
+
+    static void WaitForPort(int port, int timeoutMs)
+    {
+        var sw = Stopwatch.StartNew();
+        while (sw.ElapsedMilliseconds < timeoutMs)
+        {
+            try
+            {
+                var t = CdpClient.ListTargetsAsync(port, 800).GetAwaiter().GetResult();
+                if (t.Count > 0) return;
+            }
+            catch { }
+            Thread.Sleep(400);
+        }
+        throw new TimeoutException("CDP port " + port + " did not open");
+    }
+}

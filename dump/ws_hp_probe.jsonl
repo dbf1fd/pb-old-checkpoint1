@@ -1,0 +1,10 @@
+{"t":1796339306.816,"event":"open","url":"ws://127.0.0.1:9222/devtools/page/9052E27B141AF8917F401429F82AB188"}
+{"t":1796339306.819,"event":"reply","id":1,"error":null}
+{"t":1796339307.441,"event":"Network.webSocketFrameReceived","params":{"requestId":"24116.12415","timestamp":36260.398666,"response":{"opcode":2,"mask":false,"payloadData":"FABQI1wBAAACAAAAAQACAAAAAQAAAAAAAA=="}}}
+{"t":1796339307.777,"event":"Network.webSocketFrameSent","params":{"requestId":"24116.12415","timestamp":36260.735068,"response":{"opcode":2,"mask":true,"payloadData":"KIARICkD+8O4y/7t9BWibujFUpatKfqC7G6+ITlDqxBCWHFLfdxq0CmOAA=="}}}
+{"t":1796339308.441,"event":"Network.webSocketFrameReceived","params":{"requestId":"24116.12415","timestamp":36261.399079,"response":{"opcode":2,"mask":false,"payloadData":"FABQI1sBAAACAAAAAQACAAAAAQAAAAAAAA=="}}}
+{"t":1796339308.786,"event":"Network.webSocketFrameSent","params":{"requestId":"24116.12415","timestamp":36261.743469,"response":{"opcode":2,"mask":true,"payloadData":"KIArIs0DIG/kaqph5Qd/VOSmCK32P+LiXdxUFki3G54vSRVPYwqAjlkcAA=="}}}
+{"t":1796339309.441,"event":"Network.webSocketFrameReceived","params":{"requestId":"24116.12415","timestamp":36262.399506,"response":{"opcode":2,"mask":false,"payloadData":"FABQI1oBAAACAAAAAQACAAAAAQAAAAAAAA=="}}}
+{"t":1796339309.761,"event":"Network.webSocketFrameSent","params":{"requestId":"24116.12415","timestamp":36262.719472,"response":{"opcode":2,"mask":true,"payloadData":"cIA0KpUJ7Q34hJZNlIWk+a4kIWlLNwFGXv/B2lygDtaqoSlKLfmUkHd9T1RbxEbqY3kfIot2zxesmy2CrsBLGLLWalposq6oCRjNTOIMsmAtd0YUuEj83SnnzAu+pyeFhwy4VCB0lk5joDcDb4OOY6vXAA=="}}}
+{"t":1796339309.777,"event":"Network.webSocketFrameSent","params":{"requestId":"24116.12415","timestamp":36262.735003,"response":{"opcode":2,"mask":true,"payloadData":"KIA2FQYDmDhojeCvmax4LCD7PkHGbFsUTe8t9LPwXj4YftwH+Hb2hPfOAA=="}}}
+{"t":1796339309.831,"event":"done"}

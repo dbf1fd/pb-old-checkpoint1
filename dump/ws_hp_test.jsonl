@@ -1,0 +1,14 @@
+{"t":1796339279.52,"event":"open","url":"ws://127.0.0.1:9222/devtools/page/9052E27B141AF8917F401429F82AB188"}
+{"t":1796339279.525,"event":"reply","id":1,"error":null}
+{"t":1796339279.777,"event":"Network.webSocketFrameSent","params":{"requestId":"24116.12415","timestamp":36232.736153,"response":{"opcode":2,"mask":true,"payloadData":"KIAQCRIDSpdbhJPqPrCHBsEcVdfm45xGpsgVFS4AsQubEX6VgUOBNG+dAA=="}}}
+{"t":1796339280.448,"event":"Network.webSocketFrameReceived","params":{"requestId":"24116.12415","timestamp":36233.406385,"response":{"opcode":2,"mask":false,"payloadData":"FABQI3cBAAABAAAAAQABAAAAAQAAAAAAAA=="}}}
+{"t":1796339280.785,"event":"Network.webSocketFrameSent","params":{"requestId":"24116.12415","timestamp":36233.74349,"response":{"opcode":2,"mask":true,"payloadData":"KIAKABMDtoc0q1eReyXyMXQQ1JIrGfYIYUbqAYRQSqLCf2tm5QWlTUXOAA=="}}}
+{"t":1796339281.421,"event":"Network.webSocketFrameReceived","params":{"requestId":"24116.12415","timestamp":36234.380359,"response":{"opcode":2,"mask":false,"payloadData":"FABQI3YBAAABAAAAAQABAAAAAQAAAAAAAA=="}}}
+{"t":1796339281.775,"event":"Network.webSocketFrameSent","params":{"requestId":"24116.12415","timestamp":36234.734277,"response":{"opcode":2,"mask":true,"payloadData":"KIA5Jw8DMswG7lqQROapzgWED/VW5IDUewmxZ+MWDo16cziVkuwVEl+XAA=="}}}
+{"t":1796339282.423,"event":"Network.webSocketFrameReceived","params":{"requestId":"24116.12415","timestamp":36235.381817,"response":{"opcode":2,"mask":false,"payloadData":"FABQI3UBAAABAAAAAQABAAAAAQAAAAAAAA=="}}}
+{"t":1796339282.785,"event":"Network.webSocketFrameSent","params":{"requestId":"24116.12415","timestamp":36235.744021,"response":{"opcode":2,"mask":true,"payloadData":"KIAvO+wDqptvuOVQMjlBfdlBTbx3g6jwBUy+U11QimyRZeL1k4m01PM/AA=="}}}
+{"t":1796339283.425,"event":"Network.webSocketFrameReceived","params":{"requestId":"24116.12415","timestamp":36236.383289,"response":{"opcode":2,"mask":false,"payloadData":"FABQI3QBAAABAAAAAQABAAAAAQAAAAAAAA=="}}}
+{"t":1796339283.776,"event":"Network.webSocketFrameSent","params":{"requestId":"24116.12415","timestamp":36236.735057,"response":{"opcode":2,"mask":true,"payloadData":"KIA5E+sDBPOKksxX3MaWX1TIlMDSHr2+uN1/H/KooDr5/asqsrIrFaHMAA=="}}}
+{"t":1796339284.224,"event":"Network.webSocketFrameSent","params":{"requestId":"24116.12415","timestamp":36237.183119,"response":{"opcode":2,"mask":true,"payloadData":"EIA7PqkIkBMruLZ6xxIxek+AAA=="}}}
+{"t":1796339284.425,"event":"Network.webSocketFrameReceived","params":{"requestId":"24116.12415","timestamp":36237.38361,"response":{"opcode":2,"mask":false,"payloadData":"FABQI3MBAAABAAAAAQABAAAAAQAAAAAAAA=="}}}
+{"t":1796339284.535,"event":"done"}

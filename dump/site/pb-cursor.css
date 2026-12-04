@@ -1,0 +1,12 @@
+/* Shared original PB gold cursor. Keep this layer before other named layers:
+ * important declarations in the first layer override component cursor rules. */
+@layer pb-cursor {
+  *, *::before, *::after {
+    cursor: url("/pb-cursor.cur?v=gold-original-1") 0 0, default !important;
+  }
+  /* [RECRIADO] A match holding a physical mouse the browser cannot lock (iPadOS Safari has no Pointer Lock) draws no pointer,
+   * as the lock would (src/game/hideCursor.ts sets the class). Same layer, higher specificity: it wins over the rule above. */
+  html.pb-hide-cursor, html.pb-hide-cursor *, html.pb-hide-cursor *::before, html.pb-hide-cursor *::after {
+    cursor: none !important;
+  }
+}
