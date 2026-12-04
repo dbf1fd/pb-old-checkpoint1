@@ -33,7 +33,7 @@ public sealed class SettingsForm : Form
     ComboBox _browserCombo;
 
     // ---- misc ----
-    Label _status, _licStatus;
+    Label _status, _licStatus, _mobStatus;
     Panel[] _pages;
     NavRail _rail;
     System.Windows.Forms.Timer _anim;
@@ -63,9 +63,10 @@ public sealed class SettingsForm : Form
         BuildEspPage();
         BuildAimPage();
         BuildDisplayPage();
+        BuildTurboPage();
         BuildToolsPage();
 
-        _pages = new Panel[] { _rail.Pages[0], _rail.Pages[1], _rail.Pages[2], _rail.Pages[3] };
+        _pages = new Panel[] { _rail.Pages[0], _rail.Pages[1], _rail.Pages[2], _rail.Pages[3], _rail.Pages[4] };
         foreach (var p in _pages) Controls.Add(p);
         SelectPage(0);
 
@@ -78,7 +79,7 @@ public sealed class SettingsForm : Form
         _anim.Start();
 
         var statusTimer = new System.Windows.Forms.Timer { Interval = 500 };
-        statusTimer.Tick += (_, _) => _status.Text = Program.Status;
+        statusTimer.Tick += (_, _) => { _status.Text = Program.Status; if (_mobStatus != null && Program.MobileSpoofOn) _mobStatus.Text = Program.MobileSpoofStatus; };
         statusTimer.Start();
 
         KeyPreview = true;
@@ -280,46 +281,71 @@ public sealed class SettingsForm : Form
         };
         page.Controls.AddRange(new Control[] { browserLabel, _browserCombo, rescan });
 
-        // ---- TURBO: fast reload / fast weapon swap (independent switches) ----
-        Section(page, "TURBO — " + I18n.L("เร่งรีโหลด/สลับอาวุธ", "fast reload / swap"), 14, 220);
+        Section(page, I18n.L("สถานะระบบ", "DIAGNOSTICS"), 14, 226);
+        _status = Lbl("", 14, 256);
+        _status.ForeColor = AccentHot;
+        var hint = Lbl(
+            I18n.L(
+                "Insert / F8  หน้าต่างตั้งค่า\nF7  โอเวอร์เลย์ เปิด/ปิด\nF9  เอม เปิด/ปิด\nF10  ซ่อนหมด (panic)\nEnd  ออกโปรแกรม",
+                "Insert / F8  settings window\nF7  overlay on/off\nF9  aim on/off\nF10  panic hide\nEnd  quit"), 14, 292);
+        hint.ForeColor = TextDim;
+        page.Controls.Add(hint);
+    }
+
+    /// <summary>TURBO page — fast reload/swap switches + the mobile bypass.</summary>
+    void BuildTurboPage()
+    {
+        var page = _rail.Pages[3];
+
+        Section(page, "TURBO — " + I18n.L("เร่งรีโหลด/สลับอาวุธ", "fast reload / swap"), 14, 16);
         var relOn = new ToggleSwitch
         {
-            Left = 14, Top = 248, Width = 470, Height = 28,
+            Left = 14, Top = 44, Width = 470, Height = 28,
             Text = I18n.L("เปิดรีโหลดกระสุนเร็ว", "Fast ammo reload"),
             On = BuiltinEsp.ItemReloadOn
         };
         relOn.Changed += v => { BuiltinEsp.ItemReloadOn = v; Program.SaveConfig(); };
         page.Controls.Add(relOn);
         var rel = new Slider(I18n.L("ระดับรีโหลด", "Reload level"), 0, 90,
-            (int)Math.Round(BuiltinEsp.ItemReload * 100f), 14, 280, 470,
+            (int)Math.Round(BuiltinEsp.ItemReload * 100f), 14, 76, 470,
             v => { BuiltinEsp.ItemReload = v / 100f; Program.SaveConfig(); }, v => v + "%", page);
 
         var swOn = new ToggleSwitch
         {
-            Left = 14, Top = 332, Width = 470, Height = 28,
+            Left = 14, Top = 126, Width = 470, Height = 28,
             Text = I18n.L("เปิดสลับอาวุธเร็ว", "Fast weapon swap"),
             On = BuiltinEsp.ItemSwapOn
         };
         swOn.Changed += v => { BuiltinEsp.ItemSwapOn = v; Program.SaveConfig(); };
         page.Controls.Add(swOn);
         var swp = new Slider(I18n.L("ระดับสลับอาวุธ", "Swap level"), 0, 90,
-            (int)Math.Round(BuiltinEsp.ItemSwap * 100f), 14, 364, 470,
+            (int)Math.Round(BuiltinEsp.ItemSwap * 100f), 14, 158, 470,
             v => { BuiltinEsp.ItemSwap = v / 100f; Program.SaveConfig(); }, v => v + "%", page);
 
-        Section(page, I18n.L("สถานะระบบ", "DIAGNOSTICS"), 14, 420);
-        _status = Lbl("", 14, 448);
-        _status.ForeColor = AccentHot;
-        var hint = Lbl(
-            I18n.L(
-                "Insert / F8  หน้าต่างตั้งค่า\nF7  โอเวอร์เลย์ เปิด/ปิด\nF9  เอม เปิด/ปิด\nF10  ซ่อนหมด (panic)\nEnd  ออกโปรแกรม",
-                "Insert / F8  settings window\nF7  overlay on/off\nF9  aim on/off\nF10  panic hide\nEnd  quit"), 14, 480);
-        hint.ForeColor = TextDim;
-        page.Controls.Add(hint);
+        // ---- MOBILE bypass (browser-level, light: UA/UA-CH + detector-guard) ----
+        Section(page, "BYPASS MOBILE — " + I18n.L("จำลองมือถือแบบเบา (ไม่แตะ viewport/touch)", "light mobile emulation (viewport/touch untouched)"), 14, 210);
+        var mobOn = new ToggleSwitch
+        {
+            Left = 14, Top = 238, Width = 470, Height = 28,
+            Text = I18n.L("เปิดโหมดมือถือ (?touch=1 + UA-CH มือถือ)", "Mobile mode (?touch=1 + mobile UA-CH)"),
+            On = Program.MobileSpoofOn
+        };
+        mobOn.Changed += v => { Program.MobileSpoofOn = v; Program.SaveConfig(); Program.ApplyMobileSpoof(v); };
+        page.Controls.Add(mobOn);
+        _mobStatus = Lbl(
+            (string.IsNullOrEmpty(Program.MobileSpoofStatus) && !Program.MobileSpoofOn
+                ? I18n.L("จำลองแบบเบา: UA/UA-CH มือถือ (เวอร์ชัน Chrome จากเบราว์เซอร์จริง) + ตัดตัวจับเมาส์ + ?touch=1 — จอ/เมาส์คงเดิม กัน Cloudflare",
+                         "Light emulation: mobile UA/UA-CH (Chrome version taken from the real browser) + mouse-detector cut + ?touch=1 — screen/pointer untouched, Cloudflare stays calm.")
+                : Program.MobileSpoofStatus),
+            14, 272);
+        _mobStatus.ForeColor = TextDim;
+        _mobStatus.Width = 470; _mobStatus.Height = 70;
+        page.Controls.Add(_mobStatus);
     }
 
     void BuildToolsPage()
     {
-        var page = _rail.Pages[3];
+        var page = _rail.Pages[4];
 
         Section(page, I18n.L("ล้างข้อมูล", "CLEANUP"), 14, 16);
         var cAll = Btn(I18n.L("ล้างข้อมูลคลิกเดียว (แคช + ลายนิ้ว + โปรไฟล์)", "1-Click Clean (cache + fingerprint + profile)"), 14, 44, 420, 36);
@@ -547,7 +573,7 @@ public sealed class SettingsForm : Form
 /// <summary>Animated left navigation with a sliding accent indicator.</summary>
 sealed class NavRail : Control
 {
-    public Panel[] Pages { get; } = { new(), new(), new(), new() };
+    public Panel[] Pages { get; } = { new(), new(), new(), new(), new() };
     public event Action<int> Navigate;
     public event Action LangToggle;   // 🌐 button at the bottom
 
@@ -568,6 +594,7 @@ sealed class NavRail : Control
     {
         "ESP", "AIM",
         I18n.L("หน้าจอ", "DISPLAY"),
+        "TURBO",
         I18n.L("เครื่องมือ", "TOOLS"),
     };
 

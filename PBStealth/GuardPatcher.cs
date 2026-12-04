@@ -138,7 +138,7 @@ public sealed class GuardPatcher
             s = s.Replace(allowNeedle, "(?:__pb.*|\\d+|__cf.*|");
             allowPatched = true;
         }
-
+        string flagPatched = null;
         foreach (var re in FlagPatterns)
         {
             var m = re.Match(s);
@@ -147,11 +147,46 @@ public sealed class GuardPatcher
             if (eq < 0) continue;
             int end = ExprEnd(s, eq);
             if (end <= eq) continue;
-            var patched = s[..(eq + 1)] + "!0" + s[end..];
-            if (patched.Length == s.Length) continue;
-            return patched;
+            var candidate = s[..(eq + 1)] + "!0" + s[end..];
+            if (candidate.Length == s.Length) continue;
+            flagPatched = candidate;
+            break;
         }
-        return null;
+        if (flagPatched == null) return null;   // host flag not found - same semantics as before
+
+        /* parity with scripts/guard-patch-core.mjs on the refreshed live
+           build: no 9007 self-report leaves the page, and the devtools
+           debugger probes go away */
+        s = KillSelfReport(flagPatched);
+        s = DebuggerRe.Replace(s, "");
+        return s;
+    }
+
+    static readonly Regex SelfReportProp = new(@"sendCheatSelfReport\s*:\s*([A-Za-z_$][\w$]*)", RegexOptions.Compiled);
+    static readonly Regex DebuggerRe = new(@"(?<![\w$.])debugger\s*;", RegexOptions.Compiled);
+
+    /// <summary>Neutralise the guard's cheat self-report (CHEAT_CLIENT_REQ
+    /// 9007): find `sendCheatSelfReport:FN`, then replace the whole body of
+    /// `function FN(` with `{return !1}` - the same algorithm as
+    /// scripts/guard-patch-core.mjs killSelfReport. No-op if the shape moves.</summary>
+    public static string KillSelfReport(string src)
+    {
+        var m = SelfReportProp.Match(src);
+        if (!m.Success) return src;
+        string fn = m.Groups[1].Value;
+        int fd = src.IndexOf("function " + fn + "(", StringComparison.Ordinal);
+        if (fd < 0) return src;
+        int ob = src.IndexOf('{', fd);
+        if (ob < 0) return src;
+        int depth = 0, end = -1;
+        for (int i = ob; i < src.Length; i++)
+        {
+            char ch = src[i];
+            if (ch == '{') depth++;
+            else if (ch == '}') { depth--; if (depth == 0) { end = i; break; } }
+        }
+        if (end <= ob) return src;
+        return src[..ob] + "{return !1}" + src[(end + 1)..];
     }
 
     public static string PatchHostFlag(string src) => PatchGuard(src, out _);
