@@ -426,38 +426,50 @@ public static class Probe
       if (a.team != null && me.team != null && a.team === me.team) continue;
       const r = a.visualRoot || (a.visual && a.visual.root);
 
-      /* best bone of this actor inside the circle, in screen pixels */
-      let pick = null;
+      const id = String(a.name || a.nick || a.id || ('#' + ai));
+      const preferThis = prefer && id === prefer;
+      const limit2 = preferThis ? R2 * 1.5625 : R2;   /* lock hysteresis: 1.25x ring */
+
+      /* every allowed bone of this actor inside the ring, nearest first (smart zone) */
+      const cands = [];
       for (const part of parts) {
         for (const t of partPoints(r, a, part)) {
           const sp = proj(t[0], t[1], t[2]);
           if (!sp) continue;
           const px = sp.x - centerX, py = sp.y - centerY;
           const pix2 = px * px + py * py;
-          if (pix2 > R2) continue;
-          if (!pick || pix2 < pick.pix2) pick = { pix2: pix2, t: t, part: part };
+          if (pix2 > limit2) continue;
+          cands.push({ pix2: pix2, t: t, part: part });
         }
       }
-      if (!pick) continue;
+      if (!cands.length) continue;
+      cands.sort(function (x, y) { return x.pix2 - y.pix2; });
 
-      const head = pick.t;
-      const id = String(a.name || a.nick || a.id || ('#' + ai));
+      const head = cands[0].t;
       heads[id] = [head[0], head[1], head[2]];
       inRing++;
 
-      const dx0 = head[0] - cx, dy0 = head[1] - cy, dz0 = head[2] - cz;
-      const horiz0 = Math.hypot(dx0, dz0);
-      if (horiz0 < 0.2) continue;
-      const dist = Math.hypot(dx0, dy0, dz0);
+      /* try the nearest point first, then fall back to other bones if cover blocks it */
+      let pick = null;
+      const tries = Math.min(cands.length, 4);
+      for (let ci = 0; ci < tries; ci++) {
+        const c = cands[ci];
+        const cdx = c.t[0] - cx, cdy = c.t[1] - cy, cdz = c.t[2] - cz;
+        const ch = Math.hypot(cdx, cdz);
+        if (ch < 0.2) continue;
+        const cd = Math.hypot(cdx, cdy, cdz);
+        if (visibleOnly && blocked(cx, cy, cz, c.t[0], c.t[1], c.t[2], cd) === true) continue;
+        pick = c;
+        break;
+      }
+      if (!pick) { blockedCount++; continue; }
 
-      if (visibleOnly && blocked(cx, cy, cz, head[0], head[1], head[2], dist) === true) { blockedCount++; continue; }
-
-      const tp = predictPoint(id, head);
+      const tp = predictPoint(id, pick.t);
       const dx = tp[0] - cx, dy = tp[1] - cy, dz = tp[2] - cz;
       const horiz = Math.hypot(dx, dz);
       if (horiz < 0.2) continue;
 
-      const score = Math.sqrt(pick.pix2) * (prefer && id === prefer ? 0.65 : 1.0);
+      const score = Math.sqrt(pick.pix2) * (preferThis ? 0.65 : 1.0);
       if (best && score >= best.score) continue;
 
       const tyaw = Math.atan2(-dx, -dz);
@@ -465,7 +477,7 @@ public static class Probe
       let dyaw = tyaw - (pb.player.yaw || 0);
       while (dyaw > Math.PI) dyaw -= 2 * Math.PI;
       while (dyaw < -Math.PI) dyaw += 2 * Math.PI;
-      best = { score: score, dp: tpitch - (pb.player.pitch || 0), dy: dyaw, t: tp, id: id, d: dist, part: pick.part };
+      best = { score: score, dp: tpitch - (pb.player.pitch || 0), dy: dyaw, t: tp, id: id, d: Math.hypot(dx, dy, dz), part: pick.part };
     }
     if (!best) return JSON.stringify({
       ok: false,

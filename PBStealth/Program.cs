@@ -25,7 +25,7 @@ public static class Program
     static long _lastCenterLog;
 
     public static string Status { get; private set; } = "starting";
-    public const string Version = "0.7.2";
+    public const string Version = "0.7.3";
     public static string ProfileDir { get; private set; } = "";
     public static string LogPath => _logPath;    public static void SetProfileDir(string path) => ProfileDir = path ?? "";
     public static Action BrowserCloser;

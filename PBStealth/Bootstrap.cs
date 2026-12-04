@@ -345,9 +345,29 @@ internal static class Bootstrap
                     overlay.Flags(BuiltinEsp.EspOn, BuiltinEsp.ShowHp, BuiltinEsp.ShowName, BuiltinEsp.ShowDist, BuiltinEsp.AimDrawFov, true);
                     overlay.Crosshair(BuiltinEsp.DrawCrosshair);
                     overlay.Fov(BuiltinEsp.AimFovPx);
+                    bool ringFull = BuiltinEsp.LastAim?.Full ?? false;
+                    double ringCx, ringCy, ringR;
                     if (BuiltinEsp.LastAim is { Full: false, Cx: { } acx, Cy: { } acy, Radius: { } ar })
-                        overlay.AimRing(true, acx, acy, ar);
-                    else overlay.AimRing(false, 0, 0, 0);
+                    {
+                        ringCx = acx; ringCy = acy; ringR = ar;
+                    }
+                    else
+                    {
+                        ringCx = frame.W / 2.0; ringCy = frame.H / 2.0;
+                        if (BuiltinEsp.AimFovMode == "deg")
+                        {
+                            if (BuiltinEsp.AimFovDeg >= 175f) { ringFull = true; ringR = 1; }
+                            else
+                            {
+                                double baseFov = BuiltinEsp.AimBaseFov > 1 ? BuiltinEsp.AimBaseFov : (frame.CamFov > 1 ? frame.CamFov : 70);
+                                double ratio = Math.Tan(Math.Clamp(BuiltinEsp.AimFovDeg, 0.1f, 179f) * Math.PI / 360.0) /
+                                               Math.Tan(baseFov * Math.PI / 360.0);
+                                ringR = ratio * (frame.H / 2.0);
+                            }
+                        }
+                        else ringR = BuiltinEsp.AimFovPx / (lastScale > 0.2 ? lastScale : 1);
+                    }
+                    overlay.AimRing(!ringFull, ringCx, ringCy, ringR);
                     overlay.Status($"v{Program.Version} frames:{frames} fps:{fps} players:{frame.Players.Count} aim:{(BuiltinEsp.AimOn ? "on" : "off")} {(frame.Ok ? "" : frame.Why)}");
                 }
             }

@@ -100,7 +100,28 @@ public static class BuiltinEsp
             float ayc = aim?.Cy is float acy ? s.Sy(acy) : cy;
 
             bool full = aim?.Full ?? false;
-            float rad = aim?.Radius is float rr && !full ? rr * (float)s.ScaleX : AimFovPx;
+            float rad;
+            if (aim?.Radius is float rr && !full)
+            {
+                rad = rr * (float)s.ScaleX;
+            }
+            else if (BuiltinEsp.AimFovMode == "deg")
+            {
+                if (BuiltinEsp.AimFovDeg >= 175f)
+                {
+                    full = true;
+                    rad = 1f;
+                }
+                else
+                {
+                    float baseFov = BuiltinEsp.AimBaseFov > 1f ? BuiltinEsp.AimBaseFov
+                                 : (s.CamFov > 1f ? s.CamFov : 70f);
+                    double ratio = Math.Tan(Math.Clamp(BuiltinEsp.AimFovDeg, 0.1f, 179f) * Math.PI / 360.0) /
+                                   Math.Tan(baseFov * Math.PI / 360.0);
+                    rad = (float)(ratio * (s.H / 2.0)) * (float)s.ScaleX;
+                }
+            }
+            else rad = BuiltinEsp.AimFovPx;
             if (AimDrawFov && !full)
                 ov.Circle(axc, ayc, Math.Max(1f, rad), Color.FromArgb(90, 255, 255, 255), 1f);
             if (DrawCrosshair)
