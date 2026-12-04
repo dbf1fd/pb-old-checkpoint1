@@ -23,6 +23,7 @@ public static class Program
     static long _lastAimTick;
 
     public static string Status { get; private set; } = "starting";
+    public const string Version = "0.5.5";
     public static string ProfileDir { get; private set; } = "";
     public static void SetProfileDir(string path) => ProfileDir = path ?? "";
     public static Action BrowserCloser;
@@ -184,6 +185,7 @@ public static class Program
     [STAThread]
     static void Main(string[] args)
     {
+        Log("PBStealth v" + Version);
         // Default architecture: Chromium → WinHTTP CDP → reader → ImGui overlay.
         // --legacy keeps the original GDI probe pipeline.
         if (Array.IndexOf(args, "--legacy") < 0)

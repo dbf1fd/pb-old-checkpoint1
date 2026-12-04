@@ -18,6 +18,9 @@ internal static class Bootstrap
         public bool Mobile;
         public bool NoOverlay;
         public bool NoInject;
+        public bool Inject;
+        public bool Domains;
+        public bool SendInputAim;
         public bool StrictLicense;
         public bool MintLicense;
         public bool Clean;
@@ -46,6 +49,9 @@ internal static class Bootstrap
                     case "--mobile": o.Mobile = true; break;
                     case "--no-overlay": o.NoOverlay = true; break;
                     case "--no-inject": o.NoInject = true; break;
+                    case "--inject": o.Inject = true; break;
+                    case "--domains": o.Domains = true; break;
+                    case "--sendinput": o.SendInputAim = true; break;
                     case "--settings": o.OpenSettings = true; break;
                     case "--strict-license": o.StrictLicense = true; break;
                     case "--mint-license": o.MintLicense = true; break;
@@ -122,6 +128,9 @@ internal static class Bootstrap
             Program.Log(haveEndpoint ? "chrome: attached to port " + port : "chrome: no DevTools endpoint found");
         }
 
+        bool stealth = !opt.Inject;
+        string launchUrl = stealth && !opt.AttachOnly ? "about:blank" : opt.Url;
+
         if (!haveEndpoint && !opt.AttachOnly)
         {
             string browser = opt.BrowserPath;
@@ -130,7 +139,7 @@ internal static class Bootstrap
                 Program.Log("browser: none found");
                 return 3;
             }
-            Program.BrowserProcess = BrowserLocator.Launch(browser, port, opt.Profile, opt.Url, opt.Mobile, opt.UserAgent);
+            Program.BrowserProcess = BrowserLocator.Launch(browser, port, opt.Profile, launchUrl, opt.Mobile, opt.UserAgent);
             Program.Log("browser: launched " + browser + " port " + port);
         }
 
@@ -168,17 +177,27 @@ internal static class Bootstrap
 
         try
         {
-            cdp.EnableAutoAttach();
-            cdp.Call("Runtime.enable", null, 3000);
-            cdp.Call("Page.enable", null, 3000);
+            if (stealth)
+            {
+                // Same detection surface as the legacy build: only Fetch (guard
+                // rewrite) + Page.navigate. No Runtime/Target/Debugger domains.
+                new GuardFetchPatcher(cdp, Program.Log).Enable();
+                if (!opt.AttachOnly)
+                {
+                    cdp.Call("Page.navigate", new { url = opt.Url }, 8000);
+                    Program.Log("nav: " + opt.Url);
+                }
+                Program.Log("stealth: Runtime/Target domains off, no page globals");
+            }
+            else
+            {
+                cdp.EnableAutoAttach();
+                cdp.Call("Runtime.enable", null, 3000);
+                cdp.Call("Page.enable", null, 3000);
+                Program.Log("inject: " + cdp.Eval(ReaderPayload.Js, 4000));
+            }
         }
-        catch (Exception e) { Program.Log("cdp enable: " + e.Message); }
-
-        if (!opt.NoInject)
-        {
-            try { Program.Log("inject: " + cdp.Eval(ReaderPayload.Js, 4000)); }
-            catch (Exception e) { Program.Log("inject: " + e.Message); }
-        }
+        catch (Exception e) { Program.Log("cdp setup: " + e.Message); }
 
         if (!opt.NoOverlay)
         {
@@ -194,6 +213,8 @@ internal static class Bootstrap
 
         var input = new NativeInput();
         long lastAimTick = 0;
+        long lastProbe = 0, lastAimEval = 0;
+        float lastDpr = 1f;
         int frames = 0, fps = 0;
         long fpsAt = Environment.TickCount64;
         int fpsBase = 0;
@@ -251,10 +272,46 @@ internal static class Bootstrap
             lastKeyQuit = keyQuit;
             lastKeySettings = keySettings;
 
+            long now = Environment.TickCount64;
+
+            if (stealth && now - lastProbe >= 12)
+            {
+                lastProbe = now;
+                try
+                {
+                    string json = cdp.Eval(StealthProbe.Js, 1200);
+                    if (!string.IsNullOrEmpty(json) && FrameData.TryParse(json, out FrameData probeFrame))
+                    {
+                        lastDpr = probeFrame.Dpr > 0 ? probeFrame.Dpr : 1f;
+                        store.Set(probeFrame);
+                        overlay.Frame(json);
+                    }
+                }
+                catch { }
+            }
+
             if (store.Get(out FrameData frame, out long seq))
             {
-                long now = Environment.TickCount64;
-                if (BuiltinEsp.AimOn && now - lastAimTick >= 8)
+                if (BuiltinEsp.AimOn && stealth && now - lastAimEval >= 16)
+                {
+                    long prevAim = lastAimEval;
+                    lastAimEval = now;
+                    try
+                    {
+                        float dt = prevAim == 0 ? 16f : Math.Clamp((float)(now - prevAim), 1f, 100f);
+                        var aimOut = Probe.ParseAim(cdp.Eval(Probe.AimJs(BuiltinEsp.AimFov, BuiltinEsp.AimSmooth, lastDpr, dt), 1500));
+                        BuiltinEsp.LastAim = aimOut;
+                        if (overlayReady) overlay.Lock(aimOut.Ok, aimOut.Sx ?? 0, aimOut.Sy ?? 0);
+                    }
+                    catch { }
+                }
+                else if (stealth && !BuiltinEsp.AimOn)
+                {
+                    BuiltinEsp.LastAim = null;
+                    if (overlayReady) overlay.Lock(false, 0, 0);
+                }
+
+                if (BuiltinEsp.AimOn && !stealth && now - lastAimTick >= 8)
                 {
                     lastAimTick = now;
                     TickAim(frame, input, ref carryX, ref carryY);
@@ -267,7 +324,7 @@ internal static class Bootstrap
 
                     overlay.Flags(BuiltinEsp.EspOn, BuiltinEsp.ShowHp, BuiltinEsp.ShowName, BuiltinEsp.ShowDist, true, true);
                     overlay.Fov(BuiltinEsp.AimFov);
-                    overlay.Status($"frames:{frames} fps:{fps} players:{frame.Players.Count} aim:{(BuiltinEsp.AimOn ? "on" : "off")} {(frame.Ok ? "" : frame.Why)}");
+                    overlay.Status($"v{Program.Version} frames:{frames} fps:{fps} players:{frame.Players.Count} aim:{(BuiltinEsp.AimOn ? "on" : "off")} {(frame.Ok ? "" : frame.Why)}");
                 }
             }
 

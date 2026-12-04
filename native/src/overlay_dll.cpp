@@ -80,6 +80,10 @@ __declspec(dllexport) void pbs_overlay_flags(int esp, int hp, int name, int dist
     c.drawLock = lockRing != 0;
 }
 
+__declspec(dllexport) void pbs_overlay_lock(int has, double x, double y) {
+    host().overlay.SetLock(has != 0, x, y);
+}
+
 __declspec(dllexport) void pbs_overlay_status(const char* text) {
     host().overlay.SetStatus(text ? text : "");
 }

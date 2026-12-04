@@ -26,6 +26,7 @@ public:
     void SetVisible(bool visible);
     void SetViewport(int ox, int oy, double scale);
     void SetFovPx(double px) { _fovPx = px; }
+    void SetLock(bool has, double x, double y) { _lockHas = has; _lockX = x; _lockY = y; }
     void SetStatus(const std::string& s) {
         std::lock_guard<std::mutex> lk(_statusMutex);
         _status = s;
@@ -49,6 +50,8 @@ private:
     std::string _status = "starting";
     std::atomic<int> _ox{0}, _oy{0};
     std::atomic<double> _scale{1.0};
+    std::atomic<bool> _lockHas{false};
+    std::atomic<double> _lockX{0}, _lockY{0};
 
     // d3d / composition
     void* _device = nullptr;
