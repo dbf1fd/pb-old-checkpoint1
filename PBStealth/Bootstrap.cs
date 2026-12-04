@@ -222,7 +222,7 @@ internal static class Bootstrap
         long lastFrameLog = Environment.TickCount64;
         double carryX = 0, carryY = 0;
         bool lastAimOn = BuiltinEsp.AimOn;
-        bool lastKeyAim = false, lastKeyOverlay = false, lastKeyPanic = false, lastKeyQuit = false, lastKeySettings = false;
+        bool lastKeyAim = false, lastKeyOverlay = false, lastKeyPanic = false, lastKeyQuit = false, lastKeySettings = false, lastKeyFov = false;
 
         Program.OverlayVisible = true;
         Program.OverlaySink = on => { if (overlayReady) overlay.Show(on); };
@@ -236,10 +236,11 @@ internal static class Bootstrap
         while (!Program.Exiting)
         {
             bool keyAim = KeyDown(0x78);      // F9
-            bool keyOverlay = KeyDown(0x2D);  // Insert
+            bool keyOverlay = KeyDown(0x2D);  // Insert -> settings window
             bool keyPanic = KeyDown(0x79);    // F10
             bool keyQuit = KeyDown(0x23);     // End
             bool keySettings = KeyDown(0x77); // F8
+            bool keyFov = KeyDown(0x76);      // F7 -> overlay
 
             if (keyAim && !lastKeyAim)
             {
@@ -251,7 +252,8 @@ internal static class Bootstrap
                 lastAimOn = BuiltinEsp.AimOn;
                 SetPageAim(cdp, BuiltinEsp.AimOn);
             }
-            if (keyOverlay && !lastKeyOverlay)
+            if (keyOverlay && !lastKeyOverlay) Program.ToggleSettings();
+            if (keyFov && !lastKeyFov)
             {
                 Program.SetOverlayVisible(!Program.OverlayVisible);
                 Program.Log("overlay " + (Program.OverlayVisible ? "ON" : "OFF"));
@@ -272,6 +274,7 @@ internal static class Bootstrap
             lastKeyPanic = keyPanic;
             lastKeyQuit = keyQuit;
             lastKeySettings = keySettings;
+            lastKeyFov = keyFov;
 
             long now = Environment.TickCount64;
 

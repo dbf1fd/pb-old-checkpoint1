@@ -70,7 +70,7 @@ PBStealth.exe --clean --profile "%TEMP%\pbstealth-profile"
 PBStealth.exe --legacy
 ```
 
-Hotkeys: `Insert` overlay · `F8` settings · `F9` aim · `F10` panic · `End` quit.
+Hotkeys: `Insert`/`F8` settings window · `F7` overlay · `F9` aim · `F10` panic · `End` quit.
 
 ## Aim options (Settings / F8)
 
@@ -90,8 +90,12 @@ physical px / dpr), so any target inside the ring is lockable. The previous targ
 id is reused for 500 ms to stop target flipping (jitter).
 
 Visible check: `world.castRay(eye → Bip01_Head, dist-0.12m)` with the player
-collider excluded; if the build exposes no ray API it falls back to
-`pb.sim.traceRay` and finally treats the target as visible (compat mode).
+collider excluded, the ray origin pushed 0.35 m forward (own weapon/scope can no
+longer block it) and hits under 0.45 m treated as self. Falls back to
+`pb.sim.traceRay`, then to "visible" (compat mode). When every in-ring target is
+blocked the aim returns `why=blocked` instead of `no-target` so the log tells you
+it was cover, not FOV. Camera matrices are refreshed (`updateWorldMatrix` +
+inverse rebuild) before projecting, so scoped frames use the current view.
 
 ## Architecture
 

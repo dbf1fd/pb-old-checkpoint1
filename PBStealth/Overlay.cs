@@ -76,6 +76,7 @@ public sealed class Overlay : Form
         RegisterHotKey(Handle, 3, 0, 0x79); // F10
         RegisterHotKey(Handle, 4, 0, 0x23); // End
         RegisterHotKey(Handle, 5, 0, 0x77); // F8 settings
+        RegisterHotKey(Handle, 6, 0, 0x76); // F7 overlay
     }
 
     protected override void OnHandleDestroyed(EventArgs e)

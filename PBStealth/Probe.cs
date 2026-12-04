@@ -185,6 +185,13 @@ public static class Probe
     if (!pb.me || pb.me.alive === false) return '{"ok":false,"why":"dead"}';
     const cam = pb.camera || pb.player.camera;
     if (!cam || !cam.matrixWorld) return '{"ok":false,"why":"no-cam"}';
+    /* the renderer refreshes these after our evaluate; do it here so scoped frames
+       and freshly moved cameras project with the current matrices */
+    try {
+      if (cam.updateWorldMatrix) cam.updateWorldMatrix(true, false);
+      const inv = cam.matrixWorldInverse;
+      if (inv && inv.copy && cam.matrixWorld && cam.matrixWorld.invert) inv.copy(cam.matrixWorld).invert();
+    } catch (e6) {}
     const e = cam.matrixWorld.elements;
     const cx = e[12], cy = e[13], cz = e[14];
     const dpr = {{d}} || 1;
@@ -281,7 +288,9 @@ public static class Probe
     const parts = aimParts();
 
     /* World raycast with the game's own physics (same shape esp.js uses). Returns
-       true = blocked, false = clear, null = no usable ray API in this build. */
+       true = blocked, false = clear, null = no usable ray API in this build.
+       The ray starts 0.35 m in front of the eye so the own weapon/scope model can
+       never count as cover, and hits closer than 0.45 m are treated as self. */
     function blocked(ox, oy, oz, tx, ty, tz, dist) {
       if (dist < 1.0) return false;                 /* point blank: never wall */
       const R = (pb.R && pb.R.Ray) || (pb.player && pb.player.RAPIER && pb.player.RAPIER.Ray);
@@ -289,20 +298,36 @@ public static class Probe
       const dx = tx - ox, dy = ty - oy, dz = tz - oz;
       const len = Math.hypot(dx, dy, dz) || dist;
       const nx = dx / len, ny = dy / len, nz = dz / len;
-      const maxToi = Math.max(0.01, len - 0.12);
-      const own = (pb.player && (pb.player.collider || (pb.player.body && pb.player.body.collider))) || pb.meCollider || null;
+
+      /* pull the origin out of the player's own body/weapon */
+      let shift = Math.min(0.35, Math.max(0, len - 1.2));
+      const sx = ox + nx * shift, sy = oy + ny * shift, sz = oz + nz * shift;
+      const maxToi = Math.max(0.01, len - shift - 0.12);
+
+      const own = (pb.player && (pb.player.collider || (pb.player.body && pb.player.body.collider))) ||
+                  (pb.me && pb.me.collider) || pb.meCollider || null;
+      const ownBody = (pb.player && (pb.player.rigidBody || (pb.player.body && pb.player.body.parent))) || null;
+
       if (R && world && typeof world.castRay === 'function') {
         try {
-          const ray = new R({ x: ox, y: oy, z: oz }, { x: nx, y: ny, z: nz });
-          const hit = world.castRay(ray, maxToi, true, undefined, undefined, own, undefined, pb.notGlass);
-          return !!hit;
+          const ray = new R({ x: sx, y: sy, z: sz }, { x: nx, y: ny, z: nz });
+          const hit = world.castRay(ray, maxToi, true, undefined, undefined, own, ownBody, pb.notGlass);
+          if (!hit) return false;
+          const toi = (hit.timeOfImpact != null ? hit.timeOfImpact
+                     : (hit.toi != null ? hit.toi
+                     : (hit.distance != null ? hit.distance : null)));
+          if (toi != null && toi < 0.45) return false;   /* self / scope geometry */
+          return true;
         } catch (e4) {}
       }
       try {
         const sim = pb.sim || (pb.world && pb.world.sim) || null;
         if (sim && typeof sim.traceRay === 'function') {
-          const r = sim.traceRay({ x: ox, y: oy, z: oz }, { x: nx, y: ny, z: nz }, maxToi);
-          return !!r;
+          const r = sim.traceRay({ x: sx, y: sy, z: sz }, { x: nx, y: ny, z: nz }, maxToi);
+          if (!r) return false;
+          const toi = (r.timeOfImpact != null ? r.timeOfImpact : (r.toi != null ? r.toi : (r.distance != null ? r.distance : null)));
+          if (toi != null && toi < 0.45) return false;
+          return true;
         }
       } catch (e5) {}
       return null;
@@ -313,6 +338,7 @@ public static class Probe
     try { list = (pb.actors && pb.actors()) || []; } catch (e2) {}
     if (!list.length) { try { list = [...(pb.remotes ? pb.remotes.values() : []), ...(pb.bots || [])]; } catch (e2) {} }
     let best = null;
+    let inRing = 0, blockedCount = 0;
     for (const a of list) {
       if (!a || a === me || a.alive === false) continue;
       if (a.team != null && me.team != null && a.team === me.team) continue;
@@ -331,6 +357,7 @@ public static class Probe
         }
       }
       if (!pick) continue;
+      inRing++;
 
       const t = pick.t;
       const dx = t[0] - cx, dy = t[1] - cy, dz = t[2] - cz;
@@ -338,7 +365,7 @@ public static class Probe
       if (horiz < 0.2) continue;
       const dist = Math.hypot(dx, dy, dz);
 
-      if (visibleOnly && blocked(cx, cy, cz, t[0], t[1], t[2], dist) === true) continue;
+      if (visibleOnly && blocked(cx, cy, cz, t[0], t[1], t[2], dist) === true) { blockedCount++; continue; }
 
       const id = String(a.name || a.nick || a.id || '');
       const score = Math.sqrt(pick.pix2) * (prefer && id === prefer ? 0.65 : 1.0);
@@ -351,7 +378,11 @@ public static class Probe
       while (dyaw < -Math.PI) dyaw += 2 * Math.PI;
       best = { score: score, dp: tpitch - (pb.player.pitch || 0), dy: dyaw, t: t, id: id, d: dist, part: pick.part };
     }
-    if (!best) return JSON.stringify({ ok: false, why: 'no-target' });
+    if (!best) return JSON.stringify({
+      ok: false,
+      why: (inRing > 0 && blockedCount >= inRing) ? 'blocked' : 'no-target',
+      inRing: inRing, blocked: blockedCount
+    });
     const rate = 1 - Math.exp(-({{dt}} / 1000) * {{s}} * 5);
     pb.player.addLook(best.dp * rate, best.dy * rate);
     if (typeof pb.player.updateCamera === 'function') pb.player.updateCamera();

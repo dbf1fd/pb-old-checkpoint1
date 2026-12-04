@@ -24,7 +24,7 @@ public static class Program
     static long _lastAimLog;
 
     public static string Status { get; private set; } = "starting";
-    public const string Version = "0.5.8";
+    public const string Version = "0.5.9";
     public static string ProfileDir { get; private set; } = "";
     public static void SetProfileDir(string path) => ProfileDir = path ?? "";
     public static Action BrowserCloser;
@@ -60,6 +60,32 @@ public static class Program
         var ctx = UiContext;
         if (ctx != null && SynchronizationContext.Current != ctx) ctx.Post(_ => Show(), null);
         else Show();
+    }
+
+    public static void ToggleSettings()
+    {
+        void Toggle()
+        {
+            try
+            {
+                if (_settings != null && !_settings.IsDisposed && _settings.Visible)
+                {
+                    _settings.Hide();
+                    Log("settings: hidden");
+                    return;
+                }
+                if (_settings == null || _settings.IsDisposed) _settings = new SettingsForm();
+                _settings.Show();
+                _settings.BringToFront();
+                _settings.Activate();
+                Log("settings: open");
+            }
+            catch (Exception e) { Log("settings: " + e.Message); }
+        }
+
+        var ctx = UiContext;
+        if (ctx != null && SynchronizationContext.Current != ctx) ctx.Post(_ => Toggle(), null);
+        else Toggle();
     }
 
     public static void RequestExit()
@@ -436,11 +462,12 @@ public static class Program
         {
             switch (id)
             {
-                case 1: _overlay.DrawEnabled = !_overlay.DrawEnabled; Log("overlay " + (_overlay.DrawEnabled ? "on" : "off")); break;
+                case 1: ToggleSettings(); break;
                 case 2: BuiltinEsp.AimOn = !BuiltinEsp.AimOn; Log("aim " + (BuiltinEsp.AimOn ? "ON" : "OFF")); break;
                 case 3: BuiltinEsp.EspOn = false; BuiltinEsp.AimOn = false; _overlay.DrawEnabled = false; Log("panic"); break;
                 case 4: Log("exit"); RequestExit(); break;
-                case 5: OpenSettings(); break;
+                case 5: ToggleSettings(); break;
+                case 6: _overlay.DrawEnabled = !_overlay.DrawEnabled; Log("overlay " + (_overlay.DrawEnabled ? "on" : "off")); break;
             }
         };
 
