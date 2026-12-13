@@ -1,6 +1,8 @@
 using System.Text.Json;
 using System.Text.RegularExpressions;
 
+using System.Linq;
+
 namespace PBStealth;
 
 /// <summary>
@@ -25,12 +27,6 @@ internal static class MobileSpoof
     public const int Width = 412, Height = 915;
     public const float Dpr = 2.625f;
 
-    /// <summary>
-    /// Send all emulation commands. Must run before navigation. A failing
-    /// command is logged and skipped so the rest still arms (a half-armed
-    /// state is worse than no state, but silently dropping everything hides
-    /// the cause — the check probe will report what actually took).
-    /// </summary>
     /// <summary>
     /// Build the mobile override. Reuses the REAL browser's Chrome version and
     /// (when available) its real UA-CH brands/architecture/bitness — only the
@@ -218,8 +214,55 @@ internal static class MobileSpoof
       } catch (e1) { }     // inner try (navigator snapshot + clone install)
     } catch (e) { }
 
+  /* ============ page-level identity (from the proven mobile-spoof.js) ============ */
+  const fakeMQL = (media, matches) => ({
+    matches, media, onchange: null,
+    addListener() { }, removeListener() { },
+    addEventListener() { }, removeEventListener() { },
+    dispatchEvent() { return false; }
+  });
+  try {
+    const FAKE_UA = "Mozilla/5.0 (Linux; Android 14; SM-S918B) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Mobile Safari/537.36";
+    const nav = navigator;
+    try { Object.defineProperty(nav, "userAgent", { get: () => FAKE_UA, configurable: true }); } catch (e) { }
+    try { Object.defineProperty(nav, "appVersion", { get: () => FAKE_UA.replace("Mozilla/", ""), configurable: true }); } catch (e) { }
+    try { Object.defineProperty(nav, "platform", { get: () => "Linux armv8l", configurable: true }); } catch (e) { }
+    try { Object.defineProperty(nav, "maxTouchPoints", { get: () => 5, configurable: true }); } catch (e) { }
+  } catch (e) { }
+  try { Object.defineProperty(window, "ontouchstart", { value: null, configurable: true }); } catch (e) { }
+  try {
+    const rawMM = window.matchMedia.bind(window);
+    window.matchMedia = function (q) {
+      try {
+        const sq = String(q || "").replace(/\s+/g, "");
+        if (sq.includes("(pointer:coarse)") || sq.includes("(hover:none)") || sq.includes("(any-pointer:coarse)")) return fakeMQL(q, true);
+        if (sq.includes("(pointer:fine)") || sq.includes("(hover:hover)") || sq.includes("(any-hover:hover)")) return fakeMQL(q, false);
+      } catch (e) { }
+      return rawMM(q);
+    };
+  } catch (e) { }
+  const hideTrust = (e) => {
+    try {
+      if (e.isTrusted !== true) return;
+      if (e.type !== "keydown" && e.pointerType !== "mouse") return;
+      Object.defineProperty(e, "isTrusted", { configurable: true, get: () => false });
+    } catch (e) { }
+  };
+  for (const tt of ["pointerdown", "pointermove", "keydown"]) {
+    try { window.addEventListener(tt, hideTrust, true); } catch (e) { }
+  }
+
   /* keep the PC-mode flag cleared + device seed in touch mode (iframes) */
+  const _inputPatched = new WeakSet();
   setInterval(() => {
+    try {
+      const input = window.__pb && window.__pb.input;
+      if (input && !_inputPatched.has(input)) {
+        _inputPatched.add(input);
+        input.takeUntrusted = () => ({});
+      }
+      try { if (input && input.untrusted) for (const kk in input.untrusted) delete input.untrusted[kk]; } catch (e9) { }
+    } catch (e) { }
     try { sessionStorage.removeItem(PC_KEY); } catch (e) { }
     try {
       const host = (window.parent && window.parent !== window)
@@ -231,9 +274,19 @@ internal static class MobileSpoof
 })();
 """;
 
-    static string _scriptIdentifier;   // for removal on toggle-off
-    static string _baseUa;               // real UA captured before arming (for clean off)
-    static string _baseUadJson = "null"; // real userAgentData as JSON (null when absent)
+    static string _baseUa;               // real UA captured before arming
+    static string _baseUadJson = "null"; // real userAgentData as JSON
+
+    /* The CDP session that added an evaluateOnNewDocument script MUST stay
+       open: closing the WebSocket removes the registration (verified live —
+       the script only fires while its session is connected). So the
+       per-target clients are kept alive for the app lifetime. */
+    static readonly System.Collections.Generic.List<(CdpClient c, string ws, string id)> _armed =
+        new System.Collections.Generic.List<(CdpClient, string, string)>();
+    static readonly object _armedLock = new();   // ArmAllTargets runs from both the toggle task and ProbeLoop
+
+    static readonly string CleanFlagsJs =
+        @"(() => { try { sessionStorage.removeItem('pb.room.pcInput.v2'); localStorage.removeItem('pbweb_periph'); } catch (e) { } return '1'; })()";
 
     public static void CaptureBaseline(CdpClient cdp, Action<string> log)
     {
@@ -241,11 +294,7 @@ internal static class MobileSpoof
         {
             var json = cdp.EvalAsync(@"JSON.stringify((() => ({ ua: navigator.userAgent,
               uad: navigator.userAgentData ? { mobile: navigator.userAgentData.mobile,
-                platform: navigator.userAgentData.platform,
-                architecture: navigator.userAgentData.architecture || '',
-                bitness: navigator.userAgentData.bitness || '',
-                wow64: !!navigator.userAgentData.wow64,
-                brands: navigator.userAgentData.brands.map(b => ({ brand: b.brand, version: b.version })) } : null })))()",
+                platform: navigator.userAgentData.platform } : null })))()",
                 2000).GetAwaiter().GetResult();
             using var doc = System.Text.Json.JsonDocument.Parse(json);
             var r = doc.RootElement;
@@ -253,64 +302,74 @@ internal static class MobileSpoof
             if (r.TryGetProperty("uad", out var uad) && uad.ValueKind == JsonValueKind.Object)
                 _baseUadJson = System.Text.Json.JsonSerializer.Serialize(uad);
             else _baseUadJson = "null";
-            log("mobile spoof: baseline captured (" + (_baseUadJson == "null" ? "no UA-CH" : "with UA-CH") + ")");
+            log("mobile spoof: baseline captured");
         }
         catch (Exception e) { log("mobile spoof: baseline capture failed: " + e.Message); }
     }
 
-    static object BaselineOverride()
+    /// <summary>
+    /// Arm the detector-guard + UA-CH clone on EVERY page target (the player
+    /// may open the game in any tab; addScriptToEvaluateOnNewDocument is
+    /// target-scoped). Idempotent: targets already armed are skipped.
+    /// </summary>
+    public static int ArmAllTargets(int port, Action<string> log)
     {
-        if (string.IsNullOrEmpty(_baseUa)) return null;
-        object metadata = null;
-        if (_baseUadJson != "null")
+        int n = 0;
+        System.Collections.Generic.List<CdpTarget> targets;
+        try { targets = CdpClient.ListTargetsAsync(port, 3000).GetAwaiter().GetResult(); }
+        catch (Exception e) { log("mobile spoof: list targets failed: " + e.Message); return 0; }
+        foreach (var t in targets)
+        {
+            if (t.Type != "page" || string.IsNullOrEmpty(t.WebSocketUrl)) continue;
+            CdpClient c = null;
+            /* atomic check -> connect -> add under one lock: two concurrent
+               callers (toggle task + ProbeLoop sweep) could otherwise double-arm
+               the same tab (duplicate intervals/listeners) */
+            lock (_armedLock)
+            {
+                if (_armed.Any(a => a.ws == t.WebSocketUrl)) continue;
+                try
+                {
+                    c = new CdpClient();     // kept alive - see note above
+                    c.ConnectAsync(t.WebSocketUrl).GetAwaiter().GetResult();
+                    /* Page.addScriptToEvaluateOnNewDocument is a no-op unless the
+                       Page domain is enabled on that connection first (verified:
+                       the command answers with an identifier but never fires) */
+                    c.CommandAsync("Page.enable", null, 4000).GetAwaiter().GetResult();
+                    var r = c.CommandAsync("Page.addScriptToEvaluateOnNewDocument",
+                        new { source = PageScript, runImmediately = true }, 4000).GetAwaiter().GetResult();
+                    string id = "";
+                    try { id = r.GetProperty("identifier").GetString() ?? ""; } catch { }
+                    _armed.Add((c, t.WebSocketUrl, id));
+                    try { c.EvalAsync(CleanFlagsJs, 1500).GetAwaiter().GetResult(); } catch { }
+                    n++;
+                }
+                catch (Exception e)
+                {
+                    try { c?.Dispose(); } catch { }   // no leak on failed arm
+                    log("mobile spoof: arm target failed: " + e.Message);
+                }
+            }
+        }
+        if (n > 0) log("mobile spoof: detector-guard armed on " + n + " tab(s)");
+        return n;
+    }
+
+    /// <summary>Remove every armed script (toggle off).</summary>
+    public static void DisarmAllTargets(Action<string> log)
+    {
+        (CdpClient c, string ws, string id)[] snapshot;
+        lock (_armedLock) { snapshot = _armed.ToArray(); _armed.Clear(); }
+        foreach (var (c, ws, id) in snapshot)
         {
             try
             {
-                using var doc = System.Text.Json.JsonDocument.Parse(_baseUadJson);
-                var r = doc.RootElement;
-                var brands = new List<object>();
-                if (r.TryGetProperty("brands", out var bl) && bl.ValueKind == JsonValueKind.Array)
-                    foreach (var b in bl.EnumerateArray())
-                        brands.Add(new { brand = Probe.F2S(b, "brand"), version = Probe.F2S(b, "version") });
-                metadata = new
-                {
-                    brands = brands.ToArray(),
-                    platform = Probe.F2S(r, "platform"),
-                    platformVersion = "",
-                    architecture = "",
-                    model = "",
-                    mobile = r.TryGetProperty("mobile", out var m) && m.ValueKind == JsonValueKind.True,
-                    bitness = "",
-                    wow64 = false,
-                };
+                if (!string.IsNullOrEmpty(id))
+                    c.CommandAsync("Page.removeScriptToEvaluateOnNewDocument", new { identifier = id }, 4000).GetAwaiter().GetResult();
+                c.Dispose();    // safe now: the script is removed before the session closes
             }
-            catch { metadata = null; }
+            catch (Exception e) { log("mobile spoof: disarm failed: " + e.Message); }
         }
-        return metadata == null
-            ? new { userAgent = _baseUa }
-            : new { userAgent = _baseUa, userAgentMetadata = metadata };
-    }
-
-    /// <summary>Run PageScript before every future page script (document_start).</summary>
-    public static void ArmNewDocument(CdpClient cdp, Action<string> log)
-    {
-        var r = cdp.CommandAsync("Page.addScriptToEvaluateOnNewDocument",
-            new { source = PageScript, runImmediately = true }, 4000).GetAwaiter().GetResult();
-        try { _scriptIdentifier = r.GetProperty("identifier").GetString(); } catch { _scriptIdentifier = null; }
-        log("mobile spoof: detector-guard armed for every new document");
-    }
-
-    /// <summary>Remove the armed script (toggle off).</summary>
-    public static void DisarmNewDocument(CdpClient cdp, Action<string> log)
-    {
-        if (_scriptIdentifier == null) return;
-        try
-        {
-            cdp.CommandAsync("Page.removeScriptToEvaluateOnNewDocument",
-                new { identifier = _scriptIdentifier }, 4000).GetAwaiter().GetResult();
-        }
-        catch (Exception e) { log("mobile spoof: disarm failed: " + e.Message); }
-        _scriptIdentifier = null;
     }
 
     /// <summary>Remove the game's own PC-mode keys (removal only — nothing added).</summary>
@@ -338,15 +397,8 @@ internal static class MobileSpoof
     {
         try { cdp.CommandAsync("Emulation.clearDeviceMetricsOverride", null, 4000).GetAwaiter().GetResult(); } catch (Exception e) { log("mobile spoof: clear metrics: " + e.Message); }
         try { cdp.CommandAsync("Emulation.setTouchEmulationEnabled", new { enabled = false }, 4000).GetAwaiter().GetResult(); } catch (Exception e) { log("mobile spoof: clear touch: " + e.Message); }
-        var restore = BaselineOverride();
-        if (restore != null)
-        {
-            /* restore the browser's REAL UA + UA-CH — never send an empty UA:
-               an empty User-Agent header is exactly what trips Cloudflare */
-            try { cdp.CommandAsync("Emulation.setUserAgentOverride", restore, 4000).GetAwaiter().GetResult(); } catch (Exception e) { log("mobile spoof: restore ua: " + e.Message); }
-            try { cdp.CommandAsync("Network.setUserAgentOverride", restore, 4000).GetAwaiter().GetResult(); } catch (Exception e) { log("mobile spoof: restore network ua: " + e.Message); }
-        }
-        DisarmNewDocument(cdp, log);
+        /* no UA override is armed any more — nothing to restore at this layer */
+        DisarmAllTargets(log);
         log("mobile spoof: emulation cleared");
     }
 
