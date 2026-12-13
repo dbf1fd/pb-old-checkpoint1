@@ -12,6 +12,11 @@ internal sealed class GuardFetchPatcher
     readonly CdpSession _cdp;
     readonly Action<string> _log;
     int _hits;
+    int _gatePassed;
+
+    /* the game cannot boot without its guard module, so a mismatch serves this
+       instead of the real bundle - no login, no lobby, nothing to detect */
+    const string BlockStub = "throw new Error('pb-guard: blocked by client gate');";
 
     public GuardFetchPatcher(CdpSession cdp, Action<string> log)
     {
@@ -28,6 +33,15 @@ internal sealed class GuardFetchPatcher
         });
         _log("fetch interception armed (pb-guard)");
         GuardGate.MarkChecking();
+
+        /* a page that never loads the guard is as suspicious as a changed one */
+        Task.Run(async () =>
+        {
+            await Task.Delay(20000);
+            if (Volatile.Read(ref _gatePassed) == 1) return;
+            _log("guard gate: bundle never arrived within 20s");
+            GuardGate.Block("pb-guard (not loaded)", "", _log);
+        });
     }
 
     void OnEvent(CdpEvent ev)
@@ -68,9 +82,10 @@ internal sealed class GuardFetchPatcher
             if (!GuardGate.Matches(fileName, body))
             {
                 GuardGate.Block(fileName, GuardGate.Sha256(body), _log);
-                Continue(reqId);
+                Fulfill(reqId, BlockStub);
                 return;
             }
+            Volatile.Write(ref _gatePassed, 1);
 
             var patched = GuardPatcher.PatchGuard(body, out bool allowPatched);
             if (patched != null) GuardGate.MarkOk(fileName, GuardGate.Sha256(body));
@@ -114,5 +129,21 @@ internal sealed class GuardFetchPatcher
         catch { }
         try { _cdp.Call("Fetch.continueRequest", new { requestId = reqId }, 4000); }
         catch (Exception e) { _log("continue failed: " + e.Message); }
+    }
+
+    void Fulfill(string reqId, string body)
+    {
+        _cdp.Call("Fetch.fulfillRequest", new
+        {
+            requestId = reqId,
+            responseCode = 200,
+            responseHeaders = new object[]
+            {
+                new { name = "Content-Type", value = "text/javascript; charset=utf-8" },
+                new { name = "Cache-Control", value = "no-store" },
+                new { name = "Access-Control-Allow-Origin", value = "*" }
+            },
+            body = Convert.ToBase64String(Encoding.UTF8.GetBytes(body))
+        }, 8000);
     }
 }

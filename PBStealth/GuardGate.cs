@@ -22,6 +22,10 @@ internal static class GuardGate
     /// <summary>Customer-visible one-liner drawn by the overlay status text.</summary>
     public static string Status = "";
 
+    /// <summary>Set once the served bundle matched the pin; ScanForm waits on it.</summary>
+    public static volatile bool Passed;
+    public static bool IsBlocked => Volatile.Read(ref _blocked) == 1;
+
     public static string Sha256(string body) =>
         Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(body))).ToLowerInvariant();
 
@@ -32,15 +36,18 @@ internal static class GuardGate
     public static void MarkChecking() =>
         Status = I18n.L("กำลังตรวจสอบ guard…", "checking guard…");
 
-    public static void MarkOk(string fileName, string sha) =>
+    public static void MarkOk(string fileName, string sha)
+    {
         Status = I18n.L("guard ผ่าน · ", "guard ok · ") + fileName.Replace(".js", "") + " · " + sha[..8];
+        Passed = true;
+    }
 
     /// <summary>Refuse play: notify the maintainer, tell the user, close the browser.</summary>
     public static void Block(string fileName, string actual, Action<string> log)
     {
         if (Interlocked.Exchange(ref _blocked, 1) == 1) return;
 
-        log($"guard gate: BLOCKED {fileName} sha={actual[..12]} expected={ExpectedSha256[..12]}");
+        log($"guard gate: BLOCKED {fileName} sha={Short(actual)} expected={Short(ExpectedSha256)}");
         Status = I18n.L("guard เปลี่ยน — หยุดชั่วคราว", "guard changed — paused");
         Task.Run(() => Report(fileName, actual, log));
 
@@ -51,9 +58,9 @@ internal static class GuardGate
                 using var notice = new NoticeForm(
                     I18n.L("ตัวตรวจของเกม (guard) มีอัปเดต",
                            "The game's anti-cheat (guard) was updated"),
-                    I18n.L("ระบบหยุดให้บริการชั่วคราวเพื่อตรวจความปลอดภัย\nกรุณารอประกาศอัปเดตจากทีมงาน",
-                           "Play is paused until we verify the new build.\nPlease wait for an update announcement."),
-                    $"{fileName}\nsha256 {actual[..16]}…");
+                    I18n.L("ระบบหยุดให้บริการชั่วคราวเพื่อตรวจความปลอดภัย\nกรุณาอย่าเพิ่งเล่น และรอประกาศอัปเดตจากแอดมิน",
+                           "Play is paused until we verify the new build.\nPlease do not play yet — wait for an admin update."),
+                    $"{fileName}\nsha256 {Short(actual)}…");
                 notice.ShowDialog();
             }
             catch (Exception e) { log("notice: " + e.Message); }
@@ -76,4 +83,8 @@ internal static class GuardGate
         }
         catch (Exception e) { log("guard gate: report failed: " + e.Message); }
     }
+
+    /// <summary>First 12 chars of whatever we got — the timeout path has no hash at all.</summary>
+    static string Short(string value) =>
+        string.IsNullOrEmpty(value) ? "-" : value.Length <= 12 ? value : value[..12];
 }

@@ -213,6 +213,8 @@ internal static class Bootstrap
                 {
                     cdp.Call("Page.navigate", new { url = opt.Url }, 8000);
                     Program.Log("nav: " + opt.Url);
+                    /* hold the customer here until the guard check decides */
+                    Program.RunScanGate();
                 }
                 Program.Log("stealth: Runtime/Target domains off, no page globals");
             }

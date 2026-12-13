@@ -105,6 +105,26 @@ internal static class LicenseClient
         if (!resp.IsSuccessStatusCode) throw new Exception("HTTP " + (int)resp.StatusCode);
     }
 
+    /// <summary>Minimum version the worker still accepts, or null when unreachable
+    /// (callers must treat null as "do not block").</summary>
+    public static string MinVersion(string server, int timeoutMs = 4000)
+    {
+        if (string.IsNullOrWhiteSpace(server)) server = DefaultServer;
+        try
+        {
+            using var http = new HttpClient { Timeout = TimeSpan.FromMilliseconds(timeoutMs) };
+            string text = http.GetStringAsync(server.TrimEnd('/') + "/api/v1/version").GetAwaiter().GetResult();
+            using var doc = JsonDocument.Parse(text);
+            if (doc.RootElement.TryGetProperty("min_version", out var mv) && mv.ValueKind == JsonValueKind.String)
+            {
+                string v = mv.GetString();
+                return string.IsNullOrWhiteSpace(v) || v == "0.0.0" ? null : v;
+            }
+            return null;
+        }
+        catch { return null; }
+    }
+
     static string Friendly(string reason) => reason switch
     {
         "key_not_found" => "ไม่พบคีย์นี้ในระบบ",

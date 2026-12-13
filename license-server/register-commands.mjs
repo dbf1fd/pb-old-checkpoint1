@@ -3,7 +3,7 @@
 //   node register-commands.mjs
 //
 // Env required:
-//   DISCORD_APP_ID    = 1577773846335987863
+//   DISCORD_APP_ID    = 1555970692812505099   (Nexus_Bot — owns the interactions endpoint)
 //   DISCORD_BOT_TOKEN = <bot token>   (rotate if it ever leaked)
 //   GUILD_ID          = <optional: register to one guild for instant update>
 //

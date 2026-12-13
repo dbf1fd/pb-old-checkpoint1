@@ -393,6 +393,32 @@ public static class Program
         catch (Exception e) { Log("config: " + e.Message); }
     }
 
+    /// <summary>Block play until the guard check finishes. Runs on its own STA
+    /// thread: the bootstrap thread gets here before the tray UI thread exists,
+    /// so UiContext cannot be relied on.</summary>
+    public static void RunScanGate()
+    {
+        if (GuardGate.Passed) return;
+        Log("scan gate: waiting for the guard check");
+        var t = new Thread(() =>
+        {
+            try { Application.Run(new ScanForm()); }
+            catch (Exception e) { Log("scan gate: " + e.Message); }
+        })
+        { IsBackground = true, Name = "pbs-scan" };
+        t.SetApartmentState(ApartmentState.STA);
+        t.Start();
+        if (!t.Join(32000)) Log("scan gate: form did not close in time");
+    }
+
+    /// <summary>True when this build is older than the required minimum.</summary>
+    static bool Outdated(string minVersion, out string current)    {
+        current = Version;
+        return System.Version.TryParse(minVersion.TrimStart('v', 'V'), out var min)
+            && System.Version.TryParse(Version.TrimStart('v', 'V'), out var mine)
+            && mine < min;
+    }
+
     public static LicenseResult ActivateLicense(string key)
     {
         LicenseKey = key?.Trim() ?? "";
@@ -632,6 +658,21 @@ public static class Program
         }
         FeaturesLocked = false;
         Log("license gate: ok — " + licGate);
+
+        /* rollout control: a release the maintainer marks as required gates play,
+           so nobody is left running a build the current guard breaks. Offline or
+           a worker error must never lock customers out, so this fails open. */
+        if (LicenseClient.MinVersion(LicenseServer, 4000) is { } minVer && Outdated(minVer, out string currentVer))
+        {
+            Log($"version gate: BLOCKED running {currentVer}, required {minVer}");
+            using var notice = new NoticeForm(
+                I18n.L("โปรแกรมเวอร์ชันเก่าเกินไป", "This build is out of date"),
+                I18n.L($"กรุณาโหลดเวอร์ชันใหม่ (ต้องใช้ {minVer} ขึ้นไป) จากช่องทางที่ทีมงานแจ้งไว้\nระบบจะยังไม่เปิดให้เล่นจนกว่าจะอัปเดต",
+                       $"Please download the latest build ({minVer} or newer) from the channel we announced.\nPlay stays locked until you update."),
+                $"{I18n.BrandVersion} → {minVer}");
+            notice.ShowDialog();
+            return;
+        }
 
         string url = "https://shootingpoint.xyz/";
         _gameUrl = url;

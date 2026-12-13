@@ -13,3 +13,8 @@ compatibility_flags = ["nodejs_compat"]
 binding = "DB"
 database_name = "pb-licenses"
 database_id = "f6f49ed1-95b1-43ce-a860-717df2be0461"
+
+# Request/error logs in the dashboard (Workers Logs). No AI agent tracing here:
+# this worker has no LLM framework, so agents.traces does not apply.
+[observability]
+enabled = true
