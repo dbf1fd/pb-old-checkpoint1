@@ -61,6 +61,8 @@ public static class BuiltinEsp
                seemed broken whenever the game state was not ok */
             if (ShowStatus)
                 ov.Text(24, 24, I18n.BrandVersion + ": " + I18n.L("กำลังรอเกม", "waiting") + " (" + (s.Why ?? "no state") + ")", Color.FromArgb(220, 255, 200, 60), 14);
+            if (ShowStatus && GuardGate.Status.Length > 0)
+                ov.Text(24, 46, GuardGate.Status, Color.FromArgb(200, 140, 200, 255), 12);
             return;
         }
 
@@ -177,6 +179,8 @@ public static class BuiltinEsp
             string status = $"{I18n.BrandVersion}  ESP:{(EspOn ? "ON" : "off")}  AIM:{(AimOn ? "ON" : "off")}  " +
                             $"actors:{s.Actors.Count}  enemies:{enemies}  view:{s.W}x{s.H} @{s.Dpr:0.##}";
             ov.Text(s.Sx(12), s.Sy(12), status, Color.FromArgb(220, 230, 240, 255), 13);
+            if (GuardGate.Status.Length > 0)
+                ov.Text(s.Sx(12), s.Sy(30), GuardGate.Status, Color.FromArgb(190, 140, 200, 255), 11);
         }
     }
 }

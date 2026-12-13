@@ -3,22 +3,42 @@ using System.Net.Http;
 using System.Net.Sockets;
 using System.Runtime.InteropServices;
 using System.Text.Json;
+using Microsoft.Win32;
 
 namespace PBStealth;
 
 /// <summary>
-/// Finds a Chromium browser and its DevTools endpoint: known install paths,
-/// DevToolsActivePort files, then a bounded port scan.
+/// Finds a Chromium browser and its DevTools endpoint: registry App Paths,
+/// known install paths (machine + per-user), DevToolsActivePort files, then a
+/// bounded port scan.
 /// </summary>
 internal static class BrowserLocator
 {
-    static readonly string[] Candidates =
+    /// <summary>exe file name → display name. Order is the picker's preference.</summary>
+    static readonly (string Exe, string Name)[] Known =
     {
-        @"C:\Program Files\Google\Chrome\Application\chrome.exe",
-        @"C:\Program Files (x86)\Google\Chrome\Application\chrome.exe",
-        @"C:\Program Files\BraveSoftware\Brave-Browser\Application\brave.exe",
-        @"C:\Program Files (x86)\Microsoft\Edge\Application\msedge.exe",
-        @"C:\Program Files\Microsoft\Edge\Application\msedge.exe",
+        ("chrome.exe", "Chrome"),
+        ("brave.exe", "Brave"),
+        ("msedge.exe", "Edge"),
+        ("opera.exe", "Opera"),
+        ("opera_gx.exe", "Opera GX"),
+        ("vivaldi.exe", "Vivaldi"),
+        ("chromium.exe", "Chromium"),
+        ("yandex.exe", "Yandex"),
+        ("chrome_proxy.exe", "Chrome"),
+    };
+
+    /// <summary>Install-folder templates per exe; {0} = Program Files root, {1} = %LOCALAPPDATA%.</summary>
+    static readonly Dictionary<string, string[]> Layout = new(StringComparer.OrdinalIgnoreCase)
+    {
+        ["chrome.exe"] = new[] { @"{0}\Google\Chrome\Application\chrome.exe", @"{1}\Google\Chrome\Application\chrome.exe" },
+        ["brave.exe"] = new[] { @"{0}\BraveSoftware\Brave-Browser\Application\brave.exe", @"{1}\BraveSoftware\Brave-Browser\Application\brave.exe" },
+        ["msedge.exe"] = new[] { @"{0}\Microsoft\Edge\Application\msedge.exe" },
+        ["opera.exe"] = new[] { @"{1}\Programs\Opera\opera.exe", @"{0}\Opera\opera.exe" },
+        ["opera_gx.exe"] = new[] { @"{1}\Programs\Opera GX\opera.exe", @"{0}\Opera GX\opera.exe" },
+        ["vivaldi.exe"] = new[] { @"{1}\Vivaldi\Application\vivaldi.exe", @"{0}\Vivaldi\Application\vivaldi.exe" },
+        ["chromium.exe"] = new[] { @"{1}\Chromium\Application\chromium.exe", @"{0}\Chromium\Application\chromium.exe" },
+        ["yandex.exe"] = new[] { @"{1}\Yandex\YandexBrowser\Application\browser.exe", @"{0}\Yandex\YandexBrowser\Application\browser.exe" },
     };
 
     static readonly string[] UserDataRoots =
@@ -53,27 +73,98 @@ internal static class BrowserLocator
 
     public static bool FindBrowser(out string path)
     {
-        foreach (var c in Candidates)
-            if (File.Exists(c)) { path = c; return true; }
         path = null;
+        foreach (var (_, p) in FindAll()) { path = p; return true; }
         return false;
     }
 
-    /// <summary>Every Chromium-family browser found on this machine.</summary>
+    /// <summary>Every Chromium-family browser found on this machine, one entry per executable.</summary>
     public static List<(string Name, string Path)> FindAll()
     {
-        var list = new List<(string, string)>();
+        var found = new List<(string Name, string Path)>();
         var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-        foreach (var c in Candidates)
+
+        void Take(string exe)
         {
-            if (!File.Exists(c) || !seen.Add(c)) continue;
-            string name = c.Contains("chrome", StringComparison.OrdinalIgnoreCase) ? "Chrome"
-                        : c.Contains("brave", StringComparison.OrdinalIgnoreCase) ? "Brave"
-                        : c.Contains("msedge", StringComparison.OrdinalIgnoreCase) ? "Edge"
-                        : Path.GetFileNameWithoutExtension(c);
-            list.Add((name, c));
+            if (string.IsNullOrWhiteSpace(exe)) return;
+            string full;
+            try { full = Path.GetFullPath(exe.Trim('"')); } catch { return; }
+            foreach (var candidate in WithChannels(full))
+            {
+                if (!File.Exists(candidate) || !seen.Add(candidate)) continue;
+                found.Add((NameOf(candidate), candidate));
+            }
         }
-        return list;
+
+        foreach (var (exe, _) in Known)
+        {
+            foreach (var (hive, view) in RegistryViews())
+            {
+                try
+                {
+                    using var k = RegistryKey.OpenBaseKey(hive, view)
+                        .OpenSubKey(@"SOFTWARE\Microsoft\Windows\CurrentVersion\App Paths\" + exe);
+                    if (k?.GetValue(null) is string p) Take(p);
+                }
+                catch { }
+            }
+
+            if (!Layout.TryGetValue(exe, out var templates)) continue;
+            foreach (var template in templates)
+            {
+                var roots = template.Contains("{0}") ? ProgramRoots() : new[] { LocalAppData };
+                foreach (var root in roots) Take(string.Format(template, root, LocalAppData));
+            }
+        }
+        return found;
+    }
+
+    /// <summary>The stable exe plus its Beta/Dev/Canary siblings in the same folder.</summary>
+    static IEnumerable<string> WithChannels(string path)
+    {
+        yield return path;
+        string dir = Path.GetDirectoryName(path) ?? "";
+        string stem = Path.GetFileNameWithoutExtension(path);
+        string ext = Path.GetExtension(path);
+        if (dir.Length == 0) yield break;
+        foreach (var ch in new[] { "-beta", "-dev", "-canary" })
+            yield return Path.Combine(dir, stem + ch + ext);
+    }
+
+    static string LocalAppData => Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
+
+    static IEnumerable<string> ProgramRoots()
+    {
+        yield return Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles);
+        yield return Environment.GetFolderPath(Environment.SpecialFolder.ProgramFilesX86);
+    }
+
+    static IEnumerable<(RegistryHive Hive, RegistryView View)> RegistryViews()
+    {
+        yield return (RegistryHive.LocalMachine, RegistryView.Registry64);
+        yield return (RegistryHive.LocalMachine, RegistryView.Registry32);
+        yield return (RegistryHive.CurrentUser, RegistryView.Registry64);
+    }
+
+    static string NameOf(string path)
+    {
+        /* Opera GX ships as opera.exe inside an "Opera GX" folder */
+        if (path.Contains(@"\Opera GX\", StringComparison.OrdinalIgnoreCase)) return "Opera GX";
+        string stem = Path.GetFileNameWithoutExtension(path).ToLowerInvariant();
+        int dash = stem.IndexOf('-');
+        if (dash > 0) stem = stem[..dash];
+        return stem switch
+        {
+            "chrome" or "chrome_proxy" => "Chrome",
+            "brave" => "Brave",
+            "msedge" => "Edge",
+            "opera" or "launcher" => "Opera",
+            "opera_gx" => "Opera GX",
+            "vivaldi" => "Vivaldi",
+            "chromium" => "Chromium",
+            "browser" => "Yandex",
+            _ => Path.GetFileNameWithoutExtension(path),
+        };
     }
 
     /// <summary>Reads DevToolsActivePort (first line = port) from every known profile root.</summary>

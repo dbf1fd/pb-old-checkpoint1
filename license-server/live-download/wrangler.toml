@@ -1,0 +1,15 @@
+# Deploy config for the REAL pb-license-server worker (downloaded from Cloudflare).
+# This is a pre-bundled single-file worker (worker.js). Secrets already live on
+# Cloudflare (DISCORD_BOT_TOKEN, DISCORD_PUBLIC_KEY, PB_ADMIN_KEY, etc.) and are
+# NOT redeployed from here — `wrangler deploy` preserves existing secrets.
+
+name = "pb-license-server"
+main = "worker.js"
+compatibility_date = "2024-09-23"
+compatibility_flags = ["nodejs_compat"]
+
+# D1 database holding the `keys` / `audit_logs` tables.
+[[d1_databases]]
+binding = "DB"
+database_name = "pb-licenses"
+database_id = "f6f49ed1-95b1-43ce-a860-717df2be0461"

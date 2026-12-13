@@ -37,16 +37,6 @@
                 "*://*.shootingpoint.xyz/*",
                 "*://*.trycloudflare.com/*"
             ],
-            "js": ["mobile-spoof.js"],
-            "run_at": "document_start",
-            "world": "MAIN"
-        },
-        {
-            "matches": [
-                "*://shootingpoint.xyz/*",
-                "*://*.shootingpoint.xyz/*",
-                "*://*.trycloudflare.com/*"
-            ],
             "js": ["injector.js"],
             "run_at": "document_start"
         }

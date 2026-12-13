@@ -1,0 +1,79 @@
+using System.Security.Cryptography;
+using System.Text;
+
+namespace PBStealth;
+
+/// <summary>
+/// Compile-time pin of the guard bundle we have audited. Every launch compares
+/// the served bundle against it: a mismatch means the anti-cheat changed and our
+/// patch assumptions may no longer hold, so play is refused until a new build
+/// ships with a fresh pin.
+///
+/// Update with: node scripts/pin-guard.mjs  (fetches through CDP and rewrites
+/// the two constants below).
+/// </summary>
+internal static class GuardGate
+{
+    public const string ExpectedFile = "pb-guard-CUv-jBdl.js";
+    public const string ExpectedSha256 = "c11a72ce8930f89ab77651c0098704d15b6eddb4f00029311a774966ab1d19bc";
+
+    static int _blocked;
+
+    /// <summary>Customer-visible one-liner drawn by the overlay status text.</summary>
+    public static string Status = "";
+
+    public static string Sha256(string body) =>
+        Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(body))).ToLowerInvariant();
+
+    public static bool Matches(string fileName, string body) =>
+        string.Equals(fileName, ExpectedFile, StringComparison.OrdinalIgnoreCase)
+        && string.Equals(Sha256(body), ExpectedSha256, StringComparison.OrdinalIgnoreCase);
+
+    public static void MarkChecking() =>
+        Status = I18n.L("กำลังตรวจสอบ guard…", "checking guard…");
+
+    public static void MarkOk(string fileName, string sha) =>
+        Status = I18n.L("guard ผ่าน · ", "guard ok · ") + fileName.Replace(".js", "") + " · " + sha[..8];
+
+    /// <summary>Refuse play: notify the maintainer, tell the user, close the browser.</summary>
+    public static void Block(string fileName, string actual, Action<string> log)
+    {
+        if (Interlocked.Exchange(ref _blocked, 1) == 1) return;
+
+        log($"guard gate: BLOCKED {fileName} sha={actual[..12]} expected={ExpectedSha256[..12]}");
+        Status = I18n.L("guard เปลี่ยน — หยุดชั่วคราว", "guard changed — paused");
+        Task.Run(() => Report(fileName, actual, log));
+
+        void Show()
+        {
+            try
+            {
+                using var notice = new NoticeForm(
+                    I18n.L("ตัวตรวจของเกม (guard) มีอัปเดต",
+                           "The game's anti-cheat (guard) was updated"),
+                    I18n.L("ระบบหยุดให้บริการชั่วคราวเพื่อตรวจความปลอดภัย\nกรุณารอประกาศอัปเดตจากทีมงาน",
+                           "Play is paused until we verify the new build.\nPlease wait for an update announcement."),
+                    $"{fileName}\nsha256 {actual[..16]}…");
+                notice.ShowDialog();
+            }
+            catch (Exception e) { log("notice: " + e.Message); }
+
+            try { Program.BrowserCloser?.Invoke(); } catch { }
+            Program.RequestExit();
+        }
+
+        var ui = Program.UiContext;
+        if (ui != null) ui.Post(_ => Show(), null);
+        else Show();
+    }
+
+    static void Report(string fileName, string actual, Action<string> log)
+    {
+        try
+        {
+            LicenseClient.ReportGuard(Program.LicenseServer, Program.LicenseKey, fileName, actual, 5000);
+            log("guard gate: report sent");
+        }
+        catch (Exception e) { log("guard gate: report failed: " + e.Message); }
+    }
+}

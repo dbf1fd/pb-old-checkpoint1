@@ -27,6 +27,7 @@ internal sealed class GuardFetchPatcher
             patterns = new[] { new { urlPattern = "*pb-guard-*.js*", requestStage = "Response" } }
         });
         _log("fetch interception armed (pb-guard)");
+        GuardGate.MarkChecking();
     }
 
     void OnEvent(CdpEvent ev)
@@ -61,7 +62,18 @@ internal sealed class GuardFetchPatcher
                 ? Encoding.UTF8.GetString(Convert.FromBase64String(res.GetProperty("body").GetString()))
                 : res.GetProperty("body").GetString();
 
+            string fileName = url.Split('/').Last().Split('?')[0];
+
+            /* every launch: is this still the guard build we audited? */
+            if (!GuardGate.Matches(fileName, body))
+            {
+                GuardGate.Block(fileName, GuardGate.Sha256(body), _log);
+                Continue(reqId);
+                return;
+            }
+
             var patched = GuardPatcher.PatchGuard(body, out bool allowPatched);
+            if (patched != null) GuardGate.MarkOk(fileName, GuardGate.Sha256(body));
             if (patched == null)
             {
                 _log("guard patch: host flag not found, serving original");

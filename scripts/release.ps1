@@ -2,6 +2,9 @@
 # Usage: powershell -ExecutionPolicy Bypass -File scripts\release.ps1
 $ErrorActionPreference = "Stop"
 Set-Location (Join-Path $PSScriptRoot "..\PBStealth")   # -> PBStealth/
+# Set-Location does not move the process cwd in PS 5.1, so the [IO.File] calls
+# below would resolve against the launch directory. Keep both in sync.
+[Environment]::CurrentDirectory = (Get-Location).Path
 
 function Get-Sha([string]$path) {
   if (-not (Test-Path $path)) { return "MISSING" }
@@ -20,10 +23,10 @@ if ($LASTEXITCODE -ne 0) { throw "build-old failed" }
 
 $devDll = "bin\Release-old\net8.0-windows\PBStealth.dll"
 Write-Host "`n== 2. sanity: dev dll =="
-if (-not (Find-InBytes $devDll "ArmAllTargets")) {
-  throw "dev dll is STALE - ArmAllTargets marker missing (stale obj? run: dotnet clean)"
+if (-not (Find-InBytes $devDll "GuardGate")) {
+  throw "dev dll is STALE - GuardGate marker missing (stale obj? run: dotnet clean)"
 }
-Write-Host "  ok: ArmAllTargets present"
+Write-Host "  ok: GuardGate present"
 
 Write-Host "`n== 3. obfuscate =="
 & powershell -ExecutionPolicy Bypass -File .\protect.ps1

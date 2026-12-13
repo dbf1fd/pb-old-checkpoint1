@@ -24,6 +24,7 @@
  * Exit codes: 0 ok/up-to-date, 1 stale (--check), 2 fetch/parse/CDP error.
  */
 import { readFile, writeFile } from "node:fs/promises";
+import { copyFileSync, unlinkSync } from "node:fs";
 import { spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import path from "node:path";
@@ -182,7 +183,11 @@ else console.warn("WARNING: sendCheatSelfReport ยังรอด — เช็
 console.log("debugger statements stripped: " + meta.dbgStripped);
 
 await writeFile(opt.out, patched);
-const chk = spawnSync(process.execPath, ["--check", opt.out], { encoding: "utf8" });
+/* the guard is an ES module (top-level await) - check as .mjs, not CJS */
+const esmPath = opt.out.replace(/\.js$/, ".mjs");
+copyFileSync(opt.out, esmPath);
+const chk = spawnSync(process.execPath, ["--check", esmPath], { encoding: "utf8" });
+try { unlinkSync(esmPath); } catch { }
 if (chk.status !== 0) {
   console.error("syntax check ไม่ผ่าน:\n" + (chk.stderr || chk.stdout));
   process.exit(2);

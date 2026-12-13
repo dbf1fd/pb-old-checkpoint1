@@ -86,6 +86,25 @@ internal static class LicenseClient
         }
     }
 
+    /// <summary>Tell the maintainer that the guard bundle changed (gate refused play).
+    /// Server-side this lands in the audit log and fans out to Discord.</summary>
+    public static void ReportGuard(string server, string key, string guardFile, string sha256, int timeoutMs = 5000)
+    {
+        if (string.IsNullOrWhiteSpace(server)) server = DefaultServer;
+        using var http = new HttpClient { Timeout = TimeSpan.FromMilliseconds(timeoutMs) };
+        var body = JsonSerializer.Serialize(new
+        {
+            key = key ?? "",
+            hwid = Hwid(),
+            app_version = Program.Version,
+            guard_file = guardFile,
+            guard_sha256 = sha256
+        });
+        using var content = new StringContent(body, Encoding.UTF8, "application/json");
+        using var resp = http.PostAsync(server.TrimEnd('/') + "/api/v1/guard-report", content).GetAwaiter().GetResult();
+        if (!resp.IsSuccessStatusCode) throw new Exception("HTTP " + (int)resp.StatusCode);
+    }
+
     static string Friendly(string reason) => reason switch
     {
         "key_not_found" => "ไม่พบคีย์นี้ในระบบ",

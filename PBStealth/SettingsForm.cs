@@ -33,7 +33,7 @@ public sealed class SettingsForm : Form
     ComboBox _browserCombo;
 
     // ---- misc ----
-    Label _status, _licStatus, _mobStatus;
+    Label _status, _licStatus;
     Panel[] _pages;
     NavRail _rail;
     System.Windows.Forms.Timer _anim;
@@ -79,7 +79,7 @@ public sealed class SettingsForm : Form
         _anim.Start();
 
         var statusTimer = new System.Windows.Forms.Timer { Interval = 500 };
-        statusTimer.Tick += (_, _) => { _status.Text = Program.Status; if (_mobStatus != null && Program.MobileSpoofOn) _mobStatus.Text = Program.MobileSpoofStatus; };
+        statusTimer.Tick += (_, _) => { _status.Text = Program.Status; };
         statusTimer.Start();
 
         KeyPreview = true;
@@ -321,8 +321,6 @@ public sealed class SettingsForm : Form
         var swp = new Slider(I18n.L("ระดับสลับอาวุธ", "Swap level"), 0, 90,
             (int)Math.Round(BuiltinEsp.ItemSwap * 100f), 14, 158, 470,
             v => { BuiltinEsp.ItemSwap = v / 100f; Program.SaveConfig(); }, v => v + "%", page);
-
-        // BYPASS MOBILE: hidden for the customer release — feature parked until fixed
     }
 
     void BuildToolsPage()

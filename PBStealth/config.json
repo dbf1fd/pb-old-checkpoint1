@@ -8,5 +8,6 @@
   "showHp": true,
   "showName": true,
   "showDist": true,
-  "overlay": true
+  "overlay": true,
+  "statusText": true
 }

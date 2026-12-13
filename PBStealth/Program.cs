@@ -24,19 +24,16 @@ public static class Program
     static long _lastAimLog;
     static long _lastCenterLog;
     static long _lastItemBoost;
-    static bool _mobileChecked;
-    static readonly System.Threading.SemaphoreSlim _mobileToggleLock = new(1, 1);
     static int _aimOkN, _aimMissN, _aimBlockedN, _aimErrN;   // 5-second aim summary
 
     public static string Status { get; private set; } = "starting";
-    public const string Version = "0.8.3";
+    public const string Version = "0.8.4";
     public static string ProfileDir { get; private set; } = "";
     public static string LogPath => _logPath;
     /// <summary>Evaluate a JS snippet in the game page (read-only callers only). Null until CDP attaches.</summary>
     public static Func<string, string> PageEval;
-    public static bool MobileSpoofOn;      // browser-level mobile emulation (docs/MOBILE_SPOOF.md)
+    static int _cdpPort = 9222;
     static string _gameUrl = "https://shootingpoint.xyz/";
-    public static string MobileSpoofStatus = "";
     public static string LicenseServer = LicenseClient.DefaultServer;
     public static string LicenseKey = "";
     public static string LicenseStatus = "not activated";
@@ -134,50 +131,6 @@ public static class Program
         RequestExit();
     }
 
-    /// <summary>
-    /// Mobile spoof toggle from the settings UI: re-arm or clear the emulation
-    /// and reload the game page so the device choice takes effect immediately
-    /// (admission reads it at load time).
-    /// </summary>
-    public static void ApplyMobileSpoof(bool on)
-    {
-        var cdp = _cdp;
-        if (cdp == null || !cdp.Connected)
-        {
-            Log("mobile spoof: CDP ยังไม่ attach — ตั้งค่าจะมีผลตอนเปิดเกมครั้งถัดไป (ไม่สามารถ refresh หน้าเกมได้ตอนนี้)");
-            MobileSpoofStatus = I18n.L("ยังไม่ได้เชื่อมต่อเบราว์เซอร์ — เปิดเกมใหม่แล้วโหมดจะมีผลทันที",
-                                       "Browser not attached — the mode applies on the next game launch");
-            return;
-        }
-        MobileSpoofOn = on;
-        Task.Run(() =>
-        {
-            _mobileToggleLock.Wait();          // rapid toggles must not interleave
-            try
-            {
-                if (on)
-                {
-                    MobileSpoof.CaptureBaseline(cdp, Log);
-                    MobileSpoof.Apply(cdp, Log);
-                    MobileSpoof.ArmNewDocument(cdp, Log);
-                    MobileSpoof.CleanDeviceFlags(cdp, Log);
-                    cdp.CommandAsync("Page.navigate", new { url = MobileSpoof.WithTouch(_gameUrl) }, 8000).GetAwaiter().GetResult();
-                    Log("mobile spoof: armed, game page reloaded (touch mode)");
-                }
-                else
-                {
-                    MobileSpoof.Clear(cdp, Log);
-                    MobileSpoof.RestorePcFlags(cdp, Log);
-                    cdp.CommandAsync("Page.navigate", new { url = MobileSpoof.WithoutTouch(_gameUrl) }, 8000).GetAwaiter().GetResult();
-                    Log("mobile spoof: cleared, game page reloaded (pc mode)");
-                }
-                _mobileChecked = false;   // re-run the consistency check after reload
-            }
-            catch (Exception e) { Log("mobile spoof toggle: " + e.Message); }
-            finally { _mobileToggleLock.Release(); }
-        });
-    }
-
     /// <summary>Language switch needs a fresh window so every label re-translates.</summary>
     public static void RestartSettingsWindow()
     {
@@ -228,7 +181,6 @@ public static class Program
                 ["itemBoostReloadOn"] = BuiltinEsp.ItemReloadOn,
                 ["itemBoostReload"] = Math.Round(BuiltinEsp.ItemReload * 100f),
                 ["itemBoostSwapOn"] = BuiltinEsp.ItemSwapOn,
-                ["mobileSpoof"] = MobileSpoofOn,
                 ["itemBoostSwap"] = Math.Round(BuiltinEsp.ItemSwap * 100f),
                 ["lang"] = I18n.Lang,
                 ["hideLockLabel"] = BuiltinEsp.AimHideLockIndicator,
@@ -411,8 +363,6 @@ public static class Program
         if (Get("hideLockLabel") is { } hl) BuiltinEsp.AimHideLockIndicator = Truthy(hl);
         if (Get("itemBoostReloadOn") is { } ron) BuiltinEsp.ItemReloadOn = Truthy(ron);
         if (Get("itemBoostSwapOn") is { } won) BuiltinEsp.ItemSwapOn = Truthy(won);
-        // mobileSpoof intentionally NOT loaded — bypass hidden for release
-        MobileSpoofOn = false;
         float ItemPct(string k, float dflt) =>
             Get(k) is { } v && float.TryParse(v, out var pv) ? Math.Clamp(pv, 0f, 90f) / 100f : dflt;
         BuiltinEsp.ItemReload = ItemPct("itemBoostReload", BuiltinEsp.ItemReload);
@@ -768,23 +718,8 @@ public static class Program
             _cdp.Log += Log;
             _cdp.ConnectAsync(page.WebSocketUrl).GetAwaiter().GetResult();
             Log("cdp attached: " + page.Url);
+            _cdpPort = port;
             PageEval = js => _cdp.EvalAsync(js, 6000).GetAwaiter().GetResult();
-            _mobileChecked = false;      // fresh attach → re-run the spoof consistency check
-            MobileSpoofStatus = "";
-
-            // mobile emulation must be armed BEFORE Page.navigate (doc §2.2)
-            if (MobileSpoofOn)
-            {
-                try
-                {
-                    MobileSpoof.CaptureBaseline(_cdp, Log);
-                    MobileSpoof.Apply(_cdp, Log);
-                    MobileSpoof.ArmNewDocument(_cdp, Log);
-                    MobileSpoof.CleanDeviceFlags(_cdp, Log);
-                    url = MobileSpoof.WithTouch(url);   // the game's own touch-mode param (doc §4)
-                }
-                catch (Exception e) { Log("mobile spoof: apply failed: " + e.Message); }
-            }
 
             if (!noFetch)
             {
@@ -910,19 +845,6 @@ public static class Program
             catch (Exception e) { Log("frame: " + e.Message); }
 
             _overlay.PushShapes(frame.Shapes);
-
-            /* one-time mobile-spoof consistency check once the game is up */
-            if (MobileSpoofOn && !_mobileChecked && snap.Ok)
-            {
-                _mobileChecked = true;
-                try
-                {
-                    var mc = MobileSpoof.ParseCheck(Program.PageEval(MobileSpoof.CheckJs));
-                    MobileSpoofStatus = MobileSpoof.Verdict(mc);
-                    Log("mobile spoof: " + MobileSpoofStatus);
-                }
-                catch (Exception e) { MobileSpoofStatus = "check failed: " + e.Message; Log("mobile spoof: " + MobileSpoofStatus); }
-            }
 
             /* item boost: re-apply the instance-level ability writes every 500 ms
                (weapon objects are recreated on respawn / swap) */

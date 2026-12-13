@@ -11,7 +11,7 @@ const send = (m, p = {}) => new Promise((res, rej) => { const i = ++seq; pending
 ws.onmessage = e => { const d = JSON.parse(e.data); if (d.id && pending.has(d.id)) { const { res, rej } = pending.get(d.id); pending.delete(d.id); d.error ? rej(new Error(d.error.message)) : res(d.result); } };
 await new Promise(r => { ws.onopen = r; });
 
-const { targetId } = await send("Target.createTarget", { url: "https://shootingpoint.xyz/?touch=1" });
+const { targetId } = await send("Target.createTarget", { url: "https://shootingpoint.xyz/" });
 const { sessionId } = await send("Target.attachToTarget", { targetId, flatten: true });
 // subsequent sends must carry sessionId
 const sendS = (m, p = {}) => new Promise((res, rej) => {

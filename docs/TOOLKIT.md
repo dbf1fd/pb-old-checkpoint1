@@ -10,8 +10,8 @@ diagnosis loop) — จัดระเบียบให้เรียกใช
 | ไฟล์ | หน้าที่ | วิธีเรียก |
 |---|---|---|
 | `scripts/pb/cdp.mjs` | CDP client ย่อม (list targets / evaluate / arm script) — import ได้จากทุกสคริปต์ | library |
-| `scripts/pb/state.mjs` | **อ่านสถานะหน้าเกมแบบ read-only** — ธง mobile, pcInput flag, touch param, UA-CH, verdict ที่เกมจะตัดสิน | `node scripts/pb/state.mjs` |
-| `scripts/pb/arm.mjs` | arm/remove document-start script บน**ทุกแท็บเกม** (ทดสอบ PageScript รุ่นใหม่โดยไม่ต้อง build exe) | `node scripts/pb/arm.mjs --file script.js` |
+| `scripts/pin-guard.mjs` | **อัปเดต pin ของ guard** — ดึง bundle จากแท็บเกม คำนวณ sha256 แล้วเขียนทับ `GuardGate.cs` | `node scripts/pin-guard.mjs` |
+| `scripts/pb/arm.mjs` | arm/remove document-start script บน**ทุกแท็บเกม** | `node scripts/pb/arm.mjs --file script.js` |
 | `scripts/release.ps1` | pipeline ปล่อย exe ลูกค้า + **sanity check กัน dll/exe stale** | `powershell -File scripts/release.ps1` |
 | `scripts/refresh-via-cdp.mjs` | ดึง guard build ล่าสุดจากหน้าเกม (node fetch โดน CF 403 ต้องใช้ทาง CDP) | `node scripts/refresh-via-cdp.mjs` |
 | `scripts/live-check.mjs` | ตรวจ anti-cheat stack สด (patched guard, fast console.table) | `node scripts/live-check.mjs` |
@@ -52,35 +52,31 @@ diagnosis loop) — จัดระเบียบให้เรียกใช
 
 ---
 
-## 3. สถาปัตยกรรม mobile bypass (สรุปสายเดียวจบ)
+## 3. สถาปัตยกรรมปัจจุบัน (หลังถอด mobile bypass)
 
 ```
-toggle (TURBO page)
-  └─ Program.ApplyMobileSpoof(on)                    [semaphore กันกดรัว]
-       ├─ on:  MobileSpoof.ArmAllTargets(port)       # Page.enable + arm PageScript ทุกแท็บ
-       │       + CleanDeviceFlags (ลบ pcInput.v2, pbweb_periph)
-       │       + Page.navigate(url + "?touch=1")     # reload ให้ค่ามีผล
-       └─ off: MobileSpoof.Clear + DisarmAllTargets  # ถอดครบทุกแท็บ
-               + Page.navigate(url ไม่มี touch)
+license gate (LicenseForm)
+  ├─ คีย์ → ยืนยันกับ worker
+  └─ เลือกเบราว์เซอร์ (icon tile, registry App Paths + path list)
 
-PageScript (document_start, main world, instance-level เท่านั้น):
-  ├─ userAgentData clone (mobile:true) บน navigator  ← §2.4
-  ├─ UA/appVersion/platform/maxTouchPoints           ← เฉพาะชั้น JS
-  ├─ matchMedia coarse↑/fine↓ + ontouchstart         ← looksTouchOnly()
-  ├─ addEventListener wrap (drop PC-input detector)  ← prototype ไม่ถูกแตะ
-  ├─ isTrusted layer (mouse/key)                     ← ปลอดภัยเพราะ 9007 ตายแล้ว
-  ├─ input.takeUntrusted cleanup (500 ms)
-  └─ seeds.localDevice = 2 (ถ้ามี host — ตายบนหน้า top-level)
+Program / Bootstrap
+  ├─ launch browser (--remote-debugging-port) → attach CDP
+  ├─ Fetch interception (*pb-guard-*.js*)
+  │    ├─ GuardGate.Matches(file, sha256)     ← pin ใน GuardGate.cs
+  │    │     └─ ไม่ตรง → บล็อก + report worker + NoticeForm + ปิดเบราเซอร์
+  │    └─ GuardPatcher.PatchGuard             ← allowlist + host flag + strip debugger
+  └─ ProbeLoop → Probe.AimJs / ItemBoostJs / overlay
 ```
 
-ขอบเขตที่ยึด: ไม่ปลอม isTrusted แบบไม่ตัดช่องรายงาน, ไม่แตะ prototype/natives,
-ไม่สร้าง window global / storage key ใหม่, ไม่แตะ viewport (CF)
+อัปเดต pin เมื่อ guard เปลี่ยน: `node scripts/pin-guard.mjs` แล้ว `scripts\release.ps1`
+
+ขอบเขตที่ยึด: ไม่แตะ prototype/natives, ไม่แก้ source ของฟังก์ชันที่อยู่ใน
+`Symbol.for("pb.attest")`, ไม่สร้าง window global / storage key ใหม่
 
 ---
 
 ## 4. งานค้าง / จุดที่หยุด
 
-- **mobile bypass**: ป้ายอุปกรณ์ใน lobby ยังโชว์ PC — ทุกเลเยอร์ identity แล้วเสร็จ
-  สงสัยเหลืออยู่ที่ server-side member stamp (ดู request 9030 `[device][reason]` ใน
-  `roomClient-*.js reportDevice()`) — ป้ายมาจากค่าที่ server เก็บ ไม่ใช่ client JS
+- **ยืนยันว่า guard gate บล็อกจริง**: ต้องเปิดเกมกับ exe ที่ build สดหนึ่งครั้ง — ทางผ่าน
+  ต้องขึ้น log `guard ok` และ `__pb` ต้องโผล่ (ESP ไม่ค้างที่ "รอเกม")
 - `arm.mjs --remove` ยังไม่รู้ identifier ข้ามรอบ (session-scoped) — ปิด process = ลบเอง

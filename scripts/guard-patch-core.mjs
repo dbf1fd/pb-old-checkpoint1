@@ -63,10 +63,11 @@ export function exportCount(src) {
   return m[m.length - 1].slice(7, -1).split(",").filter(Boolean).length;
 }
 
-/* Neutralize the cheat self-report. The guard's ClientSentinel reports through
-   sendCheatSelfReport (export map `sendCheatSelfReport:<fn>`) on the chat
-   connection with CHEAT_CLIENT_REQ = 9007. Replace the whole function body so
-   no console log, no report list entry, and no packet ever leaves the page. */
+/* DEPRECATED - kept out of the pipeline on purpose. The guard's ClientSentinel
+   (which would send CHEAT_CLIENT_REQ 9007 via sendCheatSelfReport) is never
+   instantiated in pb-guard-CUv-jBdl, while the sink function itself is listed in
+   the bundle's pb.attest manifest. Rewriting its body buys no suppression and
+   guarantees a 9098 digest mismatch. */
 export function killSelfReport(body) {
   const em = body.match(/sendCheatSelfReport\s*:\s*(\w+)/);
   if (!em) return { body, killed: false, fnName: null };
@@ -111,7 +112,8 @@ export function absolutizeImports(patched) {
     (m, names, file) => {
       used = true;
       const pairs = names.split(",").map((s) => s.trim()).filter(Boolean).map((s) => {
-        const as = s.match(/^(\S+)\s+as\s+(\w+)$/);
+        /* $-aliases are legal export names (i as $x) - \w$ not \w only */
+        const as = s.match(/^([A-Za-z_$][\w$]*)\s+as\s+([A-Za-z_$][\w$]*)$/);
         return as ? `${as[1]}:${as[2]}` : `${s}:${s}`;
       });
       return `const{${pairs.join(",")}}=await import(${abs(file)});`;
@@ -155,8 +157,10 @@ export function patchGuard(src, guardName, indexName) {
     return "void 0;";
   });
 
-  const kill = killSelfReport(body);
-  body = kill.body;
+  /* No self-report kill: sendCheatSelfReport's reporter class is never
+     constructed in the CUv-jBdl build, and the function IS listed in the
+     bundle's own pb.attest manifest — rewriting its body breaks the 9098
+     digest for nothing. */
 
   const patched =
     `/* pb-guard-patched guard=${guardName} build=${indexName} */\n` +
@@ -181,8 +185,6 @@ export function patchGuard(src, guardName, indexName) {
       flag: flag.name,
       decl: flag.decl,
       dbgStripped,
-      reportKilled: kill.killed,
-      reportFn: kill.fnName,
       exports: after,
       bytes: final.length,
     },

@@ -22,7 +22,6 @@ const urlFilter = new RegExp(arg("--url", "shootingpoint"), "i");
 const remove = process.argv.includes("--remove");
 const file = arg("--file", null);
 
-const CLEAN = `(() => { try { sessionStorage.removeItem('pb.room.pcInput.v2'); localStorage.removeItem('pbweb_periph'); } catch (e) { } return 1; })()`;
 
 const conns = await connectAll(port, u => urlFilter.test(u));
 if (!conns.length) { console.log("no game tab found"); process.exit(1); }
@@ -39,7 +38,6 @@ for (const { page, c } of conns) {
     if (!file) { console.log("usage: --file <script.js>  (or --remove)"); process.exit(1); }
     const source = readFileSync(file, "utf8");
     const id = await c.addNewDocumentScript(source, true);
-    await c.evaluate(CLEAN).catch(() => { });
     armed.push({ c, id });
     console.log(`tab ${page.id.slice(0, 8)}: armed (id ${String(id).slice(0, 12)}…) — keeping session open`);
   } catch (e) {

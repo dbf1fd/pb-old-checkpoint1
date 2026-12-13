@@ -33,3 +33,11 @@ native/build/
 native/third_party/
 wait.txt
 /shootingpoint_runtime.exe
+
+# license worker: never commit issued keys, channel ids or wrangler auth cache
+license-server/live-download/keys_out.json
+license-server/live-download/new_channel_id.txt
+license-server/live-download/.wrangler/
+
+# agent / tooling state
+.zcode/

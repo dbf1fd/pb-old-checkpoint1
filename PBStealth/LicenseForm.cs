@@ -27,8 +27,9 @@ public sealed class LicenseForm : Form
     TextBox _key;
     Button _go;
     Label _status;
-    ComboBox _browserList;
     Label _browserInfo;
+    Panel _tiles;
+    readonly System.Collections.Generic.List<BrowserTile> _tilesList = new();
 
     System.Collections.Generic.IList<(string Name, string Path)> _browsers =
         new System.Collections.Generic.List<(string, string)>();
@@ -169,38 +170,31 @@ public sealed class LicenseForm : Form
 
         var globe = new Label
         {
-            Text = "🌐", Left = 0, Top = 34, Width = W - 40, Height = 44,
-            Font = new Font("Segoe UI Emoji", 20f),
+            Text = "🌐", Left = 0, Top = 16, Width = W - 40, Height = 32,
+            Font = new Font("Segoe UI Emoji", 17f),
             ForeColor = Color.White, BackColor = Color.Transparent, TextAlign = ContentAlignment.MiddleCenter
         };
         var title = new Label
         {
             Text = I18n.L("เลือกเบราว์เซอร์สำหรับเล่น", "Choose a browser to play through"),
-            Left = 0, Top = 82, Width = W - 40, Height = 30,
+            Left = 0, Top = 48, Width = W - 40, Height = 28,
             Font = new Font("Segoe UI Semibold", 13.5f),
             ForeColor = Color.White, BackColor = Color.Transparent, TextAlign = ContentAlignment.MiddleCenter
         };
         var sub = new Label
         {
-            Text = I18n.L("สแกนหาเบราว์เซอร์ในเครื่องอัตโนมัติ — เลือกตัวที่จะใช้เข้าเกม", "Auto-scanned browsers on this machine — pick the one to launch"),
-            Left = 0, Top = 112, Width = W - 40, Height = 20,
+            Text = I18n.L("สแกนหาเบราว์เซอร์ในเครื่องให้แล้ว — แตะไอคอนเพื่อเลือก",
+                          "Browsers found on this machine — tap an icon to pick"),
+            Left = 0, Top = 78, Width = W - 40, Height = 20,
             Font = new Font("Segoe UI", 9.5f),
             ForeColor = Color.FromArgb(150, 160, 180), BackColor = Color.Transparent, TextAlign = ContentAlignment.MiddleCenter
         };
 
-        _browserList = new ComboBox
-        {
-            Left = 40, Top = 160, Width = W - 92, Height = 34,
-            Font = new Font("Segoe UI", 10f),
-            DropDownStyle = ComboBoxStyle.DropDownList,
-            FlatStyle = FlatStyle.Flat,
-            ForeColor = Color.White,
-            BackColor = Color.FromArgb(15, 18, 26),
-        };
+        _tiles = new Panel { Left = 40, Top = 104, Width = W - 80, Height = 164, BackColor = Color.Transparent };
 
         var rescan = new Button
         {
-            Text = "↻ " + I18n.L("สแกนใหม่", "Rescan"), Left = 40, Top = 202, Width = 110, Height = 30,
+            Text = "↻ " + I18n.L("สแกนใหม่", "Rescan"), Left = 40, Top = 274, Width = 110, Height = 30,
             FlatStyle = FlatStyle.Flat,
             BackColor = Color.FromArgb(40, 46, 60),
             ForeColor = Color.White,
@@ -213,7 +207,7 @@ public sealed class LicenseForm : Form
 
         _browserInfo = new Label
         {
-            Left = 160, Top = 206, Width = W - 200, Height = 24,
+            Left = 160, Top = 278, Width = W - 200, Height = 24,
             ForeColor = Color.FromArgb(100, 110, 130), BackColor = Color.Transparent,
             Font = new Font("Segoe UI", 8.5f),
             TextAlign = ContentAlignment.MiddleLeft,
@@ -221,7 +215,7 @@ public sealed class LicenseForm : Form
 
         var go = new Button
         {
-            Text = "START →", Left = 40, Top = 250, Width = W - 92, Height = 40,
+            Text = "START →", Left = 40, Top = 310, Width = W - 92, Height = 38,
             FlatStyle = FlatStyle.Flat,
             BackColor = Color.FromArgb(37, 99, 235),
             ForeColor = Color.White,
@@ -232,25 +226,139 @@ public sealed class LicenseForm : Form
         go.FlatAppearance.MouseOverBackColor = Color.FromArgb(59, 118, 255);
         go.Click += (_, _) => FinishBrowserStep();
 
-        _stepBrowser.Controls.AddRange(new Control[] { globe, title, sub, _browserList, rescan, _browserInfo, go });
+        _stepBrowser.Controls.AddRange(new Control[] { globe, title, sub, _tiles, rescan, _browserInfo, go });
         _card.Controls.Add(_stepBrowser);
+    }
+
+    /// <summary>Icon tile for one browser (or the manual "browse" slot).</summary>
+    sealed class BrowserTile : Control
+    {
+        public string BrowserPath;
+        internal bool Selected;
+        bool _hover;
+        static readonly Color Face = Color.FromArgb(15, 18, 26);
+        static readonly Color Accent = Color.FromArgb(37, 99, 235);
+
+        public BrowserTile(string label, string path, Image icon)
+        {
+            BrowserPath = path;
+            Text = label;
+            Width = 104; Height = 74;
+            Cursor = Cursors.Hand;
+            SetStyle(ControlStyles.AllPaintingInWmPaint | ControlStyles.OptimizedDoubleBuffer
+                   | ControlStyles.UserPaint | ControlStyles.ResizeRedraw, true);
+            Icon = icon;
+        }
+
+        Image Icon { get; }
+
+        protected override void OnMouseEnter(EventArgs e) { _hover = true; Invalidate(); base.OnMouseEnter(e); }
+        protected override void OnMouseLeave(EventArgs e) { _hover = false; Invalidate(); base.OnMouseLeave(e); }
+        internal void SetSelected(bool on) { Selected = on; Invalidate(); }
+
+        protected override void OnPaint(PaintEventArgs e)
+        {
+            var g = e.Graphics;
+            g.SmoothingMode = System.Drawing.Drawing2D.SmoothingMode.AntiAlias;
+            using (var bg = new SolidBrush(Selected ? Color.FromArgb(30, Accent)
+                                            : _hover ? Color.FromArgb(24, 30, 44) : Face))
+                g.FillRoundedRect(bg, 0, 0, Width - 1, Height - 1, 8);
+            using (var pen = new Pen(Selected ? Accent
+                                       : _hover ? Color.FromArgb(90, 120, 170) : Color.FromArgb(60, 70, 90)))
+                g.DrawRoundedRect(pen, 0, 0, Width - 1, Height - 1, 8);
+
+            if (Icon != null) g.DrawImage(Icon, (Width - 32) / 2, 12, 32, 32);
+            else
+                using (var f = new Font("Segoe UI", 16f))
+                    TextRenderer.DrawText(g, "＋", f, new Rectangle(0, 12, Width, 32),
+                        Color.FromArgb(150, 160, 180), TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter);
+
+            using (var f = new Font("Segoe UI", 8.5f))
+                TextRenderer.DrawText(g, Text, f, new Rectangle(4, 50, Width - 8, 18),
+                    Selected || _hover ? Color.White : Color.FromArgb(150, 160, 180),
+                    TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis);
+        }
     }
 
     void FillBrowsers()
     {
         _browsers = BrowserLocator.FindAll();
-        _browserList.Items.Clear();
-        _browserList.Items.Add(I18n.L("Auto (สแกนอัตโนมัติ)", "Auto (scan)"));
-        foreach (var (name, path) in _browsers) _browserList.Items.Add(name + " — " + path);
-        _browserList.SelectedIndex = 0;
-        _browserInfo.Text = I18n.L("เจอ " + _browsers.Count + " เบราว์เซอร์ในเครื่องนี้", _browsers.Count + " browser(s) found");
+        _tiles.Controls.Clear();
+        _tilesList.Clear();
+
+        foreach (var (name, path) in _browsers)
+        {
+            Image icon = null;
+            try { icon = Icon.ExtractAssociatedIcon(path)?.ToBitmap(); } catch { }
+            var tile = new BrowserTile(name, path, icon);
+            tile.Click += (_, _) => SelectTile(tile);
+            _tiles.Controls.Add(tile);
+            _tilesList.Add(tile);
+        }
+
+        var manual = new BrowserTile(I18n.L("เลือกเอง…", "Browse…"), "", null);
+        manual.Click += (_, _) => SelectTile(manual);
+        _tiles.Controls.Add(manual);
+        _tilesList.Add(manual);
+
+        LayoutTiles();
+        SelectTile(_tilesList[0]);
+        _browserInfo.Text = _browsers.Count == 0
+            ? I18n.L("ไม่พบเบราว์เซอร์ — กดเลือกเอง", "None found — use Browse…")
+            : I18n.L("เจอ " + _browsers.Count + " เบราว์เซอร์ในเครื่องนี้", _browsers.Count + " browser(s) found");
+    }
+
+    void LayoutTiles()
+    {
+        const int tileW = 104, tileH = 74, gapX = 14, gapY = 10;
+        for (int i = 0; i < _tilesList.Count; i++)
+        {
+            int col = i % 3, row = i / 3;
+            _tilesList[i].Location = new Point(col * (tileW + gapX), row * (tileH + gapY));
+        }
+    }
+
+    void SelectTile(BrowserTile tile)
+    {
+        foreach (var t in _tilesList) t.SetSelected(t == tile);
+        if (tile.BrowserPath.Length == 0) PickManually();
+        else
+        {
+            Program.BrowserPath = tile.BrowserPath;
+            _browserInfo.Text = tile.Text + " — " + tile.BrowserPath;
+        }
+    }
+
+    void PickManually()
+    {
+        string previous = Program.BrowserPath;
+        using var dlg = new OpenFileDialog
+        {
+            Title = I18n.L("เลือกไฟล์เบราว์เซอร์", "Choose a browser executable"),
+            Filter = "*.exe|*.exe",
+            CheckFileExists = true,
+        };
+        if (dlg.ShowDialog(this) == DialogResult.OK)
+        {
+            Program.BrowserPath = dlg.FileName;
+            _browserInfo.Text = Path.GetFileName(dlg.FileName);
+            return;
+        }
+        /* cancelled: fall back to the tile that was selected before */
+        if (previous.Length > 0) { Program.BrowserPath = previous; return; }
+        if (_browsers.Count > 0) SelectTile(_tilesList[0]);
     }
 
     void FinishBrowserStep()
     {
-        Program.BrowserPath = _browserList.SelectedIndex <= 0 ? "" : _browsers[_browserList.SelectedIndex - 1].Path;
+        if (string.IsNullOrEmpty(Program.BrowserPath)) PickManually();
+        if (string.IsNullOrEmpty(Program.BrowserPath))
+        {
+            SetStatus(I18n.L("กรุณาเลือกเบราว์เซอร์ก่อน", "Pick a browser first"), Color.FromArgb(255, 160, 60));
+            return;
+        }
         Program.SaveConfig();
-        Program.Log("license gate: browser = " + (Program.BrowserPath == "" ? "auto" : Program.BrowserPath));
+        Program.Log("license gate: browser = " + Program.BrowserPath);
         SetStatus(I18n.L("✓ พร้อมใช้งาน  กำลังเข้าสู่โปรแกรม...", "✓ Ready — starting app..."), Color.FromArgb(80, 240, 140));
         _status.BringToFront();
         _status.Visible = true;

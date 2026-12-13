@@ -120,11 +120,12 @@ public sealed class GuardPatcher
     };
 
     /// <summary>
-    /// Two digest-neutral source edits:
+    /// Digest-neutral source edits:
     /// 1. GLOBAL_ALLOW regex: add __pb.* so the host-flag-exposed debug globals
     ///    (__pb, __pbR, __pbAttest, ...) are not counted as unknown globals.
     /// 2. host-flag const -> !0 so the game publishes window.__pb.
-    /// Neither touches a function body, so 9097 attest digests are unchanged.
+    /// 3. strip the `debugger` probe - `xe()` is not in pb.attest.
+    /// No pb.attest-listed function body is rewritten, so 9097 digests hold.
     /// Null if the host flag was not found.
     /// </summary>
     public static string PatchGuard(string src, out bool allowPatched)
@@ -153,41 +154,19 @@ public sealed class GuardPatcher
             break;
         }
         if (flagPatched == null) return null;   // host flag not found - same semantics as before
+        s = flagPatched;   // publish window.__pb - the ESP/aim probes depend on it
 
-        /* parity with scripts/guard-patch-core.mjs on the refreshed live
-           build: no 9007 self-report leaves the page, and the devtools
-           debugger probes go away */
-        s = KillSelfReport(flagPatched);
+        /* Only the devtools debugger probe is stripped. The 9007 self-report
+           kill was removed on purpose: the reporter class is never
+           constructed in this build, so the kill bought nothing - while
+           `_x` IS listed in the bundle's own pb.attest manifest, and the
+           9098 digest hashes function source, so rewriting its body
+           guaranteed an attestation mismatch on every challenge. */
         s = DebuggerRe.Replace(s, "");
         return s;
     }
 
-    static readonly Regex SelfReportProp = new(@"sendCheatSelfReport\s*:\s*([A-Za-z_$][\w$]*)", RegexOptions.Compiled);
     static readonly Regex DebuggerRe = new(@"(?<![\w$.])debugger\s*;", RegexOptions.Compiled);
-
-    /// <summary>Neutralise the guard's cheat self-report (CHEAT_CLIENT_REQ
-    /// 9007): find `sendCheatSelfReport:FN`, then replace the whole body of
-    /// `function FN(` with `{return !1}` - the same algorithm as
-    /// scripts/guard-patch-core.mjs killSelfReport. No-op if the shape moves.</summary>
-    public static string KillSelfReport(string src)
-    {
-        var m = SelfReportProp.Match(src);
-        if (!m.Success) return src;
-        string fn = m.Groups[1].Value;
-        int fd = src.IndexOf("function " + fn + "(", StringComparison.Ordinal);
-        if (fd < 0) return src;
-        int ob = src.IndexOf('{', fd);
-        if (ob < 0) return src;
-        int depth = 0, end = -1;
-        for (int i = ob; i < src.Length; i++)
-        {
-            char ch = src[i];
-            if (ch == '{') depth++;
-            else if (ch == '}') { depth--; if (depth == 0) { end = i; break; } }
-        }
-        if (end <= ob) return src;
-        return src[..ob] + "{return !1}" + src[(end + 1)..];
-    }
 
     public static string PatchHostFlag(string src) => PatchGuard(src, out _);
 
