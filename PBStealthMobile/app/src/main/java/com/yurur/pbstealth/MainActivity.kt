@@ -21,7 +21,9 @@ import org.json.JSONObject
 import org.mozilla.geckoview.GeckoRuntime
 import org.mozilla.geckoview.GeckoRuntimeSettings
 import org.mozilla.geckoview.GeckoSession
+import org.mozilla.geckoview.GeckoSessionSettings
 import org.mozilla.geckoview.GeckoView
+import org.mozilla.geckoview.StorageController
 
 /* GeckoView (Firefox) port mirroring PB Mobile: game loads in the engine, a WebExtension
    (pb_ext) injects page.js into the page's MAIN world, relays ESP frames to Kotlin over
@@ -66,10 +68,14 @@ class MainActivity : Activity() {
     // keybind capture + hold state (physical keyboard/mouse)
     @Volatile private var capturing = false
     @Volatile private var physKeyHeld = false
+    private fun mouseName(b: Int) = when (b) {
+        2 -> tr("mRight"); 4 -> tr("mMid"); 8 -> "→"; 16 -> "←"; 32 -> "→2"; 64 -> "←2"; else -> b.toString()
+    }
     override fun onKeyDown(code: Int, event: android.view.KeyEvent): Boolean {
         if (capturing) {
-            getSharedPreferences("pbs", MODE_PRIVATE).edit().putInt("aimKeyCode", code).apply()
-            capturing = false; bindBtn?.text = "ปุ่ม: " + android.view.KeyEvent.keyCodeToString(code).removePrefix("KEYCODE_"); sendCfg()
+            getSharedPreferences("pbs", MODE_PRIVATE).edit().putInt("aimKeyCode", code).putInt("aimMouseBtn", -1).apply()
+            aimMouseBtn = -1; capturing = false
+            bindBtn?.text = tr("holdKey") + ": " + android.view.KeyEvent.keyCodeToString(code).removePrefix("KEYCODE_"); sendCfg()
             return true
         }
         if (code == getSharedPreferences("pbs", MODE_PRIVATE).getInt("aimKeyCode", -1)) { physKeyHeld = true; sendCfg(); return true }
@@ -79,7 +85,26 @@ class MainActivity : Activity() {
         if (code == getSharedPreferences("pbs", MODE_PRIVATE).getInt("aimKeyCode", -1)) { physKeyHeld = false; sendCfg(); return true }
         return super.onKeyUp(code, event)
     }
+    // physical MOUSE button capture + hold (right/middle/side; LEFT acts as touch → use "fire" mode)
+    override fun onGenericMotionEvent(event: android.view.MotionEvent): Boolean {
+        if (capturing && event.action == android.view.MotionEvent.ACTION_BUTTON_PRESS && event.buttonState != 0) {
+            val b = event.buttonState
+            getSharedPreferences("pbs", MODE_PRIVATE).edit().putInt("aimMouseBtn", b).putInt("aimKeyCode", -1).apply()
+            aimMouseBtn = b; capturing = false
+            bindBtn?.text = tr("holdKey") + ": " + mouseName(b); sendCfg(); return true
+        }
+        val btn = getSharedPreferences("pbs", MODE_PRIVATE).getInt("aimMouseBtn", -1)
+        if (btn != -1) when (event.action) {
+            android.view.MotionEvent.ACTION_BUTTON_PRESS -> if ((event.buttonState and btn) != 0) { aimMouseHeld = true; sendCfg(); return true }
+            android.view.MotionEvent.ACTION_BUTTON_RELEASE -> if ((event.buttonState and btn) == 0) { aimMouseHeld = false; sendCfg(); return true }
+        }
+        return super.onGenericMotionEvent(event)
+    }
     private var bindBtn: TextView? = null
+    private var exclBox: View? = null          // exclude-bones container, toggled by lock mode
+    private var scrim: View? = null            // full-screen tap-catcher to close the panel
+    private var aimMouseBtn = -1               // bound mouse button (BUTTON_SECONDARY etc.) or -1
+    @Volatile private var aimMouseHeld = false  // physical mouse button currently held
 
     // i18n: "th|en" per key. tr() picks by current lang.
     private var lang = "th"
@@ -91,12 +116,16 @@ class MainActivity : Activity() {
         "colors" to "สี — แตะเพื่อเลือกเอง|Colors — tap to pick", "cEnemy" to "สีศัตรู|Enemy",
         "cAlly" to "สีทีมเรา|Ally", "cSkel" to "สีโครงกระดูก|Skeleton",
         "aim" to "Aim|Aim", "aimOn" to "เปิด Aim|Enable Aim", "aimMode" to "โหมดล็อก|Lock mode",
-        "aimBone" to "กระดูก (โหมด bone)|Bone (bone mode)", "aimHold" to "กดค้างเพื่อล็อก|Hold to lock",
-        "holdKey" to "ปุ่ม hold=key|Hold key", "fov" to "FOV (px)|FOV (px)",
-        "speed" to "ความเร็วล็อก (สูง=ไว)|Speed (higher=faster)", "gain" to "Gain (px→look)|Gain (px→look)",
+        "aimLockAuto" to "Auto (nearest)|Auto (nearest)", "fov" to "FOV (px)|FOV (px)",
+        "aimHold" to "กดค้างเพื่อเล็ง|Hold to aim",
+        "holdAlways" to "ตลอด|Always", "holdFire" to "ยิ่ง (เมาส์/ยิง)|Fire", "holdKey2" to "กดปุ่ม|Key",
+        "holdKey" to "ปุ่มค้าง|Hold key", "tapPress" to "(แตะ → กดปุ่ม)| (tap → press)", "pressKey" to "กดปุ่ม…|press a key…",
+        "mRight" to "เมาส์ขวา|Mouse R", "mMid" to "เมาส์กลาง|Mouse M",
+        "speed" to "ความสมูธ (ต่ำ=ช้า สูง=เร็ว)|Smoothness (low=slow, high=fast)",
         "showFov" to "แสดงวง FOV|Show FOV circle", "noWall" to "ไม่ล็อกทะลุกำแพง|No wall-lock",
-        "excl" to "ยกเว้นกระดูก (auto)|Exclude bones (auto)", "license" to "License|License",
+        "excl" to "ยกเว้นกระดูก (โหมด auto)|Exclude bones (auto)", "license" to "License|License",
         "language" to "ภาษา|Language", "unlimited" to "ไม่หมดอายุ|no expiry", "notlic" to "ยังไม่ activate|not activated",
+        "ok" to "ตกลง|OK", "close" to "ปิด|Close",
     )
     private fun tr(k: String): String {
         val p = STR[k] ?: return k; val a = p.split("|")
@@ -145,7 +174,14 @@ class MainActivity : Activity() {
         // BlueStacks (wrong timing — no public pre-init prefs API in GeckoView 140). Left disabled;
         // emulator WebGL flakiness is a BlueStacks limitation, real phones (arm) render fine.
         // if (android.os.Build.SUPPORTED_ABIS.firstOrNull()?.startsWith("x86") == true) forceSoftwareRender(rt)
-        val ses = GeckoSession(); ses.open(rt); session = ses
+        // Present as a mobile browser so the game's room gate classifies us as phone, not PC.
+        // Engine-side only (HTTP User-Agent header + viewport) — no game-file edit, no page injection.
+        val ses = GeckoSession(GeckoSessionSettings.Builder()
+            .userAgentMode(GeckoSessionSettings.USER_AGENT_MODE_MOBILE)
+            .viewportMode(GeckoSessionSettings.VIEWPORT_MODE_MOBILE)
+            // .userAgentOverride("Mozilla/5.0 (Linux; Android 13; Pixel 6) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0 Mobile Safari/537.36")
+            .build())
+        ses.open(rt); session = ses
         gview = GeckoView(this).apply { setSession(ses); setBackgroundColor(Color.BLACK) }
         overlay = EspOverlay(this)
         root.addView(gview, FrameLayout.LayoutParams(-1, -1))
@@ -156,6 +192,16 @@ class MainActivity : Activity() {
         val br = Bridge(onFrame = { overlay?.update(it) }, onDiag = { overlay?.update("page: ${it.take(40)}") })
         bridge = br
         overlay?.update("GeckoView: loading…")
+        // Clean browser every launch: wipe ALL stored browsing data — cookies, the game's
+        // localStorage/sessionStorage browser-id (pbweb_bid / pb.session), HTTP+image cache,
+        // service workers, auth sessions — so the site sees a brand-new browser identity each
+        // start and has no carried-over id to fingerprint. Chained with .then so the page only
+        // loads AFTER the wipe completes (no race where the old bid is read first).
+        val url = "https://shootingpoint.xyz/"
+        val cleanLoad = {
+            rt.storageController.clearData(StorageController.ClearFlags.ALL)
+                .accept({ _ -> ses.loadUri(url) }, { _ -> ses.loadUri(url) })
+        }
         // PB Mobile's exact wiring: ensureBuiltIn(loc,id) then register the delegate with
         // origin "pb_bridge" on BOTH the extension and the session controller, then load.
         rt.webExtensionController.ensureBuiltIn("resource://android/assets/pb_ext/", "pb@yurur.local")
@@ -166,9 +212,9 @@ class MainActivity : Activity() {
                         ses.webExtensionController.setMessageDelegate(we, br, "pb_bridge")
                         Log.i("PBS", "pb_ext ready id=${we.id}")
                     } else Log.e("PBS", "ensureBuiltIn null")
-                    ses.loadUri("https://shootingpoint.xyz/")
+                    cleanLoad()
                 },
-                { err -> Log.e("PBS", "ensureBuiltIn failed: ${err?.message}"); ses.loadUri("https://shootingpoint.xyz/") }
+                { err -> Log.e("PBS", "ensureBuiltIn failed: ${err?.message}"); cleanLoad() }
             )
         Toast.makeText(this, "GeckoView + pb_ext bridge", Toast.LENGTH_SHORT).show()
     }
@@ -178,6 +224,13 @@ class MainActivity : Activity() {
         lang = prefs.getString("lang", "th") ?: "th"
         val density = resources.displayMetrics.density
         val dp = { v: Int -> (v * density).toInt() }
+        // full-screen tap-catcher under the panel: tap outside the cards (on the game area) closes the menu.
+        // added BEFORE gear/scroll so those stay on top and remain clickable.
+        scrim = View(this).apply {
+            visibility = View.GONE; isClickable = true; setBackgroundColor(Color.TRANSPARENT)
+            setOnClickListener { togglePanel() }
+        }
+        root.addView(scrim, FrameLayout.LayoutParams(-1, -1))
         val gear = TextView(this).apply {
             text = "⚙"; textSize = 26f; setTextColor(Color.argb(230, 140, 200, 255))
             setPadding(dp(14), dp(10), dp(14), dp(10)); elevation = 12f
@@ -244,23 +297,48 @@ class MainActivity : Activity() {
                 setOnCheckedChangeListener { _, v -> prefs.edit().putBoolean(key, v).apply(); cb() }
             })
         }
-        fun slider(parent: LinearLayout, label: String, max: Int, min: Int, cur: Int, onChange: (Int) -> Unit, onDone: () -> Unit = {}) {
-            parent.addView(TextView(this).apply { text = label; textSize = 13f; setTextColor(Color.argb(220, 200, 210, 230)); setPadding(0, dp(6), 0, 0) })
+        fun slider(parent: LinearLayout, label: String, max: Int, min: Int, cur: Int, onChange: (Int) -> Unit, onDone: () -> Unit = {}, fmt: ((Int) -> String)? = null) {
+            val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; setPadding(0, dp(6), 0, 0) }
+            row.addView(TextView(this).apply { text = label; textSize = 13f; setTextColor(Color.argb(220, 200, 210, 230)); layoutParams = LinearLayout.LayoutParams(0, -2, 1f) })
+            var valV: TextView? = null
+            if (fmt != null) { valV = TextView(this).apply { text = fmt(cur); textSize = 13f; setTextColor(Color.rgb(140, 200, 255)) }; row.addView(valV) }
+            parent.addView(row)
             parent.addView(android.widget.SeekBar(this).apply {
-                this.max = max; progress = cur
+                this.max = max; progress = cur.coerceIn(min, max)
                 setOnSeekBarChangeListener(object : android.widget.SeekBar.OnSeekBarChangeListener {
-                    override fun onProgressChanged(sb: android.widget.SeekBar?, v: Int, u: Boolean) { onChange(v.coerceAtLeast(min)) }
+                    override fun onProgressChanged(sb: android.widget.SeekBar?, v: Int, u: Boolean) { val vv = v.coerceAtLeast(min); onChange(vv); valV?.text = fmt?.invoke(vv) ?: "" }
                     override fun onStartTrackingTouch(sb: android.widget.SeekBar?) {}
                     override fun onStopTrackingTouch(sb: android.widget.SeekBar?) { onDone() }
                 })
             })
         }
-        fun chips(parent: LinearLayout, label: String, items: List<String>, cur: String, onPick: (String) -> Unit) {
+        // single-select dropdown (lock mode): items = stored values, displays = shown labels
+        fun dropdown(parent: LinearLayout, label: String, items: List<String>, displays: List<String>, curIdx: Int, onPick: (String) -> Unit) {
+            parent.addView(TextView(this).apply { text = label; textSize = 13f; setTextColor(Color.argb(220, 200, 210, 230)); setPadding(0, dp(6), 0, 0) })
+            val sp = android.widget.Spinner(this)
+            val ad = object : android.widget.ArrayAdapter<String>(this, android.R.layout.simple_spinner_item, displays) {
+                override fun getView(pos: Int, cv: android.view.View?, p: android.view.ViewGroup): android.view.View {
+                    val v = super.getView(pos, cv, p); (v as? TextView)?.setTextColor(Color.WHITE); return v
+                }
+                override fun getDropDownView(pos: Int, cv: android.view.View?, p: android.view.ViewGroup): android.view.View {
+                    val v = super.getDropDownView(pos, cv, p); (v as? TextView)?.setTextColor(Color.BLACK); return v  // popup bg is light (default theme) → dark text
+                }
+            }
+            ad.setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item)
+            sp.adapter = ad; sp.setSelection(curIdx.coerceIn(0, displays.size - 1))
+            var first = true
+            sp.onItemSelectedListener = object : android.widget.AdapterView.OnItemSelectedListener {
+                override fun onItemSelected(p: android.widget.AdapterView<*>?, v: android.view.View?, pos: Int, id: Long) { if (!first) onPick(items[pos]); first = false }
+                override fun onNothingSelected(p: android.widget.AdapterView<*>?) {}
+            }
+            parent.addView(sp, LinearLayout.LayoutParams(-1, -2).also { it.topMargin = dp(4) })
+        }
+        fun chips(parent: LinearLayout, label: String, items: List<String>, cur: String, displays: List<String> = items, onPick: (String) -> Unit) {
             if (label.isNotEmpty()) parent.addView(TextView(this).apply { text = label; textSize = 13f; setTextColor(Color.argb(220, 200, 210, 230)); setPadding(0, dp(6), 0, 0) })
             val r = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
-            for (nm in items) {
+            items.forEachIndexed { i, nm ->
                 val c = TextView(this).apply {
-                    text = nm; textSize = 13f; setPadding(dp(12), dp(6), dp(12), dp(6)); setTextColor(Color.WHITE)
+                    text = displays[i]; textSize = 13f; setPadding(dp(12), dp(6), dp(12), dp(6)); setTextColor(Color.WHITE)
                     background = android.graphics.drawable.GradientDrawable().apply {
                         setColor(if (nm == cur) Color.rgb(60, 120, 220) else Color.rgb(45, 50, 64)); cornerRadius = dp(8).toFloat()
                     }
@@ -316,25 +394,48 @@ class MainActivity : Activity() {
         val boneIdx = mapOf("Head" to 0, "Neck" to 3, "Chest" to 4, "Pelvis" to 2, "L_Hand" to 7, "R_Hand" to 10, "L_Foot" to 13, "R_Foot" to 16)
         val aim = card(tr("aim"))
         check(aim, "aimOn", tr("aimOn"), false, { sendCfg() })
-        chips(aim, tr("aimMode"), listOf("auto", "bone"), prefs.getString("aimMode", "auto")!!) { prefs.edit().putString("aimMode", it).apply(); sendCfg() }
-        val curBone = bones.firstOrNull { boneIdx[it].toString() == prefs.getString("aimBone", "0") } ?: "Head"
-        chips(aim, tr("aimBone"), bones, curBone) { prefs.edit().putString("aimBone", boneIdx[it].toString()).apply(); sendCfg() }
-        chips(aim, tr("aimHold"), listOf("always", "fire", "key"), prefs.getString("aimHold", "always")!!) { prefs.edit().putString("aimHold", it).apply(); sendCfg() }
+        // Lock mode = ONE dropdown: Auto first, then each bone below it. Auto → soft nearest bone
+        // (the exclude-bones list applies here); picking a bone → fixed lock on that bone and the
+        // exclude feature is hidden since it only makes sense for Auto.
+        val curMode = prefs.getString("aimMode", "auto")!!
+        val lockVals = listOf("auto") + bones.map { boneIdx[it].toString() }
+        val lockShown = listOf(tr("aimLockAuto")) + bones
+        val lockSel = if (curMode == "bone") lockVals.indexOf(prefs.getString("aimBone", "0")) else 0
+        dropdown(aim, tr("aimMode"), lockVals, lockShown, if (lockSel < 0) 0 else lockSel) { v ->
+            if (v == "auto") prefs.edit().putString("aimMode", "auto").apply()
+            else prefs.edit().putString("aimMode", "bone").putString("aimBone", v).apply()
+            exclBox?.visibility = if (v == "auto") View.VISIBLE else View.GONE
+            sendCfg()
+        }
+        chips(aim, tr("aimHold"), listOf("always", "fire", "key"), prefs.getString("aimHold", "always")!!,
+              listOf(tr("holdAlways"), tr("holdFire"), tr("holdKey2"))) {
+            prefs.edit().putString("aimHold", it).apply()
+            bindBtn?.visibility = if (it == "key") View.VISIBLE else View.GONE
+            sendCfg()
+        }
         val savedKey = prefs.getInt("aimKeyCode", -1)
+        aimMouseBtn = prefs.getInt("aimMouseBtn", -1)
+        val bindLabel = when {
+            savedKey >= 0 -> android.view.KeyEvent.keyCodeToString(savedKey).removePrefix("KEYCODE_")
+            aimMouseBtn != -1 -> mouseName(aimMouseBtn)
+            else -> tr("tapPress")
+        }
         bindBtn = TextView(this).apply {
-            text = tr("holdKey") + ": " + (if (savedKey < 0) "(tap → press)" else android.view.KeyEvent.keyCodeToString(savedKey).removePrefix("KEYCODE_"))
+            text = tr("holdKey") + ": " + bindLabel
             textSize = 13f; setTextColor(Color.WHITE); setPadding(dp(12), dp(8), dp(12), dp(8))
             background = android.graphics.drawable.GradientDrawable().apply { setColor(Color.rgb(45, 50, 64)); cornerRadius = dp(8).toFloat() }
-            setOnClickListener { capturing = true; text = "press a key…"; postDelayed({ if (capturing) { capturing = false; text = tr("holdKey") + ": (tap → press)" } }, 4000) }
+            setOnClickListener { capturing = true; text = tr("pressKey"); postDelayed({ if (capturing) { capturing = false; text = tr("holdKey") + ": " + tr("tapPress") } }, 6000) }
         }
+        bindBtn?.visibility = if (prefs.getString("aimHold", "always") == "key") View.VISIBLE else View.GONE
         aim.addView(bindBtn, LinearLayout.LayoutParams(-1, -2).also { it.topMargin = dp(4) })
-        slider(aim, tr("fov"), 500, 40, prefs.getInt("aimFovPx", 240), { prefs.edit().putInt("aimFovPx", it).apply() }, { sendCfg() })
-        slider(aim, tr("speed"), 20, 1, prefs.getInt("aimSmooth", 8), { prefs.edit().putInt("aimSmooth", it).apply() }, { sendCfg() })
-        slider(aim, tr("gain"), 500, 5, (prefs.getFloat("aimStrength", 1.0f) * 100).toInt(), { prefs.edit().putFloat("aimStrength", it / 100f).apply() }, { sendCfg() })
+        slider(aim, tr("fov"), 500, 0, prefs.getInt("aimFovPx", 240), { prefs.edit().putInt("aimFovPx", it).apply() }, { sendCfg() }, fmt = { "$it px" })
+        slider(aim, tr("speed"), 20, 1, prefs.getInt("aimSmooth", 8), { prefs.edit().putInt("aimSmooth", it).apply() }, { sendCfg() }, fmt = { it.toString() })
         check(aim, "showFov", tr("showFov"), false)
         check(aim, "aimVisibleOnly", tr("noWall"), true, { sendCfg() })
+        // exclude bones — Auto only, so its container is hidden when a fixed bone is locked
         val excl = (prefs.getStringSet("aimExclude", emptySet()) ?: emptySet()).toMutableSet()
-        aim.addView(TextView(this).apply { text = tr("excl"); textSize = 13f; setTextColor(Color.argb(220, 200, 210, 230)); setPadding(0, dp(6), 0, 0) })
+        val ebox = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; visibility = if (curMode == "auto") View.VISIBLE else View.GONE }
+        ebox.addView(TextView(this).apply { text = tr("excl"); textSize = 13f; setTextColor(Color.argb(220, 200, 210, 230)); setPadding(0, dp(6), 0, 0) })
         val exRow = HorizontalScrollView(this)
         val exInner = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
         val allBones = listOf("Head","Spine3","Pelvis","Neck","Spine2","L_UpArm","L_ForeArm","L_Hand","R_UpArm","R_ForeArm","R_Hand","L_Thigh","L_Calf","L_Foot","R_Thigh","R_Calf","R_Foot")
@@ -353,14 +454,18 @@ class MainActivity : Activity() {
             }
             val lp = LinearLayout.LayoutParams(-2, -2); lp.rightMargin = dp(6); exInner.addView(t, lp)
         }
-        exRow.addView(exInner); aim.addView(exRow, LinearLayout.LayoutParams(-1, -2).also { it.topMargin = dp(4) })
+        exRow.addView(exInner); ebox.addView(exRow, LinearLayout.LayoutParams(-1, -2).also { it.topMargin = dp(4) })
+        aim.addView(ebox, LinearLayout.LayoutParams(-1, -2).also { it.topMargin = dp(4) })
+        exclBox = ebox
         }
         render()
     }
 
     private fun togglePanel() {
         val s = panelScroll ?: return
-        s.visibility = if (s.visibility == View.VISIBLE) View.GONE else View.VISIBLE
+        val show = s.visibility != View.VISIBLE
+        s.visibility = if (show) View.VISIBLE else View.GONE
+        scrim?.visibility = if (show) View.VISIBLE else View.GONE
     }
 
     /* RGB color picker dialog; saves ARGB int to prefs and repaints the swatch */
@@ -387,11 +492,11 @@ class MainActivity : Activity() {
             box.addView(sb[i])
         }
         AlertDialog.Builder(this).setTitle(label).setView(box)
-            .setPositiveButton("ตกลง") { _, _ ->
+            .setPositiveButton(tr("ok")) { _, _ ->
                 val c = Color.rgb(chans[0], chans[1], chans[2])
                 getSharedPreferences("pbs", MODE_PRIVATE).edit().putInt(key, c).apply(); sw.setBackgroundColor(c)
             }
-            .setNegativeButton("ปิด", null).show()
+            .setNegativeButton(tr("close"), null).show()
     }
 
     private fun sendCfg() {
@@ -400,13 +505,13 @@ class MainActivity : Activity() {
         for (k in listOf("espOn", "box", "skeleton", "name", "hp", "aimOn")) cfg.put(k, prefs.getBoolean(k, k != "aimOn"))
         cfg.put("aimFovPx", prefs.getInt("aimFovPx", 240))
         cfg.put("aimSmooth", prefs.getInt("aimSmooth", 8))
-        cfg.put("aimStrength", prefs.getFloat("aimStrength", 1.0f).toDouble())
+        cfg.put("aimStrength", 1.0)  // gain UI removed; fixed at 1.0 (aim power driven by smoothness only)
         cfg.put("aimMode", prefs.getString("aimMode", "auto"))
         cfg.put("aimBone", prefs.getString("aimBone", "0"))
         cfg.put("aimHold", prefs.getString("aimHold", "always"))
         cfg.put("aimVisibleOnly", prefs.getBoolean("aimVisibleOnly", true))
         cfg.put("aimKey", prefs.getString("aimKey", ""))
-        cfg.put("aimHeld", physKeyHeld)
+        cfg.put("aimHeld", physKeyHeld || aimMouseHeld)
         val excl = JSONArray()
         val ex = prefs.getStringSet("aimExclude", emptySet()) ?: emptySet()
         for (s in ex) excl.put(s.toInt())
