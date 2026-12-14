@@ -70,7 +70,7 @@ class EspOverlay(context: Context) : View(context) {
     override fun onDraw(c: Canvas) {
         if (panelHidden || frameText.isEmpty()) return   // leaving match clears
         val parsed = parse(frameText) ?: run {
-            c.drawText("PBStealth: ${frameText.take(40)}", 40f, 60f, pHud); return
+            if (on("showHud")) c.drawText("PBStealth: ${frameText.take(40)}", 40f, 60f, pHud); return
         }
         val (vp, players) = parsed
         val w = width.toFloat(); val h = height.toFloat()

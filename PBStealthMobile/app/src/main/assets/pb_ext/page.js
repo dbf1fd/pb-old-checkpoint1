@@ -115,7 +115,7 @@
   }
 
   const te = new TextEncoder(), hexCache = new Map();
-  let lastSend = 0, cachedZm = null, cachedTeam = -1, aimDumped = false, lastAim = 0;
+  let lastSend = 0, cachedZm = null, cachedTeam = -1, aimDumped = false, lastAim = 0, visDumped = false;
   function tick() {
     // leaving the match (SPA nav to lobby/room) keeps this loop alive — clear so ESP stops
     if (!String(window.location.search || "").includes("page=match")) {
@@ -148,7 +148,9 @@
         if (p.kind === "player" || p.isLocal || p.local || p.isSelf || p.self || p.me) continue;
         const team = (p.team === 0 || p.team === 1) ? p.team : -1;
         const aff = (localTeam === -1 || team === -1) ? 2 : (team === localTeam ? 0 : 1);
-        const visMask = p.networkVisible === false ? 0 : 7;
+        const hidden = p.networkVisible === false || p.visible === false || p.isVisible === false || p.occluded === true || p.hidden === true;
+        const visMask = hidden ? 0 : 7;
+        if (!visDumped && aff === 1) { visDumped = true; try { sendDiag("vis: networkVisible=" + p.networkVisible + " visible=" + p.visible + " occluded=" + p.occluded + " keys=" + Object.keys(p).filter(k => /vis|occl|hidd|los|see/i.test(k)).join(",")); } catch (_) {} }
         const root = p.visual && (p.visual.root || p.visual.group || p.visual.mesh);
         let bones = getBones(root, p.visual && p.visual.model);
         if ((!bones || !bones[0]) && root && p.networkVisible !== false && typeof root.updateMatrixWorld === "function") {

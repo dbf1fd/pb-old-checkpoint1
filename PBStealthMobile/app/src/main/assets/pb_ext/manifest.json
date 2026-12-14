@@ -1,7 +1,7 @@
 {
   "manifest_version": 2,
   "name": "PBStealth Bridge",
-  "version": "2.0",
+  "version": "2.1",
   "description": "Read-only ESP/aim bridge for GeckoView",
   "browser_specific_settings": {
     "gecko": { "id": "pb@yurur.local" }
