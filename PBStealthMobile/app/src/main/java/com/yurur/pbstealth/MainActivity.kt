@@ -113,7 +113,7 @@ class MainActivity : Activity() {
             orientation = LinearLayout.VERTICAL
             setBackgroundColor(Color.rgb(24, 28, 38)); setPadding(64, 96, 64, 64)
         }
-        val brand = TextView(this).apply { text = "PBStealth Mobile"; textSize = 22f; setTextColor(Color.rgb(140, 200, 255)) }
+        val brand = TextView(this).apply { text = "YORUR5R5 Mobile"; textSize = 22f; setTextColor(Color.rgb(140, 200, 255)) }
         val status = TextView(this).apply { text = "ใส่คีย์เพื่อยืนยันสิทธิ์ใช้งาน"; textSize = 15f; setTextColor(Color.WHITE) }
         val key = EditText(this).apply { hint = "XXXX-XXXX-XXXX"; setTextColor(Color.WHITE); setSingleLine(true) }
         val go = Button(this).apply { text = "ยืนยัน" }
@@ -141,9 +141,10 @@ class MainActivity : Activity() {
             .build()
         val rt = GeckoRuntime.create(this, settings)
         runtime = rt
-        // Emulators (x86 ABI) lose GeckoView's hardware WebGL context intermittently -> black 3D scene.
-        // Force software WebRender there; real phones (arm) keep fast hardware rendering.
-        if (android.os.Build.SUPPORTED_ABIS.firstOrNull()?.startsWith("x86") == true) forceSoftwareRender(rt)
+        // NOTE: forcing gfx.webrender.software via reflection after create crashes the GPU process on
+        // BlueStacks (wrong timing — no public pre-init prefs API in GeckoView 140). Left disabled;
+        // emulator WebGL flakiness is a BlueStacks limitation, real phones (arm) render fine.
+        // if (android.os.Build.SUPPORTED_ABIS.firstOrNull()?.startsWith("x86") == true) forceSoftwareRender(rt)
         val ses = GeckoSession(); ses.open(rt); session = ses
         gview = GeckoView(this).apply { setSession(ses); setBackgroundColor(Color.BLACK) }
         overlay = EspOverlay(this)
