@@ -95,19 +95,7 @@ class MainActivity : Activity() {
     }
 
     private fun gate() {
-        // license is mandatory in every build: no valid key = no access, no exceptions.
-        val prefs = getSharedPreferences("pbs", MODE_PRIVATE)
-        val saved = prefs.getString("key", null)
-        if (saved != null) {
-            Thread {
-                val r = License.activate(this, saved)
-                ui.post {
-                    if (r.ok) { getSharedPreferences("pbs", MODE_PRIVATE).edit().putString("expires", r.expires).putString("plan", r.plan).apply(); buildGame() }
-                    else { prefs.edit().remove("key").apply(); showKeyScreen() }
-                }
-            }.start()
-            return
-        }
+        // no remember-me: always require entering the key on every launch
         showKeyScreen()
     }
 
@@ -130,7 +118,7 @@ class MainActivity : Activity() {
                 val r = License.activate(this, k)
                 ui.post {
                     go.isEnabled = true
-                    if (r.ok) { getSharedPreferences("pbs", MODE_PRIVATE).edit().putString("key", k).putString("expires", r.expires).putString("plan", r.plan).apply(); buildGame() }
+                    if (r.ok) { getSharedPreferences("pbs", MODE_PRIVATE).edit().putString("expires", r.expires).putString("plan", r.plan).apply(); buildGame() }
                     else status.text = r.message
                 }
             }.start()
