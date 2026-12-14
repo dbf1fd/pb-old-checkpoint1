@@ -19,7 +19,11 @@
     }
   } catch (e) {}
 
-  if (!String(window.location.search || "").includes("page=match")) return;
+  if (!String(window.location.search || "").includes("page=match")) {
+    // fresh non-match load (e.g. match ended → room): tell the app to clear stale ESP
+    window.postMessage({ __pb: 1, type: "frame", data: "" }, "*");
+    return;
+  }
 
   // config pushed down by the app (content.js → window.__pb_cfg)
   const CFG = {
@@ -27,6 +31,7 @@
     aimOn: false, aimFovPx: 240, aimSmooth: 8, aimStrength: 1.0,   // smooth=1..20 speed, strength=px->look gain
     aimMode: "auto",            // "auto" = nearest allowed bone, soft (no sticky target); "bone" = fixed bone
     aimBone: 0,                 // bone index used when aimMode === "bone"
+    aimVisibleOnly: true,       // don't lock through walls (skip networkVisible=false)
     aimExclude: [],             // bone indices never auto-locked
     aimHold: "always",          // "always" | "fire" | "key"
     aimKey: "", aimHeld: false  // "key" mode: app forwards physical-key hold state via aimHeld
@@ -157,7 +162,7 @@
         const rawName = String(p.name || id || ""); let hexName = hexCache.get(rawName);
         if (hexName === undefined) { const bytes = te.encode(rawName); hexName = ""; for (let i = 0; i < bytes.length; i++) hexName += bytes[i].toString(16).padStart(2, "0"); if (hexCache.size > 128) hexCache.clear(); hexCache.set(rawName, hexName); }
         pParts.push(`${id},${hexName},${px.toFixed(3)},${py.toFixed(3)},${pz.toFixed(3)},${visMask},${aff},${Math.round(p.hp || 100)}${bStr};`);
-        if (aimOn && aff === 1 && bones && visMask !== 0) {
+        if (aimOn && aff === 1 && bones && (!CFG.aimVisibleOnly || visMask !== 0)) {
           // candidate bones: fixed mode = one bone; auto = every bone not excluded.
           // Soft lock: we re-pick the nearest allowed bone every frame (no sticky target),
           // so if the head moves off-crosshair the chest/next bone takes over naturally.
