@@ -39,21 +39,20 @@ class MainActivity : Activity() {
     override fun onCreate(b: Bundle?) {
         super.onCreate(b)
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
-        // hide the status bar the light way — the heavy immersive LAYOUT_* flags corrupted GeckoView's
-        // WebGL surface on the emulator; FLAG_FULLSCREEN only hides the status bar without resizing the GL buffer.
-        window.addFlags(WindowManager.LayoutParams.FLAG_FULLSCREEN)
+        goImmersive()
         gate()
     }
 
-    /* hide the system status/nav bars so the game fills the screen (like PB Mobile) */
+    /* PWA-style fullscreen: hide status+nav bars. Deliberately WITHOUT the LAYOUT_* flags —
+       those stretch content under the bars and desync GeckoView's WebGL surface on the emulator
+       (black/garbled canvas). Without them the content just fits the visible area, so GL stays intact. */
     private fun goImmersive() {
         @Suppress("DEPRECATION")
         window.decorView.systemUiVisibility = (
             View.SYSTEM_UI_FLAG_FULLSCREEN or View.SYSTEM_UI_FLAG_HIDE_NAVIGATION or
-            View.SYSTEM_UI_FLAG_LAYOUT_STABLE or View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION or
-            View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN or View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY)
+            View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY)
     }
-    override fun onWindowFocusChanged(hasFocus: Boolean) { super.onWindowFocusChanged(hasFocus); /* if (hasFocus) goImmersive() */ }
+    override fun onWindowFocusChanged(hasFocus: Boolean) { super.onWindowFocusChanged(hasFocus); if (hasFocus) goImmersive() }
 
     // keybind capture + hold state (physical keyboard/mouse)
     @Volatile private var capturing = false
@@ -96,9 +95,7 @@ class MainActivity : Activity() {
     }
 
     private fun gate() {
-        if (BuildConfig.DEBUG && getSharedPreferences("pbs", MODE_PRIVATE).getString("key", null) == null) {
-            buildGame(); return
-        }
+        // license is mandatory in every build: no valid key = no access, no exceptions.
         val prefs = getSharedPreferences("pbs", MODE_PRIVATE)
         val saved = prefs.getString("key", null)
         if (saved != null) {
@@ -143,7 +140,7 @@ class MainActivity : Activity() {
     private fun buildGame() {
         val root = FrameLayout(this).apply { setBackgroundColor(Color.BLACK) }
         val settings = GeckoRuntimeSettings.Builder()
-            .javaScriptEnabled(true).consoleOutput(false).remoteDebuggingEnabled(false).useMaxScreenDepth(true)
+            .javaScriptEnabled(true).consoleOutput(false).remoteDebuggingEnabled(false)
             .build()
         val rt = GeckoRuntime.create(this, settings)
         runtime = rt
