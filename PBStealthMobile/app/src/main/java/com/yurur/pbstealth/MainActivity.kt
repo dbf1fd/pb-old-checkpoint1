@@ -48,6 +48,21 @@ class MainActivity : Activity() {
     private fun goImmersive() { /* intentionally empty: FLAG_FULLSCREEN above is enough and emulator-safe */ }
     override fun onWindowFocusChanged(hasFocus: Boolean) { super.onWindowFocusChanged(hasFocus) }
 
+    /* set gfx.webrender.software via the package-private setDefaultPrefs (GeckoView 140 has no public prefs API) */
+    private fun forceSoftwareRender(rt: GeckoRuntime) {
+        try {
+            val gbClass = Class.forName("org.mozilla.gecko.util.GeckoBundle")
+            val gb = gbClass.getDeclaredConstructor().newInstance()
+            val put = gbClass.getMethod("putBoolean", String::class.java, Boolean::class.javaPrimitiveType)
+            put.invoke(gb, "gfx.webrender.software", true)
+            put.invoke(gb, "gfx.webrender.software.dmabuf-fallback", true)
+            val m = GeckoRuntime::class.java.getDeclaredMethod("setDefaultPrefs", gbClass)
+            m.isAccessible = true
+            m.invoke(rt, gb)
+            Log.i("PBS", "software WebRender enabled (emulator)")
+        } catch (e: Throwable) { Log.e("PBS", "forceSoftwareRender: ${e.message}") }
+    }
+
     // keybind capture + hold state (physical keyboard/mouse)
     @Volatile private var capturing = false
     @Volatile private var physKeyHeld = false
@@ -126,6 +141,9 @@ class MainActivity : Activity() {
             .build()
         val rt = GeckoRuntime.create(this, settings)
         runtime = rt
+        // Emulators (x86 ABI) lose GeckoView's hardware WebGL context intermittently -> black 3D scene.
+        // Force software WebRender there; real phones (arm) keep fast hardware rendering.
+        if (android.os.Build.SUPPORTED_ABIS.firstOrNull()?.startsWith("x86") == true) forceSoftwareRender(rt)
         val ses = GeckoSession(); ses.open(rt); session = ses
         gview = GeckoView(this).apply { setSession(ses); setBackgroundColor(Color.BLACK) }
         overlay = EspOverlay(this)

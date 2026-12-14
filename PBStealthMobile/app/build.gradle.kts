@@ -19,8 +19,8 @@ android {
 
     buildTypes {
         debug {
-            // test device is x86_64 BlueStacks; keep debug small
-            ndk { abiFilters += listOf("x86_64") }
+            // install on both x86_64 (BlueStacks) and arm64 (real phones / ARM emulator instances)
+            ndk { abiFilters += listOf("x86_64", "arm64-v8a") }
         }
         release {
             // customer build: all ABIs from geckoview-omni, R8 obfuscation to slow down cracking
