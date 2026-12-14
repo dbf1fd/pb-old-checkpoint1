@@ -1,0 +1,19 @@
+{
+  "manifest_version": 2,
+  "name": "PBStealth Bridge",
+  "version": "1.7",
+  "description": "Read-only ESP/aim bridge for GeckoView",
+  "browser_specific_settings": {
+    "gecko": { "id": "pb@yurur.local" }
+  },
+  "permissions": ["nativeMessaging", "nativeMessagingFromContent", "geckoViewAddons", "<all_urls>"],
+  "web_accessible_resources": ["page.js"],
+  "content_scripts": [
+    {
+      "matches": ["https://shootingpoint.xyz/*"],
+      "js": ["content.js"],
+      "run_at": "document_start",
+      "all_frames": true
+    }
+  ]
+}
