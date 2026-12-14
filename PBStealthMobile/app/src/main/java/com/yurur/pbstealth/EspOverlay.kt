@@ -91,8 +91,10 @@ class EspOverlay(context: Context) : View(context) {
             val sy = (0.5f - cy / cw * 0.5f) * h
             return floatArrayOf(sx, sy)
         }
+        val showAlly = on("showAlly")
         for (p in players) {
             if (!on("espOn")) break
+            if (!showAlly && p.team) continue
             val pc = if (p.team) cAlly else cEnemy
             pBox.color = pc
             /* box + name derived from the projected bones (the actor .pos is a lagged
@@ -126,8 +128,6 @@ class EspOverlay(context: Context) : View(context) {
             }
         }
         if (on("aimOn") && on("showFov")) c.drawCircle(w / 2, h / 2, prefs.getInt("aimFovPx", 240).toFloat(), pFov)
-        val locked = frameText.split('|').getOrNull(2)?.split(',')?.getOrNull(4) == "1"
-        if (locked) { pFov.color = Color.argb(200, 80, 255, 120); c.drawCircle(w / 2, h / 2, 26f, pFov); pFov.color = Color.argb(120, 255, 70, 70) }
-        c.drawText("PBStealth Mobile · ${players.size}${if (locked) "  · AIM LOCKED" else ""}", 40f, 60f, pHud)
+        if (on("showHud")) c.drawText("PBStealth Mobile · ${players.size}", 40f, 60f, pHud)
     }
 }

@@ -1,6 +1,7 @@
 package com.yurur.pbstealth
 
 import android.app.Activity
+import android.app.AlertDialog
 import android.graphics.Color
 import android.os.Bundle
 import android.os.Handler
@@ -31,13 +32,43 @@ class MainActivity : Activity() {
     private var gview: GeckoView? = null
     private var overlay: EspOverlay? = null
     private var bridge: Bridge? = null
+    private var dX = 0f; private var dY = 0f
     private val ui = Handler(Looper.getMainLooper())
 
     override fun onCreate(b: Bundle?) {
         super.onCreate(b)
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+        goImmersive()
         gate()
     }
+
+    /* hide the system status/nav bars so the game fills the screen (like PB Mobile) */
+    private fun goImmersive() {
+        @Suppress("DEPRECATION")
+        window.decorView.systemUiVisibility = (
+            View.SYSTEM_UI_FLAG_FULLSCREEN or View.SYSTEM_UI_FLAG_HIDE_NAVIGATION or
+            View.SYSTEM_UI_FLAG_LAYOUT_STABLE or View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION or
+            View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN or View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY)
+    }
+    override fun onWindowFocusChanged(hasFocus: Boolean) { super.onWindowFocusChanged(hasFocus); if (hasFocus) goImmersive() }
+
+    // keybind capture + hold state (physical keyboard/mouse)
+    @Volatile private var capturing = false
+    @Volatile private var physKeyHeld = false
+    override fun onKeyDown(code: Int, event: android.view.KeyEvent): Boolean {
+        if (capturing) {
+            getSharedPreferences("pbs", MODE_PRIVATE).edit().putInt("aimKeyCode", code).apply()
+            capturing = false; bindBtn?.text = "ปุ่ม: " + android.view.KeyEvent.keyCodeToString(code).removePrefix("KEYCODE_"); sendCfg()
+            return true
+        }
+        if (code == getSharedPreferences("pbs", MODE_PRIVATE).getInt("aimKeyCode", -1)) { physKeyHeld = true; sendCfg(); return true }
+        return super.onKeyDown(code, event)
+    }
+    override fun onKeyUp(code: Int, event: android.view.KeyEvent): Boolean {
+        if (code == getSharedPreferences("pbs", MODE_PRIVATE).getInt("aimKeyCode", -1)) { physKeyHeld = false; sendCfg(); return true }
+        return super.onKeyUp(code, event)
+    }
+    private var bindBtn: TextView? = null
 
     private fun gate() {
         if (BuildConfig.DEBUG && getSharedPreferences("pbs", MODE_PRIVATE).getString("key", null) == null) {
@@ -129,6 +160,28 @@ class MainActivity : Activity() {
         val gp = FrameLayout.LayoutParams(FrameLayout.LayoutParams.WRAP_CONTENT, FrameLayout.LayoutParams.WRAP_CONTENT)
         gp.gravity = android.view.Gravity.TOP or android.view.Gravity.END; gp.topMargin = dp(8); gp.rightMargin = dp(8)
         root.addView(gear, gp)
+        // drag the gear anywhere so it never sits under the notch/status bar
+        gear.setOnTouchListener { v, e ->
+            val lp = v.layoutParams as FrameLayout.LayoutParams
+            when (e.action) {
+                android.view.MotionEvent.ACTION_DOWN -> { dX = v.x - e.rawX; dY = v.y - e.rawY; true }
+                android.view.MotionEvent.ACTION_MOVE -> {
+                    lp.leftMargin = (e.rawX + dX).toInt(); lp.topMargin = (e.rawY + dY).toInt()
+                    lp.gravity = android.view.Gravity.TOP or android.view.Gravity.START; v.layoutParams = lp; true
+                }
+                else -> false
+            }
+        }
+        // top-left HUD toggle (show/hide the status text)
+        val hudBtn = TextView(this).apply {
+            text = "H"; textSize = 20f; setTextColor(Color.argb(230, 140, 200, 255))
+            setPadding(dp(14), dp(10), dp(14), dp(10)); elevation = 12f
+            isClickable = true
+            setOnClickListener { val v = !prefs.getBoolean("showHud", true); prefs.edit().putBoolean("showHud", v).apply() }
+        }
+        val hp = FrameLayout.LayoutParams(FrameLayout.LayoutParams.WRAP_CONTENT, FrameLayout.LayoutParams.WRAP_CONTENT)
+        hp.gravity = android.view.Gravity.TOP or android.view.Gravity.START; hp.topMargin = dp(8); hp.leftMargin = dp(8)
+        root.addView(hudBtn, hp)
 
         val col = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(6), dp(6), dp(6), dp(6)) }
         val scroll = android.widget.ScrollView(this).apply {
@@ -197,19 +250,16 @@ class MainActivity : Activity() {
 
         // ---- Appearance card ----
         val look = card("Appearance")
+        check(look, "showAlly", "แสดงทีมเรา (ปิด = ศัตรูอย่างเดียว)", true)
+        check(look, "showHud", "แสดงข้อความสถานะ (มุมจอ)", true)
         slider(look, "ขนาดตัวอักษร", 40, 14, prefs.getInt("textSize", 24), { prefs.edit().putInt("textSize", it).apply() })
-        val palette = intArrayOf(Color.rgb(255,70,70), Color.rgb(80,220,90), Color.rgb(120,160,255), Color.rgb(255,210,60), Color.rgb(0,220,220), Color.rgb(230,80,230), Color.rgb(255,255,255))
-        look.addView(TextView(this).apply { text = "สี (แตะเพื่อเปลี่ยน)"; textSize = 13f; setTextColor(Color.argb(220, 200, 210, 230)); setPadding(0, dp(6), 0, 0) })
+        look.addView(TextView(this).apply { text = "สี — แตะเพื่อเลือกเอง"; textSize = 13f; setTextColor(Color.argb(220, 200, 210, 230)); setPadding(0, dp(6), 0, 0) })
         val crow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
-        for ((key, label) in listOf("colorEnemy" to "ศัตรู", "colorAlly" to "เพื่อน", "colorSkel" to "โครง")) {
+        for ((key, label, def) in listOf(Triple("colorEnemy", "สีศัตรู", Color.rgb(255,70,70)), Triple("colorAlly", "สีทีมเรา", Color.rgb(120,160,255)), Triple("colorSkel", "สีโครงกระดูก", Color.rgb(255,255,255)))) {
             val sw = TextView(this).apply {
-                text = label; textSize = 13f; setTextColor(Color.BLACK); setPadding(dp(14), dp(8), dp(14), dp(8))
-                setBackgroundColor(prefs.getInt(key, palette[0]))
-                setOnClickListener {
-                    val cur = prefs.getInt(key, palette[0])
-                    val next = palette[((palette.indexOf(cur).let { if (it < 0) 0 else it }) + 1) % palette.size]
-                    prefs.edit().putInt(key, next).apply(); setBackgroundColor(next)
-                }
+                text = label; textSize = 12f; setTextColor(Color.BLACK); setPadding(dp(10), dp(8), dp(10), dp(8))
+                setBackgroundColor(prefs.getInt(key, def))
+                setOnClickListener { pickColor(key, label, def, it as TextView) }
             }
             val lp = LinearLayout.LayoutParams(-2, -2); lp.rightMargin = dp(8); crow.addView(sw, lp)
         }
@@ -224,12 +274,17 @@ class MainActivity : Activity() {
         val curBone = bones.firstOrNull { boneIdx[it].toString() == prefs.getString("aimBone", "0") } ?: "Head"
         chips(aim, "กระดูก (โหมด bone)", bones, curBone) { prefs.edit().putString("aimBone", boneIdx[it].toString()).apply(); sendCfg() }
         chips(aim, "กดค้างเพื่อล็อก", listOf("always", "fire", "key"), prefs.getString("aimHold", "always")!!) { prefs.edit().putString("aimHold", it).apply(); sendCfg() }
-        val keyIn = EditText(this).apply { hint = "คีย์ (hold=key) เช่น f"; setTextColor(Color.WHITE); textSize = 14f; setText(prefs.getString("aimKey", "")) }
-        keyIn.setOnFocusChangeListener { _, f -> if (!f) { prefs.edit().putString("aimKey", keyIn.text.toString().lowercase()).apply(); sendCfg() } }
-        aim.addView(keyIn)
+        val savedKey = prefs.getInt("aimKeyCode", -1)
+        bindBtn = TextView(this).apply {
+            text = "ปุ่ม hold=key: " + (if (savedKey < 0) "(แตะเพื่อกดปุ่ม)" else android.view.KeyEvent.keyCodeToString(savedKey).removePrefix("KEYCODE_"))
+            textSize = 13f; setTextColor(Color.WHITE); setPadding(dp(12), dp(8), dp(12), dp(8))
+            background = android.graphics.drawable.GradientDrawable().apply { setColor(Color.rgb(45, 50, 64)); cornerRadius = dp(8).toFloat() }
+            setOnClickListener { capturing = true; text = "กดปุ่มที่จะใช้…"; postDelayed({ if (capturing) { capturing = false; text = "ปุ่ม hold=key: (แตะเพื่อกดปุ่ม)" } }, 4000) }
+        }
+        aim.addView(bindBtn, LinearLayout.LayoutParams(-1, -2).also { it.topMargin = dp(4) })
         slider(aim, "FOV (px)", 500, 40, prefs.getInt("aimFovPx", 240), { prefs.edit().putInt("aimFovPx", it).apply() }, { sendCfg() })
-        slider(aim, "Smoothing", 100, 1, (prefs.getFloat("aimSmooth", 0.16f) * 100).toInt(), { prefs.edit().putFloat("aimSmooth", it / 100f).apply() }, { sendCfg() })
-        slider(aim, "Aim strength", 300, 10, (prefs.getFloat("aimStrength", 1.0f) * 100).toInt(), { prefs.edit().putFloat("aimStrength", it / 100f).apply() }, { sendCfg() })
+        slider(aim, "ความเร็วล็อก (สูง=ไว)", 20, 1, prefs.getInt("aimSmooth", 8), { prefs.edit().putInt("aimSmooth", it).apply() }, { sendCfg() })
+        slider(aim, "Gain (px→look)", 500, 5, (prefs.getFloat("aimStrength", 1.0f) * 100).toInt(), { prefs.edit().putFloat("aimStrength", it / 100f).apply() }, { sendCfg() })
         check(aim, "showFov", "แสดงวง FOV", false)
         val excl = (prefs.getStringSet("aimExclude", emptySet()) ?: emptySet()).toMutableSet()
         aim.addView(TextView(this).apply { text = "ยกเว้นกระดูก (auto)"; textSize = 13f; setTextColor(Color.argb(220, 200, 210, 230)); setPadding(0, dp(6), 0, 0) })
@@ -257,17 +312,49 @@ class MainActivity : Activity() {
         gear.setOnClickListener { open = !open; scroll.visibility = if (open) View.VISIBLE else View.GONE }
     }
 
+    /* RGB color picker dialog; saves ARGB int to prefs and repaints the swatch */
+    private fun pickColor(key: String, label: String, def: Int, sw: TextView) {
+        val cur = getSharedPreferences("pbs", MODE_PRIVATE).getInt(key, def)
+        val pad = (16 * resources.displayMetrics.density).toInt()
+        val box = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(pad, pad, pad, pad) }
+        val preview = View(this).apply { setBackgroundColor(cur); layoutParams = LinearLayout.LayoutParams(-1, (48 * resources.displayMetrics.density).toInt()) }
+        box.addView(preview)
+        val chans = intArrayOf(Color.red(cur), Color.green(cur), Color.blue(cur))
+        val sb = arrayOfNulls<android.widget.SeekBar>(3)
+        for (i in 0..2) {
+            box.addView(TextView(this).apply { text = listOf("แดง","เขียว","น้ำเงิน")[i]; textSize = 13f; setTextColor(Color.WHITE) })
+            sb[i] = android.widget.SeekBar(this).apply {
+                max = 255; progress = chans[i]
+                setOnSeekBarChangeListener(object : android.widget.SeekBar.OnSeekBarChangeListener {
+                    override fun onProgressChanged(s: android.widget.SeekBar?, v: Int, u: Boolean) {
+                        chans[i] = v; preview.setBackgroundColor(Color.rgb(chans[0], chans[1], chans[2]))
+                    }
+                    override fun onStartTrackingTouch(s: android.widget.SeekBar?) {}
+                    override fun onStopTrackingTouch(s: android.widget.SeekBar?) {}
+                })
+            }
+            box.addView(sb[i])
+        }
+        AlertDialog.Builder(this).setTitle(label).setView(box)
+            .setPositiveButton("ตกลง") { _, _ ->
+                val c = Color.rgb(chans[0], chans[1], chans[2])
+                getSharedPreferences("pbs", MODE_PRIVATE).edit().putInt(key, c).apply(); sw.setBackgroundColor(c)
+            }
+            .setNegativeButton("ปิด", null).show()
+    }
+
     private fun sendCfg() {
         val prefs = getSharedPreferences("pbs", MODE_PRIVATE)
         val cfg = JSONObject()
         for (k in listOf("espOn", "box", "skeleton", "name", "hp", "aimOn")) cfg.put(k, prefs.getBoolean(k, k != "aimOn"))
         cfg.put("aimFovPx", prefs.getInt("aimFovPx", 240))
-        cfg.put("aimSmooth", prefs.getFloat("aimSmooth", 0.16f).toDouble())
+        cfg.put("aimSmooth", prefs.getInt("aimSmooth", 8))
         cfg.put("aimStrength", prefs.getFloat("aimStrength", 1.0f).toDouble())
         cfg.put("aimMode", prefs.getString("aimMode", "auto"))
         cfg.put("aimBone", prefs.getString("aimBone", "0"))
         cfg.put("aimHold", prefs.getString("aimHold", "always"))
         cfg.put("aimKey", prefs.getString("aimKey", ""))
+        cfg.put("aimHeld", physKeyHeld)
         val excl = JSONArray()
         val ex = prefs.getStringSet("aimExclude", emptySet()) ?: emptySet()
         for (s in ex) excl.put(s.toInt())

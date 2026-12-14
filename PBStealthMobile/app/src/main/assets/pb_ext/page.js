@@ -24,12 +24,12 @@
   // config pushed down by the app (content.js → window.__pb_cfg)
   const CFG = {
     espOn: true, box: true, skeleton: true, name: true, hp: true,
-    aimOn: false, aimFovPx: 240, aimSmooth: 0.16, aimStrength: 1.0,
+    aimOn: false, aimFovPx: 240, aimSmooth: 8, aimStrength: 1.0,   // smooth=1..20 speed, strength=px->look gain
     aimMode: "auto",            // "auto" = nearest allowed bone, soft (no sticky target); "bone" = fixed bone
     aimBone: 0,                 // bone index used when aimMode === "bone"
     aimExclude: [],             // bone indices never auto-locked
     aimHold: "always",          // "always" | "fire" | "key"
-    aimKey: ""                  // key string when aimHold === "key"
+    aimKey: "", aimHeld: false  // "key" mode: app forwards physical-key hold state via aimHeld
   };
   window.addEventListener("message", (e) => {
     if (e.source !== window || !e.data || !e.data.__pb_cfg) return;
@@ -105,12 +105,12 @@
   function aimActive() {
     if (!CFG.aimOn) return false;
     if (CFG.aimHold === "fire") return fireHeld || domFireHeld;
-    if (CFG.aimHold === "key") return keyHeld;
+    if (CFG.aimHold === "key") return CFG.aimHeld || keyHeld;
     return true;   // always
   }
 
   const te = new TextEncoder(), hexCache = new Map();
-  let lastSend = 0, cachedZm = null, cachedTeam = -1;
+  let lastSend = 0, cachedZm = null, cachedTeam = -1, aimDumped = false, lastAim = 0;
   function tick() {
     // leaving the match (SPA nav to lobby/room) keeps this loop alive — clear so ESP stops
     if (!String(window.location.search || "").includes("page=match")) {
@@ -157,7 +157,7 @@
         const rawName = String(p.name || id || ""); let hexName = hexCache.get(rawName);
         if (hexName === undefined) { const bytes = te.encode(rawName); hexName = ""; for (let i = 0; i < bytes.length; i++) hexName += bytes[i].toString(16).padStart(2, "0"); if (hexCache.size > 128) hexCache.clear(); hexCache.set(rawName, hexName); }
         pParts.push(`${id},${hexName},${px.toFixed(3)},${py.toFixed(3)},${pz.toFixed(3)},${visMask},${aff},${Math.round(p.hp || 100)}${bStr};`);
-        if (aimOn && aff === 1 && bones) {
+        if (aimOn && aff === 1 && bones && visMask !== 0) {
           // candidate bones: fixed mode = one bone; auto = every bone not excluded.
           // Soft lock: we re-pick the nearest allowed bone every frame (no sticky target),
           // so if the head moves off-crosshair the chest/next bone takes over naturally.
@@ -174,9 +174,14 @@
       }
       let locked = 0;
       if (aimOn && aimT && jbInst.input) {
-        const dx = aimT[0] - cx, dy = aimT[1] - cy, k = CFG.aimSmooth * CFG.aimStrength;
-        try { jbInst.input.lookDX = (jbInst.input.lookDX || 0) + dx * k * 0.01;
-              jbInst.input.lookDY = (jbInst.input.lookDY || 0) + dy * k * 0.01; jbInst.input.activity = true; locked = 1; } catch (_) {}
+        if (!aimDumped) { aimDumped = true; try { sendDiag("input keys=" + Object.keys(jbInst.input).join(",") + " addLook=" + (typeof (jbInst.addLook || (jbInst.player && jbInst.player.addLook)))); } catch (_) {} }
+        const dx = aimT[0] - cx, dy = aimT[1] - cy;
+        // PC-style exponential convergence: aimSmooth = speed (1 slow .. 20 snap), aimStrength = px->look gain
+        const dt = now - (lastAim || now); lastAim = now;
+        const rate = Math.min(1, 1 - Math.exp(-(dt / 1000) * CFG.aimSmooth * 5));
+        const g = CFG.aimStrength;
+        try { jbInst.input.lookDX = (jbInst.input.lookDX || 0) + dx * rate * g;
+              jbInst.input.lookDY = (jbInst.input.lookDY || 0) + dy * rate * g; jbInst.input.activity = true; locked = 1; } catch (_) {}
       } else if (aimOn && !jbInst.input) { sendDiag("no jbInst.input"); }
       const line = `0|${vpStr.join(",")}|${pos.x.toFixed(3)},${pos.y.toFixed(3)},${pos.z.toFixed(3)},${cap},${locked},0,0,0,0,0,|${pParts.join("")}`;
       window.postMessage({ __pb: 1, type: "frame", data: line }, "*");
