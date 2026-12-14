@@ -11,15 +11,25 @@ android {
         applicationId = "com.yurur.pbstealth"
         minSdk = 24
         targetSdk = 35
-        versionCode = 1
-        versionName = "1.0"
-        // test device is x86_64; omni still carries every ABI, so for release drop this
-        // filter and ship an AAB — splits give each device its own libxul.
-        // shortcut: single-ABI debug for fast boot test, remove filter for all-ABI release
-        ndk { abiFilters += listOf("x86_64") }
+        versionCode = 2
+        versionName = "2.2"
     }
 
     buildFeatures { buildConfig = true }
+
+    buildTypes {
+        debug {
+            // test device is x86_64 BlueStacks; keep debug small
+            ndk { abiFilters += listOf("x86_64") }
+        }
+        release {
+            // customer build: all ABIs from geckoview-omni, R8 obfuscation to slow down cracking
+            isMinifyEnabled = true
+            isShrinkResources = true
+            proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
+            // signing: add a signingConfig with your keystore before shipping the customer APK
+        }
+    }
 
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
