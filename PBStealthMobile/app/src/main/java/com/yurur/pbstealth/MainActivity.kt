@@ -39,7 +39,9 @@ class MainActivity : Activity() {
     override fun onCreate(b: Bundle?) {
         super.onCreate(b)
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
-        goImmersive()
+        // immersive fullscreen DISABLED: its LAYOUT_* flags corrupt GeckoView's WebGL surface
+        // on the BlueStacks emulator (game canvas goes black/garbled). Re-enable only on real devices.
+        // goImmersive()
         gate()
     }
 
@@ -51,7 +53,7 @@ class MainActivity : Activity() {
             View.SYSTEM_UI_FLAG_LAYOUT_STABLE or View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION or
             View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN or View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY)
     }
-    override fun onWindowFocusChanged(hasFocus: Boolean) { super.onWindowFocusChanged(hasFocus); if (hasFocus) goImmersive() }
+    override fun onWindowFocusChanged(hasFocus: Boolean) { super.onWindowFocusChanged(hasFocus); /* if (hasFocus) goImmersive() */ }
 
     // keybind capture + hold state (physical keyboard/mouse)
     @Volatile private var capturing = false
