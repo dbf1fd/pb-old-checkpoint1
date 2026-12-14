@@ -32,7 +32,7 @@ object License {
             val r = JSONObject(text)
             if (r.optBoolean("ok")) {
                 val plan = r.optString("plan", "")
-                Result(true, "active · $plan", plan)
+                Result(true, "active · $plan", plan, fmtExpiry(r.optLong("expires_at", 0)))
             } else {
                 Result(false, when (r.optString("reason")) {
                     "key_not_found" -> "คีย์ไม่ถูกต้อง"
@@ -58,5 +58,14 @@ object License {
             }
             JSONObject(c.inputStream.bufferedReader().readText()).optBoolean("ok")
         } catch (e: Exception) { false }
+    }
+
+    /* unix seconds -> "YYYY-MM-DD (N days)" ; 0 = unlimited */
+    fun fmtExpiry(epochSec: Long): String {
+        if (epochSec <= 0) return "unlimited"
+        val cal = java.util.Calendar.getInstance().apply { timeInMillis = epochSec * 1000 }
+        val d = String.format("%04d-%02d-%02d", cal.get(java.util.Calendar.YEAR), cal.get(java.util.Calendar.MONTH) + 1, cal.get(java.util.Calendar.DAY_OF_MONTH))
+        val days = ((epochSec * 1000 - System.currentTimeMillis()) / 86_400_000L).toInt()
+        return if (days > 0) "$d ($days d)" else "$d (expired)"
     }
 }

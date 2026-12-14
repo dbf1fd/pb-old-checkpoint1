@@ -39,9 +39,9 @@ class MainActivity : Activity() {
     override fun onCreate(b: Bundle?) {
         super.onCreate(b)
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
-        // immersive fullscreen DISABLED: its LAYOUT_* flags corrupt GeckoView's WebGL surface
-        // on the BlueStacks emulator (game canvas goes black/garbled). Re-enable only on real devices.
-        // goImmersive()
+        // hide the status bar the light way — the heavy immersive LAYOUT_* flags corrupted GeckoView's
+        // WebGL surface on the emulator; FLAG_FULLSCREEN only hides the status bar without resizing the GL buffer.
+        window.addFlags(WindowManager.LayoutParams.FLAG_FULLSCREEN)
         gate()
     }
 
@@ -73,6 +73,28 @@ class MainActivity : Activity() {
     }
     private var bindBtn: TextView? = null
 
+    // i18n: "th|en" per key. tr() picks by current lang.
+    private var lang = "th"
+    private val STR = mapOf(
+        "esp" to "ESP|ESP", "espOn" to "เปิด ESP|Enable ESP", "box" to "กล่อง|Box",
+        "skeleton" to "โครงกระดูก|Skeleton", "name" to "ชื่อ|Name", "hpBar" to "หลอด HP|HP bar",
+        "appearance" to "ลักษณะ|Appearance", "showAlly" to "แสดงทีมเรา (ปิด = ศัตรูอย่างเดียว)|Show allies (off = enemies only)",
+        "showHud" to "แสดงข้อความสถานะ|Show status text", "textSize" to "ขนาดตัวอักษร|Text size",
+        "colors" to "สี — แตะเพื่อเลือกเอง|Colors — tap to pick", "cEnemy" to "สีศัตรู|Enemy",
+        "cAlly" to "สีทีมเรา|Ally", "cSkel" to "สีโครงกระดูก|Skeleton",
+        "aim" to "Aim|Aim", "aimOn" to "เปิด Aim|Enable Aim", "aimMode" to "โหมดล็อก|Lock mode",
+        "aimBone" to "กระดูก (โหมด bone)|Bone (bone mode)", "aimHold" to "กดค้างเพื่อล็อก|Hold to lock",
+        "holdKey" to "ปุ่ม hold=key|Hold key", "fov" to "FOV (px)|FOV (px)",
+        "speed" to "ความเร็วล็อก (สูง=ไว)|Speed (higher=faster)", "gain" to "Gain (px→look)|Gain (px→look)",
+        "showFov" to "แสดงวง FOV|Show FOV circle", "noWall" to "ไม่ล็อกทะลุกำแพง|No wall-lock",
+        "excl" to "ยกเว้นกระดูก (auto)|Exclude bones (auto)", "license" to "License|License",
+        "language" to "ภาษา|Language", "unlimited" to "ไม่หมดอายุ|no expiry", "notlic" to "ยังไม่ activate|not activated",
+    )
+    private fun tr(k: String): String {
+        val p = STR[k] ?: return k; val a = p.split("|")
+        return if (lang == "en") a.getOrElse(1) { a[0] } else a[0]
+    }
+
     private fun gate() {
         if (BuildConfig.DEBUG && getSharedPreferences("pbs", MODE_PRIVATE).getString("key", null) == null) {
             buildGame(); return
@@ -83,7 +105,8 @@ class MainActivity : Activity() {
             Thread {
                 val r = License.activate(this, saved)
                 ui.post {
-                    if (r.ok) buildGame() else { prefs.edit().remove("key").apply(); showKeyScreen() }
+                    if (r.ok) { getSharedPreferences("pbs", MODE_PRIVATE).edit().putString("expires", r.expires).putString("plan", r.plan).apply(); buildGame() }
+                    else { prefs.edit().remove("key").apply(); showKeyScreen() }
                 }
             }.start()
             return
@@ -110,7 +133,7 @@ class MainActivity : Activity() {
                 val r = License.activate(this, k)
                 ui.post {
                     go.isEnabled = true
-                    if (r.ok) { getSharedPreferences("pbs", MODE_PRIVATE).edit().putString("key", k).apply(); buildGame() }
+                    if (r.ok) { getSharedPreferences("pbs", MODE_PRIVATE).edit().putString("key", k).putString("expires", r.expires).putString("plan", r.plan).apply(); buildGame() }
                     else status.text = r.message
                 }
             }.start()
@@ -154,6 +177,7 @@ class MainActivity : Activity() {
 
     private fun buildPanel(root: FrameLayout) {
         val prefs = getSharedPreferences("pbs", MODE_PRIVATE)
+        lang = prefs.getString("lang", "th") ?: "th"
         val density = resources.displayMetrics.density
         val dp = { v: Int -> (v * density).toInt() }
         val gear = TextView(this).apply {
@@ -251,20 +275,32 @@ class MainActivity : Activity() {
             parent.addView(r, LinearLayout.LayoutParams(-1, -2).also { it.topMargin = dp(4) })
         }
 
+        // ---- License + Language card ----
+        val lic = card(tr("license"))
+        val plan = prefs.getString("plan", "") ?: ""
+        val exp = prefs.getString("expires", "") ?: ""
+        lic.addView(TextView(this).apply {
+            text = "$plan · ${if (exp.isEmpty()) tr("notlic") else exp}"
+            textSize = 14f; setTextColor(Color.rgb(140, 220, 160))
+        })
+        chips(lic, tr("language"), listOf("th", "en"), lang) {
+            prefs.edit().putString("lang", it).apply(); recreate()
+        }
+
         // ---- ESP card ----
-        val esp = card("ESP")
-        for ((k, l) in listOf("espOn" to "เปิด ESP", "box" to "กล่อง", "skeleton" to "โครงกระดูก", "name" to "ชื่อ", "hp" to "หลอด HP")) {
+        val esp = card(tr("esp"))
+        for ((k, l) in listOf("espOn" to tr("espOn"), "box" to tr("box"), "skeleton" to tr("skeleton"), "name" to tr("name"), "hp" to tr("hpBar"))) {
             check(esp, k, l, true, { sendCfg() })
         }
 
         // ---- Appearance card ----
-        val look = card("Appearance")
-        check(look, "showAlly", "แสดงทีมเรา (ปิด = ศัตรูอย่างเดียว)", true)
-        check(look, "showHud", "แสดงข้อความสถานะ (มุมจอ)", true)
-        slider(look, "ขนาดตัวอักษร", 40, 14, prefs.getInt("textSize", 24), { prefs.edit().putInt("textSize", it).apply() })
-        look.addView(TextView(this).apply { text = "สี — แตะเพื่อเลือกเอง"; textSize = 13f; setTextColor(Color.argb(220, 200, 210, 230)); setPadding(0, dp(6), 0, 0) })
+        val look = card(tr("appearance"))
+        check(look, "showAlly", tr("showAlly"), true)
+        check(look, "showHud", tr("showHud"), true)
+        slider(look, tr("textSize"), 40, 14, prefs.getInt("textSize", 24), { prefs.edit().putInt("textSize", it).apply() })
+        look.addView(TextView(this).apply { text = tr("colors"); textSize = 13f; setTextColor(Color.argb(220, 200, 210, 230)); setPadding(0, dp(6), 0, 0) })
         val crow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
-        for ((key, label, def) in listOf(Triple("colorEnemy", "สีศัตรู", Color.rgb(255,70,70)), Triple("colorAlly", "สีทีมเรา", Color.rgb(120,160,255)), Triple("colorSkel", "สีโครงกระดูก", Color.rgb(255,255,255)))) {
+        for ((key, label, def) in listOf(Triple("colorEnemy", tr("cEnemy"), Color.rgb(255,70,70)), Triple("colorAlly", tr("cAlly"), Color.rgb(120,160,255)), Triple("colorSkel", tr("cSkel"), Color.rgb(255,255,255)))) {
             val sw = TextView(this).apply {
                 text = label; textSize = 12f; setTextColor(Color.BLACK); setPadding(dp(10), dp(8), dp(10), dp(8))
                 setBackgroundColor(prefs.getInt(key, def))
@@ -277,27 +313,27 @@ class MainActivity : Activity() {
         // ---- Aim card ----
         val bones = listOf("Head", "Neck", "Chest", "Pelvis", "L_Hand", "R_Hand", "L_Foot", "R_Foot")
         val boneIdx = mapOf("Head" to 0, "Neck" to 3, "Chest" to 4, "Pelvis" to 2, "L_Hand" to 7, "R_Hand" to 10, "L_Foot" to 13, "R_Foot" to 16)
-        val aim = card("Aim")
-        check(aim, "aimOn", "เปิด Aim", false, { sendCfg() })
-        chips(aim, "โหมดล็อก", listOf("auto", "bone"), prefs.getString("aimMode", "auto")!!) { prefs.edit().putString("aimMode", it).apply(); sendCfg() }
+        val aim = card(tr("aim"))
+        check(aim, "aimOn", tr("aimOn"), false, { sendCfg() })
+        chips(aim, tr("aimMode"), listOf("auto", "bone"), prefs.getString("aimMode", "auto")!!) { prefs.edit().putString("aimMode", it).apply(); sendCfg() }
         val curBone = bones.firstOrNull { boneIdx[it].toString() == prefs.getString("aimBone", "0") } ?: "Head"
-        chips(aim, "กระดูก (โหมด bone)", bones, curBone) { prefs.edit().putString("aimBone", boneIdx[it].toString()).apply(); sendCfg() }
-        chips(aim, "กดค้างเพื่อล็อก", listOf("always", "fire", "key"), prefs.getString("aimHold", "always")!!) { prefs.edit().putString("aimHold", it).apply(); sendCfg() }
+        chips(aim, tr("aimBone"), bones, curBone) { prefs.edit().putString("aimBone", boneIdx[it].toString()).apply(); sendCfg() }
+        chips(aim, tr("aimHold"), listOf("always", "fire", "key"), prefs.getString("aimHold", "always")!!) { prefs.edit().putString("aimHold", it).apply(); sendCfg() }
         val savedKey = prefs.getInt("aimKeyCode", -1)
         bindBtn = TextView(this).apply {
-            text = "ปุ่ม hold=key: " + (if (savedKey < 0) "(แตะเพื่อกดปุ่ม)" else android.view.KeyEvent.keyCodeToString(savedKey).removePrefix("KEYCODE_"))
+            text = tr("holdKey") + ": " + (if (savedKey < 0) "(tap → press)" else android.view.KeyEvent.keyCodeToString(savedKey).removePrefix("KEYCODE_"))
             textSize = 13f; setTextColor(Color.WHITE); setPadding(dp(12), dp(8), dp(12), dp(8))
             background = android.graphics.drawable.GradientDrawable().apply { setColor(Color.rgb(45, 50, 64)); cornerRadius = dp(8).toFloat() }
-            setOnClickListener { capturing = true; text = "กดปุ่มที่จะใช้…"; postDelayed({ if (capturing) { capturing = false; text = "ปุ่ม hold=key: (แตะเพื่อกดปุ่ม)" } }, 4000) }
+            setOnClickListener { capturing = true; text = "press a key…"; postDelayed({ if (capturing) { capturing = false; text = tr("holdKey") + ": (tap → press)" } }, 4000) }
         }
         aim.addView(bindBtn, LinearLayout.LayoutParams(-1, -2).also { it.topMargin = dp(4) })
-        slider(aim, "FOV (px)", 500, 40, prefs.getInt("aimFovPx", 240), { prefs.edit().putInt("aimFovPx", it).apply() }, { sendCfg() })
-        slider(aim, "ความเร็วล็อก (สูง=ไว)", 20, 1, prefs.getInt("aimSmooth", 8), { prefs.edit().putInt("aimSmooth", it).apply() }, { sendCfg() })
-        slider(aim, "Gain (px→look)", 500, 5, (prefs.getFloat("aimStrength", 1.0f) * 100).toInt(), { prefs.edit().putFloat("aimStrength", it / 100f).apply() }, { sendCfg() })
-        check(aim, "showFov", "แสดงวง FOV", false)
-        check(aim, "aimVisibleOnly", "ไม่ล็อกทะลุกำแพง", true, { sendCfg() })
+        slider(aim, tr("fov"), 500, 40, prefs.getInt("aimFovPx", 240), { prefs.edit().putInt("aimFovPx", it).apply() }, { sendCfg() })
+        slider(aim, tr("speed"), 20, 1, prefs.getInt("aimSmooth", 8), { prefs.edit().putInt("aimSmooth", it).apply() }, { sendCfg() })
+        slider(aim, tr("gain"), 500, 5, (prefs.getFloat("aimStrength", 1.0f) * 100).toInt(), { prefs.edit().putFloat("aimStrength", it / 100f).apply() }, { sendCfg() })
+        check(aim, "showFov", tr("showFov"), false)
+        check(aim, "aimVisibleOnly", tr("noWall"), true, { sendCfg() })
         val excl = (prefs.getStringSet("aimExclude", emptySet()) ?: emptySet()).toMutableSet()
-        aim.addView(TextView(this).apply { text = "ยกเว้นกระดูก (auto)"; textSize = 13f; setTextColor(Color.argb(220, 200, 210, 230)); setPadding(0, dp(6), 0, 0) })
+        aim.addView(TextView(this).apply { text = tr("excl"); textSize = 13f; setTextColor(Color.argb(220, 200, 210, 230)); setPadding(0, dp(6), 0, 0) })
         val exRow = HorizontalScrollView(this)
         val exInner = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
         val allBones = listOf("Head","Spine3","Pelvis","Neck","Spine2","L_UpArm","L_ForeArm","L_Hand","R_UpArm","R_ForeArm","R_Hand","L_Thigh","L_Calf","L_Foot","R_Thigh","R_Calf","R_Foot")
