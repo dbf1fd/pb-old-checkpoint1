@@ -39,20 +39,14 @@ class MainActivity : Activity() {
     override fun onCreate(b: Bundle?) {
         super.onCreate(b)
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
-        goImmersive()
+        // hide the status bar via the window flag only. systemUiVisibility immersive (hiding the nav bar)
+        // corrupts GeckoView's WebGL compositor on the BlueStacks emulator (red/black glitch bars).
+        window.addFlags(WindowManager.LayoutParams.FLAG_FULLSCREEN)
         gate()
     }
 
-    /* PWA-style fullscreen: hide status+nav bars. Deliberately WITHOUT the LAYOUT_* flags —
-       those stretch content under the bars and desync GeckoView's WebGL surface on the emulator
-       (black/garbled canvas). Without them the content just fits the visible area, so GL stays intact. */
-    private fun goImmersive() {
-        @Suppress("DEPRECATION")
-        window.decorView.systemUiVisibility = (
-            View.SYSTEM_UI_FLAG_FULLSCREEN or View.SYSTEM_UI_FLAG_HIDE_NAVIGATION or
-            View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY)
-    }
-    override fun onWindowFocusChanged(hasFocus: Boolean) { super.onWindowFocusChanged(hasFocus); if (hasFocus) goImmersive() }
+    private fun goImmersive() { /* intentionally empty: FLAG_FULLSCREEN above is enough and emulator-safe */ }
+    override fun onWindowFocusChanged(hasFocus: Boolean) { super.onWindowFocusChanged(hasFocus) }
 
     // keybind capture + hold state (physical keyboard/mouse)
     @Volatile private var capturing = false
