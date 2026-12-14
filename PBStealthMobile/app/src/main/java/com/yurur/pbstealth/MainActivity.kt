@@ -32,6 +32,7 @@ class MainActivity : Activity() {
     private var gview: GeckoView? = null
     private var overlay: EspOverlay? = null
     private var bridge: Bridge? = null
+    private var panelScroll: android.widget.ScrollView? = null
     private var dX = 0f; private var dY = 0f
     private val ui = Handler(Looper.getMainLooper())
 
@@ -160,15 +161,21 @@ class MainActivity : Activity() {
         val gp = FrameLayout.LayoutParams(FrameLayout.LayoutParams.WRAP_CONTENT, FrameLayout.LayoutParams.WRAP_CONTENT)
         gp.gravity = android.view.Gravity.TOP or android.view.Gravity.END; gp.topMargin = dp(8); gp.rightMargin = dp(8)
         root.addView(gear, gp)
-        // drag the gear anywhere so it never sits under the notch/status bar
+        // drag the gear anywhere; a tap (no movement) toggles the panel
+        var startX = 0f; var startY = 0f; var moved = false
         gear.setOnTouchListener { v, e ->
             val lp = v.layoutParams as FrameLayout.LayoutParams
             when (e.action) {
-                android.view.MotionEvent.ACTION_DOWN -> { dX = v.x - e.rawX; dY = v.y - e.rawY; true }
+                android.view.MotionEvent.ACTION_DOWN -> { startX = e.rawX; startY = e.rawY; moved = false; dX = v.x - e.rawX; dY = v.y - e.rawY; true }
                 android.view.MotionEvent.ACTION_MOVE -> {
-                    lp.leftMargin = (e.rawX + dX).toInt(); lp.topMargin = (e.rawY + dY).toInt()
-                    lp.gravity = android.view.Gravity.TOP or android.view.Gravity.START; v.layoutParams = lp; true
+                    if (Math.abs(e.rawX - startX) > 12f || Math.abs(e.rawY - startY) > 12f) moved = true
+                    if (moved) {
+                        lp.leftMargin = (e.rawX + dX).toInt(); lp.topMargin = (e.rawY + dY).toInt()
+                        lp.gravity = android.view.Gravity.TOP or android.view.Gravity.START; v.layoutParams = lp
+                    }
+                    true
                 }
+                android.view.MotionEvent.ACTION_UP -> { if (!moved) togglePanel(); true }
                 else -> false
             }
         }
@@ -187,6 +194,7 @@ class MainActivity : Activity() {
         val scroll = android.widget.ScrollView(this).apply {
             addView(col); visibility = View.GONE; elevation = 12f; isVerticalScrollBarEnabled = false
         }
+        panelScroll = scroll
         val sp = FrameLayout.LayoutParams(dp(340), FrameLayout.LayoutParams.WRAP_CONTENT)
         sp.gravity = android.view.Gravity.TOP or android.view.Gravity.END; sp.topMargin = dp(56); sp.rightMargin = dp(8)
         root.addView(scroll, sp)
@@ -307,9 +315,11 @@ class MainActivity : Activity() {
             val lp = LinearLayout.LayoutParams(-2, -2); lp.rightMargin = dp(6); exInner.addView(t, lp)
         }
         exRow.addView(exInner); aim.addView(exRow, LinearLayout.LayoutParams(-1, -2).also { it.topMargin = dp(4) })
+    }
 
-        var open = false
-        gear.setOnClickListener { open = !open; scroll.visibility = if (open) View.VISIBLE else View.GONE }
+    private fun togglePanel() {
+        val s = panelScroll ?: return
+        s.visibility = if (s.visibility == View.VISIBLE) View.GONE else View.VISIBLE
     }
 
     /* RGB color picker dialog; saves ARGB int to prefs and repaints the swatch */
