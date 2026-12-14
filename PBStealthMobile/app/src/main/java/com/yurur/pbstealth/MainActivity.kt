@@ -272,6 +272,9 @@ class MainActivity : Activity() {
             parent.addView(r, LinearLayout.LayoutParams(-1, -2).also { it.topMargin = dp(4) })
         }
 
+        // ---- panel content (re-rendered on language change without recreating the activity/GeckoView) ----
+        fun render() {
+        col.removeAllViews()
         // ---- License + Language card ----
         val lic = card(tr("license"))
         val plan = prefs.getString("plan", "") ?: ""
@@ -281,7 +284,7 @@ class MainActivity : Activity() {
             textSize = 14f; setTextColor(Color.rgb(140, 220, 160))
         })
         chips(lic, tr("language"), listOf("th", "en"), lang) {
-            prefs.edit().putString("lang", it).apply(); recreate()
+            prefs.edit().putString("lang", it).apply(); lang = it; render()
         }
 
         // ---- ESP card ----
@@ -350,6 +353,8 @@ class MainActivity : Activity() {
             val lp = LinearLayout.LayoutParams(-2, -2); lp.rightMargin = dp(6); exInner.addView(t, lp)
         }
         exRow.addView(exInner); aim.addView(exRow, LinearLayout.LayoutParams(-1, -2).also { it.topMargin = dp(4) })
+        }
+        render()
     }
 
     private fun togglePanel() {
