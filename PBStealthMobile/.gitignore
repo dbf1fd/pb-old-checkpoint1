@@ -6,3 +6,9 @@ local.properties
 .cxx/
 *.apk
 *.aab
+
+node_modules/
+package-lock.json
+keystore.properties
+*.keystore
+*.jks

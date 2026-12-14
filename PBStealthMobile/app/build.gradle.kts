@@ -1,7 +1,16 @@
+import java.util.Properties
+
 plugins {
     alias(libs.plugins.android.application)
     alias(libs.plugins.kotlin.android)
 }
+
+// Release signing lives in keystore.properties (gitignored) pointing at a keystore OUTSIDE the repo.
+val ksProps = Properties().apply {
+    val f = rootProject.file("keystore.properties")
+    if (f.exists()) f.inputStream().use { load(it) }
+}
+val hasKeystore = ksProps.getProperty("storeFile") != null
 
 android {
     namespace = "com.yurur.pbstealth"
@@ -17,6 +26,15 @@ android {
 
     buildFeatures { buildConfig = true }
 
+    signingConfigs {
+        if (hasKeystore) create("release") {
+            storeFile = file(ksProps.getProperty("storeFile"))
+            storePassword = ksProps.getProperty("storePassword")
+            keyAlias = ksProps.getProperty("keyAlias")
+            keyPassword = ksProps.getProperty("keyPassword")
+        }
+    }
+
     buildTypes {
         debug {
             // install on both x86_64 (BlueStacks) and arm64 (real phones / ARM emulator instances)
@@ -27,7 +45,7 @@ android {
             isMinifyEnabled = true
             isShrinkResources = true
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
-            // signing: add a signingConfig with your keystore before shipping the customer APK
+            if (hasKeystore) signingConfig = signingConfigs.getByName("release")
         }
     }
 
