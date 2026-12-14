@@ -70,7 +70,9 @@ class EspOverlay(context: Context) : View(context) {
     override fun onDraw(c: Canvas) {
         if (panelHidden || frameText.isEmpty()) return   // leaving match clears
         val parsed = parse(frameText) ?: run {
-            if (on("showHud")) c.drawText("PBStealth: ${frameText.take(40)}", 40f, 60f, pHud); return
+            // debug HUD text disabled for clean screen — uncomment when debugging:
+            // if (on("showHud")) c.drawText("PBStealth: ${frameText.take(40)}", 40f, 60f, pHud)
+            return
         }
         val (vp, players) = parsed
         val w = width.toFloat(); val h = height.toFloat()
@@ -128,6 +130,7 @@ class EspOverlay(context: Context) : View(context) {
             }
         }
         if (on("aimOn") && on("showFov")) c.drawCircle(w / 2, h / 2, prefs.getInt("aimFovPx", 240).toFloat(), pFov)
-        if (on("showHud")) c.drawText("PBStealth Mobile · ${players.size}", 40f, 60f, pHud)
+        // player-count HUD disabled for clean screen — uncomment when debugging:
+        // if (on("showHud")) c.drawText("PBStealth Mobile · ${players.size}", 40f, 60f, pHud)
     }
 }

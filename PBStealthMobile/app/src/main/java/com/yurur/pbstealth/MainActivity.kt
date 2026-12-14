@@ -179,16 +179,15 @@ class MainActivity : Activity() {
                 else -> false
             }
         }
-        // top-left HUD toggle (show/hide the status text)
-        val hudBtn = TextView(this).apply {
-            text = "H"; textSize = 20f; setTextColor(Color.argb(230, 140, 200, 255))
-            setPadding(dp(14), dp(10), dp(14), dp(10)); elevation = 12f
-            isClickable = true
-            setOnClickListener { val v = !prefs.getBoolean("showHud", true); prefs.edit().putBoolean("showHud", v).apply() }
-        }
-        val hp = FrameLayout.LayoutParams(FrameLayout.LayoutParams.WRAP_CONTENT, FrameLayout.LayoutParams.WRAP_CONTENT)
-        hp.gravity = android.view.Gravity.TOP or android.view.Gravity.START; hp.topMargin = dp(8); hp.leftMargin = dp(8)
-        root.addView(hudBtn, hp)
+        // top-left HUD toggle button — hidden for clean screen; uncomment when debugging:
+        // val hudBtn = TextView(this).apply {
+        //     text = "H"; textSize = 20f; setTextColor(Color.argb(230, 140, 200, 255))
+        //     setPadding(dp(14), dp(10), dp(14), dp(10)); elevation = 12f; isClickable = true
+        //     setOnClickListener { val v = !prefs.getBoolean("showHud", true); prefs.edit().putBoolean("showHud", v).apply() }
+        // }
+        // val hp = FrameLayout.LayoutParams(FrameLayout.LayoutParams.WRAP_CONTENT, FrameLayout.LayoutParams.WRAP_CONTENT)
+        // hp.gravity = android.view.Gravity.TOP or android.view.Gravity.START; hp.topMargin = dp(8); hp.leftMargin = dp(8)
+        // root.addView(hudBtn, hp)
 
         val col = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(6), dp(6), dp(6), dp(6)) }
         val scroll = android.widget.ScrollView(this).apply {
