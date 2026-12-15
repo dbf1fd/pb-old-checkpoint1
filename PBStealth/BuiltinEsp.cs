@@ -32,6 +32,11 @@ public static class BuiltinEsp
     public static float ItemReload = 0.25f;    // reload level, 0..0.9 (UI percent / 100)
     public static bool ItemSwapOn = false;
     public static float ItemSwap = 0.25f;      // swap level, 0..0.9
+    // recoil / spread — instance-level shadows only (no prototype/constants)
+    public static bool NoRecoilOn = false;
+    public static float NoRecoilLevel = 1.0f;  // reduction, 0..1
+    public static bool NoSpreadOn = false;
+    public static float NoSpreadLevel = 1.0f;  // reduction, 0..1
 
     public static string AimLockId = "";   // preferred target (hysteresis)
     public static long AimLockAt;

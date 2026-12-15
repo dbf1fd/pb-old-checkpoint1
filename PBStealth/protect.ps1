@@ -22,9 +22,10 @@ $refs = "$($desktopRef.FullName)\ref\net8.0;$($coreRef.FullName)\ref\net8.0"
   <Var name="ExtraFrameworkFolders" value="$refs" />
   <Var name="HideStrings" value="true" />
   <Var name="KeepPublicApi" value="true" />
-  <Var name="RenameProperties" value="true" />
-  <Var name="RenameEvents" value="true" />
+  <Var name="RenameProperties" value="false" />
+  <Var name="RenameEvents" value="false" />
   <Var name="RenameFields" value="true" />
+    <!-- STJ reflects over these; renaming their ctor parameters breaks serialization -->
   <Module file="`$(InPath)\PBStealth.dll" />
 </Obfuscator>
 "@ | Set-Content obfuscar.xml -Encoding utf8

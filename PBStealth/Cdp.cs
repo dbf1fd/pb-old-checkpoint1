@@ -70,7 +70,7 @@ public sealed class CdpClient : IDisposable
         int id = Interlocked.Increment(ref _nextId);
         var tcs = new TaskCompletionSource<JsonElement>(TaskCreationOptions.RunContinuationsAsynchronously);
         _pending[id] = tcs;
-        var payload = JsonSerializer.Serialize(new Dictionary<string, object>
+        var payload = JsonWrite.Value(new Dictionary<string, object>
         {
             ["id"] = id,
             ["method"] = method,

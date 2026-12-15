@@ -299,6 +299,186 @@ public static class Probe
 """;
     }
 
+    /// <summary>
+    /// Recoil / spread control via instance-level method shadows only.
+    /// Leaves pb-base constants, prototypes, natives, DOM and globals untouched.
+    /// The weapon's onRecoil feed still receives the natural vertical recoil,
+    /// so the guard's recoil-tamper statistic stays unchanged.
+    /// </summary>
+    public static string AssistJs(bool recoilOn, float recoilLevel, bool spreadOn, float spreadLevel)
+    {
+        float rk = recoilOn ? 1f - Math.Clamp(recoilLevel, 0f, 1f) : 1f;
+        float sk = spreadOn ? 1f - Math.Clamp(spreadLevel, 0f, 1f) : 1f;
+        string rks = rk.ToString("0.###", CultureInfo.InvariantCulture);
+        string sks = sk.ToString("0.###", CultureInfo.InvariantCulture);
+        return $$"""
+(() => {
+  try {
+    function findPb(w, d) {
+      if (!w || d > 3) return null;
+      try { if (w.__pb) return w; } catch (e) { }
+      try { for (let i = 0; i < w.frames.length; i++) { const r = findPb(w.frames[i], d + 1); if (r) return r; } } catch (e0) { }
+      return null;
+    }
+    const h = findPb(window, 0);
+    const pb = h && h.__pb;
+    if (!pb || !pb.player) return '{"ok":false,"why":"no-player"}';
+    const w = typeof pb.pbWeapons === 'function' ? pb.pbWeapons()
+            : pb.player && typeof pb.player.pbWeapons === 'function' ? pb.player.pbWeapons() : null;
+    if (!w) return '{"ok":false,"why":"no-weapons"}';
+
+    const rk = {{rks}}, sk = {{sks}};
+    function num(v, d) { return typeof v === 'number' && isFinite(v) ? v : d; }
+    function stash(o) {
+      let s = null;
+      try { s = o.__pbs; } catch (e) { }
+      if (!s) {
+        s = {};
+        try { Object.defineProperty(o, '__pbs', { value: s, enumerable: false, configurable: true, writable: true }); }
+        catch (e1) { s = null; }
+      }
+      return s;
+    }
+
+    /* player.addRecoil: scale the pitch/yaw the local player applies */
+    const pst = stash(pb.player);
+    if (pst) {
+      pst.rk = rk;
+      if (!pst.hooked && typeof pb.player.addRecoil === 'function') {
+        const orig = pb.player.addRecoil;
+        pst.hooked = true;
+        pb.player.addRecoil = function (t, e) {
+          const k = pst.rk == null ? 1 : pst.rk;
+          return orig.call(this, num(t, 0) * k, num(e, 0) * k);
+        };
+      }
+    }
+
+    const s = stash(w);
+    if (!s) return '{"ok":false,"why":"no-stash"}';
+    s.rk = rk; s.sk = sk;
+    function scaleSpread(o, k) {
+      if (!(k < 1)) return;
+      const keys = ['xhCur', 'xhStart', 'xhPrev', 'spreadNow'];
+      for (let i = 0; i < keys.length; i++) {
+        const key = keys[i], v = o[key];
+        if (typeof v === 'number' && v > 0) o[key] = v * k;
+      }
+      const tg = o.xhTarget;
+      if (typeof tg === 'number' && tg > 0) o.xhTarget = tg * k;
+    }
+
+    /* syncCamera reads recoilPitch / recoilYaw; scale only the applied values.
+       recV / recH stay natural, so onRecoil (guard feed) is unchanged. */
+    if (!s.camHooked && typeof w.syncCamera === 'function') {
+      const orig = w.syncCamera;
+      s.camHooked = true;
+      w.syncCamera = function (t, e, sc) {
+        const k = s.rk == null ? 1 : s.rk;
+        const ee = num(e === undefined ? this.recoilPitch : e, 0) * k;
+        const ss = num(sc === undefined ? this.recoilYaw : sc, 0) * k;
+        return orig.call(this, t, ee, ss);
+      };
+    }
+    /* aimRay applies the not-yet-synced recoil difference; scale the same way. */
+    if (!s.aimHooked && typeof w.aimRay === 'function') {
+      const orig = w.aimRay;
+      s.aimHooked = true;
+      w.aimRay = function () {
+        const k = s.rk == null ? 1 : s.rk;
+        if (!(k < 1)) return orig.call(this);
+        const rv = this.recV, rp = this.recoilPitch;
+        try {
+          if (typeof rv === 'number') this.recV = rv * k;
+          if (typeof rp === 'number') this.recoilPitch = rp * k;
+          return orig.call(this);
+        } finally {
+          this.recV = rv; this.recoilPitch = rp;
+        }
+      };
+    }
+    if (!s.kickHooked && typeof w.kick === 'function') {
+      const orig = w.kick;
+      s.kickHooked = true;
+      w.kick = function () {
+        const res = orig.apply(this, arguments);
+        const k = s.sk == null ? 1 : s.sk;
+        if (k < 1) scaleSpread(this, k);
+        return res;
+      };
+    }
+    if (!s.xhHooked && typeof w.updateCrosshair === 'function') {
+      const orig = w.updateCrosshair;
+      s.xhHooked = true;
+      w.updateCrosshair = function () {
+        const res = orig.apply(this, arguments);
+        const k = s.sk == null ? 1 : s.sk;
+        if (k < 1) scaleSpread(this, k);
+        return res;
+      };
+    }
+    return '{"ok":true}';
+  } catch (e) {
+    return JSON.stringify({ ok: false, why: String((e && e.message) || e) });
+  }
+})()
+""";
+    }
+
+    /// <summary>
+    /// Document-start mobile-bypass script (instance-level only, no window
+    /// globals, no prototype/native patches, no game-file edits). Makes the
+    /// game's device probe see an Android touch device while keeping desktop
+    /// HTTP headers untouched. Physical keydown events are marked with
+    /// keyCode 229 so the game's physical-input detector treats them as IME
+    /// composition and never reports device=pc (9030).
+    /// </summary>
+    public const string MobileSpoofJs = """
+(() => {
+  try {
+    if (/challenges\.cloudflare\.com|cdn-cgi\/challenge-platform/.test(String(location.href || ""))) return;
+  } catch (e) {}
+  try {
+    const FAKE_UA = "Mozilla/5.0 (Linux; Android 14; SM-S918B) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Mobile Safari/537.36";
+    const def = (o, p, get) => { try { Object.defineProperty(o, p, { configurable: true, enumerable: true, get }); } catch (e) {} };
+    const nav = navigator;
+    def(nav, "userAgent", () => FAKE_UA);
+    def(nav, "appVersion", () => FAKE_UA.replace(/^Mozilla\//, ""));
+    def(nav, "platform", () => "Linux armv8l");
+    def(nav, "maxTouchPoints", () => 5);
+    try { if (nav.userAgentData) { def(nav.userAgentData, "mobile", () => true); def(nav.userAgentData, "platform", () => "Android"); } } catch (e) {}
+
+    const origMM = window.matchMedia ? window.matchMedia.bind(window) : null;
+    const fakeMQL = (media, matches) => ({
+      media, matches, onchange: null,
+      addListener() {}, removeListener() {}, addEventListener() {}, removeEventListener() {},
+      dispatchEvent() { return false; }
+    });
+    if (origMM) {
+      window.matchMedia = function (query) {
+        const ql = String(query || "").toLowerCase();
+        let m = null;
+        if (/any-pointer\s*:\s*fine|pointer\s*:\s*fine/.test(ql)) m = false;
+        else if (/any-pointer\s*:\s*coarse|pointer\s*:\s*coarse/.test(ql)) m = true;
+        else if (/any-hover\s*:\s*hover|hover\s*:\s*hover/.test(ql)) m = false;
+        else if (/any-hover\s*:\s*none|hover\s*:\s*none/.test(ql)) m = true;
+        return m === null ? origMM(query) : fakeMQL(query, m);
+      };
+      try { Object.defineProperty(window.matchMedia, "name", { value: "matchMedia", configurable: true }); } catch (e) {}
+    }
+    try { if (!("ontouchstart" in window)) Object.defineProperty(window, "ontouchstart", { value: null, configurable: true, enumerable: false }); } catch (e) {}
+    try { sessionStorage.removeItem("pb.room.pcInput.v2"); } catch (e) {}
+    try { sessionStorage.removeItem("pb.room.pcInput.v1"); } catch (e) {}
+    try { localStorage.removeItem("pb.room.pcInput.v2"); } catch (e) {}
+
+    /* physical-input detector checks keyCode !== 229; mark game keydowns as IME */
+    window.addEventListener("keydown", function (e) {
+      try { Object.defineProperty(e, "keyCode", { configurable: true, get: () => 229 }); } catch (e1) {}
+    }, true);
+  } catch (e) {}
+})();
+""";
+
     public sealed class ItemInfo
     {
         public string Id = "", Name = "", Fams = "";
@@ -652,10 +832,11 @@ public static class Probe
         const ray = new R({ x: sx, y: sy, z: sz }, { x: nx, y: ny, z: nz });
         const hit = world.castRay(ray, maxToi, true, undefined, groups, own, ownBody, filter);
         if (!hit) return false;
-        const toi = (hit.timeOfImpact != null ? hit.timeOfImpact
-                   : (hit.toi != null ? hit.toi
-                   : (hit.distance != null ? hit.distance : null)));
-        if (toi != null && toi < 0.45) return false;   /* self / scope geometry */
+        /* the origin is already shifted out of the player's body, so a close hit
+           is a wall at your face, not self geometry — treat it as cover. (The
+           old toi<0.45 escape made aim lock THROUGH a wall when hugging it.) */
+        const hcol = hit.collider || (hit.raid && hit.raid.collider) || null;
+        if (hcol && own && hcol === own) return false;   /* own collider, never cover */
         return true;
       } catch (eA) {
         return null;                                  /* unusable ray -> fail open */

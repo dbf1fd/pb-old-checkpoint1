@@ -1,4 +1,5 @@
 import java.util.Properties
+import java.security.MessageDigest
 
 plugins {
     alias(libs.plugins.android.application)
@@ -20,8 +21,13 @@ android {
         applicationId = "com.yurur.pbstealth"
         minSdk = 24
         targetSdk = 35
-        versionCode = 7
-        versionName = "2.6"
+        versionCode = 9
+        versionName = "2.8"
+        val wvAsset = file("src/main/assets/webview.js")
+        val wvHash = if (wvAsset.exists()) MessageDigest.getInstance("SHA-256")
+            .digest(wvAsset.readBytes())
+            .joinToString("") { "%02x".format(it) } else ""
+        buildConfigField("String", "WEBVIEW_JS_SHA256", "\"$wvHash\"")
     }
 
     buildFeatures { buildConfig = true }
@@ -42,6 +48,7 @@ android {
         }
         release {
             // customer build: all ABIs from geckoview-omni, R8 obfuscation to slow down cracking
+            isDebuggable = false
             isMinifyEnabled = true
             isShrinkResources = true
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")

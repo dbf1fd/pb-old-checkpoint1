@@ -19,7 +19,7 @@ public static class I18n
     /// <summary>Label on the switch button: shows the language it switches TO.</summary>
     public static string SwitchLabel => IsEn ? "ไทย" : "EN";
 
-    public const string Brand = "YURUR5R5 Pc";
+    public const string Brand = "YORUR5R5 Pc";
     public static string BrandVersion => Brand + " v" + Program.Version;
 
     static Image _logo;

@@ -316,6 +316,10 @@ var ADMIN_HTML = `<!doctype html>
                 <option value="30d">30 \u0E27\u0E31\u0E19 (30d)</option>
                 <option value="lifetime">\u0E16\u0E32\u0E27\u0E23 (Lifetime)</option>
               </select>
+              <select id="game" title="game">
+                <option value="shootingpoint" selected>ShootingPoint</option>
+                <option value="sfgo">Special Force GO (SFGO)</option>
+              </select>
               <input id="count" type="number" min="1" max="500" value="1" style="width:82px" title="\u0E08\u0E33\u0E19\u0E27\u0E19\u0E04\u0E35\u0E22\u0E4C" />
               <input id="customKey" class="mono" placeholder="\u0E04\u0E35\u0E22\u0E4C\u0E01\u0E33\u0E2B\u0E19\u0E14\u0E40\u0E2D\u0E07 \u0E40\u0E0A\u0E48\u0E19 VIP-2026 (\u0E40\u0E27\u0E49\u0E19\u0E27\u0E48\u0E32\u0E07 = \u0E2A\u0E38\u0E48\u0E21)" style="width:240px" />
               <input id="note" placeholder="\u0E2B\u0E21\u0E32\u0E22\u0E40\u0E2B\u0E15\u0E38 \u0E40\u0E0A\u0E48\u0E19 \u0E0A\u0E37\u0E48\u0E2D\u0E25\u0E39\u0E01\u0E04\u0E49\u0E32" style="width:210px" />
@@ -555,7 +559,7 @@ var ADMIN_HTML = `<!doctype html>
         return \`
           <tr\${rowStyle}>
             <td class="mono">\${esc(k.key_code)}</td>
-            <td class="mono">\${esc(k.plan)}\${(!k.activated_at && k.bonus_seconds > 0) ? ' <span class="badge active">+' + (k.bonus_seconds >= 86400 && k.bonus_seconds % 86400 === 0 ? (k.bonus_seconds / 86400) + 'd' : Math.round(k.bonus_seconds / 3600) + 'h') + '</span>' : ''}</td>
+            <td class="mono">\${esc(k.plan)} \${k.game === 'sfgo' ? '<span class="badge" style="background:#1f5fc0;color:#fff">SFGO</span>' : '<span class="badge" style="background:#333;color:#bbb">PB</span>'}\${(!k.activated_at && k.bonus_seconds > 0) ? ' <span class="badge active">+' + (k.bonus_seconds >= 86400 && k.bonus_seconds % 86400 === 0 ? (k.bonus_seconds / 86400) + 'd' : Math.round(k.bonus_seconds / 3600) + 'h') + '</span>' : ''}</td>
             <td><span class="badge \${badgeCls}">\${badgeTxt}</span>\${reasonHtml}</td>
             <td class="mono muted">\${k.hwid ? esc(k.hwid.slice(0, 14)) + '\u2026' : '-'}</td>
             <td class="muted"\${expStyle}>\${fmtTs(k.expires_at)}</td>
@@ -744,6 +748,7 @@ var ADMIN_HTML = `<!doctype html>
           method: 'POST',
           body: JSON.stringify({
             plan: $('plan').value,
+            game: ($('game') && $('game').value) || 'shootingpoint',
             count: Number($('count').value || 1),
             custom_key: $('customKey').value.trim(),
             note: $('note').value.trim(),
@@ -858,6 +863,10 @@ var PLAN_SECONDS = {
   "30d": 30 * 86400,
   lifetime: 100 * 365 * 86400
 };
+var GAMES = {
+  shootingpoint: { url: "https://shootingpoint.xyz/", label: "ShootingPoint" },
+  sfgo: { url: "https://sfgo.net/", label: "Special Force GO (SFGO)" }
+};
 var BUNDLE_KEYS = [
   "esp_js",
   "patch_core_js",
@@ -881,10 +890,18 @@ var D1LicenseDb = class {
     this.webhookUrl = opts.webhookUrl || "";
     this.waitUntil = typeof opts.waitUntil === "function" ? opts.waitUntil : null;
   }
-  async log(keyCode, hwid, ip, action, detail = "") {
+  async log(keyCode, hwid, ip, action, detail = "", webhookOverride) {
     const now = Math.floor(Date.now() / 1e3);
+    /* the client activates, then re-checks right after -> three identical rows
+       and three Discord pings for one login. Collapse repeated identical
+       events inside a short window. */
+    const dup = await this.db.prepare(
+      "SELECT 1 AS x FROM audit_logs WHERE action = ? AND ifnull(key_code,'') = ifnull(?,'') AND ifnull(hwid,'') = ifnull(?,'') AND ts > ? LIMIT 1"
+    ).bind(action, keyCode || null, hwid || null, now - 90).first();
+    if (dup) return;
     await this.db.prepare("INSERT INTO audit_logs (ts, key_code, hwid, ip, action, detail) VALUES (?, ?, ?, ?, ?, ?)").bind(now, keyCode || null, hwid || null, ip || null, action, detail).run();
-    if (this.webhookUrl) {
+    const target = webhookOverride === undefined ? this.webhookUrl : webhookOverride;
+    if (target) {
       const act = String(action || "");
       const color = act.includes("fail") || act.includes("expired") || act.includes("revoke") ? 12542314 : act.startsWith("activate_") ? 10731148 : 8962256;
       const emoji = act.includes("fail") || act.includes("expired") || act.includes("revoke") ? "\u{1F534}" : act.startsWith("activate_") ? "\u{1F7E2}" : "\u{1F535}";
@@ -893,7 +910,7 @@ var D1LicenseDb = class {
       if (hwid) fields.push({ name: "\u{1F4BB} HWID", value: `\`${String(hwid).slice(0, 16)}\u2026\``, inline: true });
       if (ip) fields.push({ name: "\u{1F310} IP", value: `\`${ip}\``, inline: true });
       if (detail) fields.push({ name: "\u{1F4DD} Detail", value: String(detail).slice(0, 200), inline: false });
-      const p = fetch(this.webhookUrl, {
+      const p = fetch(target, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
@@ -912,22 +929,23 @@ var D1LicenseDb = class {
       if (this.waitUntil) this.waitUntil(p);
     }
   }
-  async generateKeys(plan, count = 1, note = "", customKey = "") {
+  async generateKeys(plan, count = 1, note = "", customKey = "", game = "shootingpoint") {
     if (!Object.hasOwn(PLAN_SECONDS, plan)) {
       throw new Error(`Invalid plan: ${plan} (allowed: ${Object.keys(PLAN_SECONDS).join(", ")})`);
     }
+    if (!Object.hasOwn(GAMES, game)) game = "shootingpoint";
     const now = Math.floor(Date.now() / 1e3);
     const custom = String(customKey || "").trim().toUpperCase();
     if (custom) {
       if (custom.length < 3 || custom.length > 64 || !/^[A-Z0-9_-]+$/.test(custom)) {
-        throw new Error("\u0E23\u0E39\u0E1B\u0E41\u0E1A\u0E1A\u0E04\u0E35\u0E22\u0E4C\u0E44\u0E21\u0E48\u0E16\u0E39\u0E01\u0E15\u0E49\u0E2D\u0E07 (\u0E43\u0E0A\u0E49\u0E44\u0E14\u0E49\u0E40\u0E09\u0E1E\u0E32\u0E30 A-Z, 0-9, -, _ \u0E22\u0E32\u0E27 3-64 \u0E15\u0E31\u0E27)");
+        throw new Error("รูปแบบรหัสไม่ถูกต้อง (ใช้ได้เฉพาะ A-Z, 0-9, -, _ ยาว 3-64 ตัว)");
       }
       const existing = await this.db.prepare("SELECT 1 FROM keys WHERE key_code = ?").bind(custom).first();
       if (existing) {
-        throw new Error("\u0E04\u0E35\u0E22\u0E4C\u0E19\u0E35\u0E49\u0E21\u0E35\u0E2D\u0E22\u0E39\u0E48\u0E41\u0E25\u0E49\u0E27\u0E43\u0E19\u0E23\u0E30\u0E1A\u0E1A (\u0E2B\u0E49\u0E32\u0E21\u0E0B\u0E49\u0E33)");
+        throw new Error("คีย์นั้นมีอยู่แล้วในระบบ (ห้ามซ้ำ)");
       }
-      await this.db.prepare("INSERT INTO keys (key_code, plan, status, note, created_at) VALUES (?, ?, ?, ?, ?)").bind(custom, plan, "unused", String(note || ""), now).run();
-      await this.log(custom, null, null, "admin_generate", `plan=${plan} custom=1`);
+      await this.db.prepare("INSERT INTO keys (key_code, plan, status, note, created_at, game) VALUES (?, ?, ?, ?, ?, ?)").bind(custom, plan, "unused", String(note || ""), now, game).run();
+      await this.log(custom, null, null, "admin_generate", `plan=${plan} game=${game} custom=1`);
       return [custom];
     }
     const n = Math.max(1, Math.min(500, Number(count) || 1));
@@ -937,7 +955,7 @@ var D1LicenseDb = class {
       const code = formatKeyCode();
       created.push(code);
       stmts.push(
-        this.db.prepare("INSERT INTO keys (key_code, plan, status, note, created_at) VALUES (?, ?, ?, ?, ?)").bind(code, plan, "unused", String(note || ""), now)
+        this.db.prepare("INSERT INTO keys (key_code, plan, status, note, created_at, game) VALUES (?, ?, ?, ?, ?, ?)").bind(code, plan, "unused", String(note || ""), now, game)
       );
     }
     if (typeof this.db.batch === "function") {
@@ -945,10 +963,10 @@ var D1LicenseDb = class {
     } else {
       for (const s of stmts) await s.run();
     }
-    await this.log(created[0] || null, null, null, "admin_generate", `plan=${plan} count=${n}`);
+    await this.log(created[0] || null, null, null, "admin_generate", `plan=${plan} game=${game} count=${n}`);
     return created;
   }
-  async activateKey(keyCode, hwid, ip = "") {
+  async activateKey(keyCode, hwid, ip = "", expectedGame = "") {
     const code = String(keyCode || "").trim().toUpperCase();
     const hw = String(hwid || "").trim();
     if (!code || hw.length < 8) {
@@ -958,6 +976,11 @@ var D1LicenseDb = class {
     if (!row) {
       await this.log(code, hw, ip, "activate_fail", "not_found");
       return { ok: false, status: 403, reason: "key_not_found" };
+    }
+    // per-game isolation: a shootingpoint key can't run SFGO and vice-versa
+    if (expectedGame && (row.game || "shootingpoint") !== expectedGame) {
+      await this.log(code, hw, ip, "activate_fail", `wrong_game:${row.game}->want:${expectedGame}`);
+      return { ok: false, status: 403, reason: "wrong_game", game: row.game || "shootingpoint" };
     }
     if (row.status === "revoked") {
       await this.log(code, hw, ip, "activate_fail", row.ban_reason || "revoked");
@@ -993,6 +1016,7 @@ var D1LicenseDb = class {
       status: 200,
       key_code: code,
       plan: row.plan,
+      game: row.game || "shootingpoint",
       expires_at: expiresAt,
       server_time: now
     };
@@ -1108,16 +1132,21 @@ var D1LicenseDb = class {
     const { results } = await this.db.prepare("SELECT * FROM releases ORDER BY created_at DESC LIMIT ?").bind(n).all();
     return results || [];
   }
-  async getBundles() {
+  async getBundles(game = "shootingpoint") {
+    // shootingpoint bundles use plain names (back-compat); other games prefix "<game>:<key>".
+    const prefix = game === "shootingpoint" ? "" : game + ":";
     const { results } = await this.db.prepare("SELECT name, content FROM bundles").all();
     const out = {};
     for (const k of BUNDLE_KEYS) out[k] = "";
     for (const row of results || []) {
-      out[row.name] = row.content;
+      if (!row.name.startsWith(prefix)) continue;
+      const bare = row.name.slice(prefix.length);
+      if (out[bare] !== undefined) out[bare] = row.content;
     }
     return out;
   }
-  async setBundles(bundleMap) {
+  async setBundles(bundleMap, game = "shootingpoint") {
+    const prefix = game === "shootingpoint" ? "" : game + ":";
     const now = Math.floor(Date.now() / 1e3);
     const updated = [];
     for (const key of BUNDLE_KEYS) {
@@ -1128,7 +1157,7 @@ var D1LicenseDb = class {
              ON CONFLICT(name) DO UPDATE SET
                content = excluded.content,
                updated_at = excluded.updated_at`
-        ).bind(key, bundleMap[key], now).run();
+        ).bind(prefix + key, bundleMap[key], now).run();
         updated.push(key);
       }
     }
@@ -1248,14 +1277,19 @@ async function handleDiscordInteraction(request, env, ctx) {
   const rawBody = await request.text();
   const valid = await verifyDiscordSignature(request, rawBody, env.DISCORD_PUBLIC_KEY);
   if (!valid) {
+    let aid = "-";
+    try { aid = JSON.parse(rawBody).application_id || "-"; } catch { }
+    console.log("[ix] 401 invalid signature app=" + aid);
     return new Response("Invalid request signature", { status: 401 });
   }
   let body;
   try {
     body = JSON.parse(rawBody);
   } catch {
+    console.log("[ix] 400 bad json");
     return new Response("Bad JSON", { status: 400 });
   }
+  console.log("[ix] type=" + body.type + " cid=" + (body.data?.custom_id || "-"));
   if (body.type === 1) {
     return jsonResp({ type: 1 });
   }
@@ -1739,7 +1773,7 @@ var worker_default = {
       }
       if (request.method === "POST" && url.pathname === "/api/v1/activate") {
         const body = await readJson(request, 64 * 1024);
-        const result = await db.activateKey(body.key, body.hwid, ip);
+        const result = await db.activateKey(body.key, body.hwid, ip, body.game || "");
         if (!result.ok) {
           return json(result, result.status || 403);
         }
@@ -1755,10 +1789,13 @@ var worker_default = {
           issued_at: result.server_time
         };
         const signed = await signJsonPayload(privateKey, tokenObj);
-        const bundle = await db.getBundles();
+        const game = result.game || "shootingpoint";
+        const bundle = await db.getBundles(game);
         return json({
           ok: true,
           plan: result.plan,
+          game,
+          url: (GAMES[game] || GAMES.shootingpoint).url,
           expires_at: result.expires_at,
           server_time: result.server_time,
           token_payload_b64: signed.payload_b64,
@@ -1775,7 +1812,8 @@ var worker_default = {
       if (request.method === "POST" && url.pathname === "/api/v1/guard-report") {
         const body = await readJson(request, 16 * 1024);
         const detail = `guard changed: ${body.guard_file || "?"} sha=${String(body.guard_sha256 || "").slice(0, 16)} app=${body.app_version || "?"}`;
-        await db.log(body.key, body.hwid, ip, "guard_changed", detail);
+        /* dedicated admin channel when configured, otherwise the normal log channel */
+        await db.log(body.key, body.hwid, ip, "guard_changed", detail, env.DISCORD_GUARD_WEBHOOK);
         return json({ ok: true });
       }
       if (url.pathname.startsWith("/api/admin/")) {
@@ -1793,7 +1831,8 @@ var worker_default = {
             body.plan || "7d",
             body.count || 1,
             body.note || "",
-            body.custom_key || ""
+            body.custom_key || "",
+            body.game || "shootingpoint"
           );
           return json({ ok: true, keys });
         }
@@ -1822,16 +1861,18 @@ var worker_default = {
           return json({ ok: true, logs: await db.listAuditLogs(limit) });
         }
         if (request.method === "GET" && url.pathname === "/api/admin/bundles") {
-          const bundles = await db.getBundles();
+          const g = url.searchParams.get("game") || "shootingpoint";
+          const bundles = await db.getBundles(g);
           const summary = Object.fromEntries(
             Object.entries(bundles).map(([k, v]) => [k, v.length])
           );
-          return json({ ok: true, summary });
+          return json({ ok: true, game: g, summary });
         }
         if (request.method === "POST" && url.pathname === "/api/admin/bundles") {
           const body = await readJson(request, 2 * 1024 * 1024);
-          const updated = await db.setBundles(body);
-          return json({ ok: true, updated });
+          const game = body.game || "shootingpoint";
+          const updated = await db.setBundles(body.bundles || body, game);
+          return json({ ok: true, game, updated });
         }
         if (request.method === "GET" && url.pathname === "/api/admin/releases") {
           return json({ ok: true, releases: await db.listReleases() });

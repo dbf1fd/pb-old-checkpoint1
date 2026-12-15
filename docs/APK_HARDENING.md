@@ -1,0 +1,428 @@
+# APK anti-crack / anti-CDP hardening reference
+
+Reference implementation: **PBStealthMobile** (`PBStealthMobile/`, branch `webview-ab`,
+WebView/Chromium variant, v2.8, `versionCode = 9`). This document states exactly what the
+current APK ships, what it does **not** ship, and how to build a thicker anti-crack /
+anti-CDP-dump stack when applying the same pattern to another Android app.
+
+Hard rule for PBStealthMobile: never modify the target game's files/bundles. The APK only
+contains our own Kotlin host plus our own injected JS (`assets/webview.js` generated from
+`js_src/`). Nothing here depends on modifying the game.
+
+---
+
+## 1. What the current APK actually does (verified in repo)
+
+Current customer APK: `PBStealthMobile/dist/YORUR5R5 PB-Mobile v2.8.apk`
+(`versionCode=9`, `versionName=2.8`, package `com.yurur.pbstealth`).
+
+### 1.1 Release signing
+
+- `app/build.gradle.kts` reads `keystore.properties` (gitignored; keystore file lives
+  **outside** the repo) and wires `signingConfigs.release`.
+- Release cert: `CN=YORUR5R5 Mobile, OU=Mobile, O=Yorur, ST=Bangkok, C=TH`
+  - cert SHA-256: `f1a65087f68ca03ef376a336fca9afb59602cad57bc3b0b48a5df45b58fc8b12`
+- `apksigner verify --print-certs` is run as a build check.
+- Same key across releases means a newer `versionCode` installs as an update over older builds.
+
+### 1.2 R8 / resource shrinking
+
+`app/build.gradle.kts` release build type:
+
+```kotlin
+isDebuggable = false
+isMinifyEnabled = true
+isShrinkResources = true
+proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
+if (hasKeystore) signingConfig = signingConfigs.getByName("release")
+```
+
+`gradle.properties` also sets `android.enableR8.fullMode=true` (release build passes with the
+current WebView/AndroidX dependencies).
+
+`app/proguard-rules.pro`:
+
+- `-optimizationpasses 5`, `-repackageclasses ''`, `-allowaccessmodification`
+- keeps only framework/JNI entry points (`MainActivity`, `Bridge`, GeckoView classes when
+  present); everything else is renamed/repackaged
+- `-assumenosideeffects android.util.Log { v(...); d(...); i(...); }` removes debug/info
+  logs in release so `PBS_WV` / `PBS` diagnostic lines do not leak into logcat
+- R8 does **not** touch `assets/`
+
+### 1.3 Manifest surface
+
+`app/src/main/AndroidManifest.xml`:
+
+- only `android.permission.INTERNET`
+- `android:allowBackup="false"`, `android:fullBackupContent="false"`
+- one exported launcher activity (plus deeplink filter for `https://shootingpoint.xyz`)
+- release build relies on AGP's default `android:debuggable="false"` (not written literally
+  in the manifest source)
+- `WebViewClient.shouldOverrideUrlLoading` keeps navigation inside `shootingpoint.xyz`
+  (host allowlist only; not a security boundary)
+
+### 1.4 Runtime tamper / environment check (`Integrity.kt`)
+
+Called first in `MainActivity.onCreate` **before** the license gate and before any WebView,
+then re-checked every 15 s by a `Handler` watchdog; failure calls `blockGame()` and shows
+`Integrity check failed.`:
+
+```kotlin
+if (!Integrity.ok(this)) { showBlocked(); return }
+```
+
+`Integrity.ok(ctx)`:
+
+1. If `!BuildConfig.DEBUG`, rejects if `ApplicationInfo.FLAG_DEBUGGABLE` is set.
+2. Rejects attached debuggers: `Debug.isDebuggerConnected()`, `Debug.waitingForDebugger()`,
+   and a `/proc/self/status` `TracerPid > 0` check.
+3. Rejects basic Frida/hooking indicators: `/proc/self/maps` scan for `frida`,
+   `gum-js-loop`, `libgadget`, `linjector`; `/proc/self/task/*/comm` scan for `frida`,
+   `gum-js-loop`, `pool-frida`.
+4. Rejects basic root indicators: existence of common `su` / Superuser / Magisk paths
+   (`/system/bin/su`, `/system/xbin/su`, `/sbin/su`, `/su/bin/su`, `/data/adb/magisk`,
+   `/sbin/.magisk`, `/data/adb/modules`, `/system/app/Superuser.apk`, `/system/xbin/daemonsu`).
+5. Rejects emulator build properties (`goldfish`/`ranchu` hardware, generic/sdk product or
+   fingerprint, Genymotion, etc.) in release builds.
+6. Fetches package signing certificates and pins SHA-256:
+   - API 28+: `PackageManager.GET_SIGNING_CERTIFICATES` → `signingInfo.apkContentsSigners`,
+     fallback `signingCertificateHistory`
+   - older: `PackageManager.GET_SIGNATURES`
+   - `RELEASE_CERT_SHA256 = "f1a65087f68ca03ef376a336fca9afb59602cad57bc3b0b48a5df45b58fc8b12"`
+   - `DEBUG_CERT_SHA256 = "5a35e44bebe5f1ae6da75d9fa7d9cec5b80980efbf36d2218fa6f550c2f87644"`
+     (accepted only when `BuildConfig.DEBUG`)
+7. Any exception/missing cert → `false`.
+
+All environment indicators are skipped in debug builds (`BuildConfig.DEBUG`) so normal
+development still works, with the debug signing cert accepted there. Release builds do not
+run on rooted devices or emulators (intentional; tell test users).
+
+`MainActivity.buildGame()` also verifies the injected JS asset hash before injection:
+`app/build.gradle.kts` computes SHA-256 of `assets/webview.js` at configure time and bakes it
+into `BuildConfig.WEBVIEW_JS_SHA256`; a patched/replaced `webview.js` in the APK is rejected
+unless the checker/hash in DEX is also patched.
+
+Repacking and re-signing with a different key causes the cert pin to fail. Patching the
+checks out in smali and re-signing with the same key is still possible for someone who has
+the keystore; these are speed bumps, see Section 2.
+
+### 1.5 JS asset obfuscation (`scripts/obfuscate.mjs`)
+
+R8 does not protect `assets/`, so JS is obfuscated by `javascript-obfuscator` before every
+release build:
+
+- Outputs:
+  - `app/src/main/assets/webview.js` = `webview_bridge.js` + `page.js` concatenated, obfuscated
+  - `app/src/main/assets/pb_ext/page.js` and `pb_ext/content.js` (GeckoView variant)
+- Options currently used:
+  - `compact: true`
+  - `identifierNamesGenerator: "hexadecimal"`, `renameGlobals: true`
+  - `stringArray: true`, `stringArrayEncoding: ["base64"]`, `stringArrayThreshold: 0.85`
+  - `stringArrayRotate`, `stringArrayShuffle`, `stringArrayCallsTransform` (threshold 0.5)
+  - `stringArrayWrappersCount: 2`, wrapper type `variable`, chained calls
+  - `numbersToExpressions: true`, `splitStringsChunkLength: 7`
+  - explicitly **off**: `controlFlowFlattening`, `deadCodeInjection`, `selfDefending`,
+    `debugProtection` (they can break the reader inside the WebView)
+- `webview.js` grows ~1.7x (29,851 → ~52,130 bytes in v2.7/v2.8).
+- Workflow: edit `js_src/*` → `node scripts/obfuscate.mjs` → `node --check` on outputs →
+  `./gradlew assembleRelease --offline`.
+
+### 1.6 License gate / server calls (`License.kt`, `MainActivity.gate`)
+
+- No remember-me: the key is entered on every launch; activation calls
+  `POST https://pb-license-server.l41nzxgen1c3.workers.dev/api/v1/activate` with
+  `key` + `hwid` (`SHA-256(android_id)`).
+- `heartbeat` every 5 minutes while playing (same `key` + `hwid`).
+- This is a business/license gate, not attestation: the client handles the response in
+  plain Kotlin and can be patched; the server is the only authority on key validity, but the
+  app does not prove to the server that it is an untampered binary.
+
+### 1.7 CDP / WebView remote debugging today
+
+- `MainActivity.onCreate` explicitly sets
+  `WebView.setWebContentsDebuggingEnabled(BuildConfig.DEBUG)` **before** any WebView is
+  created. Release builds (`BuildConfig.DEBUG == false`) therefore disable WebView CDP
+  remote debugging at the API level; debug builds keep it enabled for local debugging.
+- Release build type sets `isDebuggable = false`; `Integrity.ok` also rejects
+  `FLAG_DEBUGGABLE` at runtime.
+- Attached debugger indicators (`Debug.isDebuggerConnected()`, `waitingForDebugger()`,
+  `TracerPid`) are checked in release; failure blocks the game every 15 s watchdog too.
+- The code also clears cookies/WebStorage/cache/history on each launch before loading the game.
+
+### 1.8 Other facts
+
+- WebView variant ships no native protection library (.so) of its own; it uses Android System
+  WebView + `androidx.webkit:webkit:1.12.1`. All new anti-Frida/root/emulator/debugger checks
+  are Kotlin/JVM checks, not native.
+- No certificate pinning for HTTPS: WebView uses system trust; `License.kt`/`heartbeat` use
+  plain `HttpURLConnection` against the worker URL with system trust.
+- No Play Integrity, no SafetyNet, no key attestation, no server-side nonce challenge.
+
+---
+
+## 2. What is still missing (say this plainly to another AI)
+
+These are **not** present in v2.8. Do not describe the APK as "encrypted" or "unpackable":
+
+- **No APK encryption / packer** — the APK is a normal ZIP with DEX + assets (JS obfuscated
+  only; `webview.js` plaintext in APK with hash pin). `unzip` + `jadx`/`apktool` still yield
+  readable structure, and `webview.js` can be unzipped and deobfuscated with effort.
+- **No native `.so` protector** — no native packer, no JNI-based integrity/string/control-flow
+  protection, no anti-debug/integrity checks implemented in C/C++. All new checks are
+  JVM/Kotlin and can be hooked on a rooted/instrumented device.
+- **No real server-side attestation** — no Play Integrity API / hardware key attestation /
+  nonce challenge. Activation + heartbeat are ordinary client-initiated HTTP calls with a
+  client `hwid`; the server does not verify the running APK's integrity. (Basic client-side
+  anti-Frida/root/emulator/debugger checks now exist, but they are still bypassable.)
+- **No certificate pinning on the network side** — `License.kt` uses `HttpURLConnection` with
+  default trust; WebView game traffic uses system trust. A user-installed CA or proxy can
+  intercept traffic.
+- **JS obfuscation can be deobfuscated** if someone is determined; it is deterrence only.
+- **Client-side checks (`Integrity.kt`, `BuildConfig.DEBUG`, `WEBVIEW_JS_SHA256`) can be
+  patched** by editing smali and re-signing (or by hooking on a rooted device). The
+  certificate pin raises the re-signing bar but is not unbypassable.
+- **R8 renaming slows reverse engineering; it does not prevent decompilation** — jadx can
+  still recover class/method structure, strings that are not encrypted, and logic flow.
+- Also absent: asset encryption (only hash pin), split DEX loading, string encryption beyond
+  R8/JS obfuscator, Play Store distribution hardening, `FLAG_SECURE` screen-capture blocking,
+  native anti-CDP enforcement.
+
+Why this matters: all client-side checks run on hardware the attacker controls. Thick client
+hardening only increases cost; real enforcement must include server-side attestation and
+server-side feature delivery checks where possible.
+
+---
+
+## 3. Target hardening stack ("thick" anti-crack) for another app
+
+Implement in layers. Do not rely on any single layer. Recommended order from cheapest/most
+reliable to most invasive:
+
+### Layer A — build & packaging (must)
+
+1. **Release signing key** outside repo; `keystore.properties` gitignored. Never ship a debug
+   or upload key as the runtime pin in production if Play App Signing will re-sign the APK:
+   with Play App Signing, pin the **app signing certificate** shown in Play Console, not the
+   upload key.
+2. **R8 full mode**:
+   - `android.enableR8.fullMode=true` in `gradle.properties` (verify with the app's libraries;
+     full mode is stricter and can break reflection/JNI — keep rules accordingly).
+   - keep only manifest/framework/reflection/JNI entry points; rename everything else; add
+     `-repackageclasses ''`, `-allowaccessmodification`.
+   - strip logs (`-assumenosideeffects android.util.Log` for v/d/i; consider removing all
+     debug strings from release).
+   - enable `isShrinkResources = true`, `isMinifyEnabled = true`.
+   - consider `android:extractNativeLibs="false"` only if you actually ship native libs and
+     test loading on all target ABIs.
+3. **Manifest hardening**:
+   - `allowBackup=false`, `fullBackupContent=false`, `dataExtractionRules` for Android 12+
+     backup exclusions if the app stores license/state.
+   - remove unused exported components; prefer explicit exported=false and signature
+     permissions.
+   - `usesCleartextTraffic=false`; network security config with cleartext disabled.
+   - avoid `debuggable=true` in any shipped variant; release build type only.
+4. **Asset obfuscation/minification** (JS/HTML/config in `assets/`): use `javascript-obfuscator`
+   (or equivalent) with settings compatible with the runtime; stronger settings
+   (`controlFlowFlattening`, `deadCodeInjection`, `selfDefending`) only after testing they do
+   not break the injected reader/WebView. Obfuscation is deterrence, not encryption.
+
+### Layer B — runtime tamper checks (cheap, bypassable client-side)
+
+Extend `Integrity.kt`-style checks, invoked before any sensitive UI or asset load:
+
+1. **Signing cert pin** (as v2.8 does): compare SHA-256 of signing certificate; reject
+   debuggable builds; support API 28+ `apkContentsSigners` and older `GET_SIGNATURES`.
+   Include a *set* of allowed cert hashes for key rotation, not one hardcoded string forever.
+2. **APK / asset digest check**: hash the APK path (`applicationInfo.sourceDir`) or critical
+   assets against expected values baked into the app. Be aware this is a self-check and can
+   be patched or fooled; treat as speed bump. For asset integrity, hash the *generated*
+   obfuscated JS at build time and verify before injecting.
+3. **Debugger detection**:
+   - Java: `android.os.Debug.isDebuggerConnected()` and `Debug.waitingForDebugger()` (only
+     when `!BuildConfig.DEBUG`; return a blocked state, do not crash loudly).
+   - Native: read `/proc/self/status` `TracerPid` (0 = not traced) from JNI, not only Java,
+     because Java calls can be hooked. Re-check periodically/randomized, not only at startup.
+   - Note: `Debug.waitForDebugger`-style anti-debug can be bypassed by patching/hooking; it
+     is a speed bump.
+4. **Anti-hook / anti-Frida / root / emulator (RASP)**:
+   - prefer a maintained RASP or verify each check on target devices; implement in native
+     where possible and combine multiple weak signals (Frida default port 27042, frida
+     threads/maps named `frida`/`gum-js-loop`, Magisk/su paths, `ro.debuggable`/
+     `ro.secure` build props, emulator props/`Build.FINGERPRINT`, suspicious mounts).
+   - **Do not block debug builds**; only enforce in release. Add a config/false-positive
+     escape path for support (e.g., allowlist legitimate devices) or risk blocking customers
+     like rooted power users and emulator testers.
+   - RASP is still client-side; a determined attacker can patch native checks too.
+5. **Play Integrity API** (server-side path, if distributed via Play/services available):
+   - client requests a nonce-bound integrity token (`StandardIntegrityManager` / classic
+     `IntegrityManager`); server calls Google Play Integrity API to decode and verify
+     `appIntegrity` (package name, signing cert digest, version), `deviceIntegrity`
+     (`MEETS_DEVICE_INTEGRITY` etc.) and `accountDetails`.
+   - bind the nonce to the license/session on the server; never trust a boolean returned by
+     the client.
+   - note: Play Integrity depends on Google Play Services and distribution context; not a fit
+     for sideloaded apps on de-Googled devices. Also verify with the actual customer device
+     before gating users.
+6. **Server-side attestation / session binding**:
+   - make the server issue short-lived signed tokens after checking license + integrity
+     attestation; client must present a fresh server token for premium features. A patched
+     client without a valid server token gets nothing (or limited features).
+   - rate-limit activation/heartbeat; bind license to HWID + app signing cert hash +
+     optionally Play Integrity verdict; support key revocation.
+   - keep license/activation decisions on the server; client-side checks only improve UX and
+     raise patch cost.
+7. **Network certificate pinning**:
+   - for `HttpURLConnection`, pin SPKI SHA-256 via custom `HostnameVerifier`/
+     `TrustManager` or switch to OkHttp `CertificatePinner`;
+   - for WebView game traffic, WebView does not offer per-host pinning via standard API
+     without intercepting; either use `shouldInterceptRequest` carefully (does not cover
+     WebSockets/streams fully) or accept system trust for the third-party game and only pin
+     your own license/backend endpoints. Do not pin a CDN without a rotation/backup pin.
+   - include at least two pins (current + backup); plan rotation before expiry; pin the
+     worker's leaf/SPKI or intermediate deliberately; test with proxy to ensure pin failure
+     blocks and does not leak.
+8. **Screen/UI capture hardening (optional)**: `WindowManager.LayoutParams.FLAG_SECURE`
+   blocks screenshots/screen recording and some overlay capture on recent Android; it does
+   not stop CDP/instrumentation and can annoy legitimate users.
+
+### Layer C — native protection / packer (higher cost, higher effort)
+
+1. **Commercial/protector options**: DexGuard (R8-based, string/asset encryption, RASP),
+   Appdome / Promon / Zimperium / Virbox / Bangcle-style packers + RASP. Evaluate per app:
+   cost, ANR/crash risk, WebView/JNI compatibility, Play policy, ability to update without
+   breaking WebView injection.
+2. **Custom native library** if avoiding vendors:
+   - move critical checks (signature, debugger, root/Frida, license token validation, key
+     derivation) into `.so` via JNI; use C++ and per-ABI builds (arm64-v8a, armeabi-v7a,
+     x86_64 as needed).
+   - encrypt strings/asset decryption keys; derive keys from multiple inputs; avoid a single
+     trivial key in Java/Kotlin.
+   - still: native code is reversible with effort and can be patched/hooked on rooted
+     devices. Native protection is cost-raising, not magic.
+3. **APK/DEX encryption/packing**: tools that wrap the APK and load encrypted DEX at runtime.
+   Tradeoffs: compatibility with Android versions/Play policies, slower cold start, more
+   crash surface, anti-analysis arms race; not recommended as the only measure. If used,
+   still keep signature pin + server attestation.
+4. **Do not** ship the keystore, signing passwords, server secrets, or plaintext license
+   signing keys in the repo or in app assets/resources.
+
+### Layer D — detection response
+
+- On integrity failure, show a generic blocked state and do **not** load the WebView/game or
+  send sensitive config; avoid printing detailed reasons to logs (release logs stripped).
+- Check at multiple points (onCreate, before injecting JS, before premium feature toggles,
+  periodic randomized check) so a single early patch does not disable everything.
+- Avoid crashing with stack traces (leaks internals); return a blocked UI/disable feature.
+- Keep a server-side kill switch/revocation path so a leaked/patched build can be disabled
+  via license heartbeat response.
+
+---
+
+## 4. Anti-CDP dump (Chrome DevTools Protocol) — concrete requirements
+
+"CDP dump" = inspecting/controlling the WebView through Chrome DevTools Protocol
+(`chrome://inspect`, `adb forward tcp:... localabstract:webview_devtools_remote_<pid>`,
+Runtime.evaluate, Network, DOM, HeapProfiler). It exposes injected JS, runtime state,
+network traffic and game/ESP internals. Requirements for a WebView-based app:
+
+1. **Never enable WebView debugging in release.**
+   Add an explicit call before `WebView` creation, ideally in `Application.onCreate` or early
+   `Activity.onCreate`:
+
+   ```kotlin
+   // MainActivity.kt, before creating WebView / loading the game
+   WebView.setWebContentsDebuggingEnabled(BuildConfig.DEBUG)
+   ```
+
+   For a customer build this resolves to `false`. v2.8 calls this in
+   `MainActivity.onCreate` before any WebView is created.
+
+2. **Keep release non-debuggable.** No `android:debuggable="true"` in release manifest or
+   `buildType`; `FLAG_DEBUGGABLE` must be rejected at runtime (already in `Integrity.kt`).
+   Debug builds can still be debugged locally; do not distribute debug APKs.
+
+3. **Detect an attached debugger / instrumentation**:
+   - `Debug.isDebuggerConnected()` / `Debug.waitingForDebugger()` in release;
+   - native `TracerPid` check in `/proc/self/status`;
+   - optionally check for a WebView devtools socket if readable on target Android versions
+     (`/proc/net/unix` entry `webview_devtools_remote_<pid>`), but `/proc/net` access is
+     restricted on newer Android — test on target OS versions and treat as a secondary
+     signal, not sole gate.
+   - Hide CDP is a moving target on rooted devices: a root user can hook
+     `setWebContentsDebuggingEnabled` or WebView internals. Layer signature pin + RASP +
+     server attestation.
+
+4. **Do not put secrets in WebView JS.** Even with CDP disabled, assets are extractable
+   statically via `unzip`; anything shipped in `webview.js` can be read/deobfuscated
+   offline. Keep license/entitlement decisions server-side and do not embed signing keys,
+   admin tokens, or long-lived secrets in JS/Kotlin constants. Obfuscation + anti-CDP only
+   stop casual live inspection.
+
+5. **CSP / WebView settings (defense-in-depth, not anti-CDP)**:
+   - `settings.allowFileAccess = false`, `allowContentAccess = false` (already in v2.8)
+   - disable `setSupportMultipleWindows` (already false), restrict navigation to the game
+     origin (already host check; tighten to exact origins/schemes as needed)
+   - only add `WebMessageListener` for the exact game origin (already `https://shootingpoint.xyz`)
+   - do not expose `addJavascriptInterface` bridges to untrusted content.
+
+6. **Verification on a release device**:
+   - install the signed release APK (not debug) on a normal device;
+   - open `chrome://inspect/#devices` on desktop → the app's WebView must not appear;
+   - `adb shell` check no `webview_devtools_remote_*` socket is exposed;
+   - `aapt dump xmltree ... AndroidManifest.xml` / package dump confirms not debuggable;
+   - on a rooted/emulator test device, verify your RASP/attestation still blocks or degrades
+     gracefully (and document that a rooted attacker can still bypass client checks).
+
+---
+
+## 5. Handoff checklist for another AI / another app
+
+1. Copy/adapt these reference files (do not copy hardcoded cert hashes):
+   - `PBStealthMobile/app/src/main/java/com/yurur/pbstealth/Integrity.kt`
+   - `PBStealthMobile/app/build.gradle.kts`
+   - `PBStealthMobile/app/proguard-rules.pro`
+   - `PBStealthMobile/app/src/main/AndroidManifest.xml`
+   - `PBStealthMobile/scripts/obfuscate.mjs`
+   - `PBStealthMobile/js_src/` (if the app injects JS into WebView)
+2. Replace package/applicationId, signing config, `RELEASE_CERT_SHA256`, `DEBUG_CERT_SHA256`
+   with the target app's own values. Compute SHA-256 from the actual signing certificate DER.
+3. Add `WebView.setWebContentsDebuggingEnabled(BuildConfig.DEBUG)` before WebView creation
+   if the target app uses WebView; add anti-debug checks in release.
+4. Add network certificate pinning for the app's own API endpoints; never pin without backup
+   pins and rotation process.
+5. If Play-distributed / Play services available, wire Play Integrity on the server side with
+   nonce binding; otherwise rely on server-signed session tokens + license checks.
+6. Re-run obfuscation before every release build; `node --check` the obfuscated JS; run
+   `assembleRelease`; verify signing cert with `apksigner`; test release APK on a clean
+   device; verify `chrome://inspect` does not list it; test repacked APK is blocked by
+   signature pin.
+7. Never commit keystores, `keystore.properties`, API secrets, or release cert private keys.
+   Stage explicit paths only (`git add <file>`), never `git add -A`.
+
+### Reference verification commands
+
+```powershell
+# version / package / manifest
+aapt dump badging "dist\YORUR5R5 PB-Mobile v2.8.apk"
+aapt dump xmltree "dist\YORUR5R5 PB-Mobile v2.8.apk" AndroidManifest.xml | Select-String debuggable
+
+# signer identity
+apksigner verify --print-certs "dist\YORUR5R5 PB-Mobile v2.8.apk"
+
+# APK file SHA-256
+Get-FileHash "dist\YORUR5R5 PB-Mobile v2.8.apk" -Algorithm SHA256
+
+# JS sanity after obfuscation
+node scripts/obfuscate.mjs
+node --check app\src\main\assets\webview.js
+```
+
+### Honest bottom line for the other AI
+
+You can make casual cracking and CDP dumping much harder with the layers above (explicit
+WebView debugging off, R8 full mode, cert pin, anti-debug/native RASP, Play Integrity +
+server-side tokens, certificate pinning). You **cannot** make a client APK uncrackable or
+fully un-dumpable against a determined attacker with root/instrumentation: static assets can
+still be unzipped/deobfuscated and runtime checks can be patched or hooked. State this
+plainly; design the business logic and entitlement enforcement server-side so a patched
+client has nothing valuable to unlock on its own.

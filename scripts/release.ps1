@@ -42,10 +42,41 @@ if ($protHash -eq "MISSING") { throw "protected dll missing - obfuscar failed si
 if ($devHash -eq $protHash) { throw "protected dll identical to dev dll - obfuscar did not run on the FRESH build" }
 Write-Host "  ok: dev $devHash != protected $protHash"
 
-Write-Host "`n== 5. artifacts =="
-foreach ($f in @($devDll, "bin\Release-old\net8.0-windows\PBStealth.exe", $protDll, $protExe)) {
+Write-Host "`n== 5. single-file (self-contained, obfuscated) =="
+# One exe, no .NET install for the customer. The obfuscated assembly has to go
+# in BEFORE the bundler runs, so: build with the RID (generates singlefilehost),
+# swap the obfuscated dll into obj, then publish --no-build.
+$rid     = "win-x64"
+$ridOut  = "bin\Release\net8.0-windows\$rid"
+$ridObj  = "obj\Release\net8.0-windows\$rid\PBStealth.dll"
+$obfOut  = "bin\single-obf"
+$single  = "bin\Release-single\PBStealth.exe"
+
+& dotnet build -c Release -r $rid --self-contained true -p:DefineConstants=LEGACY_DEFAULT -nologo -v q | Out-Null
+if ($LASTEXITCODE -ne 0) { throw "rid build failed" }
+
+& powershell -ExecutionPolicy Bypass -File .\protect-single.ps1
+if ($LASTEXITCODE -ne 0) { throw "single obfuscate failed" }
+
+Copy-Item "$obfOut\PBStealth.dll" $ridObj -Force
+Copy-Item "$obfOut\PBStealth.dll" "$ridOut\PBStealth.dll" -Force
+
+Remove-Item -Recurse -Force bin\Release-single -ErrorAction SilentlyContinue
+& dotnet publish -c Release -r $rid --self-contained true `
+  -p:DefineConstants=LEGACY_DEFAULT `
+  -p:PublishSingleFile=true -p:EnableCompressionInSingleFile=true `
+  -p:IncludeNativeLibrariesForSelfExtract=true -p:DebugType=none `
+  --no-build -o bin\Release-single -nologo -v q | Out-Null
+if ($LASTEXITCODE -ne 0) { throw "single-file publish failed" }
+if (-not (Test-Path $single)) { throw "single-file exe missing" }
+if (Find-InBytes $single "BrowserLocator") { throw "single-file exe is NOT obfuscated (plain symbols inside)" }
+Write-Host "  ok: single exe obfuscated, $([math]::Round((Get-Item $single).Length / 1MB, 1)) MB"
+
+Write-Host "`n== 6. artifacts =="
+foreach ($f in @($devDll, "bin\Release-old\net8.0-windows\PBStealth.exe", $protDll, $protExe, $single)) {
   $t = (Get-Item $f).LastWriteTime.ToString("yyyy-MM-dd HH:mm")
   Write-Host ("  {0}  {1}  sha:{2}" -f $t, $f, (Get-Sha $f))
 }
-Write-Host "`nCUSTOMER BUILD: $protExe (+ dll, deps.json, runtimeconfig.json, config.json)"
-Write-Host "TEST BUILD:     bin\Release-old\net8.0-windows\PBStealth.exe"
+Write-Host "`nSINGLE FILE (customer): $single    <- one exe, no .NET needed"
+Write-Host "FOLDER BUILD:           $protExe (+ dll, deps.json, runtimeconfig.json, config.json)"
+Write-Host "TEST BUILD:             bin\Release-old\net8.0-windows\PBStealth.exe"

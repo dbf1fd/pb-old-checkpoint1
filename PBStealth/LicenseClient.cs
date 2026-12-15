@@ -44,7 +44,13 @@ internal static class LicenseClient
         try
         {
             using var http = new HttpClient { Timeout = TimeSpan.FromMilliseconds(timeoutMs) };
-            var body = JsonSerializer.Serialize(new { key, hwid = Hwid() });
+            /* dictionary, not an anonymous type: Obfuscar renames anonymous-type
+               members and System.Text.Json then fails to build its contract */
+            var body = JsonSerializer.Serialize(new Dictionary<string, string>
+            {
+                ["key"] = key,
+                ["hwid"] = Hwid()
+            });
             using var content = new StringContent(body, Encoding.UTF8, "application/json");
             using var resp = http.PostAsync(server.TrimEnd('/') + "/api/v1/activate", content).GetAwaiter().GetResult();
             string text = resp.Content.ReadAsStringAsync().GetAwaiter().GetResult();
@@ -86,19 +92,44 @@ internal static class LicenseClient
         }
     }
 
+    /// <summary>Periodic keep-alive WITHOUT logging activate_ok to Discord:
+    /// the old path re-called /activate every 5 minutes, which logged a fresh
+    /// Discord message each time. Returns true only on an explicit ok.</summary>
+    public static bool Heartbeat(string server, string key, int timeoutMs = 6000)
+    {
+        if (string.IsNullOrWhiteSpace(server)) server = DefaultServer;
+        try
+        {
+            using var http = new HttpClient { Timeout = TimeSpan.FromMilliseconds(timeoutMs) };
+            var body = JsonSerializer.Serialize(new Dictionary<string, string>
+            {
+                ["key"] = key?.Trim() ?? "",
+                ["hwid"] = Hwid()
+            });
+            using var content = new StringContent(body, Encoding.UTF8, "application/json");
+            using var resp = http.PostAsync(server.TrimEnd('/') + "/api/v1/heartbeat", content).GetAwaiter().GetResult();
+            string text = resp.Content.ReadAsStringAsync().GetAwaiter().GetResult();
+            using var doc = JsonDocument.Parse(text);
+            return doc.RootElement.ValueKind == JsonValueKind.Object
+                && doc.RootElement.TryGetProperty("ok", out var okEl)
+                && okEl.ValueKind == JsonValueKind.True;
+        }
+        catch { return false; }
+    }
+
     /// <summary>Tell the maintainer that the guard bundle changed (gate refused play).
     /// Server-side this lands in the audit log and fans out to Discord.</summary>
     public static void ReportGuard(string server, string key, string guardFile, string sha256, int timeoutMs = 5000)
     {
         if (string.IsNullOrWhiteSpace(server)) server = DefaultServer;
         using var http = new HttpClient { Timeout = TimeSpan.FromMilliseconds(timeoutMs) };
-        var body = JsonSerializer.Serialize(new
+        var body = JsonSerializer.Serialize(new Dictionary<string, string>
         {
-            key = key ?? "",
-            hwid = Hwid(),
-            app_version = Program.Version,
-            guard_file = guardFile,
-            guard_sha256 = sha256
+            ["key"] = key ?? "",
+            ["hwid"] = Hwid(),
+            ["app_version"] = Program.Version,
+            ["guard_file"] = guardFile,
+            ["guard_sha256"] = sha256
         });
         using var content = new StringContent(body, Encoding.UTF8, "application/json");
         using var resp = http.PostAsync(server.TrimEnd('/') + "/api/v1/guard-report", content).GetAwaiter().GetResult();

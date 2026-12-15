@@ -3,6 +3,27 @@
 Audited by: read-only static analysis of the guard + read-only CDP snapshot of the
 live tab (port 9222). No navigation, no reload, no page writes, no toggles.
 
+> **Status update — 2026-12-15 (v0.8.5, see `PBStealth/README.md`):** this audit
+> is the historical evidence base for `pb-guard-CUv-jBdl.js`; several implementation
+> references are now superseded:
+> - `MobileSpoof.cs` was removed from the source tree. The current mobile bypass
+>   lives in `Probe.MobileSpoofJs` (document-start JS): instance-only
+>   `navigator`/`matchMedia` spoof, clears game `pb.room.pcInput.v2`, and marks
+>   per-event keydown `keyCode=229` so `physicalInput`/`roomInputDevice` ignore
+>   physical keyboard; no window globals, no prototype/native patch, no HTTP UA
+>   header override. `Emulation.setTouchEmulationEnabled` adds touch points.
+> - Current `GuardPatcher` does **not** rewrite `_x` (`KillSelfReport` is gone);
+>   it only forces the host flag (attest-neutral), adds `__pb.*` to the allowlist,
+>   and strips `debugger;` (`xe`, not listed in `pb.attest`). Row 16's
+>   "KillSelfReport rewrites `_x`" describes an older attempt, not v0.8.5.
+> - Recoil/spread features now exist (`Probe.AssistJs`): instance-only shadows of
+>   `syncCamera`/`aimRay`/`kick`/`updateCrosshair`/`player.addRecoil`, leaving
+>   `recV`/`onRecoil` natural so the `recoil-tamper` feed is unchanged. Row 7's
+>   "do not add no-recoil" note is retained only as an explanation of the check.
+> - Game device telemetry (`9003`/`9030`/`9096`) and the mobile detection modules
+>   (`touchDevice`, `qualityTier`, `roomInputDevice`, `physicalInput`,
+>   `testBots`) are documented in `PBStealth/README.md`.
+
 ## Scope and evidence base
 
 | Item | Value |

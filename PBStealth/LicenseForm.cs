@@ -302,7 +302,10 @@ public sealed class LicenseForm : Form
         _tilesList.Add(manual);
 
         LayoutTiles();
-        SelectTile(_tilesList[0]);
+        BrowserTile pick = _tilesList.FirstOrDefault(t =>
+            !string.IsNullOrEmpty(t.BrowserPath) &&
+            string.Equals(t.BrowserPath, Program.BrowserPath, StringComparison.OrdinalIgnoreCase));
+        SelectTile(pick ?? _tilesList[0]);
         _browserInfo.Text = _browsers.Count == 0
             ? I18n.L("ไม่พบเบราว์เซอร์ — กดเลือกเอง", "None found — use Browse…")
             : I18n.L("เจอ " + _browsers.Count + " เบราว์เซอร์ในเครื่องนี้", _browsers.Count + " browser(s) found");
@@ -463,6 +466,7 @@ public sealed class LicenseForm : Form
         {
             Program.LicenseKey = key;
             Program.LicenseStatus = $"active · {r.Plan} · ถึง {r.ExpiresLocal:yyyy-MM-dd HH:mm}";
+            Program.NoteLicenseOk(Program.LicenseStatus);
             Program.FeaturesLocked = false;
             Program.SaveConfig();
             Program.Log("license gate: activated (" + Program.LicenseStatus + ")");

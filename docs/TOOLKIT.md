@@ -52,20 +52,29 @@ diagnosis loop) — จัดระเบียบให้เรียกใช
 
 ---
 
-## 3. สถาปัตยกรรมปัจจุบัน (หลังถอด mobile bypass)
+## 3. สถาปัตยกรรมปัจจุบัน (v0.8.5 — mobile bypass กลับมาแล้ว)
+
+> อัปเดต 2026-12-15: release ลูกค้าปัจจุบันคือ `YORUR5R5 Pc v0.8.5` (legacy
+> default + single-file obfuscated) — ดูรายละเอียดรวมที่ `PBStealth/README.md`.
+> Mobile bypass เปิดได้จาก DISPLAY → MOBILE BYPASS (`mobileBypass`) หรือ `--mobile`;
+> ใช้ document-start `Probe.MobileSpoofJs` (navigator/matchMedia spoof, clear
+> `pb.room.pcInput.v2`, keydown `keyCode=229`) + `Emulation.setTouchEmulationEnabled`
+> โดยไม่แก้ไฟล์เกมและไม่แตะ prototype/native/window global.
 
 ```
 license gate (LicenseForm)
   ├─ คีย์ → ยืนยันกับ worker
-  └─ เลือกเบราว์เซอร์ (icon tile, registry App Paths + path list)
+  └─ เลือกเบราว์เซอร์ (icon tile, registry App Paths + path list; จำตัวล่าสุด)
 
-Program / Bootstrap
-  ├─ launch browser (--remote-debugging-port) → attach CDP
+Program (legacy default) / Bootstrap (--stealth)
+  ├─ launch browser (port 9222; ถ้าชน auto เลื่อน 9223+) → attach CDP
+  ├─ (mobile) Page.enable + addScriptToEvaluateOnNewDocument(MobileSpoofJs)
+  │           + Emulation.setTouchEmulationEnabled
   ├─ Fetch interception (*pb-guard-*.js*)
   │    ├─ GuardGate.Matches(file, sha256)     ← pin ใน GuardGate.cs
   │    │     └─ ไม่ตรง → บล็อก + report worker + NoticeForm + ปิดเบราเซอร์
   │    └─ GuardPatcher.PatchGuard             ← allowlist + host flag + strip debugger
-  └─ ProbeLoop → Probe.AimJs / ItemBoostJs / overlay
+  └─ ProbeLoop → Probe.Js / AimJs / ItemBoostJs / AssistJs (recoil/spread) / overlay
 ```
 
 อัปเดต pin เมื่อ guard เปลี่ยน: `node scripts/pin-guard.mjs` แล้ว `scripts\release.ps1`

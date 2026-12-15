@@ -5,14 +5,25 @@ import android.content.pm.ApplicationInfo
 import android.content.pm.PackageManager
 import android.content.pm.Signature
 import android.os.Build
+import android.os.Debug
+import java.io.File
 import java.security.MessageDigest
 
-/* Local APK tamper check: the running package must be signed by the release key
-   (or the debug key in a debug build) and must not have android:debuggable set in
-   a release build. A modified/repacked APK has to be re-signed with another key. */
+/* Local APK tamper / environment check. Release builds must be signed by the
+   release key, must not be debuggable, must not be under a debugger, and must
+   not expose common root / Frida / emulator indicators. A modified or repacked
+   APK has to be re-signed with another key and still has to bypass these
+   checks. All signals are client-side speed bumps; the server remains the
+   authority for license entitlement. */
 object Integrity {
     private const val RELEASE_CERT_SHA256 = "f1a65087f68ca03ef376a336fca9afb59602cad57bc3b0b48a5df45b58fc8b12"
     private const val DEBUG_CERT_SHA256 = "5a35e44bebe5f1ae6da75d9fa7d9cec5b80980efbf36d2218fa6f550c2f87644"
+
+    private val SU_PATHS = arrayOf(
+        "/system/bin/su", "/system/xbin/su", "/sbin/su", "/su/bin/su",
+        "/data/adb/magisk", "/sbin/.magisk", "/data/adb/modules",
+        "/system/app/Superuser.apk", "/system/xbin/daemonsu"
+    )
 
     private fun hex(b: ByteArray): String {
         val out = StringBuilder(b.size * 2)
@@ -34,10 +45,7 @@ object Integrity {
         } catch (_: Throwable) { null }
     }
 
-    fun ok(ctx: Context): Boolean {
-        if (!BuildConfig.DEBUG) {
-            if ((ctx.applicationInfo.flags and ApplicationInfo.FLAG_DEBUGGABLE) != 0) return false
-        }
+    private fun certOk(ctx: Context): Boolean {
         val sigs = certs(ctx) ?: return false
         if (sigs.isEmpty()) return false
         val md = MessageDigest.getInstance("SHA-256")
@@ -47,5 +55,85 @@ object Integrity {
             if (BuildConfig.DEBUG && h == DEBUG_CERT_SHA256) return true
         }
         return false
+    }
+
+    private fun debuggerAttached(): Boolean {
+        try {
+            if (Debug.isDebuggerConnected() || Debug.waitingForDebugger()) return true
+        } catch (_: Throwable) {}
+        return try {
+            val f = File("/proc/self/status")
+            if (!f.canRead()) return false
+            for (line in f.readLines()) {
+                if (line.startsWith("TracerPid:")) {
+                    return (line.substringAfter(':').trim().toIntOrNull() ?: 0) > 0
+                }
+            }
+            false
+        } catch (_: Throwable) { false }
+    }
+
+    private fun fridaIndicators(): Boolean {
+        try {
+            val maps = File("/proc/self/maps")
+            if (maps.canRead()) {
+                for (line in maps.readLines()) {
+                    val lower = line.lowercase()
+                    if (lower.contains("frida") || lower.contains("gum-js-loop") ||
+                        lower.contains("libgadget") || lower.contains("linjector")) return true
+                }
+            }
+        } catch (_: Throwable) {}
+        try {
+            val task = File("/proc/self/task")
+            val dirs = task.listFiles()
+            if (dirs != null) {
+                for (d in dirs) {
+                    val comm = File(d, "comm")
+                    if (!comm.canRead()) continue
+                    val name = comm.readText().trim().lowercase()
+                    if (name.contains("frida") || name.contains("gum-js-loop") ||
+                        name.contains("pool-frida")) return true
+                }
+            }
+        } catch (_: Throwable) {}
+        return false
+    }
+
+    private fun rootIndicators(): Boolean {
+        for (p in SU_PATHS) {
+            try { if (File(p).exists()) return true } catch (_: Throwable) {}
+        }
+        return false
+    }
+
+    private fun emulatorIndicators(): Boolean {
+        val fp = Build.FINGERPRINT ?: ""
+        val model = Build.MODEL ?: ""
+        val brand = Build.BRAND ?: ""
+        val device = Build.DEVICE ?: ""
+        val product = Build.PRODUCT ?: ""
+        val hardware = Build.HARDWARE ?: ""
+        val manufacturer = Build.MANUFACTURER ?: ""
+        return fp.startsWith("generic") || fp.startsWith("unknown") ||
+            model.contains("google_sdk") || model.contains("Emulator") ||
+            model.contains("Android SDK built for") ||
+            manufacturer.contains("Genymotion") ||
+            (brand.startsWith("generic") && device.startsWith("generic")) ||
+            product == "google_sdk" || product.contains("sdk_gphone") ||
+            product.contains("sdk_phone") ||
+            hardware.contains("goldfish") || hardware.contains("ranchu") ||
+            Build.BOARD.contains("goldfish")
+    }
+
+    fun ok(ctx: Context): Boolean {
+        if (!BuildConfig.DEBUG) {
+            if ((ctx.applicationInfo.flags and ApplicationInfo.FLAG_DEBUGGABLE) != 0) return false
+            if (debuggerAttached()) return false
+            if (fridaIndicators()) return false
+            if (rootIndicators()) return false
+            if (emulatorIndicators()) return false
+        }
+        return certOk(ctx)
     }
 }

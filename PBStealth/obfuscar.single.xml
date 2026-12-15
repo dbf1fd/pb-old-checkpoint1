@@ -1,0 +1,13 @@
+﻿<?xml version="1.0"?>
+<Obfuscator>
+  <Var name="InPath" value="bin\Release\net8.0-windows\win-x64" />
+  <Var name="OutPath" value="bin\single-obf" />
+  <Var name="ExtraFrameworkFolders" value="C:\Program Files\dotnet\packs\Microsoft.WindowsDesktop.App.Ref\8.0.33\ref\net8.0;C:\Program Files\dotnet\packs\Microsoft.NETCore.App.Ref\8.0.33\ref\net8.0" />
+  <Var name="HideStrings" value="true" />
+  <Var name="KeepPublicApi" value="true" />
+  <Var name="RenameProperties" value="false" />
+  <Var name="RenameEvents" value="false" />
+  <Var name="RenameFields" value="true" />
+    <!-- STJ reflects over these; renaming their ctor parameters breaks serialization -->
+  <Module file="$(InPath)\PBStealth.dll" />
+</Obfuscator>

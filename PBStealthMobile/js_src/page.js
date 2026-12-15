@@ -34,7 +34,11 @@
     aimVisibleOnly: true,       // don't lock through walls (skip networkVisible=false)
     aimExclude: [],             // bone indices never auto-locked
     aimHold: "always",          // "always" | "fire" | "key"
-    aimKey: "", aimHeld: false  // "key" mode: app forwards physical-key hold state via aimHeld
+    aimKey: "", aimHeld: false, // "key" mode: app forwards physical-key hold state via aimHeld
+    fastReloadOn: false, fastReloadLevel: 40,
+    fastSwapOn: false, fastSwapLevel: 60,
+    noRecoilOn: false, noRecoilLevel: 100,
+    noSpreadOn: false, noSpreadLevel: 100
   };
   window.addEventListener("message", (e) => {
     if (e.source !== window || !e.data || !e.data.__pb_cfg) return;
@@ -43,6 +47,97 @@
 
   // 2. one-shot prototype hook on pb.attest to capture live instances, then self-restore
   let zmInst = null, jbInst = null, zmHooked = false, jbHooked = false;
+  let wsInst = null, wsHooked = false;
+  const assist = { ws: null, st: null, jb: null };
+  const clampPct = (v) => { const n = Number(v); return isFinite(n) ? Math.max(0, Math.min(100, n)) : 0; };
+  const recoilKeep = () => CFG.noRecoilOn ? 1 - clampPct(CFG.noRecoilLevel) / 100 : 1;
+  const spreadKeep = () => CFG.noSpreadOn ? 1 - clampPct(CFG.noSpreadLevel) / 100 : 1;
+  const fastRelKeep = () => CFG.fastReloadOn ? 1 - Math.min(90, clampPct(CFG.fastReloadLevel)) / 100 : 1;
+  const fastSwapKeep = () => CFG.fastSwapOn ? 1 - Math.min(90, clampPct(CFG.fastSwapLevel)) / 100 : 1;
+  const fnum = (v, d) => (typeof v === "number" && isFinite(v) ? v : d);
+  function scaleSpreadFields(o, k) {
+    if (!(k < 1)) return;
+    const keys = ["xhCur", "xhStart", "xhPrev", "spreadNow"];
+    for (let i = 0; i < keys.length; i++) {
+      const key = keys[i], v = o[key];
+      if (typeof v === "number" && v > 0) o[key] = v * k;
+    }
+    if (typeof o.xhTarget === "number" && o.xhTarget > 0) o.xhTarget *= k;
+  }
+  function installAssist() {
+    if (!wsInst) return;
+    if (assist.ws !== wsInst) {
+      assist.ws = wsInst;
+      const st = { ws: wsInst };
+      assist.st = st;
+      if (typeof wsInst.syncCamera === "function") {
+        const orig = wsInst.syncCamera; st.origSync = orig;
+        wsInst.syncCamera = function (t, e, sc) {
+          const k = recoilKeep();
+          const ee = fnum(e === undefined ? this.recoilPitch : e, 0) * k;
+          const ss = fnum(sc === undefined ? this.recoilYaw : sc, 0) * k;
+          return orig.call(this, t, ee, ss);
+        };
+      }
+      if (typeof wsInst.aimRay === "function") {
+        const orig = wsInst.aimRay; st.origAim = orig;
+        wsInst.aimRay = function () {
+          const k = recoilKeep();
+          if (!(k < 1)) return orig.call(this);
+          const rv = this.recV, rp = this.recoilPitch;
+          try {
+            if (typeof rv === "number") this.recV = rv * k;
+            if (typeof rp === "number") this.recoilPitch = rp * k;
+            return orig.call(this);
+          } finally { this.recV = rv; this.recoilPitch = rp; }
+        };
+      }
+      if (typeof wsInst.kick === "function") {
+        const orig = wsInst.kick; st.origKick = orig;
+        wsInst.kick = function () {
+          const res = orig.apply(this, arguments);
+          const k = spreadKeep();
+          if (k < 1) scaleSpreadFields(this, k);
+          return res;
+        };
+      }
+      if (typeof wsInst.updateCrosshair === "function") {
+        const orig = wsInst.updateCrosshair; st.origXh = orig;
+        wsInst.updateCrosshair = function () {
+          const res = orig.apply(this, arguments);
+          const k = spreadKeep();
+          if (k < 1) scaleSpreadFields(this, k);
+          return res;
+        };
+      }
+      if (typeof wsInst.reloadTimeOf === "function") {
+        const orig = wsInst.reloadTimeOf; st.origReload = orig;
+        wsInst.reloadTimeOf = function (def) {
+          const base = orig.apply(this, arguments);
+          const k = fastRelKeep();
+          return typeof base === "number" && k < 1 ? base * Math.max(0.1, k) : base;
+        };
+      }
+      if (typeof wsInst.changeTimeOf === "function") {
+        const orig = wsInst.changeTimeOf; st.origChange = orig;
+        wsInst.changeTimeOf = function (def) {
+          const base = orig.apply(this, arguments);
+          const k = fastSwapKeep();
+          return typeof base === "number" && k < 1 ? base * Math.max(0.1, k) : base;
+        };
+      }
+    }
+    if (jbInst && assist.jb !== jbInst) {
+      assist.jb = jbInst;
+      if (typeof jbInst.addRecoil === "function") {
+        const orig = jbInst.addRecoil;
+        jbInst.addRecoil = function (t, e) {
+          const k = recoilKeep();
+          return orig.call(this, fnum(t, 0) * k, fnum(e, 0) * k);
+        };
+      }
+    }
+  }
   const boneCache = new WeakMap(), rootUpdateTimes = new WeakMap();
   const BONE_NAMES = ["Head","Spine3","Pelvis","Neck","Spine2","L_UpperArm","L_Forearm","L_Hand","R_UpperArm","R_Forearm","R_Hand","L_Thigh","L_Calf","L_Foot","R_Thigh","R_Calf","R_Foot"];
   function tryHookProtos() {
@@ -63,9 +158,14 @@
             jbHooked = true; const oc = p.updateCamera;
             p.updateCamera = function () { jbInst = this; p.updateCamera = oc; return oc.apply(this, arguments); };
           }
+          if (!wsHooked && typeof p.aimRay === "function" && typeof p.syncCamera === "function" && typeof p.kick === "function") {
+            const cap = typeof p.update === "function" ? "update" : "syncCamera";
+            wsHooked = true; const ow = p[cap];
+            p[cap] = function () { wsInst = this; p[cap] = ow; try { installAssist(); } catch (_) {} return ow.apply(this, arguments); };
+          }
         }
       }
-      return zmHooked && jbHooked;
+      return zmHooked && jbHooked && wsHooked;
     } catch (_) { return false; }
   }
   const protoTimer = setInterval(() => { if (tryHookProtos()) clearInterval(protoTimer); }, 250);
@@ -259,6 +359,7 @@
     if (!zmInst || !jbInst) { setTimeout(tick, 250); return; }
     requestAnimationFrame(tick);
     try {
+      try { installAssist(); } catch (_) {}
       const now = performance.now();
       // Aim runs every rAF; the ESP frame is built/sent at ~30 Hz (halves bridge + overlay cost).
       const sendDue = now - lastSend >= 33;

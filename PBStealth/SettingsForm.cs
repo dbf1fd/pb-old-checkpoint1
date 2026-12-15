@@ -28,6 +28,9 @@ public sealed class SettingsForm : Form
     CheckBox[] _blockChecks;
     Button _bind;
     bool _capturing;
+    /* the click that ends a mouse-button capture fires the bind button's own
+       Click (mouse-up lands on it), which would re-enter capture mode */
+    bool _justCapturedMouse;
 
     // ---- DISPLAY ----
     ComboBox _browserCombo;
@@ -84,12 +87,31 @@ public sealed class SettingsForm : Form
 
         KeyPreview = true;
         KeyDown += (_, e) => CaptureKey(e.KeyValue);
-        MouseDown += (_, e) =>
+        /* WinForms events do NOT bubble: with the cursor over the bind button the
+           form never sees MouseDown/MouseUp, so form-level capture missed every
+           click. Bind on mouse-UP through the global mouse hook instead — it
+           fires wherever the click lands, over child controls or elsewhere. */
+        _captureTimer = new System.Windows.Forms.Timer { Interval = 30 };
+        _captureTimer.Tick += (_, _) =>
         {
-            if (e.Button == MouseButtons.XButton1) CaptureKey(0x05);
-            else if (e.Button == MouseButtons.XButton2) CaptureKey(0x06);
+            if (!_capturing) { _captureTimer.Stop(); return; }
+            for (int i = 0; i < _captureVks.Length; i++)
+            {
+                bool down = MouseWatch.IsDown(i);
+                if (down) { _wasDown[i] = true; continue; }
+                if (_wasDown[i])          /* pressed then released -> that's the bind */
+                {
+                    _wasDown[i] = false;
+                    CaptureKey(_captureVks[i]);
+                    return;
+                }
+            }
         };
     }
+
+    static readonly int[] _captureVks = { 0x01, 0x02, 0x04, 0x05, 0x06 };
+    readonly bool[] _wasDown = new bool[5];
+    System.Windows.Forms.Timer _captureTimer;
 
     void SelectPage(int i)
     {
@@ -290,6 +312,19 @@ public sealed class SettingsForm : Form
                 "Insert / F8  settings window\nF7  overlay on/off\nF9  aim on/off\nF10  panic hide\nEnd  quit"), 14, 292);
         hint.ForeColor = TextDim;
         page.Controls.Add(hint);
+
+        Section(page, I18n.L("ปลอมเป็นมือถือ", "MOBILE BYPASS"), 14, 392);
+        Toggle(I18n.L("เปิด Bypass Mobile (สลับแล้วเกมโหลดหน้าใหม่เอง)", "Enable mobile bypass (auto reloads game page)"), 14, 420, Program.MobileBypass, v =>
+        {
+            Program.SetMobileBypass(v);
+        }, page);
+        var mNote = Lbl(I18n.L(
+            "spoof device=2 + ซ่อนสัญญาณเมาส์/คีย์บอร์ดจาก detector; สลับแล้วเกมจะโหลดหน้าใหม่ให้อัตโนมัติ ไม่ต้องปิดโปรแกรม",
+            "Spoofs device=2 and hides mouse/keyboard from the physical-input detector; toggling reloads the game page automatically — no app restart."),
+            14, 456);
+        mNote.ForeColor = TextDim;
+        mNote.Width = 470; mNote.Height = 44;
+        page.Controls.Add(mNote);
     }
 
     /// <summary>TURBO page — fast reload/swap switches + the mobile bypass.</summary>
@@ -321,6 +356,39 @@ public sealed class SettingsForm : Form
         var swp = new Slider(I18n.L("ระดับสลับอาวุธ", "Swap level"), 0, 90,
             (int)Math.Round(BuiltinEsp.ItemSwap * 100f), 14, 158, 470,
             v => { BuiltinEsp.ItemSwap = v / 100f; Program.SaveConfig(); }, v => v + "%", page);
+
+        Section(page, I18n.L("แรงดีด / กระสุนตรง", "RECOIL / SPREAD"), 14, 212);
+        var recOn = new ToggleSwitch
+        {
+            Left = 14, Top = 240, Width = 470, Height = 28,
+            Text = I18n.L("เปิดลดแรงดีด (No Recoil)", "No recoil"),
+            On = BuiltinEsp.NoRecoilOn
+        };
+        recOn.Changed += v => { BuiltinEsp.NoRecoilOn = v; Program.SaveConfig(); };
+        page.Controls.Add(recOn);
+        var recLvl = new Slider(I18n.L("ระดับลดแรงดีด", "Recoil level"), 0, 100,
+            (int)Math.Round(BuiltinEsp.NoRecoilLevel * 100f), 14, 272, 470,
+            v => { BuiltinEsp.NoRecoilLevel = v / 100f; Program.SaveConfig(); }, v => v + "%", page);
+
+        var sprOn = new ToggleSwitch
+        {
+            Left = 14, Top = 322, Width = 470, Height = 28,
+            Text = I18n.L("เปิดกระสุนตรง (No Spread)", "No spread"),
+            On = BuiltinEsp.NoSpreadOn
+        };
+        sprOn.Changed += v => { BuiltinEsp.NoSpreadOn = v; Program.SaveConfig(); };
+        page.Controls.Add(sprOn);
+        var sprLvl = new Slider(I18n.L("ระดับลดการกระจาย", "Spread level"), 0, 100,
+            (int)Math.Round(BuiltinEsp.NoSpreadLevel * 100f), 14, 354, 470,
+            v => { BuiltinEsp.NoSpreadLevel = v / 100f; Program.SaveConfig(); }, v => v + "%", page);
+
+        var assistNote = Lbl(I18n.L(
+            "แก้เฉพาะ instance ของอาวุธ/ผู้เล่น — ไม่แตะ prototype, ค่าคงที่, native หรือไฟล์เกม; guard ยังได้รับค่า recoil ตามปกติ",
+            "Instance-level shadows only — prototype, constants, natives and game files untouched; the guard recoil feed stays natural."),
+            14, 404);
+        assistNote.ForeColor = TextDim;
+        assistNote.Width = 470; assistNote.Height = 60;
+        page.Controls.Add(assistNote);
     }
 
     void BuildToolsPage()
@@ -492,7 +560,11 @@ public sealed class SettingsForm : Form
     void StartCapture()
     {
         if (!BuiltinEsp.AimHold) return;
+        if (_justCapturedMouse) { _justCapturedMouse = false; return; }
         _capturing = true;
+        MouseWatch.Start();
+        for (int i = 0; i < _wasDown.Length; i++) _wasDown[i] = false;   // ignore presses before capture
+        _captureTimer.Start();
         _bind.Text = "Press a key...";
         _bind.Focus();
     }
@@ -501,6 +573,7 @@ public sealed class SettingsForm : Form
     {
         if (!_capturing) return;
         _capturing = false;
+        _captureTimer.Stop();
         _bind.Text = "Key: " + Program.KeyLabel(BuiltinEsp.AimHoldKey);
     }
 
@@ -508,8 +581,10 @@ public sealed class SettingsForm : Form
     {
         if (!_capturing) return;
         string name = Program.KeyNameFromVk(vk);
+        _justCapturedMouse = vk >= 0x01 && vk <= 0x06;   /* mouse-up re-fires the button's Click */
         BuiltinEsp.AimHoldKey = name;
         _capturing = false;
+        _captureTimer.Stop();
         _bind.Text = "Key: " + Program.KeyLabel(name);
     }
 

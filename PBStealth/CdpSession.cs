@@ -82,7 +82,7 @@ internal sealed class CdpSession : IDisposable
         var tcs = new TaskCompletionSource<JsonElement>(TaskCreationOptions.RunContinuationsAsynchronously);
         _pending[id] = tcs;
 
-        string payload = JsonSerializer.Serialize(new Dictionary<string, object>
+        string payload = JsonWrite.Value(new Dictionary<string, object>
         {
             ["id"] = id,
             ["method"] = method,

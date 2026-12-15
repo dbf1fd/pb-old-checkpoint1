@@ -30,6 +30,7 @@ import androidx.webkit.WebViewCompat
 import androidx.webkit.WebViewFeature
 import org.json.JSONArray
 import org.json.JSONObject
+import java.security.MessageDigest
 
 /* WebView (Android System WebView / Chromium) port: game loads in the system WebView,
    a document-start script (assets/webview.js = bridge + page.js) is injected into the
@@ -42,14 +43,32 @@ class MainActivity : Activity() {
     private var panelScroll: android.widget.ScrollView? = null
     private var dX = 0f; private var dY = 0f
     private val ui = Handler(Looper.getMainLooper())
+    private val securityWatch = object : Runnable {
+        override fun run() {
+            if (!Integrity.ok(this@MainActivity)) { blockGame(); return }
+            ui.postDelayed(this, 15000L)
+        }
+    }
 
     override fun onCreate(b: Bundle?) {
         super.onCreate(b)
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         // hide the status bar via the window flag only.
         window.addFlags(WindowManager.LayoutParams.FLAG_FULLSCREEN)
+        // WebView CDP remote debugging: only in debug builds, never in customer APKs.
+        WebView.setWebContentsDebuggingEnabled(BuildConfig.DEBUG)
         if (!Integrity.ok(this)) { showBlocked(); return }
         gate()
+        ui.postDelayed(securityWatch, 15000L)
+    }
+
+    private fun blockGame() {
+        try {
+            webView?.let { wv -> wv.stopLoading(); wv.loadUrl("about:blank"); wv.destroy() }
+        } catch (_: Throwable) {}
+        webView = null
+        try { overlay?.update("") } catch (_: Throwable) {}
+        showBlocked()
     }
 
     private fun showBlocked() {
@@ -126,6 +145,11 @@ class MainActivity : Activity() {
         "showFov" to "แสดงวง FOV|Show FOV circle", "noWall" to "ไม่ล็อกทะลุกำแพง|No wall-lock",
         "excl" to "ยกเว้นกระดูก (โหมด auto)|Exclude bones (auto)", "license" to "License|License",
         "language" to "ภาษา|Language", "unlimited" to "ไม่หมดอายุ|no expiry", "notlic" to "ยังไม่ activate|not activated",
+        "turbo" to "TURBO|TURBO",
+        "fastReload" to "เปิดรีโหลดกระสุนเร็ว|Fast ammo reload", "fastReloadLvl" to "ระดับรีโหลด|Reload level",
+        "fastSwap" to "เปิดสลับอาวุธเร็ว|Fast weapon swap", "fastSwapLvl" to "ระดับสลับอาวุธ|Swap level",
+        "noRecoil" to "ไร้แรงดีด (No Recoil)|No recoil", "noRecoilLvl" to "ระดับลดแรงดีด|Recoil level",
+        "noSpread" to "กระสุนตรง (No Spread)|No spread", "noSpreadLvl" to "ระดับลดการกระจาย|Spread level",
         "ok" to "ตกลง|OK", "close" to "ปิด|Close",
     )
     private fun tr(k: String): String {
@@ -202,7 +226,14 @@ class MainActivity : Activity() {
                 Toast.makeText(this, "WebView too old - update Android System WebView", Toast.LENGTH_LONG).show()
                 return
             }
-            val script = assets.open("webview.js").bufferedReader().use { it.readText() }
+            val scriptBytes = assets.open("webview.js").use { it.readBytes() }
+            val scriptHash = MessageDigest.getInstance("SHA-256").digest(scriptBytes)
+                .joinToString("") { "%02x".format(it) }
+            if (BuildConfig.WEBVIEW_JS_SHA256.isNotEmpty() && scriptHash != BuildConfig.WEBVIEW_JS_SHA256) {
+                showBlocked()
+                return
+            }
+            val script = String(scriptBytes, Charsets.UTF_8)
             // PB_BRIDGE message listener must be installed before loadUrl; the JS object is
             // injected into the page at document start (same origin rule), before game scripts.
             WebViewCompat.addWebMessageListener(wv, "PB_BRIDGE", origin, object : WebViewCompat.WebMessageListener {
@@ -477,6 +508,21 @@ class MainActivity : Activity() {
         exRow.addView(exInner); ebox.addView(exRow, LinearLayout.LayoutParams(-1, -2).also { it.topMargin = dp(4) })
         aim.addView(ebox, LinearLayout.LayoutParams(-1, -2).also { it.topMargin = dp(4) })
         exclBox = ebox
+
+        // ---- TURBO / RECOIL / SPREAD card ----
+        val turbo = card(tr("turbo"))
+        check(turbo, "fastReloadOn", tr("fastReload"), false, { sendCfg() })
+        slider(turbo, tr("fastReloadLvl"), 90, 0, prefs.getInt("fastReloadLevel", 40),
+            { prefs.edit().putInt("fastReloadLevel", it).apply() }, { sendCfg() }, fmt = { "$it%" })
+        check(turbo, "fastSwapOn", tr("fastSwap"), false, { sendCfg() })
+        slider(turbo, tr("fastSwapLvl"), 90, 0, prefs.getInt("fastSwapLevel", 60),
+            { prefs.edit().putInt("fastSwapLevel", it).apply() }, { sendCfg() }, fmt = { "$it%" })
+        check(turbo, "noRecoilOn", tr("noRecoil"), false, { sendCfg() })
+        slider(turbo, tr("noRecoilLvl"), 100, 0, prefs.getInt("noRecoilLevel", 100),
+            { prefs.edit().putInt("noRecoilLevel", it).apply() }, { sendCfg() }, fmt = { "$it%" })
+        check(turbo, "noSpreadOn", tr("noSpread"), false, { sendCfg() })
+        slider(turbo, tr("noSpreadLvl"), 100, 0, prefs.getInt("noSpreadLevel", 100),
+            { prefs.edit().putInt("noSpreadLevel", it).apply() }, { sendCfg() }, fmt = { "$it%" })
         }
         render()
     }
@@ -522,7 +568,11 @@ class MainActivity : Activity() {
     private fun sendCfg() {
         val prefs = getSharedPreferences("pbs", MODE_PRIVATE)
         val cfg = JSONObject()
-        for (k in listOf("espOn", "box", "skeleton", "name", "hp", "aimOn")) cfg.put(k, prefs.getBoolean(k, k != "aimOn"))
+        for (k in listOf("espOn", "box", "skeleton", "name", "hp", "aimOn", "fastReloadOn", "fastSwapOn", "noRecoilOn", "noSpreadOn")) cfg.put(k, prefs.getBoolean(k, k == "espOn" || k == "box" || k == "skeleton" || k == "name" || k == "hp"))
+        cfg.put("fastReloadLevel", prefs.getInt("fastReloadLevel", 40))
+        cfg.put("fastSwapLevel", prefs.getInt("fastSwapLevel", 60))
+        cfg.put("noRecoilLevel", prefs.getInt("noRecoilLevel", 100))
+        cfg.put("noSpreadLevel", prefs.getInt("noSpreadLevel", 100))
         cfg.put("aimFovPx", prefs.getInt("aimFovPx", 240))
         cfg.put("aimSmooth", prefs.getInt("aimSmooth", 8))
         cfg.put("aimStrength", 1.0)  // gain UI removed; fixed at 1.0 (aim power driven by smoothness only)
@@ -554,6 +604,7 @@ class MainActivity : Activity() {
     }
 
     override fun onDestroy() {
+        ui.removeCallbacks(securityWatch)
         webView?.destroy(); webView = null; reply = null
         super.onDestroy()
     }

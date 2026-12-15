@@ -1,137 +1,89 @@
-# PBStealth — build report
+# PBStealth — build report (v0.8.6)
 
-Target: shootingpoint.xyz web client, guard build `pb-guard-DPmxlZ0S`
-(external-process tool; no content script, no DOM writes by our code).
+Current release: **YORUR5R5 Pc v0.8.6** (`Program.Version = "0.8.6"`,
+`PBStealth.csproj <Version>0.8.6</Version>`). Includes live mobile-bypass
+re-arm + automatic `Page.reload` when toggled (no app restart / re-activation). Full feature/architecture/build
+documentation is in `README.md`; this file records the current build facts and
+verification status.
 
 ## Artifacts
 
-- `bin\Release\net8.0-windows\PBStealth.exe` — main app
-- `bin\Release\net8.0-windows\plugins\ExamplePlugin.dll` — sample plugin
-- `plugins\Example\` — plugin source template
-- `PBStealth.log` — runtime log next to the exe
-
-## Design
-
-| Layer | Implementation | Page footprint |
+| artifact | path | notes |
 |---|---|---|
-| State | CDP `Runtime.evaluate` (no domain enable) | none |
-| Guard exposure | CDP `Fetch` rewrites host-flag const in the `pb-guard` response | network only |
-| Overlay | Win32 layered window + `UpdateLayeredWindow` | outside the DOM |
-| Input | `SendInput` | `isTrusted == true` |
-| Tools | DLL plugin host (`PBStealth.Api.IPlugin`) | none |
+| customer single-file | `dist\YORUR5R5 Pc v0.8.6.exe` | 64.7 MB, self-contained, obfuscated single-file |
+| single-file build output | `bin\Release-single\PBStealth.exe` | same SHA256 `4D1EE0CD91A6...DA53` |
+| protected folder build | `bin\Release-old-protected\PBStealth.exe` | + `PBStealth.dll`, deps/runtimeconfig/config, `pbs_overlay.dll` |
+| dev/test legacy build | `bin\Release-old\net8.0-windows\PBStealth.exe` | legacy default, .NET 8 runtime required |
+| bootstrap build (internal) | `bin\Release\net8.0-windows\PBStealth.exe` | default points to bootstrap; use `--legacy` for old pipeline |
+| log | `%LOCALAPPDATA%\PBStealth\PBStealth.log` | hidden |
+| config | `%LOCALAPPDATA%\PBStealth\config.json` | hidden |
 
-## Verified evidence
+Release pipeline: `powershell -File scripts\release.ps1` → `build-old.ps1` →
+`protect.ps1` (Obfuscar rename fields + HideStrings) → RID build →
+`protect-single.ps1` → single-file publish. Current sanity checks pass
+(`GuardGate` present in dev DLL, protected DLL differs, `BrowserLocator` absent
+from obfuscated single-file).
 
-1. Guard rewrite on the shipped guard:
-   ```
-   PBStealth.exe --selftest dump\site\bundle\pb-guard-DPmxlZ0S.js
-   OK: 45485 -> 45448 bytes, allowlist=True
-   allow: True
-   host : True
-   ```
-   Two const-only edits:
-   - `const o0=typeof location!==c(639)&&s0(location[c(314)])` -> `const o0=!0`
-   - `GLOBAL_ALLOW` regex `(?: |__cf.*|` -> `(?:__pb.*| |__cf.*|`
-   No function body changes, so the 9097 attest digest of every listed function
-   is unchanged.
+## Pipeline (customer = legacy default)
 
-1b. Live run (Brave debug port 9222, page reloaded through the fetch patch):
-   ```
-   cdp attached: https://shootingpoint.xyz/?page=match
-   fetch interception armed (pb-guard)
-   navigate -> https://shootingpoint.xyz/
-   guard patched: pb-guard-DPmxlZ0S.js 45485->45448 bytes (#1) allowlist:True
-   ```
-   In-page check afterwards: `navigator.webdriver=false`, no cdc/playwright
-   keys, `window.__pbAttest` present, `Symbol.for("pb.attest")` store count 78,
-   `__pb*` globals = `__pbAttest`, `__pbAssetSource` (both allowlisted).
+`LicenseForm` (key activation → browser picker) → `LegacyMain` →
+`LaunchBrowser` (free CDP port 9222/9223+, temp profile, about:blank) →
+`WaitForPort` → CDP `Fetch` guard intercept → optional mobile document-start
+spoof + touch emulation → navigate to game URL → `ProbeLoop` (ESP/aim/overlay,
+TURBO, recoil/spread) → optional plugins.
 
-2. CDP attach + navigate (Chrome 9222):
-   ```
-   cdp attached: about:blank
-   navigate -> about:blank
-   ```
+## Features included
 
-3. Plugin host:
-   ```
-   plugin loaded: ExampleOverlay (ExamplePlugin.dll)
-   [plugin] ExamplePlugin initialized
-   ```
+- ESP/aim overlay (layered OS window, `WDA_EXCLUDEFROMCAPTURE`), aim through
+  game `pb.player.addLook`, visible-only raycast, bones/blocked parts/FOV/lead.
+- TURBO fast reload/swap (instance-level `itemFx`, `reloadTimeOf`/`changeTimeOf`
+  shadows).
+- No recoil / no spread (`Probe.AssistJs`, every 400 ms): instance shadows of
+  `syncCamera`, `aimRay`, `kick`, `updateCrosshair`, `player.addRecoil`; `recV`
+  and `onRecoil` feed left natural for `recoil-tamper` compatibility.
+- Mobile bypass (DISPLAY toggle `mobileBypass` or `--mobile`/`--no-mobile`):
+  document-start `Probe.MobileSpoofJs` + CDP touch emulation; navigator/matchMedia
+  spoof, clears `pb.room.pcInput.v2`, sets keydown `keyCode=229` to keep the
+  physical-input detector from reporting `9030 reason=key`; HTTP UA header kept
+  desktop to avoid Cloudflare header/UA mismatch. No game files modified.
+- Browser picker lists Chromium-family browsers and preselects the saved one;
+  auto port avoids LDPlayer adb/other collisions.
+- Hardening: Obfuscar field rename + string hiding + single-file compressed
+  publish; server activation/heartbeat; `GuardGate` pin of
+  `pb-guard-CUv-jBdl.js` SHA256 `c11a72ce...d19bc`; guard patch is host-flag +
+  allowlist + `debugger;` strip (no `_x` body rewrite).
 
-4. Settings GUI (F8 / tray), verified live:
-   ```
-   MainWindowTitle : PBStealth Settings
-   ```
-   Panels: ESP (enable/box/hp/name/distance + enemy/team colors), Aim
-   (enable/gain/FOV/max distance), Overlay (draw + live status). Values apply
-   immediately; `config.json` is written on Save/Close/Exit.
+## Verification status
 
-## Why `window.__pb` exists
+- Compile: `build-old.ps1` and `scripts\release.ps1` succeeded, 0 warnings/errors
+  at release time.
+- Guard patch self-check and `GuardGate` sanity marker present in release build.
+- Recoil/spread JS: syntax checked and behavior verified with a mock weapon/player
+  test (recV preserved for guard feed, spread/camera/aim scaled, level update
+  without double-wrapping).
+- Mobile bypass spoof script: syntax checked; headless Chromium CDP test verified
+  spoofed env (`Android` UA, `Linux armv8l`, maxTouchPoints 5, coarse/no fine/no
+  hover, `ontouchstart`) and trusted keydown becoming `keyCode=229` while
+  preserving `code`/`key`.
+- Customer real-device/live test: user confirmed TURBO and mobile bypass work in
+  the live game; no customer files (game bundles/assets) were edited.
+- Not yet exhaustively verified: server-side `9003` fingerprint coherence
+  (desktop GPU/perf vs mobile UA), server-issued `lease.physical`, and future
+  guard/game chunk renames. Re-test after any game/guard update; update
+  `GuardGate` pin with `node scripts/pin-guard.mjs`.
 
-`main-CQN1FnzI.js` render setup:
-```js
-Ce && (window.__pb = U, window.__pbR = i)
-```
-`Ce` is the guard host flag (`D`/`o0`). GuardPatcher forces `o0 = !0` in the
-served module, so the game publishes its own world object. Our tool only reads
-it; it never writes page state.
+## Detection surface summary (current audited guard)
 
-## Detection surface (exe path)
+- Client guard checks: `patchedNatives`, `protoTamper`, `unknownGlobals`,
+  `toolTraces`, `input-synthetic` (inert), `const-tamper`, `recoil-tamper`
+  (sentinel dormant in pinned build), `extra-canvas`, `chams-material`,
+  `gl-depth`, `gl-hook`, `time-tamper`, `hp-tamper`, `speed-tamper`,
+  `automation`, `attest 9097/9098`.
+- Our pages: no DOM overlay, no canvas, no new window globals, no prototype/native
+  patches, no storage keys of our own; overlay is OS window; state stored in
+  non-enumerable own properties (`__pbs`) on weapon/player instances.
+- Residual risks: server telemetry `9003`/`9030`/`9096`, behavior statistics,
+  future guard bundling `ClientSentinel`/`GuardBeatTimer`, Cloudflare if HTTP UA
+  is ever overridden.
 
-| guard check | status | why |
-|---|---|---|
-| attest 9097 Prove | pass | guard source unmodified except one const |
-| guard-beat | pass | untouched, still sent by the game |
-| patchedNatives | pass | no prototype/global patched |
-| extra-canvas | pass | overlay is an OS window |
-| unknown-global | pass | no page globals created |
-| tool-traces | pass | no DOM ids / storage keys |
-| automation | pass | raw CDP; no `--enable-automation`, no webdriver |
-| input-synthetic | pass | `SendInput` is trusted |
-| debugger probe | pass | `Debugger` domain never enabled |
-| time/hp/speed/const | pass | no page mutation |
-| recoil-tamper | depends on use | do not zero vertical recoil 100% for 12+ auto shots |
-
-## Why it lines up with the game
-
-The shipped nametag renderer (`main-CQN1FnzI.js`, class `qb.place`) does exactly:
-```
-v.copy(actor.visualRoot.position); v.y += 1.9;
-v.project(camera);  screenX=(v.x*.5+.5)*innerWidth; screenY=(-v.y*.5+.5)*innerHeight
-```
-with `camera = pb.camera`. PBStealth uses the same camera, the same local
-position and the same viewport; the box top is the same point as the nametag
-anchor. Aim assist reuses the game's `player.addLook(deltaPitch, deltaYaw)`
-angle path, so it does not depend on pointer lock or pixel sensitivity.
-
-Screen origin: the overlay uses the browser's `Chrome_RenderWidgetHostHWND`
-client rect (`WindowMap`), because `window.screenX/Y` does not include the
-browser toolbar. Measured on the live window:
-```
-RWH 1910x992 origin=5,81      (windowed)
-page innerWidth/Height 1910x992, window.screenY = 1   -> old code was 80 px high
-RWH 1920x1079 origin=0,0      (F11)
-```
-`PBStealth.exe --windowtest 1920 1079` -> `ok=True ox=0 oy=0 sx=1 sy=1`.
-
-## Repro
-
-```powershell
-cd PB-old\PBStealth
-.\build.ps1
-.\build-plugin.ps1            # optional sample plugin
-.\bin\Release\net8.0-windows\PBStealth.exe
-```
-
-Hotkeys: Insert overlay, F9 aim, F10 panic, End quit.
-
-## Limits
-
-- Module-script interception assumes `Fetch.requestPaused` reports
-  `resourceType == "Script"` for the guard import (verified on this Chrome via
-  the smoke run's fetch arm; the live guard rewrite is not executed here).
-- If a future build moves the host flag into the decoder on both sides, the
-  third regex covers the `F(N) && G(location[F(M)])` shape; other shapes need
-  `GuardPatcher.FlagPatterns` updated.
-- The probe reads `pb.me`, `pb.player.camera`, `pb.actors()`/`pb.remotes`/
-  `pb.bots`. Renames require editing `Probe.Js`.
+See `README.md` for full config/CLI/detection details.

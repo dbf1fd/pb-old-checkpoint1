@@ -332,6 +332,13 @@ multiplies by `2 ** ((aimSensitivity - 50) / 25)` (default 50 → 1.0). Source:
   read by `app/build.gradle.kts` (`signingConfigs.release`).
 - Never `git add -A` in this repo (keys_out.json, `.wrangler/`, channel ids are ignored files);
   stage explicit paths.
+- Full APK anti-crack / anti-tamper / anti-CDP reference (current layers, explicit gaps,
+  hardening stack for another app): [`../docs/APK_HARDENING.md`](../docs/APK_HARDENING.md).
+- v2.8 hardening: R8 full mode, release non-debuggable, WebView CDP debugging off in
+  release (`setWebContentsDebuggingEnabled(BuildConfig.DEBUG)`), `Integrity.kt` debugger +
+  Frida + root + emulator checks (release only) with 15 s watchdog, `webview.js` SHA-256
+  pin, explicit `isDebuggable = false`. Release APKs intentionally do not run on rooted
+  devices or emulators.
 
 ---
 

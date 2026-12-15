@@ -8,7 +8,16 @@ namespace PBStealth;
 public static class Program
 {
     static readonly object _logLock = new();
-    static string _logPath = Path.Combine(AppContext.BaseDirectory, "PBStealth.log");
+
+    /// <summary>Per-user app data folder: keeps config/log out of the exe folder
+    /// where a customer would notice them. Hidden at the filesystem level too.</summary>
+    public static string DataDir { get; } = Path.Combine(
+        Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "PBStealth");
+
+    public static string ConfigPath => Path.Combine(DataDir, "config.json");
+
+    static string _logPath = Path.Combine(DataDir, "PBStealth.log");
+    static bool _logHidden;
     static CdpClient _cdp;
     static readonly CancellationTokenSource _cts = new();
     static Overlay _overlay;
@@ -24,10 +33,11 @@ public static class Program
     static long _lastAimLog;
     static long _lastCenterLog;
     static long _lastItemBoost;
+    static long _lastAssist;
     static int _aimOkN, _aimMissN, _aimBlockedN, _aimErrN;   // 5-second aim summary
 
     public static string Status { get; private set; } = "starting";
-    public const string Version = "0.8.4";
+    public const string Version = "0.8.6";
     public static string ProfileDir { get; private set; } = "";
     public static string LogPath => _logPath;
     /// <summary>Evaluate a JS snippet in the game page (read-only callers only). Null until CDP attaches.</summary>
@@ -38,7 +48,11 @@ public static class Program
     public static string LicenseKey = "";
     public static string LicenseStatus = "not activated";
     public static bool FeaturesLocked;
-    public static string BrowserPath = "";    public static void SetProfileDir(string path) => ProfileDir = path ?? "";
+    public static string BrowserPath = "";
+    public static bool MobileBypass = false;
+    static readonly object _mobileLock = new object();
+    static string _mobileScriptId;
+    public static void SetProfileDir(string path) => ProfileDir = path ?? "";
     public static Action BrowserCloser;
     public static Process BrowserProcess;
     public static Overlay OverlayForm => _overlay;
@@ -182,11 +196,16 @@ public static class Program
                 ["itemBoostReload"] = Math.Round(BuiltinEsp.ItemReload * 100f),
                 ["itemBoostSwapOn"] = BuiltinEsp.ItemSwapOn,
                 ["itemBoostSwap"] = Math.Round(BuiltinEsp.ItemSwap * 100f),
+                ["noRecoilOn"] = BuiltinEsp.NoRecoilOn,
+                ["noRecoil"] = Math.Round(BuiltinEsp.NoRecoilLevel * 100f),
+                ["noSpreadOn"] = BuiltinEsp.NoSpreadOn,
+                ["noSpread"] = Math.Round(BuiltinEsp.NoSpreadLevel * 100f),
                 ["lang"] = I18n.Lang,
                 ["hideLockLabel"] = BuiltinEsp.AimHideLockIndicator,
                 // license key is intentionally NOT persisted — must be entered every launch
                 ["licenseServer"] = LicenseServer,
                 ["browserPath"] = BrowserPath,
+                ["mobileBypass"] = MobileBypass,
                 ["aimVisibleOnly"] = BuiltinEsp.AimVisibleOnly,
                 ["aimHold"] = BuiltinEsp.AimHold,
                 ["aimHoldKey"] = BuiltinEsp.AimHoldKey,
@@ -196,17 +215,76 @@ public static class Program
                 ["aimTrack"] = Math.Round(BuiltinEsp.AimTrack, 2),
                 ["overlay"] = _overlay?.DrawEnabled ?? true
             };
-            File.WriteAllText(Path.Combine(AppContext.BaseDirectory, "config.json"),
+            /* clearing the attributes first: a Hidden/ReadOnly leftover makes
+               File.WriteAllText fail with "Access to the path is denied" */
+            try { if (File.Exists(ConfigPath)) File.SetAttributes(ConfigPath, FileAttributes.Normal); } catch { }
+            File.WriteAllText(ConfigPath,
                 JsonSerializer.Serialize(d, new JsonSerializerOptions { WriteIndented = true }));
+            try { File.SetAttributes(ConfigPath, FileAttributes.Hidden); } catch { }
         }
         catch (Exception e) { Log("save config: " + e.Message); }
     }
 
     static bool Truthy(string s) => s == "1" || s.Equals("true", StringComparison.OrdinalIgnoreCase) || s.Equals("yes", StringComparison.OrdinalIgnoreCase);
 
+    /// <summary>Arm/disarm the document-start mobile spoof on the live CDP target.</summary>
+    static void ApplyMobileBypass(bool on)
+    {
+        var cdp = _cdp;
+        if (cdp == null || !cdp.Connected) throw new InvalidOperationException("cdp not connected");
+        lock (_mobileLock)
+        {
+            if (on)
+            {
+                try { cdp.CommandAsync("Page.enable", null, 4000).GetAwaiter().GetResult(); } catch { }
+                if (string.IsNullOrEmpty(_mobileScriptId))
+                {
+                    var res = cdp.CommandAsync("Page.addScriptToEvaluateOnNewDocument",
+                        new { source = Probe.MobileSpoofJs }, 4000).GetAwaiter().GetResult();
+                    try { _mobileScriptId = res.GetProperty("result").GetProperty("identifier").GetString(); }
+                    catch { _mobileScriptId = "?"; }
+                }
+                try { cdp.CommandAsync("Emulation.setTouchEmulationEnabled", new { enabled = true, maxTouchPoints = 5 }, 4000).GetAwaiter().GetResult(); } catch { }
+            }
+            else
+            {
+                if (!string.IsNullOrEmpty(_mobileScriptId) && _mobileScriptId != "?")
+                {
+                    try { cdp.CommandAsync("Page.removeScriptToEvaluateOnNewDocument", new { identifier = _mobileScriptId }, 4000).GetAwaiter().GetResult(); } catch { }
+                }
+                _mobileScriptId = null;
+                try { cdp.CommandAsync("Emulation.setTouchEmulationEnabled", new { enabled = false }, 4000).GetAwaiter().GetResult(); } catch { }
+            }
+        }
+    }
+
+    /// <summary>Toggle from Settings: persist, re-arm script and reload the game page (no app restart).</summary>
+    public static void SetMobileBypass(bool on)
+    {
+        MobileBypass = on;
+        SaveConfig();
+        Log("mobile bypass: " + (on ? "ON" : "OFF") + " — reloading game page");
+        Task.Run(() =>
+        {
+            try
+            {
+                ApplyMobileBypass(on);
+                var cdp = _cdp;
+                if (cdp != null && cdp.Connected)
+                {
+                    try { cdp.CommandAsync("Page.reload", new { ignoreCache = true }, 4000).GetAwaiter().GetResult(); }
+                    catch (Exception e) { Log("mobile bypass: reload failed: " + e.Message); }
+                }
+                Log("mobile bypass: " + (on ? "armed" : "disarmed") + " and reloaded");
+            }
+            catch (Exception e) { Log("mobile bypass: apply failed: " + e.Message); }
+        });
+    }
+
     public static readonly string[] AimHoldKeys =
     {
-        "None", "Shift", "Ctrl", "Alt", "Space", "Tab", "F", "G", "V", "C", "Q", "E", "X", "Z", "Mouse4", "Mouse5"
+        "None", "Shift", "Ctrl", "Alt", "Space", "Tab", "F", "G", "V", "C", "Q", "E", "X", "Z",
+        "LMB", "RMB", "MMB", "Mouse4", "Mouse5"
     };
 
     public static int VkForAimKey(string key)
@@ -220,6 +298,9 @@ public static class Program
             case "Alt": return 0x12;
             case "Space": return 0x20;
             case "Tab": return 0x09;
+            case "LMB": return 0x01;
+            case "RMB": return 0x02;
+            case "MMB": return 0x04;
             case "Mouse4": return 0x05;
             case "Mouse5": return 0x06;
         }
@@ -244,6 +325,9 @@ public static class Program
         if (vk == 0x12 || vk == 0xA4 || vk == 0xA5) return "Alt";
         if (vk == 0x20) return "Space";
         if (vk == 0x09) return "Tab";
+        if (vk == 0x01) return "LMB";
+        if (vk == 0x02) return "RMB";
+        if (vk == 0x04) return "MMB";
         if (vk == 0x05) return "Mouse4";
         if (vk == 0x06) return "Mouse5";
         if (vk >= 'A' && vk <= 'Z') return ((char)vk).ToString();
@@ -270,7 +354,18 @@ public static class Program
     [System.Runtime.InteropServices.DllImport("user32.dll")]
     static extern short GetAsyncKeyState(int vk);
 
-    public static bool KeyHeld(int vk) => vk != 0 && (GetAsyncKeyState(vk) & 0x8000) != 0;
+    public static bool KeyHeld(int vk)
+    {
+        if (vk == 0) return false;
+        /* GetAsyncKeyState covers left/right/middle; only the side buttons need
+           the hook, so keep the common path cheap and hook-free */
+        if (vk == 0x05 || vk == 0x06)
+        {
+            MouseWatch.Start();
+            return MouseWatch.IsDown(vk == 0x05 ? 3 : 4);
+        }
+        return (GetAsyncKeyState(vk) & 0x8000) != 0;
+    }
 
     /// <summary>True when aim is allowed to run: no hold configured, or the hold key is down.</summary>
     public static bool AimHeldNow()
@@ -367,10 +462,17 @@ public static class Program
             Get(k) is { } v && float.TryParse(v, out var pv) ? Math.Clamp(pv, 0f, 90f) / 100f : dflt;
         BuiltinEsp.ItemReload = ItemPct("itemBoostReload", BuiltinEsp.ItemReload);
         BuiltinEsp.ItemSwap = ItemPct("itemBoostSwap", BuiltinEsp.ItemSwap);
+        if (Get("noRecoilOn") is { } nron) BuiltinEsp.NoRecoilOn = Truthy(nron);
+        if (Get("noSpreadOn") is { } nson) BuiltinEsp.NoSpreadOn = Truthy(nson);
+        float Pct100(string k, float dflt) =>
+            Get(k) is { } v && float.TryParse(v, out var pv) ? Math.Clamp(pv, 0f, 100f) / 100f : dflt;
+        BuiltinEsp.NoRecoilLevel = Pct100("noRecoil", BuiltinEsp.NoRecoilLevel);
+        BuiltinEsp.NoSpreadLevel = Pct100("noSpread", BuiltinEsp.NoSpreadLevel);
         if (Get("showTeam") is { } stt) BuiltinEsp.ShowTeam = Truthy(stt);
         // licenseKey is never loaded from config — session-only, gate runs every launch
         if (Get("licenseServer") is { } ls && !string.IsNullOrWhiteSpace(ls)) LicenseServer = ls;
         if (Get("browserPath") is { } bp) BrowserPath = bp ?? "";
+        if (Get("mobileBypass") is { } mb) MobileBypass = Truthy(mb);
         if (Get("aimVisibleOnly") is { } vo) BuiltinEsp.AimVisibleOnly = Truthy(vo);
         if (Get("aimHold") is { } ah) BuiltinEsp.AimHold = Truthy(ah);
         if (Get("aimHoldKey") is { } hk && !string.IsNullOrWhiteSpace(hk)) BuiltinEsp.AimHoldKey = hk;
@@ -383,9 +485,10 @@ public static class Program
 
     public static void LoadConfigFile()
     {
+        EnsureDataDir();
         try
         {
-            string path = Path.Combine(AppContext.BaseDirectory, "config.json");
+            string path = ConfigPath;
             if (!File.Exists(path)) return;
             using var doc = JsonDocument.Parse(File.ReadAllText(path));
             if (doc.RootElement.ValueKind == JsonValueKind.Object) ApplyConfig(doc.RootElement);
@@ -398,7 +501,9 @@ public static class Program
     /// so UiContext cannot be relied on.</summary>
     public static void RunScanGate()
     {
-        if (GuardGate.Passed) return;
+        /* show the scan window on every launch, even when the check already
+           finished in the milliseconds between navigate and here — the customer
+           must see the guard verdict (green = passed, briefly) before playing */
         Log("scan gate: waiting for the guard check");
         var t = new Thread(() =>
         {
@@ -427,6 +532,7 @@ public static class Program
         {
             string exp = r.ExpiresLocal?.ToString("yyyy-MM-dd HH:mm") ?? "?";
             LicenseStatus = $"active · {r.Plan} · ถึง {exp}";
+            NoteLicenseOk(LicenseStatus);
         }
         else LicenseStatus = r.Reason;
         Log("license: " + LicenseStatus + " (hwid " + LicenseClient.Hwid()[..12] + "…)");
@@ -436,7 +542,15 @@ public static class Program
 
     /// <summary>Server key when present, else the local license.dat, else trial.</summary>
     public static bool CheckLicense(out string message)
-    {        if (!string.IsNullOrWhiteSpace(LicenseKey))
+    {
+        /* just activated? trust that answer instead of hitting /activate again -
+           the old code fired three activations per launch */
+        if (_lastLicOk is { } cached && Environment.TickCount64 - cached.Tick < 60_000)
+        {
+            message = cached.Message;
+            return true;
+        }
+        if (!string.IsNullOrWhiteSpace(LicenseKey))
         {
             var r = LicenseClient.Activate(LicenseServer, LicenseKey);
             LicenseStatus = r.Ok
@@ -459,6 +573,13 @@ public static class Program
     }
 
     static long _lastLicCheck;
+    /// <summary>Last successful activation, so CheckLicense does not re-hit the
+    /// server seconds after the gate already activated.</summary>
+    static (long Tick, string Message)? _lastLicOk;
+
+    /// <summary>Remember a fresh server confirmation so the follow-up
+    /// CheckLicense call reuses it instead of activating a second time.</summary>
+    public static void NoteLicenseOk(string status) => _lastLicOk = (Environment.TickCount64, status);
 
     /// <summary>Re-check the server key every 5 minutes; lock features if it fails.</summary>
     public static void RevalidateIfDue()
@@ -467,14 +588,16 @@ public static class Program
         long now = Environment.TickCount64;
         if (now - _lastLicCheck < 300_000) return;
         _lastLicCheck = now;
-        var r = LicenseClient.Activate(LicenseServer, LicenseKey);
-        if (!r.Ok)
+        /* /heartbeat, not /activate: a periodic /activate logged activate_ok to
+           Discord every 5 minutes while the customer was playing */
+        bool ok = LicenseClient.Heartbeat(LicenseServer, LicenseKey);
+        if (!ok)
         {
             FeaturesLocked = true;
             BuiltinEsp.EspOn = false;
             BuiltinEsp.AimOn = false;
-            LicenseStatus = r.Reason;
-            Log("license: revalidation failed (" + r.Reason + ") — features locked");
+            LicenseStatus = "revalidation failed";
+            Log("license: revalidation failed — features locked");
         }
     }
 
@@ -555,12 +678,46 @@ public static class Program
         Thread.Sleep(1200);
     }
 
+    /// <summary>Create the data folder (hidden) and migrate files an older build
+    /// left next to the exe.</summary>
+    public static void EnsureDataDir()
+    {
+        try
+        {
+            Directory.CreateDirectory(DataDir);
+            var info = new DirectoryInfo(DataDir);
+            if ((info.Attributes & FileAttributes.Hidden) == 0)
+                info.Attributes |= FileAttributes.Hidden;
+        }
+        catch { }
+
+        foreach (var name in new[] { "config.json", "PBStealth.log" })
+        {
+            try
+            {
+                string oldPath = Path.Combine(AppContext.BaseDirectory, name);
+                string newPath = Path.Combine(DataDir, name);
+                if (File.Exists(oldPath) && !File.Exists(newPath))
+                {
+                    File.Move(oldPath, newPath);
+                    File.SetAttributes(newPath, FileAttributes.Hidden);
+                }
+            }
+            catch { }
+        }
+    }
+
     public static void Log(string msg)    {
         string line = DateTime.Now.ToString("HH:mm:ss.fff") + "  " + msg;
         lock (_logLock)
         {
             try { Console.WriteLine(line); } catch { }
-            try { File.AppendAllText(_logPath, line + Environment.NewLine); } catch { }
+            try
+            {
+                File.AppendAllText(_logPath, line + Environment.NewLine);
+                if (!_logHidden) { File.SetAttributes(_logPath, FileAttributes.Hidden); _logHidden = true; }
+            }
+            catch { }
         }
     }
 
@@ -677,9 +834,10 @@ public static class Program
         string url = "https://shootingpoint.xyz/";
         _gameUrl = url;
         int port = 9222;
+        bool portExplicit = false;
         string browser = !string.IsNullOrWhiteSpace(BrowserPath) && File.Exists(BrowserPath) ? BrowserPath : null;
         string profile = Path.Combine(Path.GetTempPath(), "pbstealth-profile");
-        bool attach = false, noFetch = false, mobile = false, openSettings = false, noNav = false;
+        bool attach = false, noFetch = false, mobile = MobileBypass, openSettings = false, noNav = false;
         string ua = null;
         string cleanAction = null;
         string pluginsDir = Path.Combine(AppContext.BaseDirectory, "plugins");
@@ -689,12 +847,13 @@ public static class Program
             switch (args[i])
             {
                 case "--url": url = args[++i]; break;
-                case "--port": port = int.Parse(args[++i]); break;
+                case "--port": port = int.Parse(args[++i]); portExplicit = true; break;
                 case "--browser": browser = args[++i]; break;
                 case "--profile": profile = args[++i]; break;
                 case "--attach": attach = true; break;
                 case "--no-fetch": noFetch = true; break;
                 case "--mobile": mobile = true; break;
+                case "--no-mobile": mobile = false; break;
                 case "--ua": ua = args[++i]; break;
                 case "--plugins": pluginsDir = args[++i]; break;
                 case "--settings": openSettings = true; break;
@@ -705,7 +864,7 @@ public static class Program
 
         ProfileDir = profile;
 
-        _config = LoadConfig(Path.Combine(AppContext.BaseDirectory, "config.json"));
+        _config = LoadConfig(ConfigPath);
         ApplyConfig(JsonSerializer.SerializeToElement(_config));
 
         if (cleanAction != null)
@@ -746,7 +905,18 @@ public static class Program
             if (FeaturesLocked) throw new InvalidOperationException("license required");
             if (!attach)
             {
-                LaunchBrowser(browser, port, profile, mobile, ua);
+                /* another app (LDPlayer adb, a debug browser) may occupy 9222;
+                   pick a free loopback port instead of silently failing CDP */
+                if (!portExplicit)
+                {
+                    int freePort = PickFreePort(port);
+                    if (freePort > 0 && freePort != port)
+                    {
+                        Log("port " + port + " busy, using " + freePort);
+                        port = freePort;
+                    }
+                }
+                LaunchBrowser(browser, port, profile, false, ua);
                 WaitForPort(port, 25000);
             }
 
@@ -766,6 +936,16 @@ public static class Program
             {
                 var gp = new GuardPatcher(_cdp, Log);
                 gp.EnableAsync().GetAwaiter().GetResult();
+            }
+
+            if (mobile)
+            {
+                try
+                {
+                    ApplyMobileBypass(true);
+                    Log("mobile bypass: spoof armed");
+                }
+                catch (Exception e) { Log("mobile bypass: arm failed: " + e.Message); }
             }
 
             if (!noNav && !string.IsNullOrEmpty(url))
@@ -896,6 +1076,14 @@ public static class Program
                 try { Program.PageEval(Probe.ItemBoostJs(BuiltinEsp.ItemReloadOn ? BuiltinEsp.ItemReload : 0f, BuiltinEsp.ItemSwapOn ? BuiltinEsp.ItemSwap : 0f, null)); } catch { }
             }
 
+            /* recoil/spread: instance shadows re-applied after respawn/weapon recreate */
+            if ((BuiltinEsp.NoRecoilOn || BuiltinEsp.NoSpreadOn) && snap.Ok && Program.PageEval != null &&
+                Environment.TickCount64 - _lastAssist > 400)
+            {
+                _lastAssist = Environment.TickCount64;
+                try { Program.PageEval(Probe.AssistJs(BuiltinEsp.NoRecoilOn, BuiltinEsp.NoRecoilLevel, BuiltinEsp.NoSpreadOn, BuiltinEsp.NoSpreadLevel)); } catch { }
+            }
+
             Thread.Sleep(snap.Ok ? 16 : 300);
         }
     }
@@ -956,6 +1144,22 @@ public static class Program
             @"C:\Program Files\Microsoft\Edge\Application\msedge.exe",
         };
         return candidates.FirstOrDefault(File.Exists);
+    }
+
+    static int PickFreePort(int start)
+    {
+        for (int p = start; p < start + 100 && p < 65535; p++)
+        {
+            try
+            {
+                var l = new System.Net.Sockets.TcpListener(System.Net.IPAddress.Loopback, p);
+                l.Start();
+                l.Stop();
+                return p;
+            }
+            catch { }
+        }
+        return 0;
     }
 
     static void WaitForPort(int port, int timeoutMs)
