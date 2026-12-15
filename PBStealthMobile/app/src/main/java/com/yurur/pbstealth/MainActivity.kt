@@ -48,7 +48,17 @@ class MainActivity : Activity() {
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         // hide the status bar via the window flag only.
         window.addFlags(WindowManager.LayoutParams.FLAG_FULLSCREEN)
+        if (!Integrity.ok(this)) { showBlocked(); return }
         gate()
+    }
+
+    private fun showBlocked() {
+        val tv = TextView(this).apply {
+            text = "YORUR5R5 Mobile\n\nIntegrity check failed."
+            textSize = 20f; setTextColor(Color.WHITE); gravity = android.view.Gravity.CENTER
+            setBackgroundColor(Color.rgb(24, 28, 38))
+        }
+        setContentView(tv)
     }
 
     private fun goImmersive() { /* intentionally empty: FLAG_FULLSCREEN above is enough */ }
