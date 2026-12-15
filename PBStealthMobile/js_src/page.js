@@ -153,7 +153,7 @@
     if (!CFG.aimVisibleOnly) return true;
     const now = performance.now();
     const cached = _visCache.get(actor);
-    if (cached && now - cached.t < 60) return cached.v;
+    if (cached && now - cached.t < 150) return cached.v;
 
     // The game computes actor.occluded itself (gateVisual, every 4 frames) with the
     // correct collision groups + notGlass predicate — trusting it is the most faithful
@@ -249,7 +249,7 @@
   }
 
   const te = new TextEncoder(), hexCache = new Map();
-  let lastSend = 0, cachedZm = null, cachedTeam = -1, aimDumped = false, lastAim = 0, visDumped = false;
+  let lastSend = 0, cachedZm = null, cachedTeam = -1, aimDumped = false, lastAim = 0, visDumped = false, fovRef = 0;
   function tick() {
     // leaving the match (SPA nav to lobby/room) keeps this loop alive — clear so ESP stops
     if (!String(window.location.search || "").includes("page=match")) {
@@ -259,12 +259,15 @@
     if (!zmInst || !jbInst) { setTimeout(tick, 250); return; }
     requestAnimationFrame(tick);
     try {
-      const now = performance.now(); if (now - lastSend < 16) return; lastSend = now;
+      const now = performance.now();
+      // Aim runs every rAF; the ESP frame is built/sent at ~30 Hz (halves bridge + overlay cost).
+      const sendDue = now - lastSend >= 33;
+      let vpStr = null;
       if (now - lastFireQuery >= 100) { lastFireQuery = now; try { domFireHeld = !!document.querySelector(".pb-touch-fire.is-held, button.pb-touch-fire.is-held"); } catch (_) {} }
       const cam = jbInst.camera;
       if (!cam || !cam.isPerspectiveCamera || !cam.projectionMatrix || !cam.matrixWorldInverse) return;
       const vp = mulMat4(cam.projectionMatrix.elements, cam.matrixWorldInverse.elements);
-      const vpStr = new Array(16); for (let i = 0; i < 16; i++) vpStr[i] = vp[i].toFixed(5);
+      if (sendDue) { vpStr = new Array(16); for (let i = 0; i < 16; i++) vpStr[i] = vp[i].toFixed(5); }
       const pos = cam.position || { x: 0, y: 0, z: 0 };
       const W = innerWidth, H = innerHeight, cx = W / 2, cy = H / 2;
       const proj = (x, y, z) => { const cw = vp[3] * x + vp[7] * y + vp[11] * z + vp[15]; if (cw <= 0.01) return null;
@@ -291,31 +294,33 @@
           const lu = rootUpdateTimes.get(root) || 0; if (now - lu >= 200) { rootUpdateTimes.set(root, now); try { root.updateMatrixWorld(); } catch (_) {} }
           bones = getBones(root, p.visual && p.visual.model);
         }
-        let bStr = "";
-        for (let bi = 0; bi < 17; bi++) { const b = bones ? bones[bi] : null; const e = b && b.matrixWorld && b.matrixWorld.elements;
-          bStr += (e && isFinite(e[12])) ? `,1,${e[12].toFixed(2)},${e[13].toFixed(2)},${e[14].toFixed(2)}` : ",0,0,0,0"; }
         const px = p.pos ? p.pos.x : (p.x || 0), py = p.pos ? p.pos.y : (p.y || 0), pz = p.pos ? p.pos.z : (p.z || 0);
         if (aff === 1) dumpShapeOnce(p);
-        const rawName = String(p.name || id || ""); let hexName = hexCache.get(rawName);
-        if (hexName === undefined) { const bytes = te.encode(rawName); hexName = ""; for (let i = 0; i < bytes.length; i++) hexName += bytes[i].toString(16).padStart(2, "0"); if (hexCache.size > 128) hexCache.clear(); hexCache.set(rawName, hexName); }
-        pParts.push(`${id},${hexName},${px.toFixed(3)},${py.toFixed(3)},${pz.toFixed(3)},${visMask},${aff},${Math.round(p.hp || 100)}${bStr};`);
-        // visMask only reflects networkVisible/visible flags (not real LOS); when
-        // aimVisibleOnly is on we additionally require the raycast/occluded verdict so
-        // an enemy behind a wall is skipped as an aim target.
-        const aimAllowed = !CFG.aimVisibleOnly ? true : (visMask !== 0 && isTargetVisible(p, px, py, pz));
-        if (aimOn && aff === 1 && bones && aimAllowed) {
+        if (sendDue) {
+          let bStr = "";
+          for (let bi = 0; bi < 17; bi++) { const b = bones ? bones[bi] : null; const e = b && b.matrixWorld && b.matrixWorld.elements;
+            bStr += (e && isFinite(e[12])) ? `,1,${e[12].toFixed(2)},${e[13].toFixed(2)},${e[14].toFixed(2)}` : ",0,0,0,0"; }
+          const rawName = String(p.name || id || ""); let hexName = hexCache.get(rawName);
+          if (hexName === undefined) { const bytes = te.encode(rawName); hexName = ""; for (let i = 0; i < bytes.length; i++) hexName += bytes[i].toString(16).padStart(2, "0"); if (hexCache.size > 128) hexCache.clear(); hexCache.set(rawName, hexName); }
+          pParts.push(`${id},${hexName},${px.toFixed(3)},${py.toFixed(3)},${pz.toFixed(3)},${visMask},${aff},${Math.round(p.hp || 100)}${bStr};`);
+        }
+        if (aimOn && aff === 1 && bones) {
           // candidate bones: fixed mode = one bone; auto = every bone not excluded.
           // Soft lock: we re-pick the nearest allowed bone every frame (no sticky target),
           // so if the head moves off-crosshair the chest/next bone takes over naturally.
+          // Visibility (Rapier raycast, cached 150 ms) is checked only after a candidate
+          // inside the FOV circle is found, and only while aim is enabled.
           let idxs;
           if (CFG.aimMode === "bone") { const h = Number(CFG.aimBone) | 0; idxs = [(h >= 0 && h < 17) ? h : 0]; }
           else idxs = BONE_NAMES.map((_, i) => i).filter(i => !CFG.aimExclude.includes(i));
+          let bestD2 = aimBest, bestS = null;
           for (const bi of idxs) {
             const b = bones[bi]; const e = b && b.matrixWorld && b.matrixWorld.elements;
             const s = proj(e ? e[12] : px, e ? e[13] : py, e ? e[14] : pz); if (!s) continue;
             const d2 = (s[0] - cx) * (s[0] - cx) + (s[1] - cy) * (s[1] - cy);
-            if (d2 < aimBest) { aimBest = d2; aimT = s; }
+            if (d2 < bestD2) { bestD2 = d2; bestS = s; }
           }
+          if (bestS && (!CFG.aimVisibleOnly || isTargetVisible(p, px, py, pz))) { aimBest = bestD2; aimT = bestS; }
         }
       }
       let locked = 0;
@@ -324,13 +329,21 @@
         const dx = aimT[0] - cx, dy = aimT[1] - cy;
         // PC-style exponential convergence: aimSmooth = speed (1 slow .. 20 snap), aimStrength = px->look gain
         const dt = now - (lastAim || now); lastAim = now;
-        const rate = Math.min(1, 1 - Math.exp(-(dt / 1000) * CFG.aimSmooth * 5));
-        const g = CFG.aimStrength;
+        const rate = Math.min(1, 1 - Math.exp(-(dt / 1000) * CFG.aimSmooth * 12));
+        // Scoped fov shrinks (camera.fov -> weapon zoomFov), so a pixel is a smaller angle,
+        // but the game's look-per-unit is unchanged -> same px gain overshoots and the scope
+        // punches past the target, out of the fov circle. Scale gain by tan(fov/2)/tan(hipFov/2).
+        const fovNow = cam.fov > 0 ? cam.fov : 70;
+        if (fovNow > fovRef) fovRef = fovNow;
+        const g = CFG.aimStrength * (Math.tan(fovNow * Math.PI / 360) / Math.tan(fovRef * Math.PI / 360));
         try { jbInst.input.lookDX = (jbInst.input.lookDX || 0) + dx * rate * g;
               jbInst.input.lookDY = (jbInst.input.lookDY || 0) + dy * rate * g; jbInst.input.activity = true; locked = 1; } catch (_) {}
       } else if (aimOn && !jbInst.input) { sendDiag("no jbInst.input"); }
-      const line = `0|${vpStr.join(",")}|${pos.x.toFixed(3)},${pos.y.toFixed(3)},${pos.z.toFixed(3)},${cap},${locked},0,0,0,0,0,|${pParts.join("")}`;
-      window.postMessage({ __pb: 1, type: "frame", data: line }, "*");
+      if (sendDue) {
+        lastSend = now;
+        const line = `0|${vpStr.join(",")}|${pos.x.toFixed(3)},${pos.y.toFixed(3)},${pos.z.toFixed(3)},${cap},${locked},0,0,0,0,0,|${pParts.join("")}`;
+        window.postMessage({ __pb: 1, type: "frame", data: line }, "*");
+      }
     } catch (_) {}
   }
   requestAnimationFrame(tick);

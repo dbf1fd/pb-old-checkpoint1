@@ -165,8 +165,18 @@ class MainActivity : Activity() {
 
     private fun buildGame() {
         val root = FrameLayout(this).apply { setBackgroundColor(Color.BLACK) }
+        // Gecko perf prefs via a runtime config file (read by GeckoView itself before launch):
+        // keep hardware WebRender + accelerated canvas (no game-file edits).
+        val cfgFile = java.io.File(filesDir, "gecko-perf.yaml")
+        try {
+            cfgFile.writeText("prefs:\n  gfx.webrender.software: false\n  gfx.canvas.accelerated: true\n")
+        } catch (_: Throwable) {}
         val settings = GeckoRuntimeSettings.Builder()
             .javaScriptEnabled(true).consoleOutput(false).remoteDebuggingEnabled(false)
+            .configFilePath(cfgFile.absolutePath)
+            .glMsaaLevel(0)            // WebGL MSAA default is 4 samples; 0 = off (big fillrate save)
+            .inputAutoZoomEnabled(false)
+            .doubleTapZoomingEnabled(false)
             .build()
         val rt = GeckoRuntime.create(this, settings)
         runtime = rt

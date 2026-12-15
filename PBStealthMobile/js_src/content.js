@@ -67,6 +67,17 @@
     return true;
   }
 
+  function injectPerfCss() {
+    try {
+      const host = document.head || document.documentElement;
+      if (!host) { setTimeout(injectPerfCss, 0); return; }
+      const s = document.createElement("style");
+      s.textContent = "canvas{touch-action:none!important}html,body{overscroll-behavior:none;touch-action:none;-webkit-user-select:none;-webkit-touch-callout:none}*{-webkit-tap-highlight-color:transparent}";
+      host.appendChild(s);
+    } catch (_) {}
+  }
+  injectPerfCss();
+
   function injectPage() {
     if (pageInjected || safeStopped) return;
     pageInjected = true;
