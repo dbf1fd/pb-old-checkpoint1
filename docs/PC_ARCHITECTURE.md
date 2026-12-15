@@ -1,0 +1,355 @@
+# PC Tool Architecture — PBStealth (YORUR5R5 Pc)
+
+Reference document for porting the PC companion architecture to another
+browser/Chromium WebGL game.
+
+Current build: **v0.8.10**, customer pipeline = **legacy** (`LEGACY_DEFAULT`),
+single-file .NET 8 WinForms exe.
+
+Hard rule carried across every game: **never modify the target game's files,
+bundles, or assets.** All behaviour lives in our own host process plus runtime
+JavaScript injected into the page over CDP.
+
+Related docs:
+
+- `docs/BYPASS_PRINCIPLES.md` — generalized bypass / anti-cheat methodology
+- `docs/GUARD_AUDIT_PLAN.md` — how the guard bundle was audited
+- `docs/RUNTIME_CONFIG_KEYS.md` — config keys
+- `PBStealth/README.md` — this game's feature/build detail
+
+---
+
+## 1. High-level shape
+
+```
+┌──────────────────────── Windows host (C#, .NET 8 WinForms, single-file) ───────────────────────┐
+│                                                                                                 │
+│  Program.LegacyMain                                                                             │
+│    ├── LicenseForm / LicenseClient ──► HTTPS license server (activate + heartbeat + MinVersion) │
+│    ├── BrowserLocator ──► find / launch Chrome/Edge with --remote-debugging-port=<free port>    │
+│    ├── CdpClient (ClientWebSocket) ──► /json/list ──► page webSocketDebuggerUrl                 │
+│    ├── GuardFetchPatcher / GuardPatcher ──► CDP Fetch: rewrite *guard*.js response (in memory)  │
+│    ├── Page.navigate(gameUrl) + optional Page.addScriptToEvaluateOnNewDocument(mobile spoof)    │
+│    ├── Overlay (GDI+ layered window, click-through, WDA_EXCLUDEFROMCAPTURE)                     │
+│    ├── NativeInput (SendInput: mouse move/click, keys)                                          │
+│    ├── WindowMap (browser window rect → game canvas physical px)                                │
+│    └── ProbeLoop (background thread, ~16 ms)                                                    │
+│           ├── Runtime.evaluate(Probe.Js)               → world snapshot JSON                    │
+│           ├── Runtime.evaluate(AimJs(...))             → moves camera via game's own look API   │
+│           ├── Runtime.evaluate(TriggerJs(...))         → crosshair-on-bone test                 │
+│           ├── Runtime.evaluate(ItemBoostJs(...))       → TURBO reload/swap instance shadows     │
+│           ├── Runtime.evaluate(AssistJs(...))          → no recoil / no spread shadows          │
+│           └── draws ESP shapes + drives SendInput triggerbot                                    │
+│                                                                                                 │
+└─────────────────────────────────────────────────────────────────────────────────────────────────┘
+                    │ CDP (loopback WebSocket, JSON-RPC)
+                    ▼
+┌──────────────────────── Chromium page (game, only touches shipped game) ───────────────────────┐
+│  game bundle (obfuscated JS)  +  guard bundle (JS)                                              │
+│  window.__pb (debug world exposed when guard host flag forced true)                             │
+└─────────────────────────────────────────────────────────────────────────────────────────────────┘
+```
+
+Two pipelines exist in the same source:
+
+| pipeline | entry | transport | overlay | status |
+|---|---|---|---|---|
+| **legacy** | `LegacyMain` | `CdpClient` (ClientWebSocket) + `Runtime.evaluate` | GDI+ `Overlay.cs` | customer release (`LEGACY_DEFAULT`) |
+| **bootstrap** | `Bootstrap.Run` (`--stealth`) | `CdpSession` + `WinHttpWs` (winhttp.dll) | `NativeOverlay` (pbs_overlay.dll, ImGui + D3D11/DirectComposition) | internal |
+
+Ports for another game should follow the legacy pipeline; it is the one proven
+under customer conditions and needs no native DLL.
+
+---
+
+## 2. Module map (`PBStealth/*.cs`)
+
+| file | responsibility |
+|---|---|
+| `Program.cs` | entry (`Main`/`LegacyMain`), config save/load, tray, hotkeys, license gate, browser launch, `ProbeLoop`, triggerbot state machine, mobile-bypass toggle |
+| `Bootstrap.cs` | alternate `--stealth` entry + CLI option parser |
+| `BrowserLocator.cs` | enumerate installed Chromium browsers, find free CDP port, launch browser with isolated profile, list CDP targets, window class helpers |
+| `Cdp.cs` | legacy `CdpClient`: `ClientWebSocket` JSON-RPC, `EvalAsync` (`Runtime.evaluate`, returnByValue), `ListTargetsAsync` (`/json/list`), `SendAsync` generic command (Fetch, Page, Emulation) |
+| `CdpSession.cs` / `WinHttpWs.cs` | bootstrap CDP transport (not used by customer build) |
+| `GuardPatcher.cs` | legacy Fetch-stage interception/rewrite of guard JS response |
+| `GuardFetchPatcher.cs` / `GuardGate.cs` | bootstrap variants + guard bundle pin (`ExpectedFile`, `ExpectedSha256`) |
+| `Probe.cs` | all injected JS payloads + JSON parsers: `Probe.Js` (snapshot), `AimJs` (aim + bone selection + visibility raycast), `TriggerJs` (triggerbot hit test), `ItemBoostJs` (TURBO), `AssistJs` (recoil/spread), `MobileSpoofJs` (document-start mobile spoof) |
+| `BuiltinEsp.cs` | mutable feature state (ESP/Aim/Recoil/Spread/Trigger/TURBO flags + values) written by settings UI, read by `ProbeLoop` |
+| `SettingsForm.cs` | WinForms settings window (pages: AIM, TURBO, DISPLAY, etc.) and keybind capture |
+| `Overlay.cs` | GDI+ layered transparent click-through window (`UpdateLayeredWindow`), shapes/text/bar drawing, global hotkeys via `RegisterHotKey` |
+| `NativeOverlay.cs` | native ImGui overlay wrapper (bootstrap only) |
+| `NativeInput.cs` | `SendInput` mouse/keyboard: `MoveRel`, `MoveTo`, `LeftDown/LeftUp`, `RightDown/RightUp`, `Key`, `Tap` |
+| `WindowMap.cs` | resolve game viewport → physical screen rect using browser window handle (Chrome/Edge window classes), `IsForeground` game-window focus check |
+| `MouseWatch.cs` | low-level mouse hook (`WH_MOUSE_LL`) for hold-key / activity detection |
+| `LicenseForm.cs` / `LicenseClient.cs` / `LicenseGate.cs` | key entry, activation, heartbeat, min-version, `license.dat` mint/verify |
+| `StealthProbe.cs` / `ReaderPayload.cs` | bootstrap-side probe/reader and protection probes |
+| `FrameData.cs` | snapshot data types shared with plugins (`Api.cs`) |
+| `Api.cs` / `Plugins.cs` | `IPlugin`/`IHost` contract, plugin loading from `<exe dir>\plugins` |
+| `Cleaner.cs` | leftover temp/profile/process cleanup |
+| `I18n.cs`, `JsonWrite.cs`, `NoticeForm.cs`, `ScanForm.cs` | helpers/UI |
+
+---
+
+## 3. Startup sequence (legacy / customer)
+
+1. `Program.Main` → `LEGACY_DEFAULT` → unless `--stealth`, straight to `LegacyMain`.
+2. `EnsureDataDir`, `LoadConfigFile` (`%LOCALAPPDATA%\PBStealth\config.json`, hidden).
+3. `LicenseForm`: user enters license key → `LicenseClient.Activate(server, key)` (HTTPS POST `/api/v1/activate`). Key is **not** persisted. `LicenseClient.MinVersion` blocks if server requires newer client. Heartbeat revalidation every 5 min; failure locks features.
+4. Browser picker (`BrowserLocator.FindAll()`), path saved as `browserPath`.
+5. Launch browser (or attach):
+   `--remote-debugging-port=<port> --remote-allow-origins=* --user-data-dir=<temp profile>
+   --no-first-run --no-default-browser-check --disable-blink-features=AutomationControlled
+   --new-window about:blank`
+   with mobile UA when `--mobile`/`mobileBypass`; auto port 9222, then 9223… +99.
+6. Attach CDP (`/json/list`, pick page target), enable guard fetch interception.
+7. If mobile bypass active: `Page.addScriptToEvaluateOnNewDocument(MobileSpoofJs)` +
+   `Emulation.setTouchEmulationEnabled(true, maxTouchPoints=5)`.
+8. `Page.navigate(gameUrl)`. Guard fetch patch rewrites the guard script in memory
+   (host flag forced → `window.__pb` debug world exposed).
+9. `Overlay` window created (click-through layered, excluded from screen capture).
+10. `Task.Run(ProbeLoop)` starts; `Application.Run(_overlay)` pumps WinForms.
+
+---
+
+## 4. CDP usage and what is allowed
+
+The host only needs a small CDP surface:
+
+- `Runtime.evaluate` with `returnByValue: true` — all game reads/writes.
+- `Fetch.enable` / `Fetch.requestPaused` / `Fetch.fulfillRequest` — intercept guard script.
+- `Page.navigate`, `Page.reload`, `Page.addScriptToEvaluateOnNewDocument` — navigation and document-start script.
+- `Emulation.setTouchEmulationEnabled` — mobile bypass.
+
+Do **not** enable `Debugger`, `Runtime.enable`, or `Target` domains on the
+customer path, and do not set `ignoreDebugger`. Those are cheap anti-debug
+signals for the game's guard/telemetry. Snapshot is polled by evaluate, not by
+CDP events.
+
+`CdpClient.EvalAsync(js, timeoutMs)` serialises evaluate calls on one socket;
+keep JS payloads small and side-effect free (except the deliberate feature
+mutations).
+
+---
+
+## 5. Guard / anti-cheat handling pattern
+
+The game ships a guard JS module that (a) hides the debug world unless a host
+flag is true, (b) checks patched natives / unknown globals / tool traces /
+synthetic input, (c) sends attestation hashes. The host never edits files; it
+intercepts the **guard script response** at CDP Fetch Response stage and serves
+a rewritten copy only for `resourceType == "Script"` and `*guard*.js` URLs.
+Everything else passes through untouched.
+
+Typical rewrite (this game):
+
+- force the host/DEBUG flag constant to `true` so the game populates
+  `window.__pb`;
+- extend the guard's own global-name allowlist with `__pb.*`;
+- strip `debugger;` probes.
+
+Rules that keep the patch safe against the game's attestation:
+
+- never touch function bodies that are in the guard's `pb.attest` manifest;
+- never touch the cheat self-report path;
+- pin the expected guard file name + SHA-256 (`GuardGate`) and refuse to run /
+  close the browser when the served guard changes — the game update forces a
+  re-audit instead of silently running a stale patch;
+- re-audit the bundle after any game/guard update (`docs/GUARD_AUDIT_PLAN.md`).
+
+Defensive invariants for injected feature code:
+
+- no new `window` globals, no DOM ids, no storage keys, no prototype/native
+  patching — store state in non-enumerable properties on game objects
+  (`__pbs` pattern) or private closures;
+- keep `Function.prototype.toString` untouched; prefer instance-level shadows
+  over prototype overrides;
+- never alter values the guard feeds into its own detectors (this game leaves
+  `recV`/`onRecoil` natural so `recoil-tamper` stays clean);
+- lookups that must survive re-instantiation (weapon swap/respawn) are
+  re-applied on a short timer (400–500 ms), not once at load.
+
+---
+
+## 6. Data contract: injected JS (`Probe.cs`)
+
+### 6.1 Locating the game object
+
+Find the host object by walking `window` and same/cross-origin frames (depth
+3) looking for the debug handle (`window.__pb` here). Then use engine objects:
+
+- camera: `pb.camera` / `pb.player.camera` (`matrixWorld`, `projectionMatrix`, `matrixWorldInverse`)
+- local player: `pb.me` (alive, team, position, collider/rigidbody)
+- actors: `pb.actors()` else `pb.remotes.values()` + `pb.bots`
+- actor visual root: `a.visualRoot` / `a.visual.root` (THREE-like scene graph; bones via `getObjectByName('Bip01_…')` or traversal)
+- raycast: `pb.R.Ray` or `pb.player.RAPIER.Ray` + `pb.world.castRay(...)` with own collider/body excluded and character colliders ignored
+- weapons: `pb.pbWeapons()` → `slots[cur].def` (`fireMode`, `params`, `family`)
+- look API for aim: `pb.player.addLook(dx, dy)` (no synthetic mouse events)
+
+### 6.2 Snapshot (`Probe.Js` → `ParseProbe` / plugin `Snapshot`)
+
+Returns JSON: ok/why, game canvas size + DPR, camera FOV, local player fields,
+per-actor name/team/hp/alive/world pos/projected feet+head screen coords/visible
+raycast/dist. Projection uses the **actual canvas rect** + `projectionMatrix *
+matrixWorldInverse`, so CSS/DPR/window scaling is handled in JS, and the host
+maps game CSS coordinates to physical screen pixels with `WindowMap`
+(`ox,oy,sx,sy`).
+
+### 6.3 Aim assist (`Probe.AimJs`)
+
+Params from `BuiltinEsp`: FOV (px or deg), smooth, DPR, frame dt, visible-only,
+preferred bone, blocked-parts CSV (`AimBlock`, the NEVER LOCK checkboxes), FOV
+mode, base FOV, prediction ms, track factor, aim-history JSON.
+
+Inside JS: pick target by FOV / visibility, score bone candidates, apply
+velocity prediction (history of head positions), convert desired screen delta
+to camera delta, call game's `addLook` with smooth factor. `dryRun` variant
+detects only.
+
+### 6.4 Triggerbot (`Probe.TriggerJs(blockCsv)`)
+
+Read-only hit test, does not move camera:
+
+- bone groups (`PART_BONES`) mirror the aim-assist part list:
+  head, neck, chest (`Spine3/Spine2/Spine/Chest`), pelvis (`Pelvis/Hips/Root`),
+  upperarm (`L/R_UpperArm`), forearm (`L/R_Forearm`), hand (`L/R_Hand`),
+  thigh (`L/R_Thigh`), shin (`L/R_Calf`), foot (`L/R_Foot`);
+- per-part screen radius scaled by projected body height (`PART_R`, min 4.5 px);
+- `AimBlock` CSV excludes blocked parts;
+- visibility raycast to the bone itself (own collider excluded);
+- returns best part + current weapon `fireMode`.
+
+Host (`ProbeLoop` + `NativeInput`): gate = feature on && snapshot ok && not
+locked && hold-key held (if configured) && `WindowMap.IsForeground`. No
+artificial delay. `fireMode == "auto"` → hold LMB down; semi/burst/bolt/pump →
+pulse click (18 ms down / 22 ms gap) so the game's `triggerLatched` resets and
+bolt/sniper follow-up shots fire. Release on target loss, key release, focus
+loss, panic (`F10`), license lock, exit.
+
+### 6.5 TURBO (`Probe.ItemBoostJs`)
+
+Shadows instance methods `reloadTimeOf` / `changeTimeOf` on the local weapon and
+sets `weapon.itemFx` quick-reload/quick-swap flags from configured percentages
+(0–90). Re-applied every 500 ms because the weapon object is recreated. No
+prototype/definition mutation.
+
+### 6.6 No recoil / no spread (`Probe.AssistJs`)
+
+Instance shadows on the local weapon/player (`syncCamera`, `aimRay`, `kick`,
+`updateCrosshair`, `player.addRecoil`) scale applied recoil/spread state
+(`xhCur/xhStart/xhPrev/xhTarget/spreadNow`, pitch/yaw inputs) while leaving the
+raw recoil feed (`recV`/`onRecoil`) natural. State stored in non-enumerable
+`__pbs`. Re-applied every 400 ms.
+
+### 6.7 Mobile bypass (`Probe.MobileSpoofJs`)
+
+Document-start script (`Page.addScriptToEvaluateOnNewDocument`) + CDP touch
+emulation. Instance-level `navigator` / `matchMedia` / `ontouchstart` spoofs,
+clears stale pc-input session keys, and overrides per-event `keyCode = 229` for
+trusted keydown so the game's physical-input detector ignores the keyboard.
+HTTP `User-Agent` header is intentionally **not** spoofed (avoids Cloudflare
+challenge loops). Toggle is live: add/remove script on the target and `Page.reload`.
+
+---
+
+## 7. Overlay, input, window mapping
+
+- `Overlay.cs`: borderless topmost WinForms window with
+  `WS_EX_LAYERED | WS_EX_TRANSPARENT | WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE`,
+  rendered with GDI+ to a bitmap and pushed with `UpdateLayeredWindow`.
+  `WDA_EXCLUDEFROMCAPTURE` so it is omitted from screen capture.
+  Global hotkeys via `RegisterHotKey` (Insert/F8 settings, F7 overlay, F9 aim,
+  F10 panic, End quit). Coordinates are physical screen pixels.
+- `WindowMap.cs`: find the game browser top-level window (Chrome/Edge/Chromium
+  classes), get client rect, derive `(ox, oy, scaleX, scaleY)` from snapshot
+  canvas CSS size to physical pixels; `IsForeground` compares
+  `GetForegroundWindow()` to that window. Overlay/trigger only act when the game
+  browser is foreground.
+- `NativeInput.cs`: OS `SendInput` for mouse look/click/keys. OS-level injected
+  input has `isTrusted = true` on the page, so the guard's synthetic-input
+  counter stays inert; server-side behaviour analysis remains the residual risk
+  (see `HANDOFF/BAN_RISK.md`).
+
+---
+
+## 8. Config, license, build/release
+
+- Config: `%LOCALAPPDATA%\PBStealth\config.json`; log `PBStealth.log`;
+  both folder+file hidden. Per-machine, never bundled into the exe.
+- License: `LicenseClient` HTTPS activate + 5-minute heartbeat; `MinVersion`
+  rollout gate; failure locks features (not the whole app); `--strict-license`
+  / `--allow-trial` flags bootstrap-only.
+- Build:
+  - dev: `PBStealth\build-old.ps1` → `dotnet build -c Release -p:DefineConstants=LEGACY_DEFAULT`
+  - customer: `scripts\release.ps1` → build-old → Obfuscar (`protect.ps1`,
+    `RenameFields`, `HideStrings`, `KeepPublicApi`) → sanity check DLL differs →
+    self-contained RID build → obfuscate → single-file compressed publish
+    (`PublishSingleFile`, `EnableCompressionInSingleFile`,
+    `IncludeNativeLibrariesForSelfExtract`, `DebugType=none`) →
+    `bin\Release-single\PBStealth.exe` → copy to
+    `dist\YORUR5R5 Pc v<version>.exe`.
+  - Bump `Program.Version` + `PBStealth.csproj <Version>` together; update
+    README/REPORT SHA-256.
+  - Obfuscation is not native packing; real gating is server license + guard pin.
+- Never commit `dist/`, keystores, `license.dat`, `dump/`.
+
+---
+
+## 9. Porting checklist for another Chromium/WebGL game
+
+Work in this order and write down each finding in the new repo's docs.
+
+1. **Understand the target game's runtime**
+   - Capture the page bundle (`dump/`), identify framework (likely three.js /
+     Rapier-like, custom ECS), locate the game object and whether a debug world
+     handle exists.
+   - Map the guard/anti-cheat JS: what it patches, what it hashes, what it
+     reports (device/input/attestation ops).
+2. **Find the injection point**
+   - Can a host flag be forced at load (as here) to expose the world, or does
+     the world need another entry (memory hook, debug namespace, game API)?
+   - Patch only the guard fetch response path that is not in the attestation
+     manifest. Pin guard file hash. Never enable Debugger/Runtime/Target domains.
+3. **Define the probe contract**
+   - Implement new `Probe.Js`: camera matrices, canvas rect projection, local
+     player, actors/remotes/bots, visibility raycast API, bone names, team/hp.
+   - Verify with `--evaltest`-style smoke test before anything else.
+4. **Implement features in dependency order**
+   - ESP/overlay (proves projection + window mapping);
+   - Aim assist via the game's own look API (no synthetic mouse);
+   - TURBO instance shadows if the game exposes reload/swap time getters;
+   - Recoil/spread instance shadows only if the game has local-only recoil
+     functions and the guard does not feed on them;
+   - Triggerbot: read-only crosshair-vs-bone test + host SendInput; honor the
+     same NEVER LOCK part list as aim assist; branch on weapon fire mode (hold
+     vs pulse) to respect the game's trigger latch;
+   - Mobile bypass: audit the game's device/input detection and telemetry first;
+     spoof at document-start with instance-level overrides only.
+5. **Harden for customers**
+   - License activate + heartbeat server;
+   - Guard bundle hash pin;
+   - No new window globals/DOM ids/storage keys/prototype patches in injected JS;
+   - Release pipeline with obfuscation + single-file; unsigned exe caveat.
+6. **Test matrix**
+   - `node --check` every injected JS payload (extract from C# raw string);
+   - guard patch self-test (`--selftest`), probe smoke (`--evaltest`),
+     window map test (`--windowtest`);
+   - live match: ESP alignment, aim on each bone part, triggerbot per fire mode
+     (auto, semi, bolt/sniper), HAND/FOREARM target, focus-loss release, panic
+     hotkey, mobile bypass toggle with page reload.
+
+## 10. Pitfalls seen in this project
+
+- Bones are not always named `Head`; fall back to feet + height, and use the
+  skeleton's actual bone names (here `Bip01_*` or plain names).
+- Hand/forearm extend sideways from a vertical body box — body-box hit tests
+  miss them; use per-bone points.
+- Bolt/sniper weapons latch on fire; holding LMB fires once. Pulse click and
+  respect `fireMode`.
+- Weapon objects are recreated on swap/respawn — reapply shadows on a timer.
+- 9222 collides with Android emulator adb; auto-select a free port.
+- Spoofing the HTTP `User-Agent` header can trigger Cloudflare loops; prefer
+  JS-only UA spoof plus touch emulation.
+- Never let a guard update pass silently: pin its hash and stop play on change.
+- Triggerbot/auto-fire is the highest server-behaviour risk feature; it is
+  gated by foreground + hold key + panic, but the risk is documented in
+  `HANDOFF/BAN_RISK.md`, not eliminated.
