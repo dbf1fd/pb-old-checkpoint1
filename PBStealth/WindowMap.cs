@@ -28,14 +28,18 @@ public static class WindowMap
     [DllImport("user32.dll")] static extern bool GetClientRect(IntPtr h, out RECT r);
     [DllImport("user32.dll")] static extern bool ClientToScreen(IntPtr h, ref POINT p);
     [DllImport("user32.dll")] static extern uint GetWindowThreadProcessId(IntPtr h, out uint pid);
+    [DllImport("user32.dll")] static extern IntPtr GetForegroundWindow();
 
     static DateTime _at = DateTime.MinValue;
     static int _cw, _ch;
     static bool _ok;
     static float _ox, _oy, _sx = 1, _sy = 1;
+    static IntPtr _topHwnd;
 
     public static string Debug => _ok ? $"{_ox:0.#},{_oy:0.#} scale {_sx:0.###}/{_sy:0.###}" : "no-window";
     public static bool Ok => _ok;
+    /// <summary>True when the browser window we mapped is the foreground window.</summary>
+    public static bool IsForeground => _ok && _topHwnd != IntPtr.Zero && GetForegroundWindow() == _topHwnd;
 
     public static bool Resolve(int cssW, int cssH, out float ox, out float oy, out float sx, out float sy)
     {
@@ -47,6 +51,7 @@ public static class WindowMap
 
         _cw = cssW; _ch = cssH; _at = DateTime.UtcNow;
         IntPtr best = IntPtr.Zero;
+        IntPtr bestTop = IntPtr.Zero;
         double bestScore = double.MaxValue;
 
         EnumWindows((top, _) =>
@@ -82,13 +87,14 @@ public static class WindowMap
                 if (Math.Abs(sx2 - sy2) > 0.03) return true;
 
                 double score = Math.Abs(sx2 - sy2) * 200 + (titleMatch ? 0 : 5);
-                if (score < bestScore) { bestScore = score; best = h; }
+                if (score < bestScore) { bestScore = score; best = h; bestTop = top; }
                 return true;
             }, IntPtr.Zero);
             return true;
         }, IntPtr.Zero);
 
-        if (best == IntPtr.Zero) { _ok = false; return false; }
+        if (best == IntPtr.Zero) { _ok = false; _topHwnd = IntPtr.Zero; return false; }
+        _topHwnd = bestTop;
 
         GetClientRect(best, out var cr);
         var p = new POINT { x = 0, y = 0 };

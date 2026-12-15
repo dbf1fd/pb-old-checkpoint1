@@ -35,9 +35,13 @@ public static class Program
     static long _lastItemBoost;
     static long _lastAssist;
     static int _aimOkN, _aimMissN, _aimBlockedN, _aimErrN;   // 5-second aim summary
+    static bool _trigDown;
+    static string _trigId = "";
+    static long _trigSince;
+    static long _trigDelayMs;
 
     public static string Status { get; private set; } = "starting";
-    public const string Version = "0.8.6";
+    public const string Version = "0.8.7";
     public static string ProfileDir { get; private set; } = "";
     public static string LogPath => _logPath;
     /// <summary>Evaluate a JS snippet in the game page (read-only callers only). Null until CDP attaches.</summary>
@@ -116,6 +120,7 @@ public static class Program
 
     public static void RequestExit()
     {
+        ReleaseTrigger();
         SaveConfig();
         _exiting = true;
         _cts.Cancel();
@@ -213,6 +218,9 @@ public static class Program
                 ["aimBlock"] = BuiltinEsp.AimBlock,
                 ["aimPredictMs"] = (int)Math.Round(BuiltinEsp.AimPredictMs),
                 ["aimTrack"] = Math.Round(BuiltinEsp.AimTrack, 2),
+                ["triggerOn"] = BuiltinEsp.TriggerOn,
+                ["triggerHold"] = BuiltinEsp.TriggerHold,
+                ["triggerHoldKey"] = BuiltinEsp.TriggerHoldKey,
                 ["overlay"] = _overlay?.DrawEnabled ?? true
             };
             /* clearing the attributes first: a Hidden/ReadOnly leftover makes
@@ -375,6 +383,25 @@ public static class Program
         return vk == 0 || KeyHeld(vk);
     }
 
+    /// <summary>True when triggerbot is allowed to fire: no hold configured, or the hold key is down.</summary>
+    public static bool TriggerHeldNow()
+    {
+        if (!BuiltinEsp.TriggerHold) return true;
+        int vk = VkForAimKey(BuiltinEsp.TriggerHoldKey);
+        if (vk == 0) return true;
+        /* bound to LMB: our own injected left-down must not latch the hold */
+        if (vk == 0x01 && _trigDown) return false;
+        return KeyHeld(vk);
+    }
+
+    static void ReleaseTrigger()
+    {
+        if (!_trigDown) return;
+        _trigDown = false;
+        _trigId = "";
+        try { _input?.LeftUp(); } catch { }
+    }
+
     static readonly object _aimHistLock = new();
     static readonly Dictionary<string, List<(long t, float x, float y, float z)>> _aimHist = new();
 
@@ -480,6 +507,9 @@ public static class Program
         if (Get("aimBlock") is { } ablk) BuiltinEsp.AimBlock = ablk;
         if (Get("aimPredictMs") is { } ap && float.TryParse(ap, out var apf)) BuiltinEsp.AimPredictMs = Math.Clamp(apf, 0, 250);
         if (Get("aimTrack") is { } at && float.TryParse(at, out var atf)) BuiltinEsp.AimTrack = Math.Clamp(atf, 0, 1.5f);
+        if (Get("triggerOn") is { } ton) BuiltinEsp.TriggerOn = Truthy(ton);
+        if (Get("triggerHold") is { } th) BuiltinEsp.TriggerHold = Truthy(th);
+        if (Get("triggerHoldKey") is { } thk && !string.IsNullOrWhiteSpace(thk)) BuiltinEsp.TriggerHoldKey = thk;
         BuiltinEsp.AimFovMode = BuiltinEsp.AimFovMode == "deg" ? "deg" : "px";
     }
 
@@ -893,7 +923,7 @@ public static class Program
             {
                 case 1: ToggleSettings(); break;
                 case 2: BuiltinEsp.AimOn = !BuiltinEsp.AimOn; Log("aim " + (BuiltinEsp.AimOn ? "ON" : "OFF")); break;
-                case 3: BuiltinEsp.EspOn = false; BuiltinEsp.AimOn = false; _overlay.DrawEnabled = false; Log("panic"); break;
+                case 3: BuiltinEsp.EspOn = false; BuiltinEsp.AimOn = false; BuiltinEsp.TriggerOn = false; ReleaseTrigger(); _overlay.DrawEnabled = false; Log("panic"); break;
                 case 4: Log("exit"); RequestExit(); break;
                 case 5: ToggleSettings(); break;
                 case 6: _overlay.DrawEnabled = !_overlay.DrawEnabled; Log("overlay " + (_overlay.DrawEnabled ? "on" : "off")); break;
@@ -1060,6 +1090,42 @@ public static class Program
                     catch (Exception e) { Log("aim: " + e.Message); }
                 }
                 else BuiltinEsp.LastAim = null;
+
+                /* triggerbot: OS-level left click while a visible target is under the
+                   crosshair; short random delay on each target acquisition */
+                bool wantFire = false;
+                try
+                {
+                    if (BuiltinEsp.TriggerOn && snap.Ok && !Program.FeaturesLocked &&
+                        TriggerHeldNow() && WindowMap.IsForeground)
+                    {
+                        long nowMs = Environment.TickCount64;
+                        var tr = Probe.ParseAim(eval(Probe.AimJs(12f * snap.ScaleX, 1f, snap.ScaleX, 16f, true,
+                            "", "auto", "", "px", 0f, 0, 1f, "{}", dryRun: true)));
+                        if (tr.Ok)
+                        {
+                            if (tr.Id != _trigId)
+                            {
+                                _trigId = tr.Id;
+                                _trigSince = nowMs;
+                                _trigDelayMs = Random.Shared.Next(60, 150);
+                            }
+                            if (nowMs - _trigSince >= _trigDelayMs) wantFire = true;
+                        }
+                        else _trigId = "";
+                    }
+                }
+                catch (Exception e) { Log("trigger: " + e.Message); }
+                if (wantFire)
+                {
+                    if (!_trigDown)
+                    {
+                        try { _input.LeftDown(); _trigDown = true; }
+                        catch (Exception e) { Log("trigger: click: " + e.Message); }
+                    }
+                }
+                else ReleaseTrigger();
+
                 BuiltinEsp.Render(host, snap);
                 _plugins.Frame(host);
             }

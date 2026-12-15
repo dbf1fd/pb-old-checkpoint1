@@ -27,7 +27,10 @@ public sealed class SettingsForm : Form
     ComboBox _bone;
     CheckBox[] _blockChecks;
     Button _bind;
+    ToggleSwitch _trigHold;
+    Button _trigBind;
     bool _capturing;
+    bool _capturingTrigger;
     /* the click that ends a mouse-button capture fires the bind button's own
        Click (mouse-up lands on it), which would re-enter capture mode */
     bool _justCapturedMouse;
@@ -49,7 +52,7 @@ public sealed class SettingsForm : Form
         StartPosition = FormStartPosition.CenterScreen;
         TopMost = true;
         ShowInTaskbar = true;
-        ClientSize = new Size(640, 560);
+        ClientSize = new Size(640, 620);
         MaximizeBox = false;
         MinimizeBox = false;
         BackColor = Bg;
@@ -389,6 +392,42 @@ public sealed class SettingsForm : Form
         assistNote.ForeColor = TextDim;
         assistNote.Width = 470; assistNote.Height = 60;
         page.Controls.Add(assistNote);
+
+        Section(page, "TRIGGERBOT", 14, 472);
+        var trigOn = new ToggleSwitch
+        {
+            Left = 14, Top = 500, Width = 470, Height = 28,
+            Text = I18n.L("ยิงอัตโนมัติเมื่อเล็งตรงเป้า", "Auto-fire when crosshair on target"),
+            On = BuiltinEsp.TriggerOn
+        };
+        trigOn.Changed += v => { BuiltinEsp.TriggerOn = v; Program.SaveConfig(); };
+        page.Controls.Add(trigOn);
+        _trigHold = new ToggleSwitch
+        {
+            Left = 14, Top = 536, Width = 130, Height = 28,
+            Text = I18n.L("กดค้างเพื่อยิง", "Hold to fire"),
+            On = BuiltinEsp.TriggerHold
+        };
+        _trigHold.Changed += v =>
+        {
+            BuiltinEsp.TriggerHold = v;
+            if (_trigBind != null) _trigBind.Enabled = v;
+            CancelCapture();
+            Program.SaveConfig();
+        };
+        page.Controls.Add(_trigHold);
+        _trigBind = new Button
+        {
+            Left = 150, Top = 532, Width = 134, Height = 28,
+            Text = I18n.L("ปุ่ม: ", "Key: ") + Program.KeyLabel(BuiltinEsp.TriggerHoldKey),
+            Enabled = BuiltinEsp.TriggerHold,
+            FlatStyle = FlatStyle.Flat,
+            BackColor = Card, ForeColor = Color.White,
+        };
+        _trigBind.FlatAppearance.BorderSize = 1;
+        _trigBind.FlatAppearance.BorderColor = Color.FromArgb(60, 70, 90);
+        _trigBind.Click += (_, _) => StartCapture(true);
+        page.Controls.Add(_trigBind);
     }
 
     void BuildToolsPage()
@@ -557,16 +596,18 @@ public sealed class SettingsForm : Form
         BuiltinEsp.AimBlock = string.Join(",", on);
     }
 
-    void StartCapture()
+    void StartCapture(bool trigger = false)
     {
-        if (!BuiltinEsp.AimHold) return;
+        if (trigger ? !BuiltinEsp.TriggerHold : !BuiltinEsp.AimHold) return;
         if (_justCapturedMouse) { _justCapturedMouse = false; return; }
         _capturing = true;
+        _capturingTrigger = trigger;
         MouseWatch.Start();
         for (int i = 0; i < _wasDown.Length; i++) _wasDown[i] = false;   // ignore presses before capture
         _captureTimer.Start();
-        _bind.Text = "Press a key...";
-        _bind.Focus();
+        var b = trigger ? _trigBind : _bind;
+        b.Text = "Press a key...";
+        b.Focus();
     }
 
     void CancelCapture()
@@ -574,7 +615,10 @@ public sealed class SettingsForm : Form
         if (!_capturing) return;
         _capturing = false;
         _captureTimer.Stop();
-        _bind.Text = "Key: " + Program.KeyLabel(BuiltinEsp.AimHoldKey);
+        var b = _capturingTrigger ? _trigBind : _bind;
+        string key = _capturingTrigger ? BuiltinEsp.TriggerHoldKey : BuiltinEsp.AimHoldKey;
+        if (b != null) b.Text = I18n.L("ปุ่ม: ", "Key: ") + Program.KeyLabel(key);
+        _capturingTrigger = false;
     }
 
     void CaptureKey(int vk)
@@ -582,10 +626,20 @@ public sealed class SettingsForm : Form
         if (!_capturing) return;
         string name = Program.KeyNameFromVk(vk);
         _justCapturedMouse = vk >= 0x01 && vk <= 0x06;   /* mouse-up re-fires the button's Click */
-        BuiltinEsp.AimHoldKey = name;
+        if (_capturingTrigger)
+        {
+            BuiltinEsp.TriggerHoldKey = name;
+            if (_trigBind != null) _trigBind.Text = I18n.L("ปุ่ม: ", "Key: ") + Program.KeyLabel(name);
+            Program.SaveConfig();
+        }
+        else
+        {
+            BuiltinEsp.AimHoldKey = name;
+            if (_bind != null) _bind.Text = "Key: " + Program.KeyLabel(name);
+        }
         _capturing = false;
+        _capturingTrigger = false;
         _captureTimer.Stop();
-        _bind.Text = "Key: " + Program.KeyLabel(name);
     }
 
     // ================= footer =================
@@ -660,7 +714,7 @@ sealed class NavRail : Control
         for (int i = 0; i < Pages.Length; i++)
         {
             Pages[i].Left = 148; Pages[i].Top = 0;
-            Pages[i].Size = new Size(640 - 148, 560);
+            Pages[i].Size = new Size(640 - 148, 620);
             Pages[i].BackColor = Bg;
         }
         _selY = ItemTop;

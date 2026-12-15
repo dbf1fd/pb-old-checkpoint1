@@ -560,7 +560,8 @@ public static class Probe
     public static string AimJs(float fovPx, float smooth, float dpr, float dtMs, bool visibleOnly,
                                string preferId = null, string bone = "head", string blockCsv = "",
                                string fovMode = "px", float baseFov = 0f,
-                               int predictMs = 0, float track = 1f, string historyJson = "{}")
+                               int predictMs = 0, float track = 1f, string historyJson = "{}",
+                               bool dryRun = false)
     {
         string f = fovPx.ToString("0.###", CultureInfo.InvariantCulture);
         string s = smooth.ToString("0.###", CultureInfo.InvariantCulture);
@@ -578,6 +579,7 @@ public static class Probe
         string hj = string.IsNullOrWhiteSpace(historyJson) || !historyJson.TrimStart().StartsWith("{")
             ? "{}"
             : historyJson;
+        string dr = dryRun ? "true" : "false";
         return $$"""
 (() => {
   try {
@@ -605,6 +607,7 @@ public static class Probe
     const cx = e[12], cy = e[13], cz = e[14];
     const dpr = {{d}} || 1;                       /* physical px per CSS px */
     const visibleOnly = {{v}};
+    const dryRun = {{dr}};          /* triggerbot: detect only, do not move the camera */
     const prefer = {{p}};
     const boneMode = {{bq}};
     const blockSet = new Set(String({{blk}}).split(',').map(x => x.trim()).filter(Boolean));
@@ -916,13 +919,15 @@ public static class Probe
       cx: centerX, cy: centerY, radius: radiusCss, full: fovFull, mode: fovMode, base: baseFov,
       psx: psx, psy: psy, vw: vw, vh: vh, rx: rect.x, ry: rect.y, rw: rect.w, rh: rect.h
     });
-    let rate = 1 - Math.exp(-({{dt}} / 1000) * {{s}} * 5);
-    /* snap the last fraction of a degree so the lock settles dead-on instead of
-       hovering a pixel or two off the bone */
-    if (Math.hypot(best.dp, best.dy) < 0.0035) rate = 1;
-    pb.player.addLook(best.dp * rate, best.dy * rate);
-    if (typeof pb.player.updateCamera === 'function') pb.player.updateCamera();
-    if (cam.updateMatrixWorld) cam.updateMatrixWorld(true);
+    if (!dryRun) {
+      let rate = 1 - Math.exp(-({{dt}} / 1000) * {{s}} * 5);
+      /* snap the last fraction of a degree so the lock settles dead-on instead of
+         hovering a pixel or two off the bone */
+      if (Math.hypot(best.dp, best.dy) < 0.0035) rate = 1;
+      pb.player.addLook(best.dp * rate, best.dy * rate);
+      if (typeof pb.player.updateCamera === 'function') pb.player.updateCamera();
+      if (cam.updateMatrixWorld) cam.updateMatrixWorld(true);
+    }
 
     /* project the exact world point we just aimed at, using the refreshed camera */
     const lock = proj(best.t[0], best.t[1], best.t[2]);

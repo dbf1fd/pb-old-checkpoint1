@@ -1,17 +1,20 @@
-# PBStealth — build report (v0.8.6)
+# PBStealth — build report (v0.8.7)
 
-Current release: **YORUR5R5 Pc v0.8.6** (`Program.Version = "0.8.6"`,
-`PBStealth.csproj <Version>0.8.6</Version>`). Includes live mobile-bypass
-re-arm + automatic `Page.reload` when toggled (no app restart / re-activation). Full feature/architecture/build
-documentation is in `README.md`; this file records the current build facts and
-verification status.
+Current release: **YORUR5R5 Pc v0.8.7** (`Program.Version = "0.8.7"`,
+`PBStealth.csproj <Version>0.8.7</Version>`). Adds TURBO-page triggerbot:
+auto-fire via OS-level `SendInput` while a visible enemy bone is inside the
+crosshair ring (12 CSS px), optional hold key + keybind, 60–150 ms random
+acquisition delay, gated to the foreground game browser window. Uses a dry-run
+path of `Probe.AimJs` (detect only, no camera move); no game files modified.
+Full feature/architecture/build documentation is in `README.md`; this file
+records the current build facts and verification status.
 
 ## Artifacts
 
 | artifact | path | notes |
 |---|---|---|
-| customer single-file | `dist\YORUR5R5 Pc v0.8.6.exe` | 64.7 MB, self-contained, obfuscated single-file |
-| single-file build output | `bin\Release-single\PBStealth.exe` | same SHA256 `4D1EE0CD91A6...DA53` |
+| customer single-file | `dist\YORUR5R5 Pc v0.8.7.exe` | 64.7 MB, self-contained, obfuscated single-file |
+| single-file build output | `bin\Release-single\PBStealth.exe` | same SHA256 `C9F353E01B71...2E33` |
 | protected folder build | `bin\Release-old-protected\PBStealth.exe` | + `PBStealth.dll`, deps/runtimeconfig/config, `pbs_overlay.dll` |
 | dev/test legacy build | `bin\Release-old\net8.0-windows\PBStealth.exe` | legacy default, .NET 8 runtime required |
 | bootstrap build (internal) | `bin\Release\net8.0-windows\PBStealth.exe` | default points to bootstrap; use `--legacy` for old pipeline |
@@ -41,6 +44,11 @@ TURBO, recoil/spread) → optional plugins.
 - No recoil / no spread (`Probe.AssistJs`, every 400 ms): instance shadows of
   `syncCamera`, `aimRay`, `kick`, `updateCrosshair`, `player.addRecoil`; `recV`
   and `onRecoil` feed left natural for `recoil-tamper` compatibility.
+- Triggerbot (TURBO page `triggerOn` / `triggerHold` / `triggerHoldKey`):
+  `Probe.AimJs(..., dryRun:true)` detects a visible enemy bone inside 12 CSS px
+  of the crosshair without moving the camera; OS `SendInput` left-down is held
+  while aligned and released on target loss, hold-key release, focus loss,
+  panic (F10), lock, or exit. Per-target random 60–150 ms delay before firing.
 - Mobile bypass (DISPLAY toggle `mobileBypass` or `--mobile`/`--no-mobile`):
   document-start `Probe.MobileSpoofJs` + CDP touch emulation; navigator/matchMedia
   spoof, clears `pb.room.pcInput.v2`, sets keydown `keyCode=229` to keep the

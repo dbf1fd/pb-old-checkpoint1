@@ -37,6 +37,10 @@ public static class BuiltinEsp
     public static float NoRecoilLevel = 1.0f;  // reduction, 0..1
     public static bool NoSpreadOn = false;
     public static float NoSpreadLevel = 1.0f;  // reduction, 0..1
+    // triggerbot: OS-level click (SendInput) while a visible target is under the crosshair
+    public static bool TriggerOn = false;
+    public static bool TriggerHold = false;     // require the hold key
+    public static string TriggerHoldKey = "None";
 
     public static string AimLockId = "";   // preferred target (hysteresis)
     public static long AimLockAt;

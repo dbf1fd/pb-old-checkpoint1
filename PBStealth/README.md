@@ -1,6 +1,6 @@
 # PBStealth — YORUR5R5 Pc
 
-Current version: **0.8.6** (`Program.Version`, `PBStealth.csproj <Version>`)
+Current version: **0.8.7** (`Program.Version`, `PBStealth.csproj <Version>`)
 Brand: **YORUR5R5 Pc**
 
 Windows Chromium/CDP game companion. We only run our own host application and
@@ -10,7 +10,7 @@ Two pipelines exist in the source:
 
 - **legacy (customer build)** — `.NET` `ClientWebSocket` CDP + `Runtime.evaluate`
   probe, GDI+ layered overlay, in-page `Probe.js` / `AimJs` / `ItemBoostJs` /
-  `AssistJs`, optional document-start mobile spoof.
+  `AssistJs`, triggerbot (TURBO page), optional document-start mobile spoof.
 - **bootstrap (`--stealth`, internal)** — WinHTTP WebSocket CDP, single JS
   payload, ImGui + D3D11/DirectComposition overlay from `pbs_overlay.dll`.
 
@@ -57,13 +57,13 @@ powershell -ExecutionPolicy Bypass -File .\scripts\release.ps1
 
 Customer deliverable (single file, no .NET install needed):
 
-`dist\YORUR5R5 Pc v0.8.6.exe`
+`dist\YORUR5R5 Pc v0.8.7.exe`
 
 Copy it from `bin\Release-single\PBStealth.exe` after a release build. Current
 build metadata:
 
 - Size: 64.7 MB
-- SHA256: `4D1EE0CD91A63182268016222E41575C16554AD1AED6E0149B28B436279BDA53`
+- SHA256: `C9F353E01B710D0BD00EFB00A8445542E71C79D56BC4C250BE5B8509308A2E33`
 - Not code-signed (SmartScreen/AV may warn on first run)
 
 The folder build `bin\Release-old-protected\PBStealth.exe` (+ dll, deps,
