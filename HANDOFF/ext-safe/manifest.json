@@ -1,0 +1,24 @@
+{
+  "manifest_version": 3,
+  "name": "PB Safe CDP",
+  "version": "3.0.0",
+  "description": "CDP-based radar/aim. No page hooks, no guard patch, no in-page canvas.",
+  "minimum_chrome_version": "116",
+  "permissions": ["debugger", "tabs", "storage", "alarms"],
+  "host_permissions": [
+    "*://shootingpoint.xyz/*",
+    "*://*.shootingpoint.xyz/*",
+    "*://*.trycloudflare.com/*"
+  ],
+  "background": {
+    "service_worker": "bg.js"
+  },
+  "action": {
+    "default_title": "PB Safe CDP",
+    "default_popup": "panel.html"
+  },
+  "options_ui": {
+    "page": "panel.html",
+    "open_in_tab": true
+  }
+}

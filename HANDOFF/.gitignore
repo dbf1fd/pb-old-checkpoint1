@@ -1,0 +1,33 @@
+# build output
+PBStealth/bin/
+PBStealth/obj/
+pb-esp/bin/
+pb-esp/obj/
+pb-esp/dist/
+**/bin/
+**/obj/
+*.user
+*.pdb
+PBStealth/plugins/*.dll
+PBStealth/plugins/*.pdb
+PBStealth/plugins/*.deps.json
+
+# runtime artifacts
+*.log
+selftest.txt
+evaltest.txt
+windowtest.txt
+PBStealth/**/selftest.txt
+PBStealth/**/evaltest.txt
+PBStealth/**/windowtest.txt
+
+# large scraped data (keep analysis + bundles, drop app data dumps)
+site/data/
+dump/site/data/
+artifacts/
+dump/artifacts/
+
+# editors
+.vs/
+.idea/
+*.swp

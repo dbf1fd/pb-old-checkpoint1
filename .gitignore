@@ -22,6 +22,11 @@ site/data/
 dump/site/data/
 artifacts/
 dump/artifacts/
+dump/pbsrc/
+dump/pbmobile-*/
+
+# local release binaries (rebuildable, keep repo small)
+PBStealth/dist/
 
 # editors
 .vs/

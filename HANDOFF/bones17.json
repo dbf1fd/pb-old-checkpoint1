@@ -1,0 +1,26 @@
+{
+  "source": "shootingpoint_runtime.exe embedded jointNames",
+  "count": 17,
+  "prefix": "Bip01_",
+  "world_pos": "bone.matrixWorld.elements[12],[13],[14]",
+  "bones": [
+    { "i": 0,  "name": "Head",       "node": "Bip01_Head",       "parent": 3,  "x": null, "y": null, "z": null },
+    { "i": 1,  "name": "Spine2",     "node": "Bip01_Spine2",     "parent": 4,  "x": null, "y": null, "z": null },
+    { "i": 2,  "name": "Pelvis",     "node": "Bip01_Pelvis",     "parent": null, "x": null, "y": null, "z": null },
+    { "i": 3,  "name": "Neck",       "node": "Bip01_Neck",       "parent": 1,  "x": null, "y": null, "z": null },
+    { "i": 4,  "name": "Spine",      "node": "Bip01_Spine",      "parent": 2,  "x": null, "y": null, "z": null },
+    { "i": 5,  "name": "L_UpperArm", "node": "Bip01_L_UpperArm", "parent": 3,  "x": null, "y": null, "z": null },
+    { "i": 6,  "name": "L_Forearm",  "node": "Bip01_L_Forearm",  "parent": 5,  "x": null, "y": null, "z": null },
+    { "i": 7,  "name": "L_Hand",     "node": "Bip01_L_Hand",     "parent": 6,  "x": null, "y": null, "z": null },
+    { "i": 8,  "name": "R_UpperArm", "node": "Bip01_R_UpperArm", "parent": 3,  "x": null, "y": null, "z": null },
+    { "i": 9,  "name": "R_Forearm",  "node": "Bip01_R_Forearm",  "parent": 8,  "x": null, "y": null, "z": null },
+    { "i": 10, "name": "R_Hand",     "node": "Bip01_R_Hand",     "parent": 9,  "x": null, "y": null, "z": null },
+    { "i": 11, "name": "L_Thigh",    "node": "Bip01_L_Thigh",    "parent": 2,  "x": null, "y": null, "z": null },
+    { "i": 12, "name": "L_Calf",     "node": "Bip01_L_Calf",     "parent": 11, "x": null, "y": null, "z": null },
+    { "i": 13, "name": "L_Foot",     "node": "Bip01_L_Foot",     "parent": 12, "x": null, "y": null, "z": null },
+    { "i": 14, "name": "R_Thigh",    "node": "Bip01_R_Thigh",    "parent": 2,  "x": null, "y": null, "z": null },
+    { "i": 15, "name": "R_Calf",     "node": "Bip01_R_Calf",     "parent": 14, "x": null, "y": null, "z": null },
+    { "i": 16, "name": "R_Foot",     "node": "Bip01_R_Foot",     "parent": 15, "x": null, "y": null, "z": null }
+  ],
+  "skeleton_edges": [[2,4],[4,1],[1,3],[3,0],[3,5],[5,6],[6,7],[3,8],[8,9],[9,10],[2,11],[11,12],[12,13],[2,14],[14,15],[15,16]]
+}
