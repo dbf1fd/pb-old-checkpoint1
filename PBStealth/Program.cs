@@ -40,7 +40,7 @@ public static class Program
     static long _trigNextTap;
 
     public static string Status { get; private set; } = "starting";
-    public const string Version = "0.8.9";
+    public const string Version = "0.8.10";
     public static string ProfileDir { get; private set; } = "";
     public static string LogPath => _logPath;
     /// <summary>Evaluate a JS snippet in the game page (read-only callers only). Null until CDP attaches.</summary>
@@ -1100,7 +1100,7 @@ public static class Program
                     if (BuiltinEsp.TriggerOn && snap.Ok && !Program.FeaturesLocked &&
                         TriggerHeldNow() && WindowMap.IsForeground)
                     {
-                        var tr = Probe.ParseAim(eval(Probe.TriggerJs()));
+                        var tr = Probe.ParseAim(eval(Probe.TriggerJs(BuiltinEsp.AimBlock)));
                         if (tr.Ok) { wantFire = true; autoWeapon = tr.FireMode == "auto"; }
                     }
                 }

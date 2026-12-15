@@ -954,14 +954,16 @@ public static class Probe
     }
 
     /// <summary>
-    /// Lightweight triggerbot probe: true when the crosshair lies inside the
-    /// projected body box of a visible enemy. Read-only; does not move the camera.
-    /// Returns the current weapon fireMode so the host can hold for auto weapons
-    /// and pulse-click for semi/burst/bolt/pump weapons.
+    /// Triggerbot probe: true when the crosshair is on an allowed enemy bone
+    /// (same part list / NEVER LOCK exclusions as aim assist). Read-only; does
+    /// not move the camera. Returns the current weapon fireMode so the host can
+    /// hold for auto weapons and pulse-click for semi/burst/bolt/pump weapons.
     /// </summary>
-    public static string TriggerJs()
+    public static string TriggerJs(string blockCsv = "")
     {
-        return """
+        var jsonOpts = new JsonSerializerOptions { Encoder = System.Text.Encodings.Web.JavaScriptEncoder.UnsafeRelaxedJsonEscaping };
+        string blk = JsonSerializer.Serialize(blockCsv ?? "", jsonOpts);
+        return $$"""
 (() => {
   try {
     function findPb(w, d) {
@@ -1009,6 +1011,24 @@ public static class Probe
       }
     } catch (e7) {}
     const centerX = rect.x + rect.w / 2, centerY = rect.y + rect.h / 2;
+    const blockSet = new Set(String({{blk}}).split(',').map(x => x.trim()).filter(Boolean));
+    const PART_BONES = {
+      head: ['Head'], neck: ['Neck'],
+      chest: ['Spine3', 'Spine2', 'Spine', 'Chest'],
+      pelvis: ['Pelvis', 'Hips', 'Root'],
+      upperarm: ['L_UpperArm', 'R_UpperArm'],
+      forearm: ['L_Forearm', 'R_Forearm'],
+      hand: ['L_Hand', 'R_Hand'],
+      thigh: ['L_Thigh', 'R_Thigh'],
+      shin: ['L_Calf', 'R_Calf'],
+      foot: ['L_Foot', 'R_Foot']
+    };
+    const PART_R = {
+      head: 0.10, neck: 0.07, chest: 0.17, pelvis: 0.13,
+      upperarm: 0.09, forearm: 0.08, hand: 0.06,
+      thigh: 0.09, shin: 0.08, foot: 0.06
+    };
+    const parts = Object.keys(PART_BONES).filter(p2 => !blockSet.has(p2));
     function proj(x, y, z) {
       const cx = vp[0]*x + vp[4]*y + vp[8]*z + vp[12];
       const cy = vp[1]*x + vp[5]*y + vp[9]*z + vp[13];
@@ -1103,27 +1123,24 @@ public static class Probe
       if (!fp || !hp) continue;
       const hgt = Math.abs(fp.y - hp.y);
       if (hgt < 3) continue;
-      const halfW = Math.max(3.5, hgt * 0.24 + 1.5);
-      /* interpolate body centre x at the crosshair's height (handles lean/crouch) */
-      let t = (centerY - fp.y) / (hp.y - fp.y);
-      t = Math.max(0, Math.min(1, t));
-      const bx = fp.x + (hp.x - fp.x) * t;
-      const topY = Math.min(fp.y, hp.y) - hgt * 0.12;
-      const botY = Math.max(fp.y, hp.y) + 2;
-      if (centerY < topY || centerY > botY) continue;
-      if (Math.abs(centerX - bx) > halfW) continue;
-      const dx = head[0] - ex, dy = head[1] - ey, dz = head[2] - ez;
-      const dist = Math.hypot(dx, dy, dz);
-      /* visibility: head clear, else chest point clear */
-      let vis = blocked(ex, ey, ez, head[0], head[1], head[2], dist) !== true;
-      if (!vis) {
-        const chest = [feet[0] + (head[0]-feet[0])*0.72, feet[1] + (head[1]-feet[1])*0.72, feet[2] + (head[2]-feet[2])*0.72];
-        const cd = Math.hypot(chest[0]-ex, chest[1]-ey, chest[2]-ez);
-        vis = blocked(ex, ey, ez, chest[0], chest[1], chest[2], cd) !== true;
+      for (let pi = 0; pi < parts.length; pi++) {
+        const part = parts[pi];
+        const names = PART_BONES[part] || [];
+        const rr = Math.max(4.5, hgt * (PART_R[part] || 0.08) + 2);
+        for (let bi = 0; bi < names.length; bi++) {
+          const bw = boneWorld(r, names[bi]);
+          if (!bw) continue;
+          const sp = proj(bw[0], bw[1], bw[2]);
+          if (!sp) continue;
+          const pix = Math.hypot(sp.x - centerX, sp.y - centerY);
+          if (pix > rr) continue;
+          if (best && pix >= best.pix) continue;
+          const dx = bw[0] - ex, dy = bw[1] - ey, dz = bw[2] - ez;
+          const dist = Math.hypot(dx, dy, dz);
+          if (blocked(ex, ey, ez, bw[0], bw[1], bw[2], dist) === true) continue;
+          best = { id: String(a.name || a.nick || a.id || ('#' + ai)), dist: dist, pix: pix, part: part };
+        }
       }
-      if (!vis) continue;
-      if (best && dist >= best.dist) continue;
-      best = { id: String(a.name || a.nick || a.id || ('#' + ai)), dist: dist, part: 'body' };
     }
     if (!best) return JSON.stringify({ ok: false, why: 'no-target' });
     let fm = '';
