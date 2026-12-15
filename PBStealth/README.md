@@ -1,6 +1,6 @@
 # PBStealth — YORUR5R5 Pc
 
-Current version: **0.8.7** (`Program.Version`, `PBStealth.csproj <Version>`)
+Current version: **0.8.8** (`Program.Version`, `PBStealth.csproj <Version>`)
 Brand: **YORUR5R5 Pc**
 
 Windows Chromium/CDP game companion. We only run our own host application and
@@ -57,13 +57,13 @@ powershell -ExecutionPolicy Bypass -File .\scripts\release.ps1
 
 Customer deliverable (single file, no .NET install needed):
 
-`dist\YORUR5R5 Pc v0.8.7.exe`
+`dist\YORUR5R5 Pc v0.8.8.exe`
 
 Copy it from `bin\Release-single\PBStealth.exe` after a release build. Current
 build metadata:
 
 - Size: 64.7 MB
-- SHA256: `C9F353E01B710D0BD00EFB00A8445542E71C79D56BC4C250BE5B8509308A2E33`
+- SHA256: `0EE81187AF3CF50951C7C4DFE59410AF35183E5247FE805E8A3F6D76568A6B39`
 - Not code-signed (SmartScreen/AV may warn on first run)
 
 The folder build `bin\Release-old-protected\PBStealth.exe` (+ dll, deps,

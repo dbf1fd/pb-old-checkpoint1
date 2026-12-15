@@ -36,12 +36,9 @@ public static class Program
     static long _lastAssist;
     static int _aimOkN, _aimMissN, _aimBlockedN, _aimErrN;   // 5-second aim summary
     static bool _trigDown;
-    static string _trigId = "";
-    static long _trigSince;
-    static long _trigDelayMs;
 
     public static string Status { get; private set; } = "starting";
-    public const string Version = "0.8.7";
+    public const string Version = "0.8.8";
     public static string ProfileDir { get; private set; } = "";
     public static string LogPath => _logPath;
     /// <summary>Evaluate a JS snippet in the game page (read-only callers only). Null until CDP attaches.</summary>
@@ -398,7 +395,6 @@ public static class Program
     {
         if (!_trigDown) return;
         _trigDown = false;
-        _trigId = "";
         try { _input?.LeftUp(); } catch { }
     }
 
@@ -1092,27 +1088,16 @@ public static class Program
                 else BuiltinEsp.LastAim = null;
 
                 /* triggerbot: OS-level left click while a visible target is under the
-                   crosshair; short random delay on each target acquisition */
+                   crosshair; fires immediately on target */
                 bool wantFire = false;
                 try
                 {
                     if (BuiltinEsp.TriggerOn && snap.Ok && !Program.FeaturesLocked &&
                         TriggerHeldNow() && WindowMap.IsForeground)
                     {
-                        long nowMs = Environment.TickCount64;
                         var tr = Probe.ParseAim(eval(Probe.AimJs(12f * snap.ScaleX, 1f, snap.ScaleX, 16f, true,
                             "", "auto", "", "px", 0f, 0, 1f, "{}", dryRun: true)));
-                        if (tr.Ok)
-                        {
-                            if (tr.Id != _trigId)
-                            {
-                                _trigId = tr.Id;
-                                _trigSince = nowMs;
-                                _trigDelayMs = Random.Shared.Next(60, 150);
-                            }
-                            if (nowMs - _trigSince >= _trigDelayMs) wantFire = true;
-                        }
-                        else _trigId = "";
+                        if (tr.Ok) wantFire = true;
                     }
                 }
                 catch (Exception e) { Log("trigger: " + e.Message); }
