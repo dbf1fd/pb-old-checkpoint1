@@ -953,11 +953,202 @@ public static class Probe
 """;
     }
 
+    /// <summary>
+    /// Lightweight triggerbot probe: true when the crosshair lies inside the
+    /// projected body box of a visible enemy. Read-only; does not move the camera.
+    /// Returns the current weapon fireMode so the host can hold for auto weapons
+    /// and pulse-click for semi/burst/bolt/pump weapons.
+    /// </summary>
+    public static string TriggerJs()
+    {
+        return """
+(() => {
+  try {
+    function findPb(w, d) {
+      if (!w || d > 3) return null;
+      try { if (w.__pb) return w; } catch (e) {}
+      try { for (let i = 0; i < w.frames.length; i++) { const r = findPb(w.frames[i], d + 1); if (r) return r; } } catch (e) {}
+      return null;
+    }
+    const h = findPb(window, 0);
+    if (!h) return '{"ok":false,"why":"no-pb"}';
+    const pb = h.__pb;
+    if (!pb || !pb.player) return '{"ok":false,"why":"no-pb"}';
+    if (!pb.me || pb.me.alive === false) return '{"ok":false,"why":"dead"}';
+    const cam = pb.camera || pb.player.camera;
+    if (!cam || !cam.matrixWorld || !cam.projectionMatrix) return '{"ok":false,"why":"no-cam"}';
+    try {
+      if (cam.updateWorldMatrix) cam.updateWorldMatrix(true, false);
+      const inv = cam.matrixWorldInverse;
+      if (inv && inv.copy && cam.matrixWorld && cam.matrixWorld.invert) inv.copy(cam.matrixWorld).invert();
+    } catch (e6) {}
+    const pe = cam.projectionMatrix.elements;
+    const ve = cam.matrixWorldInverse && cam.matrixWorldInverse.elements;
+    if (!pe || !ve) return '{"ok":false,"why":"no-matrix"}';
+    function mul4(a, b) {
+      const out = new Array(16);
+      for (let c = 0; c < 4; c++) for (let r = 0; r < 4; r++)
+        out[c * 4 + r] = a[r]*b[c*4] + a[4+r]*b[c*4+1] + a[8+r]*b[c*4+2] + a[12+r]*b[c*4+3];
+      return out;
+    }
+    const vp = mul4(pe, ve);
+    const vw = h.innerWidth || 1, vh = h.innerHeight || 1;
+    let rect = { x: 0, y: 0, w: vw, h: vh };
+    try {
+      const list = h.document ? h.document.querySelectorAll('canvas') : [];
+      let bestCv = null, bestArea = 0;
+      for (const cv of list) {
+        const rc = cv.getBoundingClientRect();
+        const area = rc.width * rc.height;
+        if (area > bestArea) { bestArea = area; bestCv = cv; }
+      }
+      if (bestCv) {
+        const rc = bestCv.getBoundingClientRect();
+        if (rc.width > 16 && rc.height > 16 && bestArea > vw * vh * 0.05)
+          rect = { x: rc.left, y: rc.top, w: rc.width, h: rc.height };
+      }
+    } catch (e7) {}
+    const centerX = rect.x + rect.w / 2, centerY = rect.y + rect.h / 2;
+    function proj(x, y, z) {
+      const cx = vp[0]*x + vp[4]*y + vp[8]*z + vp[12];
+      const cy = vp[1]*x + vp[5]*y + vp[9]*z + vp[13];
+      const cz = vp[2]*x + vp[6]*y + vp[10]*z + vp[14];
+      const cw = vp[3]*x + vp[7]*y + vp[11]*z + vp[15];
+      if (!(cw > 1e-4)) return null;
+      const ndx = cx / cw, ndy = cy / cw, ndz = cz / cw;
+      if (ndz < -1 || ndz > 1) return null;
+      return { x: rect.x + (ndx * 0.5 + 0.5) * rect.w, y: rect.y + (-ndy * 0.5 + 0.5) * rect.h };
+    }
+    function boneWorld(r, name) {
+      if (!r) return null;
+      let b = null;
+      try {
+        if (r.getObjectByName) b = r.getObjectByName('Bip01_' + name) || r.getObjectByName(name);
+        if (!b && r.traverse) r.traverse(function (n) {
+          if (!b && n.isBone === true && (n.name === name || n.name === 'Bip01_' + name)) b = n;
+        });
+      } catch (e3) {}
+      if (!b) return null;
+      try { b.updateWorldMatrix(true, false); } catch (e3) {}
+      const be = b.matrixWorld && b.matrixWorld.elements;
+      if (be && isFinite(be[12]) && isFinite(be[13]) && isFinite(be[14])) return [be[12], be[13], be[14]];
+      return null;
+    }
+    function feetWorld(r, a) {
+      if (r) { try { r.updateWorldMatrix(true, false); const re = r.matrixWorld && r.matrixWorld.elements; if (re && isFinite(re[12])) return [re[12], re[13], re[14]]; } catch (e3) {} }
+      const p2 = a.pos || a.position || a.curFeet || a.visualFeet;
+      if (!p2) return null;
+      return Array.isArray(p2) ? [p2[0], p2[1], p2[2]] : [p2.x, p2.y, p2.z];
+    }
+    function blocked(ox, oy, oz, tx, ty, tz, dist) {
+      if (dist < 1.0) return false;
+      try {
+        const R = (pb.R && pb.R.Ray) || (pb.player && pb.player.RAPIER && pb.player.RAPIER.Ray);
+        const world = pb.world || (pb.player && pb.player.world);
+        if (!R || !world || typeof world.castRay !== 'function') return null;
+        const dx = tx - ox, dy = ty - oy, dz = tz - oz;
+        const len = Math.hypot(dx, dy, dz) || dist;
+        const nx = dx / len, ny = dy / len, nz = dz / len;
+        const shift = Math.min(0.35, Math.max(0, len - 1.2));
+        const sx = ox + nx * shift, sy = oy + ny * shift, sz = oz + nz * shift;
+        const maxToi = Math.max(0.01, len - shift - 0.35);
+        const hc = pb.hitColliders || (pb.player && pb.player.hitColliders) || null;
+        function isChar(c) {
+          if (!c) return false;
+          try { if (hc && typeof hc.resolve === 'function' && hc.resolve(c)) return true; } catch (eA) {}
+          try { if (hc && hc.byHandle && typeof hc.byHandle.get === 'function') { const hb = hc.byHandle.get(c.handle); if (hb && hb.actor) return true; } } catch (eB) {}
+          return false;
+        }
+        const notGlass = (pb.notGlass && typeof pb.notGlass === 'function') ? pb.notGlass : null;
+        const filter = function (c) {
+          if (isChar(c)) return false;
+          if (notGlass) { try { if (!notGlass(c)) return false; } catch (eC) {} }
+          return true;
+        };
+        const own = (pb.player && (pb.player.collider || (pb.player.body && pb.player.body.collider))) ||
+                    (pb.me && pb.me.collider) || pb.meCollider || null;
+        const ownBody = (pb.player && (pb.player.rigidBody || (pb.player.body && pb.player.body.parent))) || null;
+        let groups = (typeof pb.occlusionGroups === 'number' ? pb.occlusionGroups
+                    : typeof pb.filterGroups === 'number' ? pb.filterGroups : 4294901761);
+        const ray = new R({ x: sx, y: sy, z: sz }, { x: nx, y: ny, z: nz });
+        const hit = world.castRay(ray, maxToi, true, undefined, groups, own, ownBody, filter);
+        if (!hit) return false;
+        const hcol = hit.collider || (hit.raid && hit.raid.collider) || null;
+        if (hcol && own && hcol === own) return false;
+        return true;
+      } catch (eA) { return null; }
+    }
+    const me = pb.me;
+    let list = [];
+    try { list = (pb.actors && pb.actors()) || []; } catch (e2) {}
+    if (!list.length) { try { list = [...(pb.remotes ? pb.remotes.values() : []), ...(pb.bots || [])]; } catch (e2) {} }
+    const ce = cam.matrixWorld.elements;
+    const ex = ce[12], ey = ce[13], ez = ce[14];
+    let best = null;
+    for (let ai = 0; ai < list.length; ai++) {
+      const a = list[ai];
+      if (!a || a === me || a.alive === false) continue;
+      if (a.team != null && me.team != null && a.team === me.team) continue;
+      const r = a.visualRoot || (a.visual && a.visual.root);
+      const feet = feetWorld(r, a);
+      if (!feet) continue;
+      let head = boneWorld(r, 'Head');
+      if (!head) {
+        let crouch = false;
+        try { crouch = !!(a.crouch != null ? a.crouch : (typeof a.isCrouching === 'function' ? a.isCrouching() : false)); } catch (e3) {}
+        head = [feet[0], feet[1] + 1.63 * (crouch ? 0.66 : 1), feet[2]];
+      }
+      const fp = proj(feet[0], feet[1], feet[2]);
+      const hp = proj(head[0], head[1], head[2]);
+      if (!fp || !hp) continue;
+      const hgt = Math.abs(fp.y - hp.y);
+      if (hgt < 3) continue;
+      const halfW = Math.max(3.5, hgt * 0.24 + 1.5);
+      /* interpolate body centre x at the crosshair's height (handles lean/crouch) */
+      let t = (centerY - fp.y) / (hp.y - fp.y);
+      t = Math.max(0, Math.min(1, t));
+      const bx = fp.x + (hp.x - fp.x) * t;
+      const topY = Math.min(fp.y, hp.y) - hgt * 0.12;
+      const botY = Math.max(fp.y, hp.y) + 2;
+      if (centerY < topY || centerY > botY) continue;
+      if (Math.abs(centerX - bx) > halfW) continue;
+      const dx = head[0] - ex, dy = head[1] - ey, dz = head[2] - ez;
+      const dist = Math.hypot(dx, dy, dz);
+      /* visibility: head clear, else chest point clear */
+      let vis = blocked(ex, ey, ez, head[0], head[1], head[2], dist) !== true;
+      if (!vis) {
+        const chest = [feet[0] + (head[0]-feet[0])*0.72, feet[1] + (head[1]-feet[1])*0.72, feet[2] + (head[2]-feet[2])*0.72];
+        const cd = Math.hypot(chest[0]-ex, chest[1]-ey, chest[2]-ez);
+        vis = blocked(ex, ey, ez, chest[0], chest[1], chest[2], cd) !== true;
+      }
+      if (!vis) continue;
+      if (best && dist >= best.dist) continue;
+      best = { id: String(a.name || a.nick || a.id || ('#' + ai)), dist: dist, part: 'body' };
+    }
+    if (!best) return JSON.stringify({ ok: false, why: 'no-target' });
+    let fm = '';
+    try {
+      const w = typeof pb.pbWeapons === 'function' ? pb.pbWeapons()
+              : pb.player && typeof pb.player.pbWeapons === 'function' ? pb.player.pbWeapons() : null;
+      const sl = w && w.slots && w.slots[w.cur];
+      const def = sl && (sl.def || sl.weapon || sl);
+      if (def && def.fireMode) fm = String(def.fireMode);
+    } catch (e9) {}
+    return JSON.stringify({ ok: true, id: best.id, part: best.part, dist: best.dist, fm: fm,
+      cx: centerX, cy: centerY, vw: vw, vh: vh });
+  } catch (e) {
+    return JSON.stringify({ ok: false, why: String((e && e.message) || e) });
+  }
+})()
+""";
+    }
+
     public sealed class AimOut
     {
         public bool Ok;
         public string Why = "";
         public string Id = "";
+        public string FireMode = "";
         public string Part = "";
         public float X, Y, Z, Dist;
         public float? Sx, Sy;   // game CSS px of the point we aimed at
@@ -995,6 +1186,7 @@ public static class Probe
             }
             o.Id = r.TryGetProperty("id", out var id) && id.ValueKind == JsonValueKind.String ? id.GetString() : "";
             o.Part = r.TryGetProperty("part", out var part) && part.ValueKind == JsonValueKind.String ? part.GetString() : "";
+            o.FireMode = r.TryGetProperty("fm", out var fm) && fm.ValueKind == JsonValueKind.String ? fm.GetString() : "";
             o.X = F(r, "x"); o.Y = F(r, "y"); o.Z = F(r, "z"); o.Dist = F(r, "dist");
             o.Sx = FN(r, "sx"); o.Sy = FN(r, "sy");
             o.Cx = FN(r, "cx"); o.Cy = FN(r, "cy"); o.Radius = FN(r, "radius");

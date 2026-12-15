@@ -1,20 +1,21 @@
-# PBStealth — build report (v0.8.8)
+# PBStealth — build report (v0.8.9)
 
-Current release: **YORUR5R5 Pc v0.8.8** (`Program.Version = "0.8.8"`,
-`PBStealth.csproj <Version>0.8.8</Version>`). TURBO-page triggerbot: immediate
-auto-fire via OS-level `SendInput` while a visible enemy bone is inside the
-crosshair ring (12 CSS px), optional hold key + keybind, gated to the foreground
-game browser window. Uses a dry-run path of `Probe.AimJs` (detect only, no
-camera move); no game files modified. Full feature/architecture/build
-documentation is in `README.md`; this file records the current build facts and
-verification status.
+Current release: **YORUR5R5 Pc v0.8.9** (`Program.Version = "0.8.9"`,
+`PBStealth.csproj <Version>0.8.9</Version>`). TURBO-page triggerbot: immediate
+auto-fire via OS-level `SendInput` when a visible enemy body is under the
+crosshair, optional hold key + keybind, gated to the foreground game browser
+window. Detection uses `Probe.TriggerJs` (projected body box + head/chest
+visibility raycast); auto weapons hold fire, semi/burst/bolt/pump weapons
+pulse-click so the game's trigger latch resets. No game files modified. Full
+feature/architecture/build documentation is in `README.md`; this file records
+the current build facts and verification status.
 
 ## Artifacts
 
 | artifact | path | notes |
 |---|---|---|
-| customer single-file | `dist\YORUR5R5 Pc v0.8.8.exe` | 64.7 MB, self-contained, obfuscated single-file |
-| single-file build output | `bin\Release-single\PBStealth.exe` | same SHA256 `0EE81187AF3C...6B39` |
+| customer single-file | `dist\YORUR5R5 Pc v0.8.9.exe` | 64.7 MB, self-contained, obfuscated single-file |
+| single-file build output | `bin\Release-single\PBStealth.exe` | same SHA256 `6DDF167B42DF...6BCF5` |
 | protected folder build | `bin\Release-old-protected\PBStealth.exe` | + `PBStealth.dll`, deps/runtimeconfig/config, `pbs_overlay.dll` |
 | dev/test legacy build | `bin\Release-old\net8.0-windows\PBStealth.exe` | legacy default, .NET 8 runtime required |
 | bootstrap build (internal) | `bin\Release\net8.0-windows\PBStealth.exe` | default points to bootstrap; use `--legacy` for old pipeline |
@@ -45,10 +46,13 @@ TURBO, recoil/spread) → optional plugins.
   `syncCamera`, `aimRay`, `kick`, `updateCrosshair`, `player.addRecoil`; `recV`
   and `onRecoil` feed left natural for `recoil-tamper` compatibility.
 - Triggerbot (TURBO page `triggerOn` / `triggerHold` / `triggerHoldKey`):
-  `Probe.AimJs(..., dryRun:true)` detects a visible enemy bone inside 12 CSS px
-  of the crosshair without moving the camera; OS `SendInput` left-down is held
-  while aligned and released on target loss, hold-key release, focus loss,
-  panic (F10), lock, or exit. No artificial firing delay (immediate).
+  `Probe.TriggerJs` checks the crosshair against the projected enemy body box
+  (head→feet) with head/chest visibility raycast and returns the current
+  weapon `fireMode`. Auto weapons hold `SendInput` left-down while aligned;
+  semi/burst/bolt/pump weapons pulse-click (18 ms down / 22 ms gap) so the
+  game's `triggerLatched` resets and sniper follow-up shots fire promptly.
+  Released on target loss, hold-key release, focus loss, panic (F10), lock, or
+  exit. No artificial firing delay.
 - Mobile bypass (DISPLAY toggle `mobileBypass` or `--mobile`/`--no-mobile`):
   document-start `Probe.MobileSpoofJs` + CDP touch emulation; navigator/matchMedia
   spoof, clears `pb.room.pcInput.v2`, sets keydown `keyCode=229` to keep the

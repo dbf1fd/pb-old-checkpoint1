@@ -36,9 +36,11 @@ public static class Program
     static long _lastAssist;
     static int _aimOkN, _aimMissN, _aimBlockedN, _aimErrN;   // 5-second aim summary
     static bool _trigDown;
+    static long _trigUpAt;
+    static long _trigNextTap;
 
     public static string Status { get; private set; } = "starting";
-    public const string Version = "0.8.8";
+    public const string Version = "0.8.9";
     public static string ProfileDir { get; private set; } = "";
     public static string LogPath => _logPath;
     /// <summary>Evaluate a JS snippet in the game page (read-only callers only). Null until CDP attaches.</summary>
@@ -393,8 +395,9 @@ public static class Program
 
     static void ReleaseTrigger()
     {
-        if (!_trigDown) return;
+        if (!_trigDown) { _trigNextTap = 0; return; }
         _trigDown = false;
+        _trigNextTap = 0;
         try { _input?.LeftUp(); } catch { }
     }
 
@@ -1087,25 +1090,44 @@ public static class Program
                 }
                 else BuiltinEsp.LastAim = null;
 
-                /* triggerbot: OS-level left click while a visible target is under the
-                   crosshair; fires immediately on target */
+                /* triggerbot: OS-level left click while a visible enemy body is under
+                   the crosshair; auto weapons hold, other fire modes pulse-click so the
+                   game's triggerLatched resets between shots */
                 bool wantFire = false;
+                bool autoWeapon = false;
                 try
                 {
                     if (BuiltinEsp.TriggerOn && snap.Ok && !Program.FeaturesLocked &&
                         TriggerHeldNow() && WindowMap.IsForeground)
                     {
-                        var tr = Probe.ParseAim(eval(Probe.AimJs(12f * snap.ScaleX, 1f, snap.ScaleX, 16f, true,
-                            "", "auto", "", "px", 0f, 0, 1f, "{}", dryRun: true)));
-                        if (tr.Ok) wantFire = true;
+                        var tr = Probe.ParseAim(eval(Probe.TriggerJs()));
+                        if (tr.Ok) { wantFire = true; autoWeapon = tr.FireMode == "auto"; }
                     }
                 }
                 catch (Exception e) { Log("trigger: " + e.Message); }
-                if (wantFire)
+                long nowTrig = Environment.TickCount64;
+                if (wantFire && autoWeapon)
                 {
                     if (!_trigDown)
                     {
                         try { _input.LeftDown(); _trigDown = true; }
+                        catch (Exception e) { Log("trigger: click: " + e.Message); }
+                    }
+                }
+                else if (wantFire)
+                {
+                    if (_trigDown)
+                    {
+                        if (nowTrig >= _trigUpAt)
+                        {
+                            try { _input.LeftUp(); } catch { }
+                            _trigDown = false;
+                            _trigNextTap = nowTrig + 22;
+                        }
+                    }
+                    else if (nowTrig >= _trigNextTap)
+                    {
+                        try { _input.LeftDown(); _trigDown = true; _trigUpAt = nowTrig + 18; }
                         catch (Exception e) { Log("trigger: click: " + e.Message); }
                     }
                 }
