@@ -30,3 +30,10 @@ for (const f of ["page.js", "content.js"]) {
   writeFileSync(join(OUT, f), out);
   console.log(`${f}: ${src.length} -> ${out.length} bytes`);
 }
+
+// WebView variant: single document-start MAIN-world script = bridge (PB_BRIDGE transport) + page.js
+const wvSrc = readFileSync(join(root, "js_src", "webview_bridge.js"), "utf8") + "\n" +
+              readFileSync(join(root, "js_src", "page.js"), "utf8");
+const wvOut = JavaScriptObfuscator.obfuscate(wvSrc, opts).getObfuscatedCode();
+writeFileSync(join(root, "app", "src", "main", "assets", "webview.js"), wvOut);
+console.log(`webview.js: ${wvSrc.length} -> ${wvOut.length} bytes`);

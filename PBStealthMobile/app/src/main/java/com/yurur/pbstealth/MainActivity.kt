@@ -16,24 +16,29 @@ import android.widget.HorizontalScrollView
 import android.widget.LinearLayout
 import android.widget.TextView
 import android.widget.Toast
+import android.annotation.SuppressLint
+import android.net.Uri
+import android.webkit.CookieManager
+import android.webkit.WebChromeClient
+import android.webkit.WebSettings
+import android.webkit.WebView
+import android.webkit.WebViewClient
+import android.webkit.WebStorage
+import androidx.webkit.JavaScriptReplyProxy
+import androidx.webkit.WebMessageCompat
+import androidx.webkit.WebViewCompat
+import androidx.webkit.WebViewFeature
 import org.json.JSONArray
 import org.json.JSONObject
-import org.mozilla.geckoview.GeckoRuntime
-import org.mozilla.geckoview.GeckoRuntimeSettings
-import org.mozilla.geckoview.GeckoSession
-import org.mozilla.geckoview.GeckoSessionSettings
-import org.mozilla.geckoview.GeckoView
-import org.mozilla.geckoview.StorageController
 
-/* GeckoView (Firefox) port mirroring PB Mobile: game loads in the engine, a WebExtension
-   (pb_ext) injects page.js into the page's MAIN world, relays ESP frames to Kotlin over
-   runtime.sendMessage, and receives aim/cfg back. No CDP, no game-file edits. */
+/* WebView (Android System WebView / Chromium) port: game loads in the system WebView,
+   a document-start script (assets/webview.js = bridge + page.js) is injected into the
+   page's MAIN world before game scripts, ESP frames go up via the PB_BRIDGE
+   WebMessageListener, cfg goes back through the JavaScriptReplyProxy. No game-file edits. */
 class MainActivity : Activity() {
-    private var runtime: GeckoRuntime? = null
-    private var session: GeckoSession? = null
-    private var gview: GeckoView? = null
+    private var webView: WebView? = null
+    @Volatile private var reply: JavaScriptReplyProxy? = null
     private var overlay: EspOverlay? = null
-    private var bridge: Bridge? = null
     private var panelScroll: android.widget.ScrollView? = null
     private var dX = 0f; private var dY = 0f
     private val ui = Handler(Looper.getMainLooper())
@@ -41,29 +46,15 @@ class MainActivity : Activity() {
     override fun onCreate(b: Bundle?) {
         super.onCreate(b)
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
-        // hide the status bar via the window flag only. systemUiVisibility immersive (hiding the nav bar)
-        // corrupts GeckoView's WebGL compositor on the BlueStacks emulator (red/black glitch bars).
+        // hide the status bar via the window flag only.
         window.addFlags(WindowManager.LayoutParams.FLAG_FULLSCREEN)
         gate()
     }
 
-    private fun goImmersive() { /* intentionally empty: FLAG_FULLSCREEN above is enough and emulator-safe */ }
+    private fun goImmersive() { /* intentionally empty: FLAG_FULLSCREEN above is enough */ }
     override fun onWindowFocusChanged(hasFocus: Boolean) { super.onWindowFocusChanged(hasFocus) }
-
-    /* set gfx.webrender.software via the package-private setDefaultPrefs (GeckoView 140 has no public prefs API) */
-    private fun forceSoftwareRender(rt: GeckoRuntime) {
-        try {
-            val gbClass = Class.forName("org.mozilla.gecko.util.GeckoBundle")
-            val gb = gbClass.getDeclaredConstructor().newInstance()
-            val put = gbClass.getMethod("putBoolean", String::class.java, Boolean::class.javaPrimitiveType)
-            put.invoke(gb, "gfx.webrender.software", true)
-            put.invoke(gb, "gfx.webrender.software.dmabuf-fallback", true)
-            val m = GeckoRuntime::class.java.getDeclaredMethod("setDefaultPrefs", gbClass)
-            m.isAccessible = true
-            m.invoke(rt, gb)
-            Log.i("PBS", "software WebRender enabled (emulator)")
-        } catch (e: Throwable) { Log.e("PBS", "forceSoftwareRender: ${e.message}") }
-    }
+    override fun onPause() { super.onPause(); webView?.onPause() }
+    override fun onResume() { super.onResume(); webView?.onResume() }
 
     // keybind capture + hold state (physical keyboard/mouse)
     @Volatile private var capturing = false
@@ -163,70 +154,79 @@ class MainActivity : Activity() {
         }
     }
 
+    @SuppressLint("SetJavaScriptEnabled")
     private fun buildGame() {
         val root = FrameLayout(this).apply { setBackgroundColor(Color.BLACK) }
-        // Gecko perf prefs via a runtime config file (read by GeckoView itself before launch):
-        // keep hardware WebRender + accelerated canvas (no game-file edits).
-        val cfgFile = java.io.File(filesDir, "gecko-perf.yaml")
-        try {
-            cfgFile.writeText("prefs:\n  gfx.webrender.software: false\n  gfx.canvas.accelerated: true\n")
-        } catch (_: Throwable) {}
-        val settings = GeckoRuntimeSettings.Builder()
-            .javaScriptEnabled(true).consoleOutput(false).remoteDebuggingEnabled(false)
-            .configFilePath(cfgFile.absolutePath)
-            .glMsaaLevel(0)            // WebGL MSAA default is 4 samples; 0 = off (big fillrate save)
-            .inputAutoZoomEnabled(false)
-            .doubleTapZoomingEnabled(false)
-            .build()
-        val rt = GeckoRuntime.create(this, settings)
-        runtime = rt
-        // NOTE: forcing gfx.webrender.software via reflection after create crashes the GPU process on
-        // BlueStacks (wrong timing — no public pre-init prefs API in GeckoView 140). Left disabled;
-        // emulator WebGL flakiness is a BlueStacks limitation, real phones (arm) render fine.
-        // if (android.os.Build.SUPPORTED_ABIS.firstOrNull()?.startsWith("x86") == true) forceSoftwareRender(rt)
-        // Present as a mobile browser so the game's room gate classifies us as phone, not PC.
-        // Engine-side only (HTTP User-Agent header + viewport) — no game-file edit, no page injection.
-        val ses = GeckoSession(GeckoSessionSettings.Builder()
-            .userAgentMode(GeckoSessionSettings.USER_AGENT_MODE_MOBILE)
-            .viewportMode(GeckoSessionSettings.VIEWPORT_MODE_MOBILE)
-            // .userAgentOverride("Mozilla/5.0 (Linux; Android 13; Pixel 6) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0 Mobile Safari/537.36")
-            .build())
-        ses.open(rt); session = ses
-        gview = GeckoView(this).apply { setSession(ses); setBackgroundColor(Color.BLACK) }
+        val wv = WebView(this).apply {
+            setBackgroundColor(Color.BLACK)
+            settings.javaScriptEnabled = true
+            settings.domStorageEnabled = true
+            settings.databaseEnabled = true
+            settings.mediaPlaybackRequiresUserGesture = false
+            settings.cacheMode = WebSettings.LOAD_DEFAULT
+            settings.useWideViewPort = true
+            settings.loadWithOverviewMode = true
+            settings.setSupportMultipleWindows(false)
+            settings.allowFileAccess = false
+            settings.allowContentAccess = false
+            settings.textZoom = 100
+            webChromeClient = WebChromeClient()
+            webViewClient = object : WebViewClient() {
+                override fun shouldOverrideUrlLoading(view: WebView?, request: android.webkit.WebResourceRequest?): Boolean {
+                    val h = request?.url?.host ?: return false
+                    return h != "shootingpoint.xyz"   // keep game nav in-app, block external
+                }
+            }
+        }
+        webView = wv
         overlay = EspOverlay(this)
-        root.addView(gview, FrameLayout.LayoutParams(-1, -1))
+        root.addView(wv, FrameLayout.LayoutParams(-1, -1))
         root.addView(overlay, FrameLayout.LayoutParams(-1, -1))
         buildPanel(root)
         setContentView(root)
 
-        val br = Bridge(onFrame = { overlay?.update(it) }, onDiag = { overlay?.update("page: ${it.take(40)}") })
-        bridge = br
-        overlay?.update("GeckoView: loading…")
-        // Clean browser every launch: wipe ALL stored browsing data — cookies, the game's
-        // localStorage/sessionStorage browser-id (pbweb_bid / pb.session), HTTP+image cache,
-        // service workers, auth sessions — so the site sees a brand-new browser identity each
-        // start and has no carried-over id to fingerprint. Chained with .then so the page only
-        // loads AFTER the wipe completes (no race where the old bid is read first).
-        val url = "https://shootingpoint.xyz/"
-        val cleanLoad = {
-            rt.storageController.clearData(StorageController.ClearFlags.ALL)
-                .accept({ _ -> ses.loadUri(url) }, { _ -> ses.loadUri(url) })
-        }
-        // PB Mobile's exact wiring: ensureBuiltIn(loc,id) then register the delegate with
-        // origin "pb_bridge" on BOTH the extension and the session controller, then load.
-        rt.webExtensionController.ensureBuiltIn("resource://android/assets/pb_ext/", "pb@yurur.local")
-            .accept(
-                { we ->
-                    if (we != null) {
-                        we.setMessageDelegate(br, "pb_bridge")
-                        ses.webExtensionController.setMessageDelegate(we, br, "pb_bridge")
-                        Log.i("PBS", "pb_ext ready id=${we.id}")
-                    } else Log.e("PBS", "ensureBuiltIn null")
-                    cleanLoad()
-                },
-                { err -> Log.e("PBS", "ensureBuiltIn failed: ${err?.message}"); cleanLoad() }
-            )
-        Toast.makeText(this, "GeckoView + pb_ext bridge", Toast.LENGTH_SHORT).show()
+        val origin = setOf("https://shootingpoint.xyz")
+        try {
+            if (!WebViewFeature.isFeatureSupported(WebViewFeature.DOCUMENT_START_SCRIPT) ||
+                !WebViewFeature.isFeatureSupported(WebViewFeature.WEB_MESSAGE_LISTENER)) {
+                Toast.makeText(this, "WebView too old - update Android System WebView", Toast.LENGTH_LONG).show()
+                return
+            }
+            val script = assets.open("webview.js").bufferedReader().use { it.readText() }
+            // PB_BRIDGE message listener must be installed before loadUrl; the JS object is
+            // injected into the page at document start (same origin rule), before game scripts.
+            WebViewCompat.addWebMessageListener(wv, "PB_BRIDGE", origin, object : WebViewCompat.WebMessageListener {
+                override fun onPostMessage(view: WebView, message: WebMessageCompat, sourceOrigin: Uri, isMainFrame: Boolean, replyProxy: JavaScriptReplyProxy) {
+                    if (!isMainFrame) return
+                    if (message.type != WebMessageCompat.TYPE_STRING) return
+                    val raw = message.data ?: return
+                    val first = reply == null
+                    reply = replyProxy
+                    if (first) sendCfg()
+                    try {
+                        val o = JSONObject(raw)
+                        when (o.optString("type")) {
+                            "frame" -> overlay?.update(o.optString("data"))
+                            "diag" -> Log.i("PBS_WV", "page: " + o.optString("msg"))
+                        }
+                    } catch (_: Throwable) {}
+                }
+            })
+            WebViewCompat.addDocumentStartJavaScript(wv, script, origin)
+            Log.i("PBS", "webview inject ok (${script.length} chars)")
+        } catch (e: Throwable) { Log.e("PBS", "webview inject: ${e.message}") }
+
+        // Clean browser every launch: cookies, localStorage/IndexedDB, cache, history.
+        try {
+            CookieManager.getInstance().removeAllCookies(null)
+            CookieManager.getInstance().flush()
+            WebStorage.getInstance().deleteAllData()
+            wv.clearCache(true)
+            wv.clearHistory()
+        } catch (_: Throwable) {}
+        overlay?.update("WebView: loading…")
+        wv.loadUrl("https://shootingpoint.xyz/")
+        Toast.makeText(this, "WebView + PB_BRIDGE", Toast.LENGTH_SHORT).show()
     }
 
     private fun buildPanel(root: FrameLayout) {
@@ -526,17 +526,25 @@ class MainActivity : Activity() {
         val ex = prefs.getStringSet("aimExclude", emptySet()) ?: emptySet()
         for (s in ex) excl.put(s.toInt())
         cfg.put("aimExclude", excl)
-        bridge?.sendCfg(cfg)
+        val rp = reply
+        if (rp != null) {
+            try {
+                val m = JSONObject().put("type", "cfg")
+                for (k in cfg.keys()) m.put(k, cfg.get(k))
+                val s = m.toString()
+                ui.post { try { reply?.postMessage(s) } catch (_: Throwable) {} }
+            } catch (_: Throwable) {}
+        }
     }
 
     override fun onNewIntent(intent: android.content.Intent) {
         super.onNewIntent(intent)
         val u = intent.data ?: return
-        if (u.host == "shootingpoint.xyz") { session?.loadUri(u.toString()); if (overlay == null) gate() }
+        if (u.host == "shootingpoint.xyz") { webView?.loadUrl(u.toString()); if (overlay == null) gate() }
     }
 
     override fun onDestroy() {
-        session?.close(); runtime?.shutdown(); session = null; runtime = null; gview = null
+        webView?.destroy(); webView = null; reply = null
         super.onDestroy()
     }
 }

@@ -20,8 +20,8 @@ android {
         applicationId = "com.yurur.pbstealth"
         minSdk = 24
         targetSdk = 35
-        versionCode = 4
-        versionName = "2.4"
+        versionCode = 5
+        versionName = "2.5-webview"
     }
 
     buildFeatures { buildConfig = true }
@@ -70,11 +70,9 @@ configurations.all {
     }
 }
 
-// geckoview-omni = ONE artifact, all ABIs (arm64-v8a/armeabi-v7a/x86/x86_64) bundled.
-// The per-ABI AARs share a capability and can't coexist; omni is the multi-ABI answer.
-val gv = "140.0.20250616215311"   // newest omni that compiles on SDK35/AGP8.7; 162 wants SDK37
-
+// WebView (Android System WebView / Chromium) variant: no embedded engine AAR - the
+// system WebView is used, plus androidx.webkit for document-start JS + message listener.
 dependencies {
     implementation(libs.androidx.core.ktx)
-    implementation("org.mozilla.geckoview:geckoview-omni:$gv")
+    implementation("androidx.webkit:webkit:1.12.1")
 }
