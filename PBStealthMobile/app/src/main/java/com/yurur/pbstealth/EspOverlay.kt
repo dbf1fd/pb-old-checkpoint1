@@ -61,6 +61,7 @@ class EspOverlay(context: Context) : View(context), SharedPreferences.OnSharedPr
                 ally[n] = f[6] == "0"
                 val base = n * NB
                 var bi = 8; var b = 0
+                var sumX = 0f; var sumY = 0f; var cnt = 0
                 while (bi + 3 < f.size && b < NB) {
                     var vis = false
                     if (f[bi] == "1") {
@@ -73,14 +74,25 @@ class EspOverlay(context: Context) : View(context), SharedPreferences.OnSharedPr
                                 val fx = (vp[0] * x + vp[4] * y + vp[8] * z + vp[12]) / cw * 0.5f + 0.5f
                                 val fy = 0.5f - (vp[1] * x + vp[5] * y + vp[9] * z + vp[13]) / cw * 0.5f
                                 if (java.lang.Float.isFinite(fx) && java.lang.Float.isFinite(fy) &&
-                                    fx > -0.6f && fx < 1.6f && fy > -0.6f && fy < 1.6f) {
+                                    fx > -0.08f && fx < 1.08f && fy > -0.08f && fy < 1.08f) {
                                     bx[base + b] = fx; by[base + b] = fy; vis = true
+                                    sumX += fx; sumY += fy; cnt++
                                 }
                             }
                         }
                     }
                     ok[base + b] = vis
                     bi += 4; b++
+                }
+                // drop dropped/stale bone outliers (a point far from the body cluster
+                // would stretch the box and draw a long skeleton line across the screen)
+                if (cnt >= 2) {
+                    val mx = sumX / cnt; val my = sumY / cnt
+                    for (bb in 0 until NB) {
+                        if (!ok[base + bb]) continue
+                        val dx = bx[base + bb] - mx; val dy = by[base + bb] - my
+                        if (dx > 0.22f || dx < -0.22f || dy > 0.28f || dy < -0.28f) ok[base + bb] = false
+                    }
                 }
                 n++
             }
@@ -195,7 +207,7 @@ class EspOverlay(context: Context) : View(context), SharedPreferences.OnSharedPr
                 if (!s.ok[base + b]) { okB[b] = false; continue }
                 val fx = s.bx[base + b]; val fy = s.by[base + b]
                 if (!java.lang.Float.isFinite(fx) || !java.lang.Float.isFinite(fy) ||
-                    fx < -0.6f || fx > 1.6f || fy < -0.6f || fy > 1.6f) { okB[b] = false; continue }
+                    fx < -0.08f || fx > 1.08f || fy < -0.08f || fy > 1.08f) { okB[b] = false; continue }
                 val px = fx * w
                 val py = fy * h
                 sx[b] = px; sy[b] = py; okB[b] = true; cnt++
@@ -204,7 +216,7 @@ class EspOverlay(context: Context) : View(context), SharedPreferences.OnSharedPr
             }
             if (cnt == 0) continue
             // reject absurd box sizes (stale/near-camera bone spike)
-            if (maxX - minX > w * 1.5f || maxY - minY > h * 1.5f) continue
+            if (maxX - minX > w * 0.9f || maxY - minY > h * 0.9f) continue
             val pad = (maxY - minY) * 0.12f
             val left = minX - pad; val top = minY - pad
             val right = maxX + pad; val bot = maxY + pad
@@ -214,7 +226,10 @@ class EspOverlay(context: Context) : View(context), SharedPreferences.OnSharedPr
                 var k = 0
                 while (k < SKEL.size) {
                     val a = SKEL[k]; val b = SKEL[k + 1]
-                    if (okB[a] && okB[b]) c.drawLine(sx[a], sy[a], sx[b], sy[b], pBonePaint)
+                    if (okB[a] && okB[b] &&
+                        kotlin.math.abs(sx[a] - sx[b]) <= w * 0.45f &&
+                        kotlin.math.abs(sy[a] - sy[b]) <= h * 0.45f)
+                        c.drawLine(sx[a], sy[a], sx[b], sy[b], pBonePaint)
                     k += 2
                 }
             }

@@ -152,9 +152,10 @@
   }
   const boneCache = new WeakMap(), rootUpdateTimes = new WeakMap();
   const BONE_NAMES = ["Head","Spine3","Pelvis","Neck","Spine2","L_UpperArm","L_Forearm","L_Hand","R_UpperArm","R_Forearm","R_Hand","L_Thigh","L_Calf","L_Foot","R_Thigh","R_Calf","R_Foot"];
+  let wsTimeSeen = -1, wsSeenAt = 0;
   function tryHookProtos() {
     try {
-      if (zmHooked && jbHooked) return true;
+      if (zmHooked && jbHooked && wsHooked) return true;
       const attest = window[Symbol.for("pb.attest")];
       if (!attest || typeof attest.entries !== "function") return false;
       for (const [k, mod] of attest.entries()) {
@@ -173,14 +174,35 @@
           if (!wsHooked && typeof p.aimRay === "function" && typeof p.syncCamera === "function" && typeof p.kick === "function") {
             const cap = typeof p.update === "function" ? "update" : "syncCamera";
             wsHooked = true; const ow = p[cap];
-            p[cap] = function () { wsInst = this; p[cap] = ow; try { installAssist(); } catch (_) {} return ow.apply(this, arguments); };
+            p[cap] = function () {
+              wsInst = this; p[cap] = ow; wsTimeSeen = -1; wsSeenAt = performance.now();
+              try { installAssist(); } catch (_) {}
+              try { sendDiag("assist ws captured reload=" + CFG.fastReloadOn + "/" + CFG.fastReloadLevel + " swap=" + CFG.fastSwapOn + "/" + CFG.fastSwapLevel + " recoil=" + CFG.noRecoilOn + "/" + CFG.noRecoilLevel + " spread=" + CFG.noSpreadOn + "/" + CFG.noSpreadLevel); } catch (_) {}
+              return ow.apply(this, arguments);
+            };
           }
         }
       }
       return zmHooked && jbHooked && wsHooked;
     } catch (_) { return false; }
   }
-  const protoTimer = setInterval(() => { if (tryHookProtos()) clearInterval(protoTimer); }, 250);
+  /* Each match constructs a new weapon controller (J1), so the one-shot capture
+     hook must be re-armed when the captured instance's update time stops advancing.
+     It stays a one-call hook (restored right after the call) like the first capture. */
+  const protoTimer = setInterval(() => {
+    try {
+      const inMatch = String(window.location.search || "").includes("page=match");
+      if (inMatch && zmHooked && jbHooked && wsHooked) {
+        if (wsInst) {
+          if (wsInst.time !== wsTimeSeen) { wsTimeSeen = wsInst.time; wsSeenAt = performance.now(); }
+          else if (performance.now() - wsSeenAt > 1500) {
+            wsHooked = false; wsInst = null; assist.ws = null; assist.st = null;
+          }
+        }
+      }
+      tryHookProtos();
+    } catch (_) {}
+  }, 500);
 
   function mulMat4(a, b, out) { out = out || new Float64Array(16); for (let col = 0; col < 4; col++) { const c = col * 4; for (let row = 0; row < 4; row++) out[c + row] = a[row] * b[c] + a[4 + row] * b[c + 1] + a[8 + row] * b[c + 2] + a[12 + row] * b[c + 3]; } return out; }
   const vpBuf = new Float64Array(16);

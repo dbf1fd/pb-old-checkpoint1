@@ -13,54 +13,31 @@ only read page state and write the game's own input accumulator (`input.lookDX/l
 
 ## Current release
 
-**v3.2** (`versionCode = 13`) — `dist/YORUR5R5 PB-Mobile v3.2.apk`, signed with
-`CN=YORUR5R5 Mobile`. Changes since v3.1:
+**v3.3** (`versionCode = 14`) — `dist/YORUR5R5 PB-Mobile v3.3.apk`, signed with
+`CN=YORUR5R5 Mobile`. Changes since v3.2:
 
-- **Lower game render load**: page.js tune marker bumped to `pb.res_tuned_v4`;
-  forces `quality = "lite"` (lowest smooth-usable graphics tier: lite features off,
-  256px textures), `renderScale = "70"`, keeps `resolutionScale = "50"` (lowest
-  supported value) and `fpsCap = 60` (30 still allowed). Old installs get the new
-  tuning on first load; cosmetic effects (shadows/blood/bullet marks/impact smoke/kill
-  cam) stay off.
-- **ESP projection moved to native**: page.js now sends raw bone world coords plus the
-  16-float view-projection matrix; `EspOverlay.parse` projects and culls near-plane /
-  off-screen bones on the background parse thread. The WebView main thread no longer
-  does per-bone ESP matrix math, and idle rAF frames (neither ESP due nor aim on) skip
-  the actor loop entirely. `mulMat4` reuses a scratch buffer; aim candidate list is
-  built once per frame instead of per actor.
+- **Assist features fixed on new matches**: each match constructs a new weapon
+  controller (`J1`); the one-shot prototype capture restored itself after the first
+  call, so `wsInst` stayed on the old dead instance and reload-time / swap-time /
+  recoil / spread patches stopped applying. page.js now re-arms the one-call capture
+  hook (still restored immediately) when `wsInst.time` stops advancing, then patches
+  the current instance. Diagnostic line logs `assist ws captured reload=... swap=...
+  recoil=... spread=...`.
+- **ESP outlier guard**: near-camera/offscreen bones are now culled to fractions
+  `-0.08..1.08` and any bone farther than 0.22 (x) / 0.28 (y) normalized screen
+  units from the actor's bone centroid is dropped. Box size cap tightened to 0.9×
+  the screen and skeleton segments longer than 45% of screen are skipped — fixes
+  stretched boxes and long lines across the screen.
+- (v3.2) quality tier `lite`, `renderScale = "70"`, `resolutionScale = "50"`,
+  `fpsCap = 60`; ESP projection on native parse thread; idle rAF frames skipped.
 
-**v3.1** (`versionCode = 12`) — `dist/YORUR5R5 PB-Mobile v3.1.apk`, signed with
-`CN=YORUR5R5 Mobile`. Changes since v3.0:
+**v3.2** (`versionCode = 13`) — `dist/YORUR5R5 PB-Mobile v3.2.apk`. Lower game
+render load (quality lite, renderScale 70, resolutionScale 50, fpsCap 60); ESP
+projection/culling moved to native parse thread; idle rAF frames skipped.
 
-- **ESP performance / 60 Hz**: page.js projects the 17 bone points to normalized
-  screen fractions (0..1) and drops near-plane/off-screen points (cw <= 0.05 or
-  fraction outside -0.6..1.6) before sending. The frame carries no view-projection
-  matrix; EspOverlay scales fractions by view size and parses 3 fields per bone.
-- **No parse backlog**: EspOverlay.update() stores only the newest frame text and a
-  single worker drains it (pendingText + AtomicBoolean). Frames are never queued.
+**v3.1** (`versionCode = 12`) — `dist/YORUR5R5 PB-Mobile v3.1.apk`. ESP fractions,
+single-slot parse worker.
 
-**v3.0** (`versionCode = 11`) — `dist/YORUR5R5 PB-Mobile v3.0.apk`. Changes since v2.9:
-
-- **Settings persisting per document load**: cfg used to be pushed only on the first
-  bridge message of the process, so every new match page (full navigation) started with
-  `CFG` defaults — looked like settings reset every round, and a user-chosen smoothness
-  reverted to 8 (aimbot felt slow). `page.js` now posts `{__pb:1,type:"ready"}` on every
-  document; the bridge relays it and `MainActivity` answers with `sendCfg()`.
-- **No wall-lock**: the previous mobile visibility raycast used the wrong Rapier call
-  (no filter groups, own-collider exclusion that never matched, and a latched
-  "mode" probe that could fail open) so `aimVisibleOnly` almost always returned true.
-  It now mirrors the game's own `gateCharVisuals()` probe: from the camera position,
-  `world.castRay(ray, dist-0.3, true, undefined, -65535, undefined, undefined, notGlass)`
-  to each `OCC_HEIGHTS` point above the actor's feet; any clear ray = visible; fail-closed
-  when the cast cannot run. Visibility cache lowered 150 ms → 60 ms.
-- **ESP stretch fix**: `EspOverlay` now drops projected bone points with `cw <= 0.05`,
-  non-finite or far-offscreen coordinates, and rejects boxes wider/taller than 1.5× the
-  screen (near-plane projection blow-up that stretched the box). ESP frame rate raised
-  from ~30 Hz (33 ms) to every frame (16 ms) to reduce lag behind moving targets.
-- **Manual clear on key screen**: the settings-panel DATA card was removed; one
-  **"ล้างแคช / ข้อมูลทั้งหมด"** button on the license-key screen wipes cookies +
-  WebStorage (localStorage/IndexedDB) + WebView cache + history after a confirm dialog.
-  Nothing runs automatically on launch.
 
 ---
 
