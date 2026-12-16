@@ -33,12 +33,18 @@ class EspOverlay(context: Context) : View(context), SharedPreferences.OnSharedPr
             val ok: BooleanArray   // n * NB
         )
 
-        /* frame: 0||pos...,cap,locked...|id,hex,px,py,pz,vis,aff,hp[,ok,fx,fy]*17;...
-           bones are already projected to 0..1 screen fractions by page.js. */
+        /* frame: 0|vp16|pos...,cap,locked...|id,hex,px,py,pz,vis,aff,hp[,ok,bx,by,bz]*17;...
+           page.js sends raw bone world coords + the view-projection matrix; the
+           projection/culling math runs here on the background parse thread, off the
+           WebView main thread. Snap stores 0..1 screen fractions. */
         fun parse(frame: String): Snap? {
             if (frame.isEmpty() || frame.startsWith("ERR") || frame.startsWith("NO") || frame.startsWith("JSERR")) return null
             val seg = frame.split('|')
             if (seg.size < 4) return null
+            val vpParts = seg[1].split(',')
+            if (vpParts.size != 16) return null
+            val vp = FloatArray(16)
+            for (i in 0 until 16) vp[i] = vpParts[i].toFloatOrNull() ?: return null
             val rows = seg[3].split(';')
             val names = arrayOfNulls<String>(rows.size)
             val hp = IntArray(rows.size)
@@ -55,11 +61,26 @@ class EspOverlay(context: Context) : View(context), SharedPreferences.OnSharedPr
                 ally[n] = f[6] == "0"
                 val base = n * NB
                 var bi = 8; var b = 0
-                while (bi + 2 < f.size && b < NB) {
-                    ok[base + b] = f[bi] == "1"
-                    bx[base + b] = f[bi + 1].toFloatOrNull() ?: 0f
-                    by[base + b] = f[bi + 2].toFloatOrNull() ?: 0f
-                    bi += 3; b++
+                while (bi + 3 < f.size && b < NB) {
+                    var vis = false
+                    if (f[bi] == "1") {
+                        val x = f[bi + 1].toFloatOrNull()
+                        val y = f[bi + 2].toFloatOrNull()
+                        val z = f[bi + 3].toFloatOrNull()
+                        if (x != null && y != null && z != null) {
+                            val cw = vp[3] * x + vp[7] * y + vp[11] * z + vp[15]
+                            if (cw > 0.05f) {
+                                val fx = (vp[0] * x + vp[4] * y + vp[8] * z + vp[12]) / cw * 0.5f + 0.5f
+                                val fy = 0.5f - (vp[1] * x + vp[5] * y + vp[9] * z + vp[13]) / cw * 0.5f
+                                if (java.lang.Float.isFinite(fx) && java.lang.Float.isFinite(fy) &&
+                                    fx > -0.6f && fx < 1.6f && fy > -0.6f && fy < 1.6f) {
+                                    bx[base + b] = fx; by[base + b] = fy; vis = true
+                                }
+                            }
+                        }
+                    }
+                    ok[base + b] = vis
+                    bi += 4; b++
                 }
                 n++
             }

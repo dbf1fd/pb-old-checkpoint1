@@ -11,10 +11,18 @@
     const ls = window.localStorage; if (ls) {
       const key = "pb.settings.mobile.v1"; let obj = {};
       try { const raw = ls.getItem(key); if (raw) obj = JSON.parse(raw) || {}; } catch (_) { obj = {}; }
-      let changed = false; const tuned = ls.getItem("pb.res_tuned_v3");
-      if (!obj.resolutionScale || obj.resolutionScale === "auto" || (!tuned && (obj.resolutionScale === "100" || obj.resolutionScale === "75"))) { obj.resolutionScale = "50"; changed = true; }
-      if (!obj.quality || obj.quality === "auto" || (!tuned && obj.quality === "medio")) { obj.quality = "baixo"; changed = true; }
-      if (!tuned) { obj.fpsCap = 60; obj.mapShadows = false; obj.showBlood = false; obj.bulletMarks = false; obj.impactSmoke = false; obj.killCam = false; changed = true; ls.setItem("pb.res_tuned_v3", "1"); }
+      let changed = false; const tuned = ls.getItem("pb.res_tuned_v4");
+      // perf tune: 50 is the lowest supported resolutionScale; lite is the lowest
+      // smooth-usable graphics tier (no fancy features, 256px textures) and
+      // renderScale 70 cuts the 3D buffer further. fpsCap stays 60.
+      if (obj.resolutionScale !== "50") { obj.resolutionScale = "50"; changed = true; }
+      if (!["lite","mini","nano","supernano"].includes(obj.quality)) { obj.quality = "lite"; changed = true; }
+      if (obj.renderScale !== "70") { obj.renderScale = "70"; changed = true; }
+      if (obj.fpsCap !== 30 && obj.fpsCap !== 60) { obj.fpsCap = 60; changed = true; }
+      if (!tuned || obj.mapShadows !== false || obj.showBlood !== false || obj.bulletMarks !== false || obj.impactSmoke !== false || obj.killCam !== false) {
+        obj.fpsCap = (obj.fpsCap === 30) ? 30 : 60;
+        obj.mapShadows = false; obj.showBlood = false; obj.bulletMarks = false; obj.impactSmoke = false; obj.killCam = false; changed = true; ls.setItem("pb.res_tuned_v4", "1");
+      }
       if (changed) ls.setItem(key, JSON.stringify(obj));
     }
   } catch (e) {}
@@ -174,7 +182,8 @@
   }
   const protoTimer = setInterval(() => { if (tryHookProtos()) clearInterval(protoTimer); }, 250);
 
-  function mulMat4(a, b) { const out = new Array(16); for (let col = 0; col < 4; col++) { const c = col * 4; for (let row = 0; row < 4; row++) out[c + row] = a[row] * b[c] + a[4 + row] * b[c + 1] + a[8 + row] * b[c + 2] + a[12 + row] * b[c + 3]; } return out; }
+  function mulMat4(a, b, out) { out = out || new Float64Array(16); for (let col = 0; col < 4; col++) { const c = col * 4; for (let row = 0; row < 4; row++) out[c + row] = a[row] * b[c] + a[4 + row] * b[c + 1] + a[8 + row] * b[c + 2] + a[12 + row] * b[c + 3]; } return out; }
+  const vpBuf = new Float64Array(16);
   function getBones(root, model) {
     if (!root && !model) return null; const key = root || model;
     if (boneCache.has(key)) { const c = boneCache.get(key); if (!c) return null; return c; }
@@ -341,12 +350,15 @@
     try {
       try { installAssist(); } catch (_) {}
       const now = performance.now();
-      // Aim runs every rAF; the ESP frame is built/sent at ~30 Hz (halves bridge + overlay cost).
+      // ESP frame at display rate capped ~60 Hz (16 ms); aim runs every rAF.
       const sendDue = now - lastSend >= 16;
       if (now - lastFireQuery >= 100) { lastFireQuery = now; try { domFireHeld = !!document.querySelector(".pb-touch-fire.is-held, button.pb-touch-fire.is-held"); } catch (_) {} }
+      const aimOn = aimActive();
+      // Nothing to build on frames where neither ESP nor aim is due (e.g. 120 Hz display).
+      if (!sendDue && !aimOn) return;
       const cam = jbInst.camera;
       if (!cam || !cam.isPerspectiveCamera || !cam.projectionMatrix || !cam.matrixWorldInverse) return;
-      const vp = mulMat4(cam.projectionMatrix.elements, cam.matrixWorldInverse.elements);
+      const vp = mulMat4(cam.projectionMatrix.elements, cam.matrixWorldInverse.elements, vpBuf);
       const pos = cam.position || { x: 0, y: 0, z: 0 };
       const W = innerWidth, H = innerHeight, cx = W / 2, cy = H / 2;
       const proj = (x, y, z) => { const cw = vp[3] * x + vp[7] * y + vp[11] * z + vp[15]; if (cw <= 0.01) return null;
@@ -357,7 +369,9 @@
 
       const pParts = [];
       const actors = zmInst.actors;
-      const aimOn = aimActive();
+      const aimBoneIdx = CFG.aimMode === "bone"
+        ? [((Number(CFG.aimBone) | 0) >= 0 && (Number(CFG.aimBone) | 0) < 17) ? (Number(CFG.aimBone) | 0) : 0]
+        : BONE_NAMES.map((_, i) => i).filter(i => !CFG.aimExclude.includes(i));
       let aimT = null, aimBest = CFG.aimFovPx * CFG.aimFovPx;
       if (actors && typeof actors.entries === "function") for (const [id, p] of actors.entries()) {
         if (!p || !p.alive || p.hp <= 0) continue;
@@ -376,21 +390,13 @@
         const px = p.pos ? p.pos.x : (p.x || 0), py = p.pos ? p.pos.y : (p.y || 0), pz = p.pos ? p.pos.z : (p.z || 0);
         if (aff === 1) dumpShapeOnce(p);
         if (sendDue) {
-          // project bones to normalized screen fractions here (overlay just scales by its
-          // size): smaller bridge payload, no matrix math on the Android side.
+          // send raw bone world coords; projection/culling math runs on the native
+          // overlay parse thread (off the WebView main thread shared with the game).
           let bStr = "";
           for (let bi = 0; bi < 17; bi++) { const b = bones ? bones[bi] : null; const e = b && b.matrixWorld && b.matrixWorld.elements;
-            let chunk = ",0,0,0";
-            if (e && isFinite(e[12]) && isFinite(e[13]) && isFinite(e[14])) {
-              const bx = e[12], by = e[13], bz = e[14];
-              const cw = vp[3] * bx + vp[7] * by + vp[11] * bz + vp[15];
-              if (cw > 0.05) {
-                const fx = ((vp[0] * bx + vp[4] * by + vp[8] * bz + vp[12]) / cw * 0.5 + 0.5);
-                const fy = (0.5 - (vp[1] * bx + vp[5] * by + vp[9] * bz + vp[13]) / cw * 0.5);
-                if (fx > -0.6 && fx < 1.6 && fy > -0.6 && fy < 1.6) chunk = `,1,${fx.toFixed(3)},${fy.toFixed(3)}`;
-              }
-            }
-            bStr += chunk; }
+            bStr += (e && isFinite(e[12]) && isFinite(e[13]) && isFinite(e[14]))
+              ? `,1,${e[12].toFixed(2)},${e[13].toFixed(2)},${e[14].toFixed(2)}`
+              : ",0,0,0,0"; }
           const rawName = String(p.name || id || ""); let hexName = hexCache.get(rawName);
           if (hexName === undefined) { const bytes = te.encode(rawName); hexName = ""; for (let i = 0; i < bytes.length; i++) hexName += bytes[i].toString(16).padStart(2, "0"); if (hexCache.size > 128) hexCache.clear(); hexCache.set(rawName, hexName); }
           pParts.push(`${id},${hexName},${px.toFixed(3)},${py.toFixed(3)},${pz.toFixed(3)},${visMask},${aff},${Math.round(p.hp || 100)}${bStr};`);
@@ -401,11 +407,8 @@
           // so if the head moves off-crosshair the chest/next bone takes over naturally.
           // Visibility (Rapier raycast, cached 150 ms) is checked only after a candidate
           // inside the FOV circle is found, and only while aim is enabled.
-          let idxs;
-          if (CFG.aimMode === "bone") { const h = Number(CFG.aimBone) | 0; idxs = [(h >= 0 && h < 17) ? h : 0]; }
-          else idxs = BONE_NAMES.map((_, i) => i).filter(i => !CFG.aimExclude.includes(i));
           let bestD2 = aimBest, bestS = null;
-          for (const bi of idxs) {
+          for (const bi of aimBoneIdx) {
             const b = bones[bi]; const e = b && b.matrixWorld && b.matrixWorld.elements;
             const s = proj(e ? e[12] : px, e ? e[13] : py, e ? e[14] : pz); if (!s) continue;
             const d2 = (s[0] - cx) * (s[0] - cx) + (s[1] - cy) * (s[1] - cy);
@@ -432,7 +435,9 @@
       } else if (aimOn && !jbInst.input) { sendDiag("no jbInst.input"); }
       if (sendDue) {
         lastSend = now;
-        const line = `0||${pos.x.toFixed(3)},${pos.y.toFixed(3)},${pos.z.toFixed(3)},${cap},${locked},0,0,0,0,0,|${pParts.join("")}`;
+        const vpParts = new Array(16);
+        for (let i = 0; i < 16; i++) vpParts[i] = vp[i].toFixed(5);
+        const line = `0|${vpParts.join(",")}|${pos.x.toFixed(3)},${pos.y.toFixed(3)},${pos.z.toFixed(3)},${cap},${locked},0,0,0,0,0,|${pParts.join("")}`;
         window.postMessage({ __pb: 1, type: "frame", data: line }, "*");
       }
     } catch (_) {}
