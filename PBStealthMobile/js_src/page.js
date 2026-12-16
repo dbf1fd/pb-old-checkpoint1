@@ -343,12 +343,10 @@
       const now = performance.now();
       // Aim runs every rAF; the ESP frame is built/sent at ~30 Hz (halves bridge + overlay cost).
       const sendDue = now - lastSend >= 16;
-      let vpStr = null;
       if (now - lastFireQuery >= 100) { lastFireQuery = now; try { domFireHeld = !!document.querySelector(".pb-touch-fire.is-held, button.pb-touch-fire.is-held"); } catch (_) {} }
       const cam = jbInst.camera;
       if (!cam || !cam.isPerspectiveCamera || !cam.projectionMatrix || !cam.matrixWorldInverse) return;
       const vp = mulMat4(cam.projectionMatrix.elements, cam.matrixWorldInverse.elements);
-      if (sendDue) { vpStr = new Array(16); for (let i = 0; i < 16; i++) vpStr[i] = vp[i].toFixed(5); }
       const pos = cam.position || { x: 0, y: 0, z: 0 };
       const W = innerWidth, H = innerHeight, cx = W / 2, cy = H / 2;
       const proj = (x, y, z) => { const cw = vp[3] * x + vp[7] * y + vp[11] * z + vp[15]; if (cw <= 0.01) return null;
@@ -378,9 +376,21 @@
         const px = p.pos ? p.pos.x : (p.x || 0), py = p.pos ? p.pos.y : (p.y || 0), pz = p.pos ? p.pos.z : (p.z || 0);
         if (aff === 1) dumpShapeOnce(p);
         if (sendDue) {
+          // project bones to normalized screen fractions here (overlay just scales by its
+          // size): smaller bridge payload, no matrix math on the Android side.
           let bStr = "";
           for (let bi = 0; bi < 17; bi++) { const b = bones ? bones[bi] : null; const e = b && b.matrixWorld && b.matrixWorld.elements;
-            bStr += (e && isFinite(e[12])) ? `,1,${e[12].toFixed(2)},${e[13].toFixed(2)},${e[14].toFixed(2)}` : ",0,0,0,0"; }
+            let chunk = ",0,0,0";
+            if (e && isFinite(e[12]) && isFinite(e[13]) && isFinite(e[14])) {
+              const bx = e[12], by = e[13], bz = e[14];
+              const cw = vp[3] * bx + vp[7] * by + vp[11] * bz + vp[15];
+              if (cw > 0.05) {
+                const fx = ((vp[0] * bx + vp[4] * by + vp[8] * bz + vp[12]) / cw * 0.5 + 0.5);
+                const fy = (0.5 - (vp[1] * bx + vp[5] * by + vp[9] * bz + vp[13]) / cw * 0.5);
+                if (fx > -0.6 && fx < 1.6 && fy > -0.6 && fy < 1.6) chunk = `,1,${fx.toFixed(3)},${fy.toFixed(3)}`;
+              }
+            }
+            bStr += chunk; }
           const rawName = String(p.name || id || ""); let hexName = hexCache.get(rawName);
           if (hexName === undefined) { const bytes = te.encode(rawName); hexName = ""; for (let i = 0; i < bytes.length; i++) hexName += bytes[i].toString(16).padStart(2, "0"); if (hexCache.size > 128) hexCache.clear(); hexCache.set(rawName, hexName); }
           pParts.push(`${id},${hexName},${px.toFixed(3)},${py.toFixed(3)},${pz.toFixed(3)},${visMask},${aff},${Math.round(p.hp || 100)}${bStr};`);
@@ -422,7 +432,7 @@
       } else if (aimOn && !jbInst.input) { sendDiag("no jbInst.input"); }
       if (sendDue) {
         lastSend = now;
-        const line = `0|${vpStr.join(",")}|${pos.x.toFixed(3)},${pos.y.toFixed(3)},${pos.z.toFixed(3)},${cap},${locked},0,0,0,0,0,|${pParts.join("")}`;
+        const line = `0||${pos.x.toFixed(3)},${pos.y.toFixed(3)},${pos.z.toFixed(3)},${cap},${locked},0,0,0,0,0,|${pParts.join("")}`;
         window.postMessage({ __pb: 1, type: "frame", data: line }, "*");
       }
     } catch (_) {}

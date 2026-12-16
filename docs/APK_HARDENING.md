@@ -1,7 +1,7 @@
 # APK anti-crack / anti-CDP hardening reference
 
 Reference implementation: **PBStealthMobile** (`PBStealthMobile/`, branch `webview-ab`,
-WebView/Chromium variant, v3.0, `versionCode = 11`). This document states exactly what the
+WebView/Chromium variant, v3.1, `versionCode = 12`). This document states exactly what the
 current APK ships, what it does **not** ship, and how to build a thicker anti-crack /
 anti-CDP-dump stack when applying the same pattern to another Android app.
 
@@ -13,8 +13,8 @@ contains our own Kotlin host plus our own injected JS (`assets/webview.js` gener
 
 ## 1. What the current APK actually does (verified in repo)
 
-Current customer APK: `PBStealthMobile/dist/YORUR5R5 PB-Mobile v3.0.apk`
-(`versionCode=11`, `versionName=3.0`, package `com.yurur.pbstealth`).
+Current customer APK: `PBStealthMobile/dist/YORUR5R5 PB-Mobile v3.1.apk`
+(`versionCode=12`, `versionName=3.1`, package `com.yurur.pbstealth`).
 
 ### 1.1 Release signing
 
@@ -230,7 +230,7 @@ reliable to most invasive:
 
 Extend `Integrity.kt`-style checks, invoked before any sensitive UI or asset load:
 
-1. **Signing cert pin** (as v3.0 does): compare SHA-256 of signing certificate; reject
+1. **Signing cert pin** (as v3.1 does): compare SHA-256 of signing certificate; reject
    debuggable builds; support API 28+ `apkContentsSigners` and older `GET_SIGNATURES`.
    Include a *set* of allowed cert hashes for key rotation, not one hardcoded string forever.
 2. **APK / asset digest check**: hash the APK path (`applicationInfo.sourceDir`) or critical
@@ -334,7 +334,7 @@ network traffic and game/ESP internals. Requirements for a WebView-based app:
    WebView.setWebContentsDebuggingEnabled(BuildConfig.DEBUG)
    ```
 
-   For a customer build this resolves to `false`. v3.0 calls this in
+   For a customer build this resolves to `false`. v3.1 calls this in
    `MainActivity.onCreate` before any WebView is created.
 
 2. **Keep release non-debuggable.** No `android:debuggable="true"` in release manifest or
@@ -359,7 +359,7 @@ network traffic and game/ESP internals. Requirements for a WebView-based app:
    stop casual live inspection.
 
 5. **CSP / WebView settings (defense-in-depth, not anti-CDP)**:
-   - `settings.allowFileAccess = false`, `allowContentAccess = false` (already in v3.0)
+   - `settings.allowFileAccess = false`, `allowContentAccess = false` (already in v3.1)
    - disable `setSupportMultipleWindows` (already false), restrict navigation to the game
      origin (already host check; tighten to exact origins/schemes as needed)
    - only add `WebMessageListener` for the exact game origin (already `https://shootingpoint.xyz`)
@@ -403,14 +403,14 @@ network traffic and game/ESP internals. Requirements for a WebView-based app:
 
 ```powershell
 # version / package / manifest
-aapt dump badging "dist\YORUR5R5 PB-Mobile v3.0.apk"
-aapt dump xmltree "dist\YORUR5R5 PB-Mobile v3.0.apk" AndroidManifest.xml | Select-String debuggable
+aapt dump badging "dist\YORUR5R5 PB-Mobile v3.1.apk"
+aapt dump xmltree "dist\YORUR5R5 PB-Mobile v3.1.apk" AndroidManifest.xml | Select-String debuggable
 
 # signer identity
-apksigner verify --print-certs "dist\YORUR5R5 PB-Mobile v3.0.apk"
+apksigner verify --print-certs "dist\YORUR5R5 PB-Mobile v3.1.apk"
 
 # APK file SHA-256
-Get-FileHash "dist\YORUR5R5 PB-Mobile v3.0.apk" -Algorithm SHA256
+Get-FileHash "dist\YORUR5R5 PB-Mobile v3.1.apk" -Algorithm SHA256
 
 # JS sanity after obfuscation
 node scripts/obfuscate.mjs

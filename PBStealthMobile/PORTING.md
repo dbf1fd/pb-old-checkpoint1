@@ -13,8 +13,20 @@ only read page state and write the game's own input accumulator (`input.lookDX/l
 
 ## Current release
 
-**v3.0** (`versionCode = 11`) — `dist/YORUR5R5 PB-Mobile v3.0.apk`, signed with
-`CN=YORUR5R5 Mobile`. Changes since v2.9:
+**v3.1** (`versionCode = 12`) — `dist/YORUR5R5 PB-Mobile v3.1.apk`, signed with
+`CN=YORUR5R5 Mobile`. Changes since v3.0:
+
+- **ESP performance / 60 Hz**: page.js now projects the 17 bone points to normalized
+  screen fractions (0..1) and drops near-plane/off-screen points (cw <= 0.05 or
+  fraction outside -0.6..1.6) before sending. The frame no longer carries the 16-float
+  view-projection matrix; EspOverlay only scales fractions by view size (no matrix
+  multiply per bone) and parses 3 fields per bone instead of 4.
+- **No parse backlog**: EspOverlay.update() now stores only the newest frame text and a
+  single worker drains it (pendingText + AtomicBoolean). Frames are never queued, so a
+  slow frame cannot build latency; ESP runs at the display frame rate (capped ~60 Hz by
+  the 16 ms send gate in page.js).
+
+**v3.0** (`versionCode = 11`) — `dist/YORUR5R5 PB-Mobile v3.0.apk`. Changes since v2.9:
 
 - **Settings persisting per document load**: cfg used to be pushed only on the first
   bridge message of the process, so every new match page (full navigation) started with

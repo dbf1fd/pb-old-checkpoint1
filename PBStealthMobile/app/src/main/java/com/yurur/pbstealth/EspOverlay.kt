@@ -7,7 +7,6 @@ import android.graphics.Color
 import android.graphics.Paint
 import android.view.View
 import java.util.concurrent.Executors
-import java.util.concurrent.atomic.AtomicLong
 
 /* Parses a page.js frame string and draws ESP on a full-screen transparent View.
    Parsing runs on a single background thread; onDraw only draws a cached immutable
@@ -26,28 +25,25 @@ class EspOverlay(context: Context) : View(context), SharedPreferences.OnSharedPr
         }
 
         class Snap(
-            val vp: FloatArray,
             val n: Int,
             val names: Array<String?>,
             val hp: IntArray,
             val ally: BooleanArray,
-            val bx: FloatArray, val by: FloatArray, val bz: FloatArray,
+            val bx: FloatArray, val by: FloatArray,   // normalized screen fractions
             val ok: BooleanArray   // n * NB
         )
 
+        /* frame: 0||pos...,cap,locked...|id,hex,px,py,pz,vis,aff,hp[,ok,fx,fy]*17;...
+           bones are already projected to 0..1 screen fractions by page.js. */
         fun parse(frame: String): Snap? {
             if (frame.isEmpty() || frame.startsWith("ERR") || frame.startsWith("NO") || frame.startsWith("JSERR")) return null
             val seg = frame.split('|')
             if (seg.size < 4) return null
-            val vpParts = seg[1].split(',')
-            if (vpParts.size != 16) return null
-            val vp = FloatArray(16)
-            for (i in 0 until 16) { val v = vpParts[i].toFloatOrNull() ?: return null; vp[i] = v }
             val rows = seg[3].split(';')
             val names = arrayOfNulls<String>(rows.size)
             val hp = IntArray(rows.size)
             val ally = BooleanArray(rows.size)
-            val bx = FloatArray(rows.size * NB); val by = FloatArray(rows.size * NB); val bz = FloatArray(rows.size * NB)
+            val bx = FloatArray(rows.size * NB); val by = FloatArray(rows.size * NB)
             val ok = BooleanArray(rows.size * NB)
             var n = 0
             for (ps in rows) {
@@ -59,16 +55,15 @@ class EspOverlay(context: Context) : View(context), SharedPreferences.OnSharedPr
                 ally[n] = f[6] == "0"
                 val base = n * NB
                 var bi = 8; var b = 0
-                while (bi + 3 < f.size && b < NB) {
+                while (bi + 2 < f.size && b < NB) {
                     ok[base + b] = f[bi] == "1"
                     bx[base + b] = f[bi + 1].toFloatOrNull() ?: 0f
                     by[base + b] = f[bi + 2].toFloatOrNull() ?: 0f
-                    bz[base + b] = f[bi + 3].toFloatOrNull() ?: 0f
-                    bi += 4; b++
+                    bi += 3; b++
                 }
                 n++
             }
-            return Snap(vp, n, names, hp, ally, bx, by, bz, ok)
+            return Snap(n, names, hp, ally, bx, by, ok)
         }
     }
 
@@ -109,7 +104,8 @@ class EspOverlay(context: Context) : View(context), SharedPreferences.OnSharedPr
     private val parseExec = Executors.newSingleThreadExecutor { r ->
         Thread(r, "pb-overlay-parse").apply { isDaemon = true }
     }
-    private val gen = AtomicLong(0)
+    @Volatile private var pendingText: String? = null
+    private val parseBusy = java.util.concurrent.atomic.AtomicBoolean(false)
     @Volatile private var snap: Snap? = null
 
     private val pBoxPaint = Paint().apply { style = Paint.Style.STROKE; strokeWidth = 2f }
@@ -131,24 +127,35 @@ class EspOverlay(context: Context) : View(context), SharedPreferences.OnSharedPr
 
     fun update(text: String) {
         frameText = text
-        val g = gen.incrementAndGet()
         if (text.isEmpty()) {
+            pendingText = null
             snap = null
             postInvalidate()
             return
         }
-        parseExec.execute {
-            if (gen.get() != g) return@execute   // newer frame already queued
-            val s = try { parse(text) } catch (_: Exception) { null }
-            if (gen.get() == g) { snap = s; postInvalidate() }
+        // Coalesce: keep only the newest frame, never queue a backlog on the parse thread.
+        pendingText = text
+        if (parseBusy.compareAndSet(false, true)) parseExec.execute { drain() }
+    }
+
+    private fun drain() {
+        try {
+            while (true) {
+                val t = pendingText ?: break
+                pendingText = null
+                snap = if (t.isEmpty()) null else try { parse(t) } catch (_: Exception) { null }
+                postInvalidate()
+            }
+        } finally {
+            parseBusy.set(false)
         }
+        if (pendingText != null && parseBusy.compareAndSet(false, true)) parseExec.execute { drain() }
     }
 
     override fun onDraw(c: Canvas) {
         val s = snap ?: return
         if (panelHidden) return
         val w = width.toFloat(); val h = height.toFloat()
-        val vp = s.vp
         val showBox = pBox; val showSkel = pSkel; val showName = pName; val showHp = pHp
         val showAlly = pAlly; val espOn = pEspOn
         val cEnemy = pCEnemy; val cAlly = pCAlly; val cSkel = pCSkel
@@ -165,16 +172,11 @@ class EspOverlay(context: Context) : View(context), SharedPreferences.OnSharedPr
             var minY = Float.MAX_VALUE; var maxY = -Float.MAX_VALUE
             for (b in 0 until NB) {
                 if (!s.ok[base + b]) { okB[b] = false; continue }
-                val x = s.bx[base + b]; val y = s.by[base + b]; val z = s.bz[base + b]
-                val cx = vp[0] * x + vp[4] * y + vp[8] * z + vp[12]
-                val cy = vp[1] * x + vp[5] * y + vp[9] * z + vp[13]
-                val cw = vp[3] * x + vp[7] * y + vp[11] * z + vp[15]
-                if (cw <= 0.05f) { okB[b] = false; continue }
-                val px = (cx / cw * 0.5f + 0.5f) * w
-                val py = (0.5f - cy / cw * 0.5f) * h
-                // near-plane / offscreen points project to huge coords and stretch the box
-                if (!java.lang.Float.isFinite(px) || !java.lang.Float.isFinite(py) ||
-                    px < -w || px > w * 2f || py < -h || py > h * 2f) { okB[b] = false; continue }
+                val fx = s.bx[base + b]; val fy = s.by[base + b]
+                if (!java.lang.Float.isFinite(fx) || !java.lang.Float.isFinite(fy) ||
+                    fx < -0.6f || fx > 1.6f || fy < -0.6f || fy > 1.6f) { okB[b] = false; continue }
+                val px = fx * w
+                val py = fy * h
                 sx[b] = px; sy[b] = py; okB[b] = true; cnt++
                 if (px < minX) minX = px; if (px > maxX) maxX = px
                 if (py < minY) minY = py; if (py > maxY) maxY = py
