@@ -44,6 +44,10 @@
     if (e.source !== window || !e.data || !e.data.__pb_cfg) return;
     const d = e.data.data || {}; for (const k in CFG) if (k in d) CFG[k] = d[k];
   });
+  // Ask the app for the current config on every match document load. Before this,
+  // cfg was only pushed once per app session, so every new match/page load fell back
+  // to the CFG defaults (looked like settings resetting every round).
+  try { window.postMessage({ __pb: 1, type: "ready" }, "*"); } catch (_) {}
 
   // 2. one-shot prototype hook on pb.attest to capture live instances, then self-restore
   let zmInst = null, jbInst = null, zmHooked = false, jbHooked = false;
@@ -194,28 +198,27 @@
      We scan the union of both (and their .player/.me) so it works regardless of
      which class actually holds which field. */
   const OCC_HEIGHTS = [0.3, 0.8, 1.25, 1.65];
+  const OCC_GROUPS = -65535;   // collisionGroups.W used by the game's own occlusion cast
   const _visCache = new WeakMap();
-  let _ph = null, _phTried = false, _phTry = 0, _rayMode = 0; // 0 untested, 1 filtered(excludeCollider+predicate), 2 predicate-only, 4 plain solid, 3 broken
+  let _ph = null, _phTried = false, _phTry = 0;
 
   function getPhysics() {
     if (_ph || _phTried) return _ph;
-    // Physics/Rapier may not be constructed on the first hooked frame — retry a short
-    // while before permanently latching "no handles" (so we don't strand the aim on
-    // the distance heuristic). Each scan is a few array lookups, so retrying is cheap.
+    // Physics/Rapier may not be constructed on the first hooked frame; retry a short
+    // while before latching "no handles".
     if (++_phTry > 180) _phTried = true;
     try {
       const roots = [];
       const add = (o) => { if (o && typeof o === "object" && !roots.includes(o)) roots.push(o); };
       add(window.__pb); add(zmInst); add(jbInst);
       for (const m of [zmInst, jbInst]) if (m) { add(m.world); add(m.player); add(m.me); add(m.R); add(m.RAPIER); }
-      let world = null, R = null, notGlass = null, collider = null;
+      let world = null, R = null, notGlass = null;
       for (const o of roots) if (!world && typeof o.castRay === "function" && typeof o.castRayAndGetNormal === "function") world = o;
       for (const o of roots) if (!R) { const ns = o.R || o.RAPIER; if (ns && typeof ns.Ray === "function") R = ns; }
       if (!R && world && typeof world.constructor === "function" && typeof world.constructor.Ray === "function") R = world.constructor;
       if (!R && window.RAPIER && typeof window.RAPIER.Ray === "function") R = window.RAPIER;
-      for (const o of roots) if (!notGlass && typeof o.notGlass === "function") notGlass = o.notGlass; // notGlass is a this-free arrow predicate
-      collider = (zmInst && zmInst.player && zmInst.player.collider) || (jbInst && jbInst.player && jbInst.player.collider) || (zmInst && zmInst.me && zmInst.me.player && zmInst.me.player.collider) || (jbInst && jbInst.me && jbInst.me.player && jbInst.me.player.collider) || null;
-      if (world && R) _ph = { world, R, notGlass, collider };
+      for (const o of roots) if (!notGlass && typeof o.notGlass === "function") notGlass = o.notGlass; // this-free arrow predicate
+      if (world && R) _ph = { world, R, notGlass };
     } catch (_) {}
     return _ph;
   }
@@ -230,74 +233,51 @@
     return false;
   }
 
-  // true = blocked | false = clear | null = could not probe. Mirrors PC rayBlocked
-  // arg order + thresholds so we inherit its proven behavior in the same engine.
+  // Visibility cast identical to the game's gateCharVisuals() occlusion probe:
+  // world.castRay(ray, dist-0.3, true, undefined, groups=-65535, undefined, undefined, notGlass)
+  // from the camera to each OCC_HEIGHTS point above the actor's feet. Any ray that hits
+  // nothing means the actor is visible. Fail-closed (blocked) if the cast cannot run, so
+  // visible-only can never lock through a wall.
   function rayBlocked(ph, ox, oy, oz, tx, ty, tz) {
-    const dist = Math.hypot(tx - ox, ty - oy, tz - oz);
-    if (dist < 0.05) return false;
-    const ndx = (tx - ox) / dist, ndy = (ty - oy) / dist, ndz = (tz - oz) / dist;
-    const maxToi = Math.max(0.05, dist - 0.4); // stop short of the body so the target isn't its own blocker
-    const mk = () => new ph.R.Ray({ x: ox, y: oy, z: oz }, { x: ndx, y: ndy, z: ndz });
-    const toi = (hit) => (hit ? (hit.timeOfImpact ?? hit.toi ?? 0) : Infinity);
-    if (_rayMode === 1) { try { const h = ph.world.castRay(mk(), maxToi, true, undefined, undefined, ph.collider, undefined, ph.notGlass); return h ? toi(h) > 0.5 : false; } catch (_) { _rayMode = 0; } }
-    else if (_rayMode === 2) { try { const h = ph.world.castRay(mk(), maxToi, true, undefined, undefined, undefined, undefined, ph.notGlass); return h ? toi(h) > 0.2 : false; } catch (_) { _rayMode = 3; return null; } }
-    else if (_rayMode === 4) { try { const h = ph.world.castRay(mk(), maxToi, true); return h ? toi(h) > 0.2 : false; } catch (_) { _rayMode = 3; return null; } }
-    else if (_rayMode === 3) return null;
-    // one-time probe of the call shape, then recurse with the chosen mode
-    if (ph.collider && ph.notGlass) { try { ph.world.castRay(mk(), maxToi, true, undefined, undefined, ph.collider, undefined, ph.notGlass); _rayMode = 1; return rayBlocked(ph, ox, oy, oz, tx, ty, tz); } catch (_) {} }
-    if (ph.notGlass) { try { ph.world.castRay(mk(), maxToi, true, undefined, undefined, undefined, undefined, ph.notGlass); _rayMode = 2; return rayBlocked(ph, ox, oy, oz, tx, ty, tz); } catch (_) {} }
-    _rayMode = 4; return rayBlocked(ph, ox, oy, oz, tx, ty, tz);
+    const dx = tx - ox, dy = ty - oy, dz = tz - oz;
+    const dist = Math.hypot(dx, dy, dz);
+    if (dist < 1.5) return false;
+    const maxToi = Math.max(0.05, dist - 0.3);
+    const nx = dx / dist, ny = dy / dist, nz = dz / dist;
+    try {
+      const ray = new ph.R.Ray({ x: ox, y: oy, z: oz }, { x: nx, y: ny, z: nz });
+      const h = ph.world.castRay(ray, maxToi, true, undefined, OCC_GROUPS, undefined, undefined, ph.notGlass || undefined);
+      return !!h;
+    } catch (_) {
+      // different Rapier call shape: start past our own capsule, plain solid cast
+      try {
+        const shift = Math.min(0.6, dist * 0.5);
+        const r2 = new ph.R.Ray({ x: ox + nx * shift, y: oy + ny * shift, z: oz + nz * shift }, { x: nx, y: ny, z: nz });
+        return !!ph.world.castRay(r2, Math.max(0.05, dist - shift - 0.3), true);
+      } catch (_2) { return true; }
+    }
   }
 
   function isTargetVisible(actor, tx, ty, tz) {
     if (!CFG.aimVisibleOnly) return true;
     const now = performance.now();
     const cached = _visCache.get(actor);
-    if (cached && now - cached.t < 150) return cached.v;
-
-    // The game computes actor.occluded itself (gateVisual, every 4 frames) with the
-    // correct collision groups + notGlass predicate — trusting it is the most faithful
-    // and cheapest signal, so a positive "occluded" short-circuits to not-visible.
-    if (actor && actor.occluded === true) { _visCache.set(actor, { t: now, v: false }); return false; }
-
-    let visible;
+    if (cached && now - cached.t < 60) return cached.v;
+    let visible = false;
     const ph = getPhysics();
-    const cam = jbInst && jbInst.camera;
-    const e = cam && (cam.matrixWorld && cam.matrixWorld.elements);
+    const cam = (jbInst && jbInst.camera) || (zmInst && zmInst.camera);
     const cp = cam && cam.position;
-    let ox = NaN, oy = NaN, oz = NaN;
-    if (cp && isFinite(cp.x)) { ox = cp.x; oy = cp.y; oz = cp.z; }
-    else if (e) { ox = e[12]; oy = e[13]; oz = e[14]; }
-
-    if (ph && isFinite(ox)) {
-      const pos = [0, 0, 0];
-      const havePos = posOfActor(actor, pos);
-      if (havePos && Math.hypot(pos[0] - ox, pos[1] - oy, pos[2] - oz) < 1.5) visible = true;
-      else {
-        // clear along at least one ray = seen. Probe the aim point + (when known) the
-        // body column at the game's OCC_HEIGHTS above the actor's feet.
-        const targets = havePos
-          ? [[pos[0], ty, pos[2]]].concat(OCC_HEIGHTS.map(h => [pos[0], pos[1] + h, pos[2]]))
-          : [[tx, ty, tz]];
-        let checked = 0, clear = 0;
-        for (const t of targets) {
-          const b = rayBlocked(ph, ox, oy, oz, t[0], t[1], t[2]);
-          if (b === null) continue; checked++; if (!b) { clear++; break; }
-        }
-        visible = checked > 0 && clear > 0;
+    const pos = [0, 0, 0];
+    if (ph && cp && isFinite(cp.x) && posOfActor(actor, pos)) {
+      for (const h of OCC_HEIGHTS) {
+        if (!rayBlocked(ph, cp.x, cp.y, cp.z, pos[0], pos[1] + h, pos[2])) { visible = true; break; }
       }
     } else if (actor && actor.occluded === false) {
-      visible = true; // no ray handle yet: trust the game's clear verdict
-    } else {
-      // no ray handle AND occluded undefined (fresh/unculled actor): fail-closed for far,
-      // allow only very-near targets so we never lock through a wall.
-      const d = isFinite(ox) ? Math.hypot(tx - ox, ty - oy, tz - oz) : 999;
-      visible = d < 2.5;
+      visible = true;   // no ray handle yet: trust the game's own verdict
     }
     _visCache.set(actor, { t: now, v: visible });
     return visible;
   }
-
   // one-time shape dump so the real layout can be verified on the next live match
   let _shapeDumped = false;
   function dumpShapeOnce(firstEnemy) {
@@ -362,7 +342,7 @@
       try { installAssist(); } catch (_) {}
       const now = performance.now();
       // Aim runs every rAF; the ESP frame is built/sent at ~30 Hz (halves bridge + overlay cost).
-      const sendDue = now - lastSend >= 33;
+      const sendDue = now - lastSend >= 16;
       let vpStr = null;
       if (now - lastFireQuery >= 100) { lastFireQuery = now; try { domFireHeld = !!document.querySelector(".pb-touch-fire.is-held, button.pb-touch-fire.is-held"); } catch (_) {} }
       const cam = jbInst.camera;

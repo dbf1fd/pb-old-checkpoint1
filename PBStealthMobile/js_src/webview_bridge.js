@@ -16,6 +16,7 @@
     if (e.source !== window || !e.data || e.data.__pb !== 1) return;
     if (e.data.type === "frame") sendUp({ type: "frame", data: e.data.data });
     else if (e.data.type === "diag") sendUp({ type: "diag", msg: String(e.data.data) });
+    else if (e.data.type === "ready") sendUp({ type: "ready" });
   });
 
   try {

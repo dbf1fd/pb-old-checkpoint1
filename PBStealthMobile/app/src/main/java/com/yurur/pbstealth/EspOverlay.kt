@@ -169,14 +169,19 @@ class EspOverlay(context: Context) : View(context), SharedPreferences.OnSharedPr
                 val cx = vp[0] * x + vp[4] * y + vp[8] * z + vp[12]
                 val cy = vp[1] * x + vp[5] * y + vp[9] * z + vp[13]
                 val cw = vp[3] * x + vp[7] * y + vp[11] * z + vp[15]
-                if (cw <= 0.01f) { okB[b] = false; continue }
+                if (cw <= 0.05f) { okB[b] = false; continue }
                 val px = (cx / cw * 0.5f + 0.5f) * w
                 val py = (0.5f - cy / cw * 0.5f) * h
+                // near-plane / offscreen points project to huge coords and stretch the box
+                if (!java.lang.Float.isFinite(px) || !java.lang.Float.isFinite(py) ||
+                    px < -w || px > w * 2f || py < -h || py > h * 2f) { okB[b] = false; continue }
                 sx[b] = px; sy[b] = py; okB[b] = true; cnt++
                 if (px < minX) minX = px; if (px > maxX) maxX = px
                 if (py < minY) minY = py; if (py > maxY) maxY = py
             }
             if (cnt == 0) continue
+            // reject absurd box sizes (stale/near-camera bone spike)
+            if (maxX - minX > w * 1.5f || maxY - minY > h * 1.5f) continue
             val pad = (maxY - minY) * 0.12f
             val left = minX - pad; val top = minY - pad
             val right = maxX + pad; val bot = maxY + pad

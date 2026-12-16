@@ -13,23 +13,29 @@ only read page state and write the game's own input accumulator (`input.lookDX/l
 
 ## Current release
 
-**v2.9** (`versionCode = 10`) — `dist/YORUR5R5 PB-Mobile v2.9.apk`, signed with
-`CN=YORUR5R5 Mobile`. Changes since v2.8:
+**v3.0** (`versionCode = 11`) — `dist/YORUR5R5 PB-Mobile v3.0.apk`, signed with
+`CN=YORUR5R5 Mobile`. Changes since v2.9:
 
-- **Discord login fixed**: the game signs in with `location.assign("https://discord.com/oauth2/authorize?...")`.
-  The WebViewClient used to allow only `shootingpoint.xyz` and returned `true` (cancel) for
-  every other host, so the tap did nothing. `isAllowedHost()` now also allows
-  `discord.com` / `*.discord.com` / `discordapp.com` so the OAuth page, login, 2FA and the
-  `?code&state` redirect back to the game all happen inside the same WebView (session cookie
-  must stay in this cookie jar). Other hosts are still blocked.
-- **Data cleanup is manual**: the auto wipe in `buildGame()` (cookies + WebStorage +
-  cache + history on every launch) was removed, so a Discord/game session survives a restart.
-  The settings panel has a new **DATA** card with separate buttons: clear cache, clear cookies,
-  clear site data (localStorage/IndexedDB; reloads), clear history, and clear-all + reload.
-  Nothing runs automatically.
-
-Keep `BuildConfig.WEBVIEW_JS_SHA256` in sync with `assets/webview.js`; it is computed at
-build time in `app/build.gradle.kts`.
+- **Settings persisting per document load**: cfg used to be pushed only on the first
+  bridge message of the process, so every new match page (full navigation) started with
+  `CFG` defaults — looked like settings reset every round, and a user-chosen smoothness
+  reverted to 8 (aimbot felt slow). `page.js` now posts `{__pb:1,type:"ready"}` on every
+  document; the bridge relays it and `MainActivity` answers with `sendCfg()`.
+- **No wall-lock**: the previous mobile visibility raycast used the wrong Rapier call
+  (no filter groups, own-collider exclusion that never matched, and a latched
+  "mode" probe that could fail open) so `aimVisibleOnly` almost always returned true.
+  It now mirrors the game's own `gateCharVisuals()` probe: from the camera position,
+  `world.castRay(ray, dist-0.3, true, undefined, -65535, undefined, undefined, notGlass)`
+  to each `OCC_HEIGHTS` point above the actor's feet; any clear ray = visible; fail-closed
+  when the cast cannot run. Visibility cache lowered 150 ms → 60 ms.
+- **ESP stretch fix**: `EspOverlay` now drops projected bone points with `cw <= 0.05`,
+  non-finite or far-offscreen coordinates, and rejects boxes wider/taller than 1.5× the
+  screen (near-plane projection blow-up that stretched the box). ESP frame rate raised
+  from ~30 Hz (33 ms) to every frame (16 ms) to reduce lag behind moving targets.
+- **Manual clear on key screen**: the settings-panel DATA card was removed; one
+  **"ล้างแคช / ข้อมูลทั้งหมด"** button on the license-key screen wipes cookies +
+  WebStorage (localStorage/IndexedDB) + WebView cache + history after a confirm dialog.
+  Nothing runs automatically on launch.
 
 ---
 
