@@ -11,6 +11,26 @@ Hard rule for any port: **never modify the target game's files/bundles.** Only o
 (Kotlin / Android APIs) and our own injected script (`page.js` + bridge) may change. At runtime we
 only read page state and write the game's own input accumulator (`input.lookDX/lookDY`).
 
+## Current release
+
+**v2.9** (`versionCode = 10`) — `dist/YORUR5R5 PB-Mobile v2.9.apk`, signed with
+`CN=YORUR5R5 Mobile`. Changes since v2.8:
+
+- **Discord login fixed**: the game signs in with `location.assign("https://discord.com/oauth2/authorize?...")`.
+  The WebViewClient used to allow only `shootingpoint.xyz` and returned `true` (cancel) for
+  every other host, so the tap did nothing. `isAllowedHost()` now also allows
+  `discord.com` / `*.discord.com` / `discordapp.com` so the OAuth page, login, 2FA and the
+  `?code&state` redirect back to the game all happen inside the same WebView (session cookie
+  must stay in this cookie jar). Other hosts are still blocked.
+- **Data cleanup is manual**: the auto wipe in `buildGame()` (cookies + WebStorage +
+  cache + history on every launch) was removed, so a Discord/game session survives a restart.
+  The settings panel has a new **DATA** card with separate buttons: clear cache, clear cookies,
+  clear site data (localStorage/IndexedDB; reloads), clear history, and clear-all + reload.
+  Nothing runs automatically.
+
+Keep `BuildConfig.WEBVIEW_JS_SHA256` in sync with `assets/webview.js`; it is computed at
+build time in `app/build.gradle.kts`.
+
 ---
 
 ## 0. Engine choice — read this first

@@ -151,6 +151,14 @@ class MainActivity : Activity() {
         "noRecoil" to "ไร้แรงดีด (No Recoil)|No recoil", "noRecoilLvl" to "ระดับลดแรงดีด|Recoil level",
         "noSpread" to "กระสุนตรง (No Spread)|No spread", "noSpreadLvl" to "ระดับลดการกระจาย|Spread level",
         "ok" to "ตกลง|OK", "close" to "ปิด|Close",
+        "data" to "ข้อมูล & แคช|Data & cache",
+        "clearCache" to "ล้างแคช|Clear cache",
+        "clearCookies" to "ล้างคุกกี้ (ออกจากระบบ)|Clear cookies (sign out)",
+        "clearStorage" to "ล้างข้อมูลเว็บ/ที่เก็บเกม|Clear site data",
+        "clearHistory" to "ล้างประวัติย้อนกลับ|Clear history",
+        "clearAll" to "ล้างทั้งหมด + โหลดใหม่|Clear all + reload",
+        "clearWarn" to "ข้อมูลที่ล้างแล้วกู้คืนไม่ได้ และเกมจะกลับไปหน้าแรก|This cannot be undone and the game returns to the start page.",
+        "cleared" to "ล้างแล้ว|Cleared",
     )
     private fun tr(k: String): String {
         val p = STR[k] ?: return k; val a = p.split("|")
@@ -208,7 +216,11 @@ class MainActivity : Activity() {
             webViewClient = object : WebViewClient() {
                 override fun shouldOverrideUrlLoading(view: WebView?, request: android.webkit.WebResourceRequest?): Boolean {
                     val h = request?.url?.host ?: return false
-                    return h != "shootingpoint.xyz"   // keep game nav in-app, block external
+                    // game + Discord OAuth run inside this WebView (login cookie must land
+                    // here); everything else opens nothing.
+                    if (isAllowedHost(h)) return false
+                    Log.i("PBS", "blocked nav: " + request?.url)
+                    return true
                 }
             }
         }
@@ -257,14 +269,8 @@ class MainActivity : Activity() {
             Log.i("PBS", "webview inject ok (${script.length} chars)")
         } catch (e: Throwable) { Log.e("PBS", "webview inject: ${e.message}") }
 
-        // Clean browser every launch: cookies, localStorage/IndexedDB, cache, history.
-        try {
-            CookieManager.getInstance().removeAllCookies(null)
-            CookieManager.getInstance().flush()
-            WebStorage.getInstance().deleteAllData()
-            wv.clearCache(true)
-            wv.clearHistory()
-        } catch (_: Throwable) {}
+        // Data cleanup is manual now (DATA card in the settings panel), so a Discord
+        // login / game session survives an app restart.
         overlay?.update("WebView: loading…")
         wv.loadUrl("https://shootingpoint.xyz/")
         Toast.makeText(this, "WebView + PB_BRIDGE", Toast.LENGTH_SHORT).show()
@@ -417,6 +423,42 @@ class MainActivity : Activity() {
             prefs.edit().putString("lang", it).apply(); lang = it; render()
         }
 
+        // ---- Data / cache card: manual only, nothing is wiped on launch anymore ----
+        val data = card(tr("data"))
+        fun dataBtn(label: String, cb: () -> Unit) {
+            val b = Button(this).apply { text = label; textSize = 14f; isAllCaps = false }
+            b.setOnClickListener { cb() }
+            data.addView(b, LinearLayout.LayoutParams(-1, -2).also { it.topMargin = dp(4) })
+        }
+        dataBtn(tr("clearCache")) {
+            webView?.clearCache(true)
+            Toast.makeText(this, tr("cleared"), Toast.LENGTH_SHORT).show()
+        }
+        dataBtn(tr("clearCookies")) {
+            confirmClear(tr("clearCookies")) {
+                clearCookiesNow(); webView?.clearCache(true)
+                Toast.makeText(this, tr("cleared"), Toast.LENGTH_SHORT).show()
+            }
+        }
+        dataBtn(tr("clearStorage")) {
+            confirmClear(tr("clearStorage")) {
+                WebStorage.getInstance().deleteAllData(); webView?.reload()
+                Toast.makeText(this, tr("cleared"), Toast.LENGTH_SHORT).show()
+            }
+        }
+        dataBtn(tr("clearHistory")) {
+            webView?.clearHistory()
+            Toast.makeText(this, tr("cleared"), Toast.LENGTH_SHORT).show()
+        }
+        dataBtn(tr("clearAll")) {
+            confirmClear(tr("clearAll")) {
+                clearCookiesNow()
+                WebStorage.getInstance().deleteAllData()
+                webView?.clearCache(true); webView?.clearHistory(); webView?.reload()
+                Toast.makeText(this, tr("cleared"), Toast.LENGTH_SHORT).show()
+            }
+        }
+
         // ---- ESP card ----
         val esp = card(tr("esp"))
         for ((k, l) in listOf("espOn" to tr("espOn"), "box" to tr("box"), "skeleton" to tr("skeleton"), "name" to tr("name"), "hp" to tr("hpBar"))) {
@@ -525,6 +567,27 @@ class MainActivity : Activity() {
             { prefs.edit().putInt("noSpreadLevel", it).apply() }, { sendCfg() }, fmt = { "$it%" })
         }
         render()
+    }
+
+    private fun isAllowedHost(h: String): Boolean {
+        if (h == "shootingpoint.xyz" || h.endsWith(".shootingpoint.xyz")) return true
+        // Discord OAuth (discord.com/oauth2/authorize, login, 2FA) must stay in-app so the
+        // session cookie and the ?code&state redirect land in this WebView.
+        if (h == "discord.com" || h.endsWith(".discord.com")) return true
+        if (h == "discordapp.com" || h.endsWith(".discordapp.com")) return true
+        return false
+    }
+
+    /* manual data controls (these used to run automatically on every launch) */
+    private fun clearCookiesNow() {
+        CookieManager.getInstance().removeAllCookies(null)
+        CookieManager.getInstance().flush()
+    }
+
+    private fun confirmClear(title: String, action: () -> Unit) {
+        AlertDialog.Builder(this).setTitle(title).setMessage(tr("clearWarn"))
+            .setPositiveButton(tr("ok")) { _, _ -> action() }
+            .setNegativeButton(tr("close"), null).show()
     }
 
     private fun togglePanel() {
