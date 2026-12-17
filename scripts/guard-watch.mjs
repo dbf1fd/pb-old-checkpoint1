@@ -60,7 +60,7 @@ async function notifyWorker(status, detail) {
     const res = await fetch(GUARD_EVENT_URL, {
       method: "POST",
       headers: { "content-type": "application/json", "x-guard-token": GUARD_EVENT_TOKEN },
-      body: JSON.stringify({ status, detail }),
+      body: JSON.stringify({ status, detail, force: FORCE || false }),
       signal: AbortSignal.timeout(8000),
     });
     if (!res.ok) log("notify worker failed: HTTP " + res.status);
