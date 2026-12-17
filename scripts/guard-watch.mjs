@@ -54,7 +54,7 @@ async function notifyWorker(status, detail) {
   if (!GUARD_EVENT_TOKEN) { log("notify skipped: GUARD_EVENT_TOKEN missing"); return; }
   const key = status + "|" + detail;
   const now = Date.now();
-  if (key === lastNotifyKey && now - lastNotifyAt < 30 * 60 * 1000) return;
+  if (status !== "check" && key === lastNotifyKey && now - lastNotifyAt < 30 * 60 * 1000) return;
   lastNotifyKey = key; lastNotifyAt = now;
   try {
     const res = await fetch(GUARD_EVENT_URL, {
@@ -322,6 +322,7 @@ async function main() {
   log("guard bytes:", guardSrc.length, "sha256:", guardSha);
 
   if (!FORCE && String(cur.file).toLowerCase() === guardFile.toLowerCase() && String(cur.sha256).toLowerCase() === guardSha) {
+    await notifyWorker("check", "guard=" + guardFile + " | index=" + indexFile + " | sha=" + guardSha.slice(0, 16) + " | policy_seq=" + cur.seq + " | ตรงกัน ไม่มีการเปลี่ยนแปลง");
     log("up to date — no policy change");
     return;
   }
@@ -329,13 +330,13 @@ async function main() {
   const g = gate(guardSrc);
   if (!g.ok) {
     await alert("gate FAILED for " + guardFile + " (" + guardSha.slice(0, 12) + "): " + g.reason);
-    await notifyWorker("fail", "gate failed: " + guardFile + " index=" + indexFile + " sha=" + guardSha.slice(0, 16) + " reason=" + g.reason);
+    await notifyWorker("fail", "ตรวจ guard ไม่ผ่าน: " + guardFile + " | index=" + indexFile + " | sha=" + guardSha.slice(0, 16) + " | เหตุผล: " + g.reason);
     die("structural gate failed: " + g.reason);
   }
   const syn = syntaxOk(g.patched);
   if (syn) {
     await alert("gate syntax FAILED for " + guardFile + ": " + syn);
-    await notifyWorker("fail", "syntax failed: " + guardFile + " index=" + indexFile + " sha=" + guardSha.slice(0, 16) + " reason=" + String(syn).slice(0, 120));
+    await notifyWorker("fail", "ตรวจ syntax guard ไม่ผ่าน: " + guardFile + " | index=" + indexFile + " | sha=" + guardSha.slice(0, 16) + " | เหตุผล: " + String(syn).slice(0, 120));
     die("patched guard syntax check failed: " + syn);
   }
   log("gate OK:", JSON.stringify(g.meta));
@@ -353,10 +354,10 @@ async function main() {
   const live = await waitWorker(guardFile, guardSha);
   if (!live) {
     await alert("worker did not serve policy " + guardFile + " " + guardSha.slice(0, 12) + " after upload");
-    await notifyWorker("fail", "upload done but worker not live: " + guardFile + " sha=" + guardSha.slice(0, 16) + " seq=" + seq);
+    await notifyWorker("fail", "อัปโหลด policy แล้ว แต่ worker ยังไม่เห็น: " + guardFile + " | sha=" + guardSha.slice(0, 16) + " | seq=" + seq);
     die("worker did not pick up new policy in time");
   }
-  await notifyWorker("ok", "guard updated: " + guardFile + " index=" + indexFile + " sha=" + guardSha.slice(0, 16) + " seq=" + seq + " min_app=" + minApp + " gate=" + g.meta.flag + " dbg=" + g.meta.dbgStripped + " fw=" + g.meta.fwRewritten);
+  await notifyWorker("ok", "อัปเดต guard สำเร็จ: " + guardFile + " | index=" + indexFile + " | sha=" + guardSha.slice(0, 16) + " | seq=" + seq + " | min_app=" + minApp + " | gate=" + g.meta.flag + " | dbg=" + g.meta.dbgStripped + " | fw=" + g.meta.fwRewritten);
   log("DONE: guard policy updated");
 }
 
