@@ -62,11 +62,12 @@ object UpdateManager {
                 val file = m.optString("file", "")
                 val sha = m.optString("sha256", "").lowercase()
                 val url = m.optString("url", "")
+                val signedUrl = m.optString("github_url", "").ifEmpty { url }
                 val sig = m.optString("sig", "")
                 if (vc <= 0 || file.isEmpty() || sha.length != 64 || url.isEmpty() || sig.isEmpty()) {
                     report(cb, "manifest ไม่ถูกต้อง"); return@Thread
                 }
-                val payload = "pbstealth-apk-update-v1\n" + vc + "\n" + vn + "\n" + file + "\n" + sha + "\n" + url
+                val payload = "pbstealth-apk-update-v1\n" + vc + "\n" + vn + "\n" + file + "\n" + sha + "\n" + signedUrl
                 if (!verifyEcdsa(payload, sig)) {
                     Log.i(TAG, "manifest signature invalid")
                     report(cb, "ลายเซ็น manifest ไม่ถูกต้อง"); return@Thread

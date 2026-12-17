@@ -88,7 +88,7 @@ internal static class UpdateService
             return;
         }
 
-        string version, file, sha, url, sig;
+        string version, file, sha, url, signedUrl, sig;
         try
         {
             using var doc = JsonDocument.Parse(text);
@@ -97,11 +97,12 @@ internal static class UpdateService
             file = r.GetProperty("file").GetString() ?? "";
             sha = (r.GetProperty("sha256").GetString() ?? "").ToLowerInvariant();
             url = r.GetProperty("url").GetString() ?? "";
+            signedUrl = r.TryGetProperty("github_url", out var gu) && gu.ValueKind == JsonValueKind.String && !string.IsNullOrWhiteSpace(gu.GetString()) ? gu.GetString() : url;
             sig = r.GetProperty("sig").GetString() ?? "";
         }
         catch (Exception e) { Program.Log("update: bad manifest (" + e.Message + ")"); return; }
 
-        if (!Verify(version, file, sha, url, sig))
+        if (!Verify(version, file, sha, signedUrl, sig))
         {
             Program.Log("update: manifest signature INVALID - ignored");
             if (manual) Warn(I18n.L("ตรวจสอบอัปเดตไม่สำเร็จ: ลายเซ็น manifest ไม่ถูกต้อง", "Update check failed: invalid manifest signature"));

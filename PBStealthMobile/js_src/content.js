@@ -10,7 +10,7 @@
   // hashes via cfg.approved to avoid a rebuild when the game updates.
   let APPROVED = {
     index: "index-CJMT_9gY.js",
-    guard: "pb-guard-C2xNNprn.js",
+    guard: "pb-guard-D-Jsxe01.js",
     main: "main-DTO_wTcL.js",
     hud: "PbHud-CeICY93Z.js"
   };

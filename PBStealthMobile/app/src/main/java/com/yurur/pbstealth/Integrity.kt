@@ -22,7 +22,16 @@ object Integrity {
     private val SU_PATHS = arrayOf(
         "/system/bin/su", "/system/xbin/su", "/sbin/su", "/su/bin/su",
         "/data/adb/magisk", "/sbin/.magisk", "/data/adb/modules",
+        "/data/adb/ksu", "/data/adb/ap", "/data/adb/zygisk",
+        "/data/local/tmp/frida-server", "/data/local/tmp/re.frida.server",
         "/system/app/Superuser.apk", "/system/xbin/daemonsu"
+    )
+
+    private val HOOK_PACKAGES = arrayOf(
+        "com.topjohnwu.magisk", "io.github.vvb2060.mahoshojo",
+        "org.lsposed.manager", "de.robv.android.xposed.installer",
+        "re.frida.server", "com.saurik.substrate", "me.weishu.kernelsu",
+        "com.kingroot.kinguser", "com.devadvance.rootcloak2"
     )
 
     private fun hex(b: ByteArray): String {
@@ -86,7 +95,9 @@ object Integrity {
                         lower.contains("libgadget") || lower.contains("linjector") ||
                         lower.contains("magisk") || lower.contains("zygisk") ||
                         lower.contains("riru") || lower.contains("lsposed") ||
-                        lower.contains("substrate") || lower.contains("xposed")) return true
+                        lower.contains("substrate") || lower.contains("xposed") ||
+                        lower.contains("edxposed") || lower.contains("kernelsu") ||
+                        lower.contains("shadowhook") || lower.contains("dobby")) return true
                 }
             }
         } catch (_: Throwable) {}
@@ -114,6 +125,31 @@ object Integrity {
         for (p in SU_PATHS) {
             try { if (File(p).exists()) return true } catch (_: Throwable) {}
         }
+        try {
+            val pm = appCtx?.packageManager
+            if (pm != null) for (pkg in HOOK_PACKAGES) {
+                try { pm.getPackageInfo(pkg, 0); return true } catch (_: Throwable) {}
+            }
+        } catch (_: Throwable) {}
+        return false
+    }
+
+    private fun hookPortOpen(): Boolean {
+        // default Frida server ports (27042/27043)
+        val want = setOf("69BA", "69BB")
+        for (f in arrayOf("/proc/net/tcp", "/proc/net/tcp6")) {
+            try {
+                val file = File(f)
+                if (!file.canRead()) continue
+                for (line in file.readLines()) {
+                    val parts = line.trim().split(Regex("\\s+"))
+                    if (parts.size < 4) continue
+                    val port = parts[1].substringAfterLast(':').uppercase()
+                    val st = parts[3]
+                    if (st == "0A" && want.contains(port)) return true
+                }
+            } catch (_: Throwable) {}
+        }
         return false
     }
 
@@ -133,14 +169,20 @@ object Integrity {
             product == "google_sdk" || product.contains("sdk_gphone") ||
             product.contains("sdk_phone") ||
             hardware.contains("goldfish") || hardware.contains("ranchu") ||
-            Build.BOARD.contains("goldfish")
+            hardware.contains("qemu") || hardware.contains("vbox") ||
+            Build.BOARD.contains("goldfish") ||
+            File("/dev/qemu_pipe").exists() || File("/dev/socket/qemud").exists()
     }
 
+    @Volatile private var appCtx: Context? = null
+
     fun ok(ctx: Context): Boolean {
+        appCtx = ctx.applicationContext
         if (!BuildConfig.DEBUG) {
             if ((ctx.applicationInfo.flags and ApplicationInfo.FLAG_DEBUGGABLE) != 0) return false
             if (debuggerAttached()) return false
             if (fridaIndicators()) return false
+            if (hookPortOpen()) return false
             if (rootIndicators()) return false
             if (emulatorIndicators()) return false
         }

@@ -18,6 +18,7 @@
 -optimizationpasses 5
 -repackageclasses ''
 -allowaccessmodification
+-renamesourcefileattribute PB
 
 # Strip debug logging in release (Log.* calls removed → no PBS_BRIDGE traces to read).
 -assumenosideeffects class android.util.Log {

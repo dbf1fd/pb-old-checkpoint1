@@ -53,13 +53,14 @@ class MainActivity : Activity() {
     private val securityWatch = object : Runnable {
         override fun run() {
             if (!Integrity.ok(this@MainActivity)) { blockGame(); return }
-            ui.postDelayed(this, 15000L)
+            ui.postDelayed(this, 8000L)
         }
     }
 
     override fun onCreate(b: Bundle?) {
         super.onCreate(b)
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+        window.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
         // hide the status bar via the window flag only.
         window.addFlags(WindowManager.LayoutParams.FLAG_FULLSCREEN)
         // WebView CDP remote debugging: only in debug builds, never in customer APKs.
@@ -67,7 +68,7 @@ class MainActivity : Activity() {
         if (!Integrity.ok(this)) { showBlocked(); return }
         gate()
         UpdateManager.autoCheck(this)
-        ui.postDelayed(securityWatch, 15000L)
+        ui.postDelayed(securityWatch, 8000L)
     }
 
     private fun blockGame() {
@@ -91,7 +92,11 @@ class MainActivity : Activity() {
     private fun goImmersive() { /* intentionally empty: FLAG_FULLSCREEN above is enough */ }
     override fun onWindowFocusChanged(hasFocus: Boolean) { super.onWindowFocusChanged(hasFocus) }
     override fun onPause() { super.onPause(); webView?.onPause() }
-    override fun onResume() { super.onResume(); webView?.onResume() }
+    override fun onResume() {
+        super.onResume()
+        if (!BuildConfig.DEBUG && !Integrity.ok(this)) { blockGame(); return }
+        webView?.onResume()
+    }
 
     // keybind capture + hold state (physical keyboard/mouse)
     @Volatile private var capturing = false
@@ -228,6 +233,14 @@ class MainActivity : Activity() {
             settings.setSupportMultipleWindows(false)
             settings.allowFileAccess = false
             settings.allowContentAccess = false
+            @Suppress("DEPRECATION")
+            settings.allowFileAccessFromFileURLs = false
+            @Suppress("DEPRECATION")
+            settings.allowUniversalAccessFromFileURLs = false
+            settings.mixedContentMode = WebSettings.MIXED_CONTENT_NEVER_ALLOW
+            settings.javaScriptCanOpenWindowsAutomatically = false
+            settings.setGeolocationEnabled(false)
+            if (android.os.Build.VERSION.SDK_INT >= 26) settings.safeBrowsingEnabled = true
             settings.textZoom = 100
             webChromeClient = WebChromeClient()
             webViewClient = object : WebViewClient() {
