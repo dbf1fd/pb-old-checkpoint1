@@ -110,6 +110,11 @@ repos are effectively free. Alternatives: Codemagic (free 250-500 macOS M2
 minutes/month) or Xcode Cloud (25 compute hours/month, needs the $99 Apple
 Developer Program).
 
+If GitHub Actions is unavailable (account-level "Actions disabled"), use the
+included `codemagic.yaml`: sign in at codemagic.io with GitHub, add this repo,
+run the **iOS unsigned IPA** workflow, download the artifact. Free tier gives
+~250 macOS M2 minutes/month.
+
 For a signed `ad-hoc` / `development` IPA from CI you need an Apple Developer
 account: add the `.p12` certificate, provisioning profile and team ID as repo
 secrets and swap the unsigned `xcodebuild` step for `./scripts/build.sh ad-hoc`

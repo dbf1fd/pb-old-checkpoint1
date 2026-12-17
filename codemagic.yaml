@@ -1,0 +1,41 @@
+# Codemagic CI/CD config: build PBStealthIOS unsigned IPA on Codemagic macOS M2.
+# Import this repo at https://codemagic.io -> "iOS unsigned IPA" workflow -> Start new build.
+# Artifact: PBStealthIOS/dist/PBStealthIOS-unsigned.ipa
+workflows:
+  ios-unsigned:
+    name: iOS unsigned IPA
+    max_build_duration: 30
+    instance_type: mac_mini_m2
+    environment:
+      node: latest
+      xcode: latest
+    scripts:
+      - name: Regenerate webview.bin + pin hash
+        script: |
+          cd PBStealthMobile
+          npm install --no-save javascript-obfuscator@5.12.0
+          node scripts/obfuscate.mjs
+          cd ..
+          node PBStealthIOS/scripts/sync-webview.mjs
+      - name: Install XcodeGen
+        script: brew install xcodegen
+      - name: Generate Xcode project
+        script: cd PBStealthIOS && xcodegen generate
+      - name: Build (unsigned)
+        script: |
+          cd PBStealthIOS
+          xcodebuild -project PBStealthIOS.xcodeproj -scheme PBStealthIOS \
+            -configuration Release -sdk iphoneos -derivedDataPath build/dd \
+            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" \
+            CONFIGURATION_BUILD_DIR="$PWD/build/unsigned" build
+      - name: Package IPA
+        script: |
+          cd PBStealthIOS
+          mkdir -p dist
+          rm -rf build/Payload dist/PBStealthIOS-unsigned.ipa
+          mkdir -p build/Payload
+          cp -R build/unsigned/PBStealthIOS.app build/Payload/
+          ( cd build && zip -qry ../dist/PBStealthIOS-unsigned.ipa Payload )
+          ls -l dist/
+    artifacts:
+      - PBStealthIOS/dist/*.ipa
