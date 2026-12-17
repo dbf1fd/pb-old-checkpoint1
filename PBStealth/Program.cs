@@ -40,7 +40,7 @@ public static class Program
     static long _trigNextTap;
 
     public static string Status { get; private set; } = "starting";
-    public const string Version = "0.8.22";
+    public const string Version = "0.8.23";
     public static string ProfileDir { get; private set; } = "";
     public static string LogPath => _logPath;
     /// <summary>Evaluate a JS snippet in the game page (read-only callers only). Null until CDP attaches.</summary>
@@ -858,6 +858,17 @@ public static class Program
             return;
         }
 
+        /* Single instance must be claimed before the update gate: otherwise two
+           launches can both download/apply and race over the same exe path. */
+        bool firstInstance;
+        _single = new Mutex(true, "PBStealth.SingleInstance", out firstInstance);
+        if (!firstInstance)
+        {
+            MessageBox.Show("PBStealth is already running. Use the tray icon to open it.", I18n.Brand, MessageBoxButtons.OK, MessageBoxIcon.Information);
+            return;
+        }
+        UpdateService.CleanupOldFiles();
+
         // Mandatory auto-update: if a valid signed update exists, apply it now
         // before the license window opens. A failed mandatory download aborts.
         if (!UpdateService.StartupForceCheck())
@@ -956,14 +967,6 @@ public static class Program
             string msg = Cleaner.Report(cleanAction);
             try { File.WriteAllText(Path.Combine(AppContext.BaseDirectory, "clean.txt"), msg); } catch { }
             Console.WriteLine(msg);
-            return;
-        }
-
-        bool firstInstance;
-        _single = new Mutex(true, "PBStealth.SingleInstance", out firstInstance);
-        if (!firstInstance)
-        {
-            MessageBox.Show("PBStealth is already running. Use the tray icon to open it.", I18n.Brand, MessageBoxButtons.OK, MessageBoxIcon.Information);
             return;
         }
 

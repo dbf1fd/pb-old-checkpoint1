@@ -1,0 +1,18 @@
+[package]
+name = "pbstealth_license_core"
+version = "0.1.0"
+edition = "2021"
+
+[lib]
+name = "pbstealth_license_core"
+crate-type = ["cdylib"]
+
+[dependencies]
+ed25519-dalek = "2.2.0"
+
+[profile.release]
+opt-level = 3
+lto = true
+codegen-units = 1
+strip = "symbols"
+panic = "abort"

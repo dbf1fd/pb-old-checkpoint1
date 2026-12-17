@@ -1,4 +1,6 @@
 using System.Net.Http;
+using System.Reflection;
+using System.Runtime.InteropServices;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
@@ -27,6 +29,43 @@ public sealed class LicenseResult
 internal static class LicenseClient
 {
     public const string DefaultServer = "https://pb-license-server.l41nzxgen1c3.workers.dev";
+    private const string Ed25519PublicKeyB64 = "bMVSuCT5U1MhhbT+wLfNhTDjXqfcL/dr6EdEXy0kyqc=";
+    private static IntPtr _nativeHandle;
+    private static unsafe delegate* unmanaged[Cdecl]<byte*, nuint, byte*, nuint, byte*, nuint, int> _verifyFn;
+    private static bool _nativeErrLogged;
+
+    private static unsafe bool VerifyEd25519(byte[] msg, byte[] sig)
+    {
+        try
+        {
+            if (_verifyFn == null)
+            {
+                string dir = Path.Combine(Program.DataDir, "native");
+                Directory.CreateDirectory(dir);
+                string path = Path.Combine(dir, "pbstealth_license_core.dll");
+                if (!File.Exists(path) || new FileInfo(path).Length == 0)
+                {
+                    using var rs = Assembly.GetExecutingAssembly().GetManifestResourceStream("PBStealth.Native.license_core.dll");
+                    if (rs == null) return false;
+                    using var fs = File.Create(path);
+                    rs.CopyTo(fs);
+                }
+                _nativeHandle = NativeLibrary.Load(path);
+                IntPtr fn = NativeLibrary.GetExport(_nativeHandle, "pb_verify_ed25519");
+                _verifyFn = (delegate* unmanaged[Cdecl]<byte*, nuint, byte*, nuint, byte*, nuint, int>)fn;
+            }
+            byte[] pub = Convert.FromBase64String(Ed25519PublicKeyB64);
+            fixed (byte* p = pub)
+            fixed (byte* m = msg)
+            fixed (byte* g = sig)
+                return _verifyFn(p, (nuint)pub.Length, m, (nuint)msg.Length, g, (nuint)sig.Length) == 1;
+        }
+        catch (Exception e)
+        {
+            if (!_nativeErrLogged) { _nativeErrLogged = true; try { Program.Log("license: native verify unavailable: " + e.Message); } catch { } }
+            return false;
+        }
+    }
 
     public static string MachineId()
     {
@@ -52,13 +91,20 @@ internal static class LicenseClient
             byte[] sig = Convert.FromBase64String(r.TokenSig);
             if (sig.Length != 64) return false;
             byte[] raw = Convert.FromBase64String(r.TokenPayload);
+            if (!VerifyEd25519(raw, sig)) return false;
             using var doc = JsonDocument.Parse(raw);
             var p = doc.RootElement;
-            string tk = Str(p, "key"), th = Str(p, "hwid");
+            string tk = Str(p, "key"), th = Str(p, "hwid"), tp = Str(p, "plan");
             if (!string.Equals(tk.Trim(), key.Trim(), StringComparison.OrdinalIgnoreCase)) return false;
             if (!string.Equals(th, Hwid(), StringComparison.OrdinalIgnoreCase)) return false;
-            long te = p.TryGetProperty("expires_at", out var e) && e.ValueKind == JsonValueKind.Number && e.TryGetInt64(out var ev) ? ev : 0;
-            if (r.ExpiresAt > 0 && te > 0 && te != r.ExpiresAt) return false;
+            if (string.IsNullOrWhiteSpace(tp) || (!string.IsNullOrWhiteSpace(r.Plan) && !string.Equals(tp, r.Plan, StringComparison.OrdinalIgnoreCase))) return false;
+            long te = Long(p, "expires_at");
+            if (r.ExpiresAt > 0 && te != r.ExpiresAt) return false;
+            long issued = Long(p, "issued_at"), texp = Long(p, "token_exp");
+            if (issued <= 0 || texp <= issued) return false;
+            if (texp - issued > 72 * 3600) return false;
+            long now = r.ServerTime > 0 ? r.ServerTime : DateTimeOffset.UtcNow.ToUnixTimeSeconds();
+            if (texp <= now) return false;
             return true;
         }
         catch { return false; }
@@ -150,7 +196,16 @@ internal static class LicenseClient
             if (r.ValueKind != JsonValueKind.Object || !r.TryGetProperty("ok", out var okEl) || okEl.ValueKind != JsonValueKind.True) return false;
             long exp = Long(r, "expires_at"), st = Long(r, "server_time");
             if (exp > 0 && st > 0 && st >= exp) return false;
-            return true;
+            var hb = new LicenseResult
+            {
+                Ok = true,
+                Plan = Str(r, "plan"),
+                ExpiresAt = exp,
+                ServerTime = st,
+                TokenPayload = Str(r, "token_payload_b64"),
+                TokenSig = Str(r, "token_sig_b64")
+            };
+            return TokenValid(hb, key);
         }
         catch { return false; }
     }

@@ -33,6 +33,26 @@ public static class Probe
     const me = pb.me || null;
     const cam = pb.camera || (pb.player && pb.player.camera) || null;
     const w = host.innerWidth || 0, h = host.innerHeight || 0;
+    /* project into the actual game canvas rect (viewport CSS coordinates).
+       Without this the ESP stays anchored to the viewport and drifts off the
+       character when the page/visual viewport scrolls or the canvas is offset. */
+    let rx = 0, ry = 0, rw = w, rh = h;
+    try {
+      const doc = host.document;
+      const list = doc ? doc.querySelectorAll('canvas') : [];
+      let best = null, bestArea = 0;
+      for (const cv of list) {
+        const rc = cv.getBoundingClientRect();
+        const area = rc.width * rc.height;
+        if (area > bestArea) { bestArea = area; best = cv; }
+      }
+      if (best) {
+        const rc = best.getBoundingClientRect();
+        if (rc.width > 16 && rc.height > 16 && bestArea > w * h * 0.05) {
+          rx = rc.left; ry = rc.top; rw = rc.width; rh = rc.height;
+        }
+      }
+    } catch (e0) {}
     const vmi = cam && cam.matrixWorldInverse && cam.matrixWorldInverse.elements;
     const pm = cam && cam.projectionMatrix && cam.projectionMatrix.elements;
     function mul(m, v) {
@@ -50,8 +70,8 @@ public static class Probe
       if (!(v[3] > 0.0001)) return { x: 0, y: 0, vis: false };
       const nx = v[0] / v[3], ny = v[1] / v[3];
       return {
-        x: (nx * 0.5 + 0.5) * w,
-        y: (-ny * 0.5 + 0.5) * h,
+        x: rx + (nx * 0.5 + 0.5) * rw,
+        y: ry + (-ny * 0.5 + 0.5) * rh,
         vis: nx >= -1.25 && nx <= 1.25 && ny >= -1.25 && ny <= 1.25
       };
     }

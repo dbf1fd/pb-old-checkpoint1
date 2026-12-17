@@ -200,6 +200,27 @@ internal static class UpdateService
         }
     }
 
+    /// <summary>Remove legacy *.exe.old leftovers from the old two-step updater.</summary>
+    public static void CleanupOldFiles()
+    {
+        try
+        {
+            string exe = Environment.ProcessPath;
+            if (!string.IsNullOrEmpty(exe))
+            {
+                string old = exe + ".old";
+                if (File.Exists(old)) File.Delete(old);
+            }
+        }
+        catch { }
+        try
+        {
+            foreach (var f in Directory.GetFiles(AppContext.BaseDirectory, "*.exe.old"))
+                try { File.Delete(f); } catch { }
+        }
+        catch { }
+    }
+
     static bool ApplyAndRestart(string tmp, string version)
     {
         string exe = Environment.ProcessPath;
@@ -210,22 +231,24 @@ internal static class UpdateService
         }
         try
         {
-            string old = exe + ".old";
+            /* Overwrite the same exe in place after the current process exits.
+               No .old file is left next to the customer exe. */
             string bat = Path.Combine(Path.GetTempPath(), "pbstealth-update-" + Guid.NewGuid().ToString("N") + ".cmd");
             string script =
                 "@echo off\r\nchcp 65001 >nul\r\n" +
-                "for /L %%i in (1,1,45) do (\r\n" +
-                "  move /y \"" + exe + "\" \"" + old + "\" >nul 2>&1\r\n" +
-                "  move /y \"" + tmp + "\" \"" + exe + "\" >nul 2>&1\r\n" +
-                "  if not exist \"" + tmp + "\" goto done\r\n" +
-                "  ping -n 1 127.0.0.1 >nul\r\n" +
-                ")\r\n" +
+                "set /a n=0\r\n" +
+                ":wait\r\n" +
+                "move /y \"" + tmp + "\" \"" + exe + "\" >nul 2>&1\r\n" +
+                "if not exist \"" + tmp + "\" goto done\r\n" +
+                "set /a n+=1\r\n" +
+                "if %n% GEQ 120 exit /b 1\r\n" +
+                "ping -n 1 127.0.0.1 >nul\r\n" +
+                "goto wait\r\n" +
                 ":done\r\n" +
                 "start \"\" \"" + exe + "\"\r\n" +
-                "del /f /q \"" + old + "\" >nul 2>&1\r\n" +
                 "del \"%~f0\" >nul 2>&1\r\n";
             File.WriteAllText(bat, script, new UTF8Encoding(false));
-            Program.Log("update: applying v" + version + " via " + bat);
+            Program.Log("update: applying v" + version + " in-place via " + bat);
             Process.Start(new ProcessStartInfo("cmd.exe", "/c \"" + bat + "\"")
             {
                 CreateNoWindow = true,

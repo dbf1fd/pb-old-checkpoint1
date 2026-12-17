@@ -17,6 +17,16 @@ function Find-InBytes([string]$path, [string]$needle) {
     [Text.Encoding]::Unicode.GetString($b).Contains($needle))
 }
 
+Write-Host "== 0. native license core =="
+$nativeSrc = Join-Path $PSScriptRoot "..\native\license_core"
+$nativeDll = Join-Path $nativeSrc "target\release\pbstealth_license_core.dll"
+if (-not (Test-Path $nativeDll)) {
+  if (Get-Command cargo -ErrorAction SilentlyContinue) {
+    & cargo build --release --offline --manifest-path (Join-Path $nativeSrc "Cargo.toml")
+    if ($LASTEXITCODE -ne 0) { throw "native license core build failed" }
+  } else { throw "missing native license core dll (cargo not found)" }
+}
+
 Write-Host "== 1. build dev =="
 & powershell -ExecutionPolicy Bypass -File .\build-old.ps1
 if ($LASTEXITCODE -ne 0) { throw "build-old failed" }
