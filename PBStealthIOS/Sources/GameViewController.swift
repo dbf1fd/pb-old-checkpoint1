@@ -1,6 +1,7 @@
 import UIKit
 import WebKit
 import CryptoKit
+import Darwin
 
 final class PaddedLabel: UILabel {
     var insets = UIEdgeInsets(top: 7, left: 16, bottom: 7, right: 16)
@@ -513,43 +514,85 @@ final class GameViewController: UIViewController, WKScriptMessageHandler, WKNavi
             self.overlay?.update("")
             self.overlay?.isHidden = true
             self.guardBadge?.isHidden = true
-            self.showGuardBlockedScreen()
+            self.showGuardBlockedDialog(actual)
         }
     }
 
-    private func showGuardBlockedScreen() {
-        let cover = UIView()
-        cover.backgroundColor = rgb(16, 18, 24)
-        cover.frame = view.bounds
-        cover.autoresizingMask = [.flexibleWidth, .flexibleHeight]
+    private func showGuardBlockedDialog(_ actual: String) {
+        let scrim = UIView(frame: view.bounds)
+        scrim.backgroundColor = .black
+        scrim.autoresizingMask = [.flexibleWidth, .flexibleHeight]
+        view.addSubview(scrim)
+
+        let card = UIView()
+        card.backgroundColor = rgb(16, 18, 24)
+        card.layer.cornerRadius = 12
+        card.translatesAutoresizingMaskIntoConstraints = false
+        scrim.addSubview(card)
+
+        let bar = UIView()
+        bar.backgroundColor = rgb(255, 143, 31)
+        bar.translatesAutoresizingMaskIntoConstraints = false
+        card.addSubview(bar)
 
         let t1 = UILabel()
-        t1.text = "เกมได้อัปเดตระบบป้องกันแล้ว"
-        t1.font = .systemFont(ofSize: 22)
+        t1.text = "ตัวตรวจของเกม (guard) มีอัปเดต"
+        t1.font = .systemFont(ofSize: 20, weight: .semibold)
         t1.textColor = .white
         t1.textAlignment = .center
         t1.numberOfLines = 0
 
         let t2 = UILabel()
-        t2.text = "โปรจะยังใช้งานไม่ได้จนกว่าจะมีอัปเดตใหม่\nรอแจ้งจากแอดมินก่อนเข้าเล่นครับ"
-        t2.font = .systemFont(ofSize: 15)
-        t2.textColor = rgb(160, 170, 190)
+        t2.text = "ระบบหยุดให้บริการชั่วคราวเพื่อตรวจสอบความปลอดภัย\nกรุณาอย่าหลีกเลี่ยง และรอประกาศอัปเดตจากแอดมิน"
+        t2.font = .systemFont(ofSize: 14)
+        t2.textColor = rgb(184, 192, 208)
         t2.textAlignment = .center
         t2.numberOfLines = 0
 
-        let stack = UIStackView(arrangedSubviews: [t1, t2])
+        let t3 = UILabel()
+        t3.text = "pb-guard: " + (actual.isEmpty ? "not-found" : actual)
+        t3.font = .monospacedSystemFont(ofSize: 12, weight: .regular)
+        t3.textColor = rgb(138, 147, 166)
+        t3.textAlignment = .center
+        t3.numberOfLines = 0
+
+        let stack = UIStackView(arrangedSubviews: [t1, t2, t3])
         stack.axis = .vertical
-        stack.spacing = 14
-        stack.alignment = .center
+        stack.spacing = 10
+        stack.alignment = .fill
         stack.translatesAutoresizingMaskIntoConstraints = false
-        cover.addSubview(stack)
+        card.addSubview(stack)
+
+        let btn = UIButton(type: .system)
+        btn.setTitle("ปิด", for: .normal)
+        btn.setTitleColor(.white, for: .normal)
+        btn.titleLabel?.font = .systemFont(ofSize: 15, weight: .semibold)
+        btn.backgroundColor = rgb(35, 41, 54)
+        btn.layer.cornerRadius = 8
+        btn.translatesAutoresizingMaskIntoConstraints = false
+        btn.addAction(UIAction { _ in exit(0) }, for: .touchUpInside)
+        card.addSubview(btn)
+
         NSLayoutConstraint.activate([
-            stack.centerXAnchor.constraint(equalTo: cover.centerXAnchor),
-            stack.centerYAnchor.constraint(equalTo: cover.centerYAnchor),
-            stack.leadingAnchor.constraint(greaterThanOrEqualTo: cover.leadingAnchor, constant: 24),
-            stack.trailingAnchor.constraint(lessThanOrEqualTo: cover.trailingAnchor, constant: -24),
+            card.centerXAnchor.constraint(equalTo: scrim.centerXAnchor),
+            card.centerYAnchor.constraint(equalTo: scrim.centerYAnchor),
+            card.leadingAnchor.constraint(greaterThanOrEqualTo: scrim.leadingAnchor, constant: 24),
+            card.trailingAnchor.constraint(lessThanOrEqualTo: scrim.trailingAnchor, constant: -24),
+            card.widthAnchor.constraint(lessThanOrEqualToConstant: 480),
+            card.widthAnchor.constraint(greaterThanOrEqualToConstant: 320),
+            bar.topAnchor.constraint(equalTo: card.topAnchor),
+            bar.leadingAnchor.constraint(equalTo: card.leadingAnchor),
+            bar.trailingAnchor.constraint(equalTo: card.trailingAnchor),
+            bar.heightAnchor.constraint(equalToConstant: 4),
+            stack.topAnchor.constraint(equalTo: bar.bottomAnchor, constant: 20),
+            stack.leadingAnchor.constraint(equalTo: card.leadingAnchor, constant: 24),
+            stack.trailingAnchor.constraint(equalTo: card.trailingAnchor, constant: -24),
+            btn.topAnchor.constraint(equalTo: stack.bottomAnchor, constant: 18),
+            btn.leadingAnchor.constraint(equalTo: card.leadingAnchor, constant: 24),
+            btn.trailingAnchor.constraint(equalTo: card.trailingAnchor, constant: -24),
+            btn.heightAnchor.constraint(equalToConstant: 42),
+            btn.bottomAnchor.constraint(equalTo: card.bottomAnchor, constant: -20),
         ])
-        view.addSubview(cover)
     }
 
     // MARK: - WKWebView delegates

@@ -1,5 +1,7 @@
-// Obfuscates the clean JS in js_src/ and writes an AES-256-CBC encrypted
+// Obfuscates the clean JS in js_src/ and writes an AES-256-GCM encrypted
 // webview.bin asset (bridge + page.js). No plaintext JS is shipped in assets.
+// Key is derived from the APK signing certificate (SHA-256) + per-build salt +
+// pepper, so re-signing the APK with another key cannot decrypt the asset.
 // Run: node scripts/obfuscate.mjs   (run before APK release build)
 import { readFileSync, writeFileSync, mkdirSync } from "node:fs";
 import { fileURLToPath } from "node:url";
@@ -15,12 +17,12 @@ const opts = {
   identifierNamesGenerator: "hexadecimal",
   renameGlobals: true,
   stringArray: true,
-  stringArrayEncoding: ["base64"],
-  stringArrayThreshold: 0.85,
+  stringArrayEncoding: ["rc4"],
+  stringArrayThreshold: 1,
   stringArrayRotate: true,
   stringArrayShuffle: true,
   stringArrayCallsTransform: true,
-  stringArrayCallsTransformThreshold: 0.5,
+  stringArrayCallsTransformThreshold: 0.75,
   stringArrayWrappersCount: 2,
   stringArrayWrappersType: "variable",
   stringArrayWrappersChainedCalls: true,
@@ -29,15 +31,25 @@ const opts = {
   deadCodeInjection: false,
   selfDefending: false,
   debugProtection: false,
-  splitStringsChunkLength: 7,
+  splitStringsChunkLength: 5,
   target: "browser",
 };
 const wvSrc = readFileSync(join(root, "js_src", "webview_bridge.js"), "utf8") + "\n" +
               readFileSync(join(root, "js_src", "page.js"), "utf8");
 const wvOut = JavaScriptObfuscator.obfuscate(wvSrc, opts).getObfuscatedCode();
-const KEY = Buffer.from("TW2OmQoCoX/SJA6aQsXEoD6Lszh22rZ8EOhjftkSZ0o=", "base64");
-const IV = Buffer.from("K/4TA5r2i/JPyVaHLb+SIQ==", "base64");
-const cipher = crypto.createCipheriv("aes-256-cbc", KEY, IV);
-const enc = Buffer.concat([cipher.update(wvOut, "utf8"), cipher.final()]);
+
+const RELEASE_CERT_SHA256 = "f1a65087f68ca03ef376a336fca9afb59602cad57bc3b0b48a5df45b58fc8b12";
+const PEPPER = Buffer.from("cb8c3147796047eb6b7005fa91c60aad2fac81c491381dda4b3f1de82bcea86c", "hex");
+const MAGIC = Buffer.from("PBWV2", "ascii"); // 5 bytes header
+const salt = crypto.randomBytes(16);
+const iv = crypto.randomBytes(12);
+const certDigest = Buffer.from(RELEASE_CERT_SHA256, "hex");
+const key = crypto.createHash("sha256")
+  .update(Buffer.concat([certDigest, salt, PEPPER, Buffer.from("PBStealth.WebView.v2", "utf8")]))
+  .digest();
+const header = Buffer.concat([MAGIC, salt, iv]);
+const cipher = crypto.createCipheriv("aes-256-gcm", key, iv);
+cipher.setAAD(header);
+const enc = Buffer.concat([header, cipher.update(wvOut, "utf8"), cipher.final(), cipher.getAuthTag()]);
 writeFileSync(join(ASSETS, "webview.bin"), enc);
-console.log(`webview.bin: ${wvSrc.length} -> ${wvOut.length} (js) -> ${enc.length} (encrypted)`);
+console.log(`webview.bin: ${wvSrc.length} -> ${wvOut.length} (js) -> ${enc.length} (encrypted, gcm)`);

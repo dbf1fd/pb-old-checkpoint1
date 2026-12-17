@@ -5,13 +5,30 @@ import MachO
 
 // Local iOS tamper / environment check (release builds only; DEBUG + simulator skip).
 enum Integrity {
+    private static var antiDebugArmed = false
+
     private static let JB_PATHS = [
         "/Applications/Cydia.app", "/Applications/Sileo.app", "/Applications/Zebra.app",
         "/Library/MobileSubstrate/MobileSubstrate.dylib", "/bin/bash", "/usr/sbin/sshd",
         "/etc/apt", "/private/var/lib/apt", "/usr/bin/ssh", "/var/jb",
         "/var/jb/Applications/Sileo.app", "/var/jb/usr/bin/ssh",
         "/var/jb/Library/MobileSubstrate/MobileSubstrate.dylib",
+        "/var/jb/usr/lib/libsubstitute.dylib", "/var/jb/usr/lib/libellekit.dylib",
+        "/var/jb/usr/bin/apt", "/var/jb/usr/bin/frida-server",
+        "/usr/lib/libsubstrate.dylib", "/usr/lib/libhooker.dylib",
+        "/usr/lib/libellekit.dylib", "/usr/bin/frida-server",
     ]
+
+    private static let BAD_IMAGES = [
+        "frida", "gadget", "substrate", "substitute", "cydia", "ellekit",
+        "tweakinject", "libhooker", "palera1n", "dopamine", "xina", "taurine",
+    ]
+
+    private static func armAntiDebug() {
+        if antiDebugArmed { return }
+        antiDebugArmed = true
+        _ = ptrace(PT_DENY_ATTACH, 0, nil, nil)
+    }
 
     private static func jbPaths() -> Bool {
         for p in JB_PATHS where FileManager.default.fileExists(atPath: p) { return true }
@@ -19,7 +36,7 @@ enum Integrity {
     }
 
     private static func jbSchemes() -> Bool {
-        for s in ["cydia://", "sileo://", "zbra://", "filza://"] {
+        for s in ["cydia://", "sileo://", "zbra://", "filza://", "undecimus://", "xina://", "dopamine://"] {
             if let u = URL(string: s), UIApplication.shared.canOpenURL(u) { return true }
         }
         return false
@@ -52,8 +69,18 @@ enum Integrity {
         for i in 0..<count {
             if let c = _dyld_get_image_name(i) {
                 let s = String(cString: c).lowercased()
-                if s.contains("frida") || s.contains("gadget") { return true }
+                for bad in BAD_IMAGES where s.contains(bad) { return true }
             }
+        }
+        return false
+    }
+
+    private static func fridaSymbols() -> Bool {
+        guard let handle = dlopen(nil, RTLD_NOW) else { return false }
+        defer { dlclose(handle) }
+        for sym in ["frida_agent_main", "frida_on_exception", "MSHookFunction", "MSFindSymbol", "SubstrateHookFunction"] {
+            let found = sym.withCString { dlsym(handle, $0) }
+            if found != nil { return true }
         }
         return false
     }
@@ -73,9 +100,11 @@ enum Integrity {
         #if targetEnvironment(simulator)
         return true
         #else
+        armAntiDebug()
         if debuggerAttached() { return false }
         if envHooks() { return false }
         if fridaImages() { return false }
+        if fridaSymbols() { return false }
         if jbPaths() { return false }
         if jbSchemes() { return false }
         if sandboxWritable() { return false }

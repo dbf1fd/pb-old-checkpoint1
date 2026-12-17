@@ -8,7 +8,7 @@
 
   /* Guard pin gate: if the game's anti-cheat bundle changes, stop play until a
      new APK ships with a fresh pin (fail-closed, no play on an unaudited guard). */
-  const GUARD_FILE = "pb-guard-BcmuzLal.js";
+  const GUARD_FILE = "pb-guard-C2xNNprn.js";
   let guardBlocked = false, guardNamesSeen = 0, guardOkSent = false;
   function guardScan() {
     const names = new Set();
@@ -45,14 +45,14 @@
   }
   guardScan();
   const guardTimer = setInterval(guardScan, 400);
-  // match page must show the audited guard within 12 s; otherwise fail closed
+  // match page must show the audited guard within 30 s; otherwise fail closed
   if (String(window.location.search || "").includes("page=match")) {
     setTimeout(() => {
       if (!guardBlocked && !guardNamesSeen) {
         guardBlocked = true;
         try { window.postMessage({ __pb: 1, type: "guard", data: "not-found" }, "*"); } catch (_) {}
       }
-    }, 12000);
+    }, 30000);
   }
 
   // 1. crisp/low res before the game reads localStorage (perf + stable canvas buffer)

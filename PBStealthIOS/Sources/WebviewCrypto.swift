@@ -1,33 +1,47 @@
 import Foundation
-import CommonCrypto
+import CryptoKit
 
+// PBWV2 | salt(16) | iv(12) | ciphertext+tag (AES-256-GCM).
+// Same derivation as PBStealthMobile/scripts/obfuscate.mjs; key material is split
+// constants (Android release cert digest + pepper) because iOS sideload re-signs
+// the app with a changing certificate.
 enum WebviewCrypto {
-    static let keyB64 = "TW2OmQoCoX/SJA6aQsXEoD6Lszh22rZ8EOhjftkSZ0o="
-    static let ivB64 = "K/4TA5r2i/JPyVaHLb+SIQ=="
+    private static let certDigestHex = "f1a65087f68ca03ef376a336fca9afb59602cad57bc3b0b48a5df45b58fc8b12"
+    private static let pepperHex = "cb8c3147796047eb6b7005fa91c60aad2fac81c491381dda4b3f1de82bcea86c"
+
+    private static func hex(_ s: String) -> Data {
+        var out = Data(capacity: s.count / 2)
+        var i = s.startIndex
+        while i < s.endIndex, let j = s.index(i, offsetBy: 2, limitedBy: s.endIndex) {
+            if let b = UInt8(s[i..<j], radix: 16) { out.append(b) }
+            i = j
+        }
+        return out
+    }
 
     static func decrypt(_ data: Data) -> Data? {
-        guard let key = Data(base64Encoded: keyB64), let iv = Data(base64Encoded: ivB64) else { return nil }
-        var out = Data(count: data.count + kCCBlockSizeAES128)
-        var outLen = 0
-        let outCap = out.count
-        let inCount = data.count
-        let status = out.withUnsafeMutableBytes { outPtr -> CCCryptorStatus in
-            data.withUnsafeBytes { inPtr in
-                key.withUnsafeBytes { keyPtr in
-                    iv.withUnsafeBytes { ivPtr in
-                        CCCrypt(CCOperation(kCCDecrypt),
-                                CCAlgorithm(kCCAlgorithmAES),
-                                CCOptions(kCCOptionPKCS7Padding),
-                                keyPtr.baseAddress, kCCKeySizeAES256,
-                                ivPtr.baseAddress,
-                                inPtr.baseAddress, inCount,
-                                outPtr.baseAddress, outCap,
-                                &outLen)
-                    }
-                }
-            }
+        guard data.count > 5 + 16 + 12 + 16 else { return nil }
+        guard data.prefix(5) == Data("PBWV2".utf8) else { return nil }
+        let salt = data.subdata(in: 5..<21)
+        let iv = data.subdata(in: 21..<33)
+        let header = data.subdata(in: 0..<33)
+        let body = data.subdata(in: 33..<data.count)
+        let ct = body.prefix(body.count - 16)
+        let tag = body.suffix(16)
+        var km = Data()
+        km.append(hex(certDigestHex))
+        km.append(salt)
+        km.append(hex(pepperHex))
+        km.append(Data("PBStealth.WebView.v2".utf8))
+        let key = SHA256.hash(data: km)
+        do {
+            let box = try AES.GCM.SealedBox(nonce: AES.GCM.Nonce(data: iv),
+                                            ciphertext: ct,
+                                            tag: tag)
+            let plain = try AES.GCM.open(box, using: SymmetricKey(data: Data(key)), authenticating: header)
+            return plain
+        } catch {
+            return nil
         }
-        guard status == kCCSuccess else { return nil }
-        return out.prefix(outLen)
     }
 }
