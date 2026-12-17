@@ -45,16 +45,19 @@ object Integrity {
         } catch (_: Throwable) { null }
     }
 
-    private fun certOk(ctx: Context): Boolean {
-        val sigs = certs(ctx) ?: return false
-        if (sigs.isEmpty()) return false
+    private fun certOk(ctx: Context): Boolean = certDigestBytes(ctx) != null
+
+    /** SHA-256 digest of the signing certificate that matches the pin, or null. */
+    fun certDigestBytes(ctx: Context): ByteArray? {
+        val sigs = certs(ctx) ?: return null
         val md = MessageDigest.getInstance("SHA-256")
         for (s in sigs) {
-            val h = hex(md.digest(s.toByteArray()))
-            if (h == RELEASE_CERT_SHA256) return true
-            if (BuildConfig.DEBUG && h == DEBUG_CERT_SHA256) return true
+            val d = md.digest(s.toByteArray())
+            val h = hex(d)
+            if (h == RELEASE_CERT_SHA256) return d
+            if (BuildConfig.DEBUG && h == DEBUG_CERT_SHA256) return d
         }
-        return false
+        return null
     }
 
     private fun debuggerAttached(): Boolean {
@@ -80,7 +83,10 @@ object Integrity {
                 for (line in maps.readLines()) {
                     val lower = line.lowercase()
                     if (lower.contains("frida") || lower.contains("gum-js-loop") ||
-                        lower.contains("libgadget") || lower.contains("linjector")) return true
+                        lower.contains("libgadget") || lower.contains("linjector") ||
+                        lower.contains("magisk") || lower.contains("zygisk") ||
+                        lower.contains("riru") || lower.contains("lsposed") ||
+                        lower.contains("substrate") || lower.contains("xposed")) return true
                 }
             }
         } catch (_: Throwable) {}
@@ -96,6 +102,10 @@ object Integrity {
                         name.contains("pool-frida")) return true
                 }
             }
+        } catch (_: Throwable) {}
+        try {
+            Class.forName("de.robv.android.xposed.XposedBridge", false, javaClass.classLoader)
+            return true
         } catch (_: Throwable) {}
         return false
     }

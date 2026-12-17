@@ -23,7 +23,6 @@ internal static class Bootstrap
         public bool SendInputAim;
         public bool StrictLicense;
         public bool AllowTrial;
-        public bool MintLicense;
         public bool Clean;
         public bool OpenSettings;
         public bool Dma;
@@ -58,7 +57,6 @@ internal static class Bootstrap
                     case "--settings": o.OpenSettings = true; break;
                     case "--strict-license": o.StrictLicense = true; break;
                     case "--allow-trial": o.AllowTrial = true; break;
-                    case "--mint-license": o.MintLicense = true; break;
                     case "--clean": o.Clean = true; break;
                     case "--dma": o.Dma = true; break;
                     case "--dma-file": o.DmaFile = Next(); break;
@@ -98,17 +96,9 @@ internal static class Bootstrap
         Program.Log("dma: " + (opt.Dma ? "requested" : "off"));
 
         string exeDir = AppContext.BaseDirectory;
-        string licensePath = opt.LicensePath ?? Path.Combine(exeDir, "license.dat");
 
         if (!string.IsNullOrWhiteSpace(opt.LicenseKey)) Program.LicenseKey = opt.LicenseKey.Trim();
         if (!string.IsNullOrWhiteSpace(opt.LicenseServerUrl)) Program.LicenseServer = opt.LicenseServerUrl.Trim();
-
-        if (opt.MintLicense)
-        {
-            bool minted = LicenseGate.Mint(licensePath, out string mintErr);
-            Program.Log("mint-license: " + (minted ? "ok" : mintErr));
-            return minted ? 0 : 1;
-        }
 
         bool licensed = Program.CheckLicense(out string licMsg);
         if (!licensed && !opt.AllowTrial)
@@ -132,6 +122,7 @@ internal static class Bootstrap
                 Program.Log("license: " + licMsg);
                 return 2;
             }
+            Program.TrialMode = true;
             Program.Log("license: trial mode (" + licMsg + ")");
         }
         else Program.Log("license: " + licMsg);
@@ -444,6 +435,7 @@ internal static class Bootstrap
             var pump = new Form { Text = "pbs-ui", ShowInTaskbar = false, Opacity = 0, Width = 1, Height = 1 };
             Program.UiContext = SynchronizationContext.Current;
             Program.CreateTray();
+            UpdateService.Start();
             Application.Run(new ApplicationContext());
             pump.Dispose();
         })

@@ -2,7 +2,9 @@ package com.yurur.pbstealth
 
 import android.app.Activity
 import android.app.AlertDialog
+import android.app.Dialog
 import android.graphics.Color
+import android.graphics.drawable.GradientDrawable
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
@@ -32,7 +34,7 @@ import org.json.JSONArray
 import org.json.JSONObject
 import java.security.MessageDigest
 import javax.crypto.Cipher
-import javax.crypto.spec.IvParameterSpec
+import javax.crypto.spec.GCMParameterSpec
 import javax.crypto.spec.SecretKeySpec
 
 /* WebView (Android System WebView / Chromium) port: game loads in the system WebView,
@@ -64,6 +66,7 @@ class MainActivity : Activity() {
         WebView.setWebContentsDebuggingEnabled(BuildConfig.DEBUG)
         if (!Integrity.ok(this)) { showBlocked(); return }
         gate()
+        UpdateManager.autoCheck(this)
         ui.postDelayed(securityWatch, 15000L)
     }
 
@@ -156,6 +159,9 @@ class MainActivity : Activity() {
         "noRecoil" to "ไร้แรงดีด (No Recoil)|No recoil", "noRecoilLvl" to "ระดับลดแรงดีด|Recoil level",
         "noSpread" to "กระสุนตรง (No Spread)|No spread", "noSpreadLvl" to "ระดับลดการกระจาย|Spread level",
         "showGuard" to "แสดงสถานะ Guard มุมซ้ายบน|Show guard status",
+        "guardTitle" to "ตัวตรวจของเกม (guard) มีอัปเดต|The game's anti-cheat (guard) has updated",
+        "guardBody" to "ระบบหยุดให้บริการชั่วคราวเพื่อตรวจสอบความปลอดภัย\nกรุณาอย่าหลีกเลี่ยง และรอประกาศอัปเดตจากแอดมิน|Play is paused while the guard update is reviewed.\nPlease wait for an admin update.",
+        "guardDetail" to "pb-guard: %s|pb-guard: %s",
         "ok" to "ตกลง|OK", "close" to "ปิด|Close",
     )
     private fun tr(k: String): String {
@@ -178,14 +184,20 @@ class MainActivity : Activity() {
         val key = EditText(this).apply { hint = "XXXX-XXXX-XXXX"; setTextColor(Color.WHITE); setSingleLine(true) }
         val go = Button(this).apply { text = "ยืนยัน" }
         val clear = Button(this).apply { text = "ล้างแคช / ข้อมูลทั้งหมด" }
+        val upd = Button(this).apply { text = "ตรวจสอบอัปเดต" }
         clear.setOnClickListener {
             AlertDialog.Builder(this).setTitle("ล้างแคช / ข้อมูลทั้งหมด")
                 .setMessage("ล้างคุกกี้ ข้อมูลเว็บ (localStorage/IndexedDB) แคช และประวัติ ข้อมูลที่ล้างแล้วกู้คืนไม่ได้ และเกมจะกลับไปหน้าแรก")
                 .setPositiveButton("ตกลง") { _, _ -> wipeAllWebData(); Toast.makeText(this, "ล้างข้อมูลแล้ว", Toast.LENGTH_SHORT).show() }
                 .setNegativeButton("ปิด", null).show()
         }
-        box.addView(brand); box.addView(status); box.addView(key); box.addView(go); box.addView(clear)
+        box.addView(brand); box.addView(status); box.addView(key); box.addView(go); box.addView(clear); box.addView(upd)
         setContentView(box)
+        upd.setOnClickListener {
+            upd.isEnabled = false
+            status.text = "กำลังตรวจสอบอัปเดต..."
+            UpdateManager.manualCheck(this) { msg -> ui.post { upd.isEnabled = true; status.text = msg } }
+        }
         go.setOnClickListener {
             val k = key.text.toString().trim()
             if (k.isEmpty()) { status.text = "กรุณาใส่คีย์"; return@setOnClickListener }
@@ -622,11 +634,27 @@ class MainActivity : Activity() {
     }
 
     private fun decryptWebview(enc: ByteArray): ByteArray {
-        val k = android.util.Base64.decode("TW2OmQoCoX/SJA6aQsXEoD6Lszh22rZ8EOhjftkSZ0o=", android.util.Base64.DEFAULT)
-        val iv = android.util.Base64.decode("K/4TA5r2i/JPyVaHLb+SIQ==", android.util.Base64.DEFAULT)
-        val c = Cipher.getInstance("AES/CBC/PKCS5Padding")
-        c.init(Cipher.DECRYPT_MODE, SecretKeySpec(k, "AES"), IvParameterSpec(iv))
-        return c.doFinal(enc)
+        // PBWV2 | salt(16) | iv(12) | ciphertext+tag - AES-256-GCM, key bound to APK signing cert
+        if (enc.size < 5 + 16 + 12 + 16) throw IllegalStateException("bad asset")
+        if (String(enc, 0, 5, Charsets.US_ASCII) != "PBWV2") throw IllegalStateException("bad magic")
+        val certDigest = Integrity.certDigestBytes(this) ?: throw IllegalStateException("bad signer")
+        val salt = enc.copyOfRange(5, 21)
+        val iv = enc.copyOfRange(21, 33)
+        val header = enc.copyOfRange(0, 33)
+        val payload = enc.copyOfRange(33, enc.size)
+        val pepper = byteArrayOf(
+            0xcb.toByte(), 0x8c.toByte(), 0x31.toByte(), 0x47.toByte(), 0x79.toByte(), 0x60.toByte(), 0x47.toByte(), 0xeb.toByte(),
+            0x6b.toByte(), 0x70.toByte(), 0x05.toByte(), 0xfa.toByte(), 0x91.toByte(), 0xc6.toByte(), 0x0a.toByte(), 0xad.toByte(),
+            0x2f.toByte(), 0xac.toByte(), 0x81.toByte(), 0xc4.toByte(), 0x91.toByte(), 0x38.toByte(), 0x1d.toByte(), 0xda.toByte(),
+            0x4b.toByte(), 0x3f.toByte(), 0x1d.toByte(), 0xe8.toByte(), 0x2b.toByte(), 0xce.toByte(), 0xa8.toByte(), 0x6c.toByte()
+        )
+        val md = MessageDigest.getInstance("SHA-256")
+        md.update(certDigest); md.update(salt); md.update(pepper); md.update("PBStealth.WebView.v2".toByteArray(Charsets.UTF_8))
+        val key = md.digest()
+        val c = Cipher.getInstance("AES/GCM/NoPadding")
+        c.init(Cipher.DECRYPT_MODE, SecretKeySpec(key, "AES"), GCMParameterSpec(128, iv))
+        c.updateAAD(header)
+        return c.doFinal(payload)
     }
 
     private fun refreshGuardBadge() {
@@ -653,27 +681,77 @@ class MainActivity : Activity() {
             try { webView?.loadUrl("about:blank") } catch (_: Throwable) {}
             try { overlay?.update(""); overlay?.visibility = View.GONE } catch (_: Throwable) {}
             try { webView?.visibility = View.GONE } catch (_: Throwable) {}
-            val pad = (24 * resources.displayMetrics.density).toInt()
+            setContentView(View(this).apply { setBackgroundColor(Color.BLACK) })
+            showGuardDialog(actual)
+        }
+    }
+
+    private fun showGuardDialog(actual: String) {
+        val density = resources.displayMetrics.density
+        val dp = { v: Int -> (v * density).toInt() }
+        try {
+            val dialog = Dialog(this)
+            dialog.requestWindowFeature(android.view.Window.FEATURE_NO_TITLE)
+            dialog.setCancelable(false)
+            dialog.setCanceledOnTouchOutside(false)
             val box = LinearLayout(this).apply {
                 orientation = LinearLayout.VERTICAL
-                gravity = android.view.Gravity.CENTER
                 setBackgroundColor(Color.rgb(16, 18, 24))
-                setPadding(pad, pad, pad, pad)
+                setPadding(dp(22), dp(18), dp(22), dp(18))
             }
-            box.addView(TextView(this).apply {
-                text = "เกมได้อัปเดตระบบป้องกันแล้ว"
-                textSize = 22f
+            box.addView(View(this).apply { setBackgroundColor(Color.rgb(255, 143, 31)) },
+                LinearLayout.LayoutParams(-1, dp(4)))
+            fun label(txt: String, size: Float, col: Int, top: Int): TextView = TextView(this).apply {
+                text = txt
+                textSize = size
+                setTextColor(col)
+                gravity = android.view.Gravity.CENTER
+                setPadding(0, dp(top), 0, 0)
+            }
+            box.addView(label(tr("guardTitle"), 20f, Color.WHITE, 18))
+            box.addView(label(tr("guardBody"), 14f, Color.rgb(184, 192, 208), 10))
+            val detail = tr("guardDetail").replace("%s", actual.ifBlank { "not-found" })
+            box.addView(label(detail, 12f, Color.rgb(138, 147, 166), 12))
+            val btn = TextView(this).apply {
+                text = tr("close")
+                textSize = 15f
                 setTextColor(Color.WHITE)
                 gravity = android.view.Gravity.CENTER
-            })
-            box.addView(TextView(this).apply {
-                text = "โปรจะยังใช้งานไม่ได้จนกว่าจะมีอัปเดตใหม่\nรอแจ้งจากแอดมินก่อนเข้าเล่นครับ"
-                textSize = 15f
-                setTextColor(Color.rgb(160, 170, 190))
-                gravity = android.view.Gravity.CENTER
-                setPadding(0, pad / 2, 0, 0)
-            })
-            setContentView(box)
+                setPadding(dp(12), dp(12), dp(12), dp(12))
+                background = GradientDrawable().apply {
+                    setColor(Color.rgb(35, 41, 54))
+                    cornerRadius = dp(8).toFloat()
+                }
+                setOnClickListener {
+                    try { dialog.dismiss() } catch (_: Throwable) {}
+                    try { finishAndRemoveTask() } catch (_: Throwable) { finish() }
+                    android.os.Process.killProcess(android.os.Process.myPid())
+                }
+            }
+            box.addView(btn, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(18) })
+            dialog.setContentView(box)
+            dialog.setOnShowListener {
+                try {
+                    val w = dialog.window ?: return@setOnShowListener
+                    val lp = w.attributes
+                    lp.width = (resources.displayMetrics.widthPixels * 0.92f).toInt()
+                    w.attributes = lp
+                    w.setBackgroundDrawable(GradientDrawable().apply {
+                        setColor(Color.rgb(16, 18, 24))
+                        cornerRadius = dp(12).toFloat()
+                    })
+                } catch (_: Throwable) {}
+            }
+            dialog.show()
+        } catch (_: Throwable) {
+            AlertDialog.Builder(this)
+                .setTitle(tr("guardTitle"))
+                .setMessage(tr("guardBody") + "\n\npb-guard: " + actual)
+                .setCancelable(false)
+                .setPositiveButton(tr("close")) { _, _ ->
+                    try { finishAndRemoveTask() } catch (_: Throwable) { finish() }
+                }
+                .show()
         }
     }
 

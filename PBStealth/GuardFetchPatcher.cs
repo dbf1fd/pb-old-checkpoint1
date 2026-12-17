@@ -37,9 +37,9 @@ internal sealed class GuardFetchPatcher
         /* a page that never loads the guard is as suspicious as a changed one */
         Task.Run(async () =>
         {
-            await Task.Delay(20000);
+            await Task.Delay(60000);
             if (Volatile.Read(ref _gatePassed) == 1) return;
-            _log("guard gate: bundle never arrived within 20s");
+            _log("guard gate: bundle never arrived within 60s");
             GuardGate.Block("pb-guard (not loaded)", "", _log);
         });
     }

@@ -465,6 +465,13 @@ public sealed class SettingsForm : Form
         // log path label removed for the customer build
         page.Controls.AddRange(new Control[] { _licStatus });
 
+        Section(page, I18n.L("อัปเดต", "UPDATE"), 14, 278);
+        var chk = Btn(I18n.L("ตรวจสอบอัปเดต", "Check for updates"), 14, 306, 420, 38);
+        var chkVal = Lbl(I18n.L("เวอร์ชันปัจจุบัน v" + Program.Version, "Current version v" + Program.Version), 14, 350);
+        chkVal.ForeColor = TextDim;
+        chk.Click += (_, _) => UpdateService.CheckManual();
+        page.Controls.AddRange(new Control[] { chk, chkVal });
+
     }
 
     void BuildItemsPage()

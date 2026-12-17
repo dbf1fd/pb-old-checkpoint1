@@ -98,7 +98,7 @@ internal sealed class ScanForm : Form
             return;
         }
 
-        if (GuardGate.IsBlocked || _elapsed > 26000)
+        if (GuardGate.IsBlocked || _elapsed > 66000)
         {
             _done = true;
             _tick.Stop();

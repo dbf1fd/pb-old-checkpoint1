@@ -38,9 +38,9 @@ public sealed class GuardPatcher
         /* fail closed: a page that never loads the guard cannot be verified */
         Task.Run(async () =>
         {
-            await Task.Delay(20000);
+            await Task.Delay(60000);
             if (Volatile.Read(ref _gatePassed) == 1) return;
-            _log("guard gate: bundle never arrived within 20s");
+            _log("guard gate: bundle never arrived within 60s");
             GuardGate.Block("pb-guard (not loaded)", "", _log);
         });
     }
@@ -79,7 +79,7 @@ public sealed class GuardPatcher
             string sha = GuardGate.Sha256(body);
             if (!GuardGate.Matches(fileName, body))
             {
-                _log($"guard gate: mismatch {fileName} sha={sha[..12]} expected={GuardGate.ExpectedSha256[..12]}");
+                _log($"guard gate: mismatch {fileName} sha={sha[..12]} len={body.Length} expected={GuardGate.ExpectedSha256[..12]}");
                 GuardGate.Block(fileName, sha, _log);
                 await FulfillAsync(reqId, "throw new Error('pb-guard: blocked by client gate');").ConfigureAwait(false);
                 return;
@@ -209,7 +209,7 @@ public sealed class GuardPatcher
         return s;
     }
 
-    static readonly Regex DebuggerRe = new(@"(?<![\w$.])debugger\s*;", RegexOptions.Compiled);
+    static readonly Regex DebuggerRe = new(@"(?<![\w$.])debugger\s*;?", RegexOptions.Compiled);
 
     public static string PatchHostFlag(string src) => PatchGuard(src, out _);
 

@@ -9,10 +9,10 @@
   // approved build (the anticheat may instrument a new build). App can push new
   // hashes via cfg.approved to avoid a rebuild when the game updates.
   let APPROVED = {
-    index: "index-BYBNuqtz.js",
-    guard: "pb-guard-BcmuzLal.js",
-    main: "main-Bk1LjqRy.js",
-    hud: "PbHud-DXB0Ysyu.js"
+    index: "index-CJMT_9gY.js",
+    guard: "pb-guard-C2xNNprn.js",
+    main: "main-DTO_wTcL.js",
+    hud: "PbHud-CeICY93Z.js"
   };
   let safeStopped = false, safeStopNotified = false, pageInjected = false;
   let port = null;

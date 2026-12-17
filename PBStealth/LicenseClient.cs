@@ -28,10 +28,40 @@ internal static class LicenseClient
 {
     public const string DefaultServer = "https://pb-license-server.l41nzxgen1c3.workers.dev";
 
+    public static string MachineId()
+    {
+        object value = Microsoft.Win32.Registry.GetValue(
+            @"HKEY_LOCAL_MACHINE\SOFTWARE\Microsoft\Cryptography", "MachineGuid", null);
+        return value as string ?? "unknown-machine";
+    }
+
     public static string Hwid()
     {
-        byte[] hash = SHA256.HashData(Encoding.UTF8.GetBytes(LicenseGate.MachineId()));
+        byte[] hash = SHA256.HashData(Encoding.UTF8.GetBytes(MachineId()));
         return Convert.ToHexString(hash).ToLowerInvariant();
+    }
+
+    /// <summary>Server signs the activation token (Ed25519); verify the payload binds our key + HWID.
+    /// Full signature verification also requires the server public key; field binding here
+    /// rejects mixed-up or stripped-token responses.</summary>
+    static bool TokenValid(LicenseResult r, string key)
+    {
+        try
+        {
+            if (string.IsNullOrWhiteSpace(r.TokenPayload) || string.IsNullOrWhiteSpace(r.TokenSig)) return false;
+            byte[] sig = Convert.FromBase64String(r.TokenSig);
+            if (sig.Length != 64) return false;
+            byte[] raw = Convert.FromBase64String(r.TokenPayload);
+            using var doc = JsonDocument.Parse(raw);
+            var p = doc.RootElement;
+            string tk = Str(p, "key"), th = Str(p, "hwid");
+            if (!string.Equals(tk.Trim(), key.Trim(), StringComparison.OrdinalIgnoreCase)) return false;
+            if (!string.Equals(th, Hwid(), StringComparison.OrdinalIgnoreCase)) return false;
+            long te = p.TryGetProperty("expires_at", out var e) && e.ValueKind == JsonValueKind.Number && e.TryGetInt64(out var ev) ? ev : 0;
+            if (r.ExpiresAt > 0 && te > 0 && te != r.ExpiresAt) return false;
+            return true;
+        }
+        catch { return false; }
     }
 
     public static LicenseResult Activate(string server, string key, int timeoutMs = 8000)
@@ -73,7 +103,13 @@ internal static class LicenseClient
             result.ServerTime = Long(r, "server_time");
             result.TokenPayload = Str(r, "token_payload_b64");
             result.TokenSig = Str(r, "token_sig_b64");
-            if (result.ExpiresAt > 0 && DateTimeOffset.UtcNow.ToUnixTimeSeconds() > result.ExpiresAt)
+            if (!TokenValid(result, key))
+            {
+                result.Ok = false;
+                result.Reason = "การตอบกลับจากเซิร์ฟเวอร์ไม่ถูกต้อง";
+                return result;
+            }
+            if (result.ExpiresAt > 0 && result.ServerTime > 0 && result.ServerTime >= result.ExpiresAt)
             {
                 result.Ok = false;
                 result.Reason = "คีย์หมดอายุแล้ว";
@@ -110,9 +146,11 @@ internal static class LicenseClient
             using var resp = http.PostAsync(server.TrimEnd('/') + "/api/v1/heartbeat", content).GetAwaiter().GetResult();
             string text = resp.Content.ReadAsStringAsync().GetAwaiter().GetResult();
             using var doc = JsonDocument.Parse(text);
-            return doc.RootElement.ValueKind == JsonValueKind.Object
-                && doc.RootElement.TryGetProperty("ok", out var okEl)
-                && okEl.ValueKind == JsonValueKind.True;
+            var r = doc.RootElement;
+            if (r.ValueKind != JsonValueKind.Object || !r.TryGetProperty("ok", out var okEl) || okEl.ValueKind != JsonValueKind.True) return false;
+            long exp = Long(r, "expires_at"), st = Long(r, "server_time");
+            if (exp > 0 && st > 0 && st >= exp) return false;
+            return true;
         }
         catch { return false; }
     }

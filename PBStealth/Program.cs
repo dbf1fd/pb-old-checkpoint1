@@ -40,7 +40,7 @@ public static class Program
     static long _trigNextTap;
 
     public static string Status { get; private set; } = "starting";
-    public const string Version = "0.8.11";
+    public const string Version = "0.8.16";
     public static string ProfileDir { get; private set; } = "";
     public static string LogPath => _logPath;
     /// <summary>Evaluate a JS snippet in the game page (read-only callers only). Null until CDP attaches.</summary>
@@ -51,6 +51,7 @@ public static class Program
     public static string LicenseKey = "";
     public static string LicenseStatus = "not activated";
     public static bool FeaturesLocked;
+    public static bool TrialMode;
     public static string BrowserPath = "";
     public static bool MobileBypass = false;
     static readonly object _mobileLock = new object();
@@ -70,6 +71,25 @@ public static class Program
         if (_overlay != null) _overlay.DrawEnabled = visible;
         try { OverlaySink?.Invoke(visible); } catch (Exception e) { Log("overlay toggle: " + e.Message); }
     }
+
+    public static T OnUi<T>(Func<T> fn)
+    {
+        try
+        {
+            var ctx = UiContext;
+            if (ctx != null)
+            {
+                var tcs = new TaskCompletionSource<T>();
+                ctx.Post(_ => { try { tcs.SetResult(fn()); } catch (Exception e) { tcs.SetException(e); } }, null);
+                return tcs.Task.GetAwaiter().GetResult();
+            }
+            if (_overlay != null && _overlay.IsHandleCreated) return (T)_overlay.Invoke(fn);
+            foreach (Form f in Application.OpenForms) if (f.IsHandleCreated) return (T)f.Invoke(fn);
+        }
+        catch { }
+        return fn();
+    }
+    public static void OnUi(Action fn) => OnUi<object>(() => { fn(); return null; });
 
     public static void OpenSettings()
     {
@@ -117,12 +137,16 @@ public static class Program
         else Toggle();
     }
 
+    static int _browserCloseSent;
+
     public static void RequestExit()
     {
         ReleaseTrigger();
         SaveConfig();
         _exiting = true;
         _cts.Cancel();
+        try { BrowserCloser?.Invoke(); } catch { }
+        try { if (BrowserProcess != null && !BrowserProcess.HasExited) BrowserProcess.Kill(entireProcessTree: true); } catch { }
         try { if (_tray != null) _tray.Visible = false; } catch { }
         try { Application.Exit(); } catch { }
     }
@@ -589,16 +613,18 @@ public static class Program
             return r.Ok;
         }
 
-        string path = Path.Combine(AppContext.BaseDirectory, "license.dat");
-        if (LicenseGate.Verify(path, out string err))
-        {
-            LicenseStatus = "license.dat ok";
-            message = LicenseStatus;
-            return true;
-        }
-        LicenseStatus = "trial (" + err + ")";
+        LicenseStatus = "not activated";
         message = LicenseStatus;
         return false;
+    }
+
+    public static void LockFeatures()
+    {
+        FeaturesLocked = true;
+        BuiltinEsp.EspOn = false;
+        BuiltinEsp.AimOn = false;
+        BuiltinEsp.TriggerOn = false;
+        try { ReleaseTrigger(); } catch { }
     }
 
     static long _lastLicCheck;
@@ -613,20 +639,22 @@ public static class Program
     /// <summary>Re-check the server key every 5 minutes; lock features if it fails.</summary>
     public static void RevalidateIfDue()
     {
-        if (string.IsNullOrWhiteSpace(LicenseKey)) return;
+        if (string.IsNullOrWhiteSpace(LicenseKey))
+        {
+            if (!TrialMode) LockFeatures();
+            return;
+        }
         long now = Environment.TickCount64;
-        if (now - _lastLicCheck < 300_000) return;
+        if (now - _lastLicCheck < 60_000) return;
         _lastLicCheck = now;
         /* /heartbeat, not /activate: a periodic /activate logged activate_ok to
            Discord every 5 minutes while the customer was playing */
         bool ok = LicenseClient.Heartbeat(LicenseServer, LicenseKey);
         if (!ok)
         {
-            FeaturesLocked = true;
-            BuiltinEsp.EspOn = false;
-            BuiltinEsp.AimOn = false;
+            LockFeatures();
             LicenseStatus = "revalidation failed";
-            Log("license: revalidation failed — features locked");
+            Log("license: revalidation failed - features locked");
         }
     }
 
@@ -644,6 +672,7 @@ public static class Program
         clean.Click += (_, _) => RunClean("all", true);
         menu.Items.Add(clean);
         menu.Items.Add(new ToolStripSeparator());
+        menu.Items.Add(I18n.L("ตรวจสอบอัปเดต", "Check for updates"), null, (_, _) => UpdateService.CheckManual());
         menu.Items.Add(I18n.L("ออกเกม + ปิดโปรแกรม (Exit & Close Game)", "Exit & Close Game"), null, (_, _) => ExitAndCloseGame());
         menu.Items.Add("Exit", null, (_, _) => RequestExit());
         _tray = new NotifyIcon
@@ -695,6 +724,7 @@ public static class Program
     /// <summary>Ask the attached browser to close over CDP, then give it a moment.</summary>
     static void CloseGameBrowser()
     {
+        if (Interlocked.Exchange(ref _browserCloseSent, 1) == 1) return;
         try
         {
             if (_cdp != null && _cdp.Connected)
@@ -754,6 +784,7 @@ public static class Program
     static void Main(string[] args)
     {
         Log("PBStealth v" + Version);
+        AntiTamper.Start();
 #if LEGACY_DEFAULT
         // Release-old build: the GDI probe pipeline is the default.
         if (Array.IndexOf(args, "--stealth") >= 0)
@@ -791,7 +822,7 @@ public static class Program
                 ? "FAIL: host flag not found"
                 : "OK: " + src.Length + " -> " + patched.Length + " bytes, allowlist=" + allow +
                   "\nallow: " + patched.Contains("(?:__pb.*|") +
-                  "\nhost : " + patched.Contains("=!0,j0=");
+                  "\nhost : " + patched.Contains("=!0,");
             File.WriteAllText(Path.Combine(AppContext.BaseDirectory, "selftest.txt"), outp);
             return;
         }
@@ -950,7 +981,9 @@ public static class Program
             }
 
             var targets = CdpClient.ListTargetsAsync(port).GetAwaiter().GetResult();
-            var page = targets.FirstOrDefault(t => t.Type == "page" && !string.IsNullOrEmpty(t.WebSocketUrl))
+            var pages = targets.Where(t => t.Type == "page" && !string.IsNullOrEmpty(t.WebSocketUrl)).ToList();
+            var page = pages.FirstOrDefault(t => t.Url == "about:blank" || string.IsNullOrEmpty(t.Url))
+                       ?? pages.FirstOrDefault()
                        ?? targets.FirstOrDefault(t => !string.IsNullOrEmpty(t.WebSocketUrl));
             if (page == null) throw new Exception("no CDP page target on port " + port);
 
@@ -960,6 +993,15 @@ public static class Program
             Log("cdp attached: " + page.Url);
             _cdpPort = port;
             PageEval = js => _cdp.EvalAsync(js, 6000).GetAwaiter().GetResult();
+            if (!attach)
+            {
+                foreach (var old in pages.Where(t => t.Id != page.Id))
+                {
+                    try { _cdp.CommandAsync("Target.closeTarget", new { targetId = old.Id }, 1500).GetAwaiter().GetResult(); } catch { }
+                }
+                if (pages.Count > 1) Log("tabs: closed " + (pages.Count - 1) + " old tab(s)");
+            }
+            try { _cdp.CommandAsync("Page.bringToFront", null, 1500).GetAwaiter().GetResult(); } catch { }
 
             if (!noFetch)
             {
@@ -981,6 +1023,7 @@ public static class Program
             {
                 var msg = _cdp.CommandAsync("Page.navigate", new { url }).GetAwaiter().GetResult();
                 Log("navigate -> " + url);
+                try { _cdp.CommandAsync("Page.bringToFront", null, 1500).GetAwaiter().GetResult(); } catch { }
             }
         }
         catch (Exception e)
@@ -994,6 +1037,7 @@ public static class Program
 
         CreateTray();
         if (openSettings) OpenSettings();
+        _overlay.Shown += (_, _) => UpdateService.Start();
 
         Application.Run(_overlay);
 
@@ -1188,6 +1232,7 @@ public static class Program
             $"--remote-debugging-port={port} --remote-allow-origins=* " +
             $"--user-data-dir=\"{profile}\" --no-first-run --no-default-browser-check " +
             "--disable-blink-features=AutomationControlled " +
+            "--disable-session-crashed-bubble --hide-crash-restore-bubble --disable-restore-session-state " +
             (mobile ? mob + " --touch-events=enabled " : "") +
             "--new-window about:blank";
 

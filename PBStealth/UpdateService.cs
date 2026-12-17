@@ -1,0 +1,228 @@
+using System.Diagnostics;
+using System.Net.Http;
+using System.Security.Cryptography;
+using System.Text;
+using System.Text.Json;
+using System.Windows.Forms;
+
+namespace PBStealth;
+
+/// <summary>
+/// GitHub Releases updater (public repo rlrclt/pb-native-releases).
+/// Manifest update.json is ECDSA P-256 signed; the downloaded exe is verified
+/// against the signed SHA-256 before the self-replace batch runs.
+/// </summary>
+internal static class UpdateService
+{
+    // Update manifest/exe are proxied by the license worker (server-side GitHub token);
+    // public github.com asset URLs are not reachable for this account.
+    const string PublicKeyB64 = "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEnxJ8MWPqEYemfLEN1YUoCJ+mCgJ+XJlyZ59nwwVls0TOTYZO3Soj80N0CNkOOJo8CLxAVcJqQapg1Tql3FMBQw==";
+    static readonly HttpClient Http = new HttpClient { Timeout = Timeout.InfiniteTimeSpan };
+    static int _busy;
+    static int _checking;
+
+    public static void Start()
+    {
+        if (Interlocked.Exchange(ref _busy, 1) == 1) return;
+        Task.Run(async () =>
+        {
+            try
+            {
+                while (true)
+                {
+                    await CheckOnceAsync(false).ConfigureAwait(false);
+                    await Task.Delay(TimeSpan.FromHours(6)).ConfigureAwait(false);
+                }
+            }
+            catch (Exception e) { Program.Log("update: " + e.Message); }
+        });
+    }
+
+    public static void CheckManual()
+    {
+        Task.Run(async () => { try { await CheckOnceAsync(true).ConfigureAwait(false); } catch (Exception e) { Program.Log("update: " + e.Message); } });
+    }
+
+    static void Info(string msg)
+    {
+        try { Program.OnUi(() => { MessageBox.Show(msg, "PBStealth Update", MessageBoxButtons.OK, MessageBoxIcon.Information); }); } catch { }
+    }
+
+    static void Warn(string msg)
+    {
+        try { Program.OnUi(() => { MessageBox.Show(msg, "PBStealth Update", MessageBoxButtons.OK, MessageBoxIcon.Warning); }); } catch { }
+    }
+
+    static async Task CheckOnceAsync(bool manual)
+    {
+        if (Interlocked.Exchange(ref _checking, 1) == 1)
+        {
+            if (manual) Info(I18n.L("กำลังตรวจสอบอัปเดตอยู่...", "Checking for updates..."));
+            return;
+        }
+        try
+        {
+            await CheckCoreAsync(manual).ConfigureAwait(false);
+        }
+        finally { Interlocked.Exchange(ref _checking, 0); }
+    }
+
+    static async Task CheckCoreAsync(bool manual)
+    {
+        string text;
+        try
+        {
+            using var cts = new CancellationTokenSource(8000);
+            string manifestUrl = (Program.LicenseServer ?? "https://pb-license-server.l41nzxgen1c3.workers.dev").TrimEnd('/') + "/api/v1/pc-update/manifest";
+            using var req = new HttpRequestMessage(HttpMethod.Get, manifestUrl);
+            req.Headers.UserAgent.ParseAdd("PBStealth-Updater/1.0");
+            req.Headers.CacheControl = new System.Net.Http.Headers.CacheControlHeaderValue { NoCache = true };
+            using var resp = await Http.SendAsync(req, cts.Token).ConfigureAwait(false);
+            resp.EnsureSuccessStatusCode();
+            text = await resp.Content.ReadAsStringAsync(cts.Token).ConfigureAwait(false);
+        }
+        catch (Exception e)
+        {
+            Program.Log("update: manifest unavailable (" + e.Message + ")");
+            if (manual) Warn(I18n.L("ตรวจสอบอัปเดตไม่สำเร็จ: เชื่อมต่อเซิร์ฟเวอร์ไม่ได้", "Update check failed: cannot reach server"));
+            return;
+        }
+
+        string version, file, sha, url, sig;
+        try
+        {
+            using var doc = JsonDocument.Parse(text);
+            var r = doc.RootElement;
+            version = r.GetProperty("version").GetString() ?? "";
+            file = r.GetProperty("file").GetString() ?? "";
+            sha = (r.GetProperty("sha256").GetString() ?? "").ToLowerInvariant();
+            url = r.GetProperty("url").GetString() ?? "";
+            sig = r.GetProperty("sig").GetString() ?? "";
+        }
+        catch (Exception e) { Program.Log("update: bad manifest (" + e.Message + ")"); return; }
+
+        if (!Verify(version, file, sha, url, sig))
+        {
+            Program.Log("update: manifest signature INVALID - ignored");
+            if (manual) Warn(I18n.L("ตรวจสอบอัปเดตไม่สำเร็จ: ลายเซ็น manifest ไม่ถูกต้อง", "Update check failed: invalid manifest signature"));
+            return;
+        }
+        if (!Version.TryParse(version.TrimStart('v', 'V'), out var rv) ||
+            !Version.TryParse(Program.Version.TrimStart('v', 'V'), out var cv) || rv <= cv)
+        {
+            Program.Log("update: up to date (remote " + version + ", current " + Program.Version + ")");
+            if (manual) Info(I18n.L("อัปเดตล่าสุดแล้ว (v" + Program.Version + ")", "You are up to date (v" + Program.Version + ")"));
+            return;
+        }
+        if (string.IsNullOrWhiteSpace(file) || string.IsNullOrWhiteSpace(sha) || string.IsNullOrWhiteSpace(url))
+        {
+            Program.Log("update: manifest incomplete");
+            return;
+        }
+
+        Program.Log("update: found v" + version + " (current " + Program.Version + ")");
+        string tmp = Path.Combine(Path.GetTempPath(), "pbstealth-update-" + version.Replace('.', '_') + ".exe");
+        try
+        {
+            string dlUrl = (Program.LicenseServer ?? "https://pb-license-server.l41nzxgen1c3.workers.dev").TrimEnd('/') +
+                "/api/v1/pc-update/file/" + Uri.EscapeDataString(version) + "/" + Uri.EscapeDataString(file);
+            using (var cts = new CancellationTokenSource(TimeSpan.FromMinutes(5)))
+            using (var req = new HttpRequestMessage(HttpMethod.Get, dlUrl))
+            {
+                req.Headers.UserAgent.ParseAdd("PBStealth-Updater/1.0");
+                using var resp = await Http.SendAsync(req, HttpCompletionOption.ResponseHeadersRead, cts.Token).ConfigureAwait(false);
+                resp.EnsureSuccessStatusCode();
+                using var fs = File.Create(tmp);
+                await resp.Content.CopyToAsync(fs, cts.Token).ConfigureAwait(false);
+            }
+            string actual = Convert.ToHexString(SHA256.HashData(File.ReadAllBytes(tmp))).ToLowerInvariant();
+            if (actual != sha)
+            {
+                TryDelete(tmp);
+                Program.Log("update: sha256 mismatch (got " + actual[..12] + " expected " + sha[..12] + ") - ignored");
+                return;
+            }
+        }
+        catch (Exception e)
+        {
+            TryDelete(tmp);
+            Program.Log("update: download failed (" + e.Message + ")");
+            if (manual) Warn(I18n.L("ดาวน์โหลดอัปเดตไม่สำเร็จ: " + e.Message, "Update download failed: " + e.Message));
+            return;
+        }
+
+        bool accept = Program.OnUi(() => UpdateForm.ShowUpdate(version, Program.Version, ""));
+        if (!accept)
+        {
+            TryDelete(tmp);
+            Program.Log("update: skipped v" + version);
+            return;
+        }
+        ApplyAndRestart(tmp, version);
+    }
+
+    static bool Verify(string version, string file, string sha, string url, string sigB64)
+    {
+        try
+        {
+            string payload = "pbstealth-update-v1\n" + version + "\n" + file + "\n" + sha.ToLowerInvariant() + "\n" + url;
+            using var ecdsa = ECDsa.Create();
+            ecdsa.ImportSubjectPublicKeyInfo(Convert.FromBase64String(PublicKeyB64), out _);
+            return ecdsa.VerifyData(Encoding.UTF8.GetBytes(payload), Convert.FromBase64String(sigB64),
+                HashAlgorithmName.SHA256, DSASignatureFormat.Rfc3279DerSequence);
+        }
+        catch (Exception e)
+        {
+            Program.Log("update: verify error (" + e.Message + ")");
+            return false;
+        }
+    }
+
+    static void ApplyAndRestart(string tmp, string version)
+    {
+        string exe = Environment.ProcessPath;
+        if (string.IsNullOrEmpty(exe))
+        {
+            Program.Log("update: no process path");
+            return;
+        }
+        try
+        {
+            string old = exe + ".old";
+            string bat = Path.Combine(Path.GetTempPath(), "pbstealth-update-" + Guid.NewGuid().ToString("N") + ".cmd");
+            string script =
+                "@echo off\r\nchcp 65001 >nul\r\n" +
+                "for /L %%i in (1,1,45) do (\r\n" +
+                "  move /y \"" + exe + "\" \"" + old + "\" >nul 2>&1\r\n" +
+                "  move /y \"" + tmp + "\" \"" + exe + "\" >nul 2>&1\r\n" +
+                "  if not exist \"" + tmp + "\" goto done\r\n" +
+                "  ping -n 1 127.0.0.1 >nul\r\n" +
+                ")\r\n" +
+                ":done\r\n" +
+                "start \"\" \"" + exe + "\"\r\n" +
+                "del /f /q \"" + old + "\" >nul 2>&1\r\n" +
+                "del \"%~f0\" >nul 2>&1\r\n";
+            File.WriteAllText(bat, script, new UTF8Encoding(false));
+            Program.Log("update: applying v" + version + " via " + bat);
+            Process.Start(new ProcessStartInfo("cmd.exe", "/c \"" + bat + "\"")
+            {
+                CreateNoWindow = true,
+                UseShellExecute = false,
+                WindowStyle = ProcessWindowStyle.Hidden
+            });
+            try { Program.ExitAndCloseGame(); } catch { }
+            Environment.Exit(0);
+        }
+        catch (Exception e)
+        {
+            Program.Log("update: apply failed (" + e.Message + ")");
+            MessageBox.Show("อัปเดตไม่สำเร็จ: " + e.Message + "\nดาวน์โหลดไฟล์ไว้ที่:\n" + tmp,
+                "PBStealth Update", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+        }
+    }
+
+    static void TryDelete(string p)
+    {
+        try { if (File.Exists(p)) File.Delete(p); } catch { }
+    }
+}
