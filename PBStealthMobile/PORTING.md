@@ -13,10 +13,10 @@ only read page state and write the game's own input accumulator (`input.lookDX/l
 
 ## Current release
 
-**v4.0** (versionCode = 21) - dist/YORUR5R5 PB-Mobile v4.0.apk. Changes since v3.9:
+**v4.1** (versionCode = 22) - dist/YORUR5R5 PB-Mobile v4.1.apk. Changes since v4.0:
 
-- Guard status badge top-left from the first page/lobby: "Guard: checking..." -> "Guard OK: <name>" when the pinned guard file/attest key is seen; mismatch still blocks the whole game screen immediately.
-- Panel > Appearance > "Show guard status" toggles the badge (prefs key showGuard, default on).
+- Anti-crack asset encryption: obfuscate.mjs now emits AES-256-CBC encrypted assets/webview.bin (plaintext webview.js and old pb_ext/reader.js removed from APK). MainActivity hash-pins the encrypted asset and decrypts at runtime before injection; failure blocks.
+- Guard status badge top-left from lobby and panel toggle (v4.0).
 
 
 ---

@@ -31,6 +31,9 @@ import androidx.webkit.WebViewFeature
 import org.json.JSONArray
 import org.json.JSONObject
 import java.security.MessageDigest
+import javax.crypto.Cipher
+import javax.crypto.spec.IvParameterSpec
+import javax.crypto.spec.SecretKeySpec
 
 /* WebView (Android System WebView / Chromium) port: game loads in the system WebView,
    a document-start script (assets/webview.js = bridge + page.js) is injected into the
@@ -255,14 +258,14 @@ class MainActivity : Activity() {
                 Toast.makeText(this, "WebView too old - update Android System WebView", Toast.LENGTH_LONG).show()
                 return
             }
-            val scriptBytes = assets.open("webview.js").use { it.readBytes() }
-            val scriptHash = MessageDigest.getInstance("SHA-256").digest(scriptBytes)
+            val encBytes = assets.open("webview.bin").use { it.readBytes() }
+            val scriptHash = MessageDigest.getInstance("SHA-256").digest(encBytes)
                 .joinToString("") { "%02x".format(it) }
             if (BuildConfig.WEBVIEW_JS_SHA256.isNotEmpty() && scriptHash != BuildConfig.WEBVIEW_JS_SHA256) {
                 showBlocked()
                 return
             }
-            val script = String(scriptBytes, Charsets.UTF_8)
+            val script = String(decryptWebview(encBytes), Charsets.UTF_8)
             // PB_BRIDGE message listener must be installed before loadUrl; the JS object is
             // injected into the page at document start (same origin rule), before game scripts.
             WebViewCompat.addWebMessageListener(wv, "PB_BRIDGE", origin, object : WebViewCompat.WebMessageListener {
@@ -289,7 +292,7 @@ class MainActivity : Activity() {
             })
             WebViewCompat.addDocumentStartJavaScript(wv, script, origin)
             Log.i("PBS", "webview inject ok (${script.length} chars)")
-        } catch (e: Throwable) { Log.e("PBS", "webview inject: ${e.message}") }
+        } catch (e: Throwable) { Log.e("PBS", "webview inject: ${e.message}"); showBlocked() }
 
         // Data cleanup is manual now (DATA card in the settings panel), so a Discord
         // login / game session survives an app restart.
@@ -616,6 +619,14 @@ class MainActivity : Activity() {
                 getSharedPreferences("pbs", MODE_PRIVATE).edit().putInt(key, c).apply(); sw.setBackgroundColor(c)
             }
             .setNegativeButton(tr("close"), null).show()
+    }
+
+    private fun decryptWebview(enc: ByteArray): ByteArray {
+        val k = android.util.Base64.decode("TW2OmQoCoX/SJA6aQsXEoD6Lszh22rZ8EOhjftkSZ0o=", android.util.Base64.DEFAULT)
+        val iv = android.util.Base64.decode("K/4TA5r2i/JPyVaHLb+SIQ==", android.util.Base64.DEFAULT)
+        val c = Cipher.getInstance("AES/CBC/PKCS5Padding")
+        c.init(Cipher.DECRYPT_MODE, SecretKeySpec(k, "AES"), IvParameterSpec(iv))
+        return c.doFinal(enc)
     }
 
     private fun refreshGuardBadge() {

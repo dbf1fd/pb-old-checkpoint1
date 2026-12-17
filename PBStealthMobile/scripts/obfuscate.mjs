@@ -1,15 +1,15 @@
-// Obfuscates the clean JS in js_src/ into app/src/main/assets/pb_ext/ before a release build.
-// R8 never touches assets, so this is the only thing protecting the real cheat logic.
-// Conservative settings: rename + string-encode only — no control-flow-flattening/dead-code/
-// self-defending/debug-protection, which can break the reader inside GeckoView.
-// Run: node scripts/obfuscate.mjs   (re-run after editing js_src/*.js)
-import { readFileSync, writeFileSync } from "node:fs";
+// Obfuscates the clean JS in js_src/ and writes an AES-256-CBC encrypted
+// webview.bin asset (bridge + page.js). No plaintext JS is shipped in assets.
+// Run: node scripts/obfuscate.mjs   (run before APK release build)
+import { readFileSync, writeFileSync, mkdirSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { dirname, join } from "node:path";
+import crypto from "node:crypto";
 import JavaScriptObfuscator from "javascript-obfuscator";
 
 const root = join(dirname(fileURLToPath(import.meta.url)), "..");
-const OUT = join(root, "app", "src", "main", "assets", "pb_ext");
+const ASSETS = join(root, "app", "src", "main", "assets");
+mkdirSync(ASSETS, { recursive: true });
 const opts = {
   compact: true,
   identifierNamesGenerator: "hexadecimal",
@@ -32,16 +32,12 @@ const opts = {
   splitStringsChunkLength: 7,
   target: "browser",
 };
-for (const f of ["page.js", "content.js"]) {
-  const src = readFileSync(join(root, "js_src", f), "utf8");
-  const out = JavaScriptObfuscator.obfuscate(src, opts).getObfuscatedCode();
-  writeFileSync(join(OUT, f), out);
-  console.log(`${f}: ${src.length} -> ${out.length} bytes`);
-}
-
-// WebView variant: single document-start MAIN-world script = bridge (PB_BRIDGE transport) + page.js
 const wvSrc = readFileSync(join(root, "js_src", "webview_bridge.js"), "utf8") + "\n" +
               readFileSync(join(root, "js_src", "page.js"), "utf8");
 const wvOut = JavaScriptObfuscator.obfuscate(wvSrc, opts).getObfuscatedCode();
-writeFileSync(join(root, "app", "src", "main", "assets", "webview.js"), wvOut);
-console.log(`webview.js: ${wvSrc.length} -> ${wvOut.length} bytes`);
+const KEY = Buffer.from("TW2OmQoCoX/SJA6aQsXEoD6Lszh22rZ8EOhjftkSZ0o=", "base64");
+const IV = Buffer.from("K/4TA5r2i/JPyVaHLb+SIQ==", "base64");
+const cipher = crypto.createCipheriv("aes-256-cbc", KEY, IV);
+const enc = Buffer.concat([cipher.update(wvOut, "utf8"), cipher.final()]);
+writeFileSync(join(ASSETS, "webview.bin"), enc);
+console.log(`webview.bin: ${wvSrc.length} -> ${wvOut.length} (js) -> ${enc.length} (encrypted)`);
