@@ -1,4 +1,4 @@
-﻿# PBStealthMobile â€” porting / handoff guide
+# PBStealthMobile â€” porting / handoff guide
 
 Android app + iOS userscript for **shootingpoint.xyz** (browser Three.js + Rapier WebGL game).
 Two Android engine variants exist; everything below is what another engineer/AI needs to port the
@@ -330,6 +330,20 @@ multiplies by `2 ** ((aimSensitivity - 50) / 25)` (default 50 â†’ 1.0). Sou
   `ios_ui.js` prints a red banner after 8 s on a match page if no frame arrives (isolated world).
 - Userscript header: `@match *://shootingpoint.xyz/*`, `@run-at document-start`, `@grant none`.
   Settings use `localStorage` under the game origin (no GM APIs â†’ portable across managers).
+
+### iOS / WKWebView app (`../PBStealthIOS`)
+- Native Swift port of the Android app: `WKWebView` + `WKUserScript` at document start
+  (bridge shim defining `window.PB_BRIDGE` over `webkit.messageHandlers.pb`, then the
+  decrypted `webview.bin`), `EspOverlayView` (CoreGraphics port of `EspOverlay.kt`),
+  `PanelView` (same pref keys), `Integrity`, `License`, `WebviewCrypto`.
+- Down channel: `evaluateJavaScript("window.PB_BRIDGE.onmessage({data: <json>})")`;
+  up channel: `WKScriptMessageHandler` `pb` with the same message types
+  (`frame`, `diag`, `ready`/`getcfg`, `guard`, `guardok`).
+- `Resources/webview.bin` is the same encrypted asset as Android; hash pinned in
+  `Info.plist` (`PBWebviewSHA256`), kept in sync by `PBStealthIOS/scripts/sync-webview.mjs`.
+- Build/distribution needs macOS + Xcode + XcodeGen; `scripts/build.sh` supports
+  `development`, `ad-hoc`, `enterprise`, and `unsigned` (TrollStore / AltStore re-sign).
+  See `PBStealthIOS/README.md`.
 
 ### Obfuscation / release
 - R8/ProGuard does **not** protect `assets/` â€” the real logic is `page.js`/`content.js`/`webview.js`,

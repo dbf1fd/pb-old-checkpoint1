@@ -1,0 +1,45 @@
+name: PBStealthIOS
+options:
+  bundleIdPrefix: com.yurur
+  deploymentTarget:
+    iOS: "15.0"
+  createIntermediateGroups: true
+settings:
+  base:
+    SWIFT_VERSION: "5.0"
+    MARKETING_VERSION: "1.0.0"
+    CURRENT_PROJECT_VERSION: "1"
+targets:
+  PBStealthIOS:
+    type: application
+    platform: iOS
+    sources:
+      - path: Sources
+      - path: Resources
+        buildPhase: resources
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.yurur.pbstealth
+        PRODUCT_NAME: PBStealthIOS
+        INFOPLIST_FILE: Info.plist
+        TARGETED_DEVICE_FAMILY: "1,2"
+        CODE_SIGN_STYLE: Automatic
+        ENABLE_BITCODE: NO
+        GENERATE_INFOPLIST_FILE: NO
+      configs:
+        Debug:
+          SWIFT_ACTIVE_COMPILATION_CONDITIONS: DEBUG
+        Release:
+          SWIFT_OPTIMIZATION_LEVEL: "-O"
+          SWIFT_COMPILATION_MODE: wholemodule
+    dependencies:
+      - sdk: WebKit.framework
+      - sdk: CryptoKit.framework
+      - sdk: AVFoundation.framework
+schemes:
+  PBStealthIOS:
+    build:
+      targets:
+        PBStealthIOS: all
+    archive:
+      customArchiveName: PBStealthIOS

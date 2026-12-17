@@ -28,6 +28,11 @@ dump/pbmobile-*/
 # local release binaries (rebuildable, keep repo small)
 PBStealth/dist/
 
+# iOS build output (macOS only)
+PBStealthIOS/build/
+PBStealthIOS/dist/
+PBStealthIOS/PBStealthIOS.xcodeproj/
+
 # editors
 .vs/
 .idea/

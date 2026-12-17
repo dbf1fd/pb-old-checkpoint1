@@ -1,0 +1,615 @@
+import UIKit
+import WebKit
+import CryptoKit
+
+final class PaddedLabel: UILabel {
+    var insets = UIEdgeInsets(top: 7, left: 16, bottom: 7, right: 16)
+
+    override func drawText(in rect: CGRect) {
+        super.drawText(in: rect.inset(by: insets))
+    }
+
+    override var intrinsicContentSize: CGSize {
+        let s = super.intrinsicContentSize
+        return CGSize(width: s.width + insets.left + insets.right, height: s.height + insets.top + insets.bottom)
+    }
+}
+
+/* WKWebView port of the Android app: the game loads in WKWebView; a document-start
+   WKUserScript (bridge shim + decrypted webview.bin = webview_bridge.js + page.js)
+   runs in the page main world before game scripts. Frames come up through
+   webkit.messageHandlers.pb, cfg goes back through evaluateJavaScript into the
+   window.PB_BRIDGE.onmessage shim. No game-file edits. */
+final class GameViewController: UIViewController, WKScriptMessageHandler, WKNavigationDelegate, WKUIDelegate {
+    private static let bridgeShim = """
+    (function(){
+      if (window.PB_BRIDGE) return;
+      window.PB_BRIDGE = {
+        postMessage: function(s){ try { window.webkit.messageHandlers.pb.postMessage(String(s)); } catch(e){} },
+        onmessage: null
+      };
+    })();
+    """
+
+    private var guardBlocked = false
+    private var guardBadge: PaddedLabel?
+    private var webView: WKWebView?
+    private var overlay: EspOverlayView?
+    private var panel: PanelView?
+    private var scrim: UIControl?
+    private var replyReady = false
+    private var securityTimer: Timer?
+
+    private var keyField: UITextField?
+    private var statusLabel: UILabel?
+    private var goButton: UIButton?
+
+    private var capturing = false
+    private var physKeyHeld = false
+    private var gearOffset = CGPoint.zero
+
+    override var prefersStatusBarHidden: Bool { true }
+    override var supportedInterfaceOrientations: UIInterfaceOrientationMask { .landscape }
+    override var prefersHomeIndicatorAutoHidden: Bool { true }
+    override var canBecomeFirstResponder: Bool { true }
+
+    override func viewDidLoad() {
+        super.viewDidLoad()
+        view.backgroundColor = .black
+        if !Integrity.ok() { showBlocked(); return }
+        gate()
+        securityTimer = Timer.scheduledTimer(withTimeInterval: 15.0, repeats: true) { [weak self] _ in
+            guard let self = self, !self.guardBlocked, self.webView != nil else { return }
+            if !Integrity.ok() { self.blockGame() }
+        }
+    }
+
+    override func viewDidAppear(_ animated: Bool) {
+        super.viewDidAppear(animated)
+        becomeFirstResponder()
+    }
+
+    deinit { securityTimer?.invalidate() }
+
+    private func blockGame() {
+        webView?.stopLoading()
+        webView?.loadHTMLString("", baseURL: nil)
+        overlay?.update("")
+        showBlocked()
+    }
+
+    private func showBlocked() {
+        guardBlocked = true
+        view.subviews.forEach { $0.removeFromSuperview() }
+        let tv = UILabel()
+        tv.text = "YORUR5R5 Mobile\n\nIntegrity check failed."
+        tv.numberOfLines = 0
+        tv.textAlignment = .center
+        tv.textColor = .white
+        tv.font = .systemFont(ofSize: 20)
+        tv.backgroundColor = rgb(24, 28, 38)
+        tv.frame = view.bounds
+        tv.autoresizingMask = [.flexibleWidth, .flexibleHeight]
+        view.addSubview(tv)
+    }
+
+    // MARK: - License key screen
+
+    private func gate() { showKeyScreen() }
+
+    private func showKeyScreen() {
+        view.subviews.forEach { $0.removeFromSuperview() }
+        let bg = UIView()
+        bg.backgroundColor = rgb(24, 30, 38)
+        bg.frame = view.bounds
+        bg.autoresizingMask = [.flexibleWidth, .flexibleHeight]
+        view.addSubview(bg)
+
+        let stack = UIStackView()
+        stack.axis = .vertical
+        stack.spacing = 12
+        stack.translatesAutoresizingMaskIntoConstraints = false
+        bg.addSubview(stack)
+        NSLayoutConstraint.activate([
+            stack.centerXAnchor.constraint(equalTo: bg.centerXAnchor),
+            stack.centerYAnchor.constraint(equalTo: bg.centerYAnchor),
+            stack.widthAnchor.constraint(equalToConstant: 380),
+        ])
+
+        let brand = UILabel()
+        brand.text = "YORUR5R5 Mobile"
+        brand.font = .systemFont(ofSize: 22)
+        brand.textColor = rgb(140, 200, 255)
+
+        let status = UILabel()
+        status.text = "ใส่คีย์เพื่อยืนยันสิทธิ์ใช้งาน"
+        status.font = .systemFont(ofSize: 15)
+        status.textColor = .white
+        status.numberOfLines = 0
+
+        let key = UITextField()
+        key.placeholder = "XXXX-XXXX-XXXX"
+        key.textColor = .white
+        key.backgroundColor = rgb(36, 42, 54)
+        key.layer.cornerRadius = 8
+        key.autocapitalizationType = .allCharacters
+        key.autocorrectionType = .no
+        key.leftView = UIView(frame: CGRect(x: 0, y: 0, width: 10, height: 1))
+        key.leftViewMode = .always
+        key.heightAnchor.constraint(equalToConstant: 40).isActive = true
+
+        let go = UIButton(type: .system)
+        go.setTitle("ยืนยัน", for: .normal)
+        go.setTitleColor(.white, for: .normal)
+        go.backgroundColor = rgb(60, 120, 220)
+        go.layer.cornerRadius = 8
+        go.heightAnchor.constraint(equalToConstant: 44).isActive = true
+        go.addAction(UIAction { [weak self] _ in self?.confirmKey() }, for: .touchUpInside)
+
+        let clear = UIButton(type: .system)
+        clear.setTitle("ล้างแคช / ข้อมูลทั้งหมด", for: .normal)
+        clear.setTitleColor(rgb(200, 210, 230), for: .normal)
+        clear.backgroundColor = rgb(45, 50, 64)
+        clear.layer.cornerRadius = 8
+        clear.heightAnchor.constraint(equalToConstant: 40).isActive = true
+        clear.addAction(UIAction { [weak self] _ in self?.confirmWipe() }, for: .touchUpInside)
+
+        [brand, status, key, go, clear].forEach { stack.addArrangedSubview($0) }
+        keyField = key
+        statusLabel = status
+        goButton = go
+    }
+
+    private func confirmKey() {
+        let k = keyField?.text?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        if k.isEmpty {
+            statusLabel?.text = "กรุณาใส่คีย์"
+            return
+        }
+        goButton?.isEnabled = false
+        statusLabel?.text = "กำลังตรวจสอบ..."
+        License.activate(key: k) { [weak self] r in
+            guard let self = self else { return }
+            self.goButton?.isEnabled = true
+            if r.ok {
+                Prefs.set("expires", r.expires)
+                Prefs.set("plan", r.plan)
+                self.buildGame()
+            } else {
+                self.statusLabel?.text = r.message
+            }
+        }
+    }
+
+    private func confirmWipe() {
+        let ac = UIAlertController(
+            title: "ล้างแคช / ข้อมูลทั้งหมด",
+            message: "ล้างคุกกี้ ข้อมูลเว็บ (localStorage/IndexedDB) แคช และประวัติ ข้อมูลที่ล้างแล้วกู้คืนไม่ได้ และเกมจะกลับไปหน้าแรก",
+            preferredStyle: .alert)
+        ac.addAction(UIAlertAction(title: "ตกลง", style: .default) { [weak self] _ in
+            self?.wipeAllWebData()
+            self?.statusLabel?.text = "ล้างข้อมูลแล้ว"
+        })
+        ac.addAction(UIAlertAction(title: "ปิด", style: .cancel))
+        present(ac, animated: true)
+    }
+
+    private func wipeAllWebData() {
+        let store = WKWebsiteDataStore.default()
+        store.removeData(ofTypes: WKWebsiteDataStore.allWebsiteDataTypes(), modifiedSince: .distantPast) {}
+        store.httpCookieStore.getAllCookies { cookies in
+            for c in cookies { store.httpCookieStore.delete(c) {} }
+        }
+    }
+
+    // MARK: - Game WebView
+
+    private func buildGame() {
+        guardBlocked = false
+        replyReady = false
+        view.subviews.forEach { $0.removeFromSuperview() }
+
+        guard let url = Bundle.main.url(forResource: "webview", withExtension: "bin"),
+              let enc = try? Data(contentsOf: url) else { showBlocked(); return }
+        let sha = SHA256.hash(data: enc).map { String(format: "%02x", $0) }.joined()
+        let pin = (Bundle.main.object(forInfoDictionaryKey: "PBWebviewSHA256") as? String ?? "").lowercased()
+        if !pin.isEmpty && sha != pin { showBlocked(); return }
+        guard let plain = WebviewCrypto.decrypt(enc), let script = String(data: plain, encoding: .utf8) else {
+            showBlocked()
+            return
+        }
+
+        let root = UIView()
+        root.backgroundColor = .black
+        root.frame = view.bounds
+        root.autoresizingMask = [.flexibleWidth, .flexibleHeight]
+        view.addSubview(root)
+
+        let cfg = WKWebViewConfiguration()
+        let ucc = cfg.userContentController
+        ucc.add(self, name: "pb")
+        ucc.addUserScript(WKUserScript(source: GameViewController.bridgeShim,
+                                       injectionTime: .atDocumentStart, forMainFrameOnly: true))
+        ucc.addUserScript(WKUserScript(source: script,
+                                       injectionTime: .atDocumentStart, forMainFrameOnly: true))
+        cfg.allowsInlineMediaPlayback = true
+        cfg.mediaTypesRequiringUserActionForPlayback = []
+        cfg.preferences.javaScriptCanOpenWindowsAutomatically = false
+
+        let wv = WKWebView(frame: root.bounds, configuration: cfg)
+        wv.autoresizingMask = [.flexibleWidth, .flexibleHeight]
+        wv.navigationDelegate = self
+        wv.uiDelegate = self
+        wv.backgroundColor = .black
+        wv.scrollView.backgroundColor = .black
+        wv.scrollView.isScrollEnabled = false
+        wv.scrollView.bounces = false
+        wv.scrollView.contentInsetAdjustmentBehavior = .never
+        wv.scrollView.pinchGestureRecognizer?.isEnabled = false
+        if #available(iOS 16.4, *) { wv.isInspectable = false }
+        webView = wv
+        root.addSubview(wv)
+
+        let ov = EspOverlayView(frame: root.bounds)
+        ov.autoresizingMask = [.flexibleWidth, .flexibleHeight]
+        overlay = ov
+        root.addSubview(ov)
+
+        // guard status badge (top-left) — same as Android
+        let gb = PaddedLabel()
+        gb.text = "Guard: checking..."
+        gb.font = .systemFont(ofSize: 11)
+        gb.textColor = rgb(170, 210, 230)
+        gb.backgroundColor = UIColor(red: 10.0 / 255.0, green: 14.0 / 255.0, blue: 20.0 / 255.0, alpha: 0.67)
+        gb.layer.cornerRadius = 8
+        gb.layer.masksToBounds = true
+        gb.translatesAutoresizingMaskIntoConstraints = false
+        root.addSubview(gb)
+        NSLayoutConstraint.activate([
+            gb.topAnchor.constraint(equalTo: root.safeAreaLayoutGuide.topAnchor, constant: 8),
+            gb.leadingAnchor.constraint(equalTo: root.safeAreaLayoutGuide.leadingAnchor, constant: 10),
+        ])
+        gb.isHidden = !Prefs.bool("showGuard", true)
+        guardBadge = gb
+
+        buildPanel(root: root)
+
+        NSLog("PBS webview inject ok (%ld chars)", script.count)
+        wv.load(URLRequest(url: URL(string: "https://shootingpoint.xyz/")!))
+    }
+
+    private func isAllowedHost(_ h: String) -> Bool {
+        if h == "shootingpoint.xyz" || h.hasSuffix(".shootingpoint.xyz") { return true }
+        if h == "discord.com" || h.hasSuffix(".discord.com") { return true }
+        if h == "discordapp.com" || h.hasSuffix(".discordapp.com") { return true }
+        return false
+    }
+
+    // MARK: - Panel / gear / scrim
+
+    private func buildPanel(root: UIView) {
+        let sc = UIControl()
+        sc.backgroundColor = .clear
+        sc.translatesAutoresizingMaskIntoConstraints = false
+        sc.isHidden = true
+        sc.addAction(UIAction { [weak self] _ in self?.togglePanel() }, for: .touchUpInside)
+        root.addSubview(sc)
+        NSLayoutConstraint.activate([
+            sc.topAnchor.constraint(equalTo: root.topAnchor),
+            sc.leadingAnchor.constraint(equalTo: root.leadingAnchor),
+            sc.trailingAnchor.constraint(equalTo: root.trailingAnchor),
+            sc.bottomAnchor.constraint(equalTo: root.bottomAnchor),
+        ])
+        scrim = sc
+
+        let p = PanelView()
+        p.translatesAutoresizingMaskIntoConstraints = false
+        p.isHidden = true
+        p.host = self
+        p.onCfg = { [weak self] in self?.sendCfg() }
+        p.onGuardToggle = { [weak self] in self?.refreshGuardBadge() }
+        p.onBindTap = { [weak self] in self?.beginBindCapture() }
+        p.pickColor = { [weak self] key, label, def, sw in self?.pickColor(key: key, label: label, def: def, swatch: sw) }
+        root.addSubview(p)
+        NSLayoutConstraint.activate([
+            p.topAnchor.constraint(equalTo: root.safeAreaLayoutGuide.topAnchor, constant: 56),
+            p.trailingAnchor.constraint(equalTo: root.safeAreaLayoutGuide.trailingAnchor, constant: -8),
+            p.widthAnchor.constraint(equalToConstant: 340),
+            p.bottomAnchor.constraint(equalTo: root.bottomAnchor, constant: -8),
+        ])
+        panel = p
+        p.render()
+
+        // draggable gear; a tap (no drag) toggles the panel
+        let gear = UILabel()
+        gear.text = "⚙"
+        gear.font = .systemFont(ofSize: 26)
+        gear.textColor = rgb(140, 200, 255)
+        gear.isUserInteractionEnabled = true
+        gear.translatesAutoresizingMaskIntoConstraints = false
+        root.addSubview(gear)
+        NSLayoutConstraint.activate([
+            gear.topAnchor.constraint(equalTo: root.safeAreaLayoutGuide.topAnchor, constant: 8),
+            gear.trailingAnchor.constraint(equalTo: root.safeAreaLayoutGuide.trailingAnchor, constant: -8),
+        ])
+        gear.addGestureRecognizer(UIPanGestureRecognizer(target: self, action: #selector(onGearPan(_:))))
+    }
+
+    @objc private func onGearPan(_ g: UIPanGestureRecognizer) {
+        guard let gear = g.view else { return }
+        let t = g.translation(in: gear.superview)
+        switch g.state {
+        case .changed:
+            gear.transform = CGAffineTransform(translationX: gearOffset.x + t.x, y: gearOffset.y + t.y)
+        case .ended, .cancelled, .failed:
+            if abs(t.x) < 12 && abs(t.y) < 12 {
+                gear.transform = .identity
+                gearOffset = .zero
+                togglePanel()
+            } else {
+                gearOffset.x += t.x
+                gearOffset.y += t.y
+            }
+        default:
+            break
+        }
+    }
+
+    private func togglePanel() {
+        guard let p = panel, let s = scrim else { return }
+        let show = p.isHidden
+        p.isHidden = !show
+        s.isHidden = !show
+    }
+
+    private func pickColor(key: String, label: String, def: Int, swatch: UIButton) {
+        let vc = ColorPickerVC(key: key, title: label, def: def) { [weak swatch] color in
+            Prefs.set(key, color)
+            swatch?.backgroundColor = colorFromArgb(color)
+        }
+        vc.modalPresentationStyle = .overFullScreen
+        vc.modalTransitionStyle = .crossDissolve
+        present(vc, animated: true)
+    }
+
+    // MARK: - Key hold capture (hardware keyboard, best-effort on iOS)
+
+    private func beginBindCapture() {
+        capturing = true
+        panel?.setBindLabel(I18n.t("pressKey"))
+        DispatchQueue.main.asyncAfter(deadline: .now() + 6) { [weak self] in
+            guard let self = self, self.capturing else { return }
+            self.capturing = false
+            self.panel?.setBindLabel(I18n.t("tapPress"))
+        }
+    }
+
+    override func pressesBegan(_ presses: Set<UIPress>, with event: UIPressesEvent?) {
+        var handled = false
+        for p in presses {
+            guard let k = p.key else { continue }
+            let code = Int(k.keyCode.rawValue)
+            if capturing {
+                Prefs.set("aimKeyCode", code)
+                capturing = false
+                panel?.setBindLabel("Key \(code)")
+                sendCfg()
+                handled = true
+                continue
+            }
+            if code == Prefs.int("aimKeyCode", -1) && !physKeyHeld {
+                physKeyHeld = true
+                sendCfg()
+                handled = true
+            }
+        }
+        if !handled { super.pressesBegan(presses, with: event) }
+    }
+
+    override func pressesEnded(_ presses: Set<UIPress>, with event: UIPressesEvent?) {
+        var handled = false
+        for p in presses {
+            guard let k = p.key else { continue }
+            if Int(k.keyCode.rawValue) == Prefs.int("aimKeyCode", -1), physKeyHeld {
+                physKeyHeld = false
+                sendCfg()
+                handled = true
+            }
+        }
+        if !handled { super.pressesEnded(presses, with: event) }
+    }
+
+    // MARK: - Bridge (page.js <-> native)
+
+    private func jsQuote(_ s: String) -> String {
+        if let d = try? JSONSerialization.data(withJSONObject: [s]),
+           let arr = String(data: d, encoding: .utf8), arr.count >= 2 {
+            return String(arr.dropFirst().dropLast())
+        }
+        return "\"\""
+    }
+
+    func userContentController(_ userContentController: WKUserContentController, didReceive message: WKScriptMessage) {
+        guard message.name == "pb" else { return }
+        if !message.frameInfo.isMainFrame { return }
+        guard let raw = message.body as? String else { return }
+        let first = !replyReady
+        replyReady = true
+        if first { sendCfg() }
+        guard let data = raw.data(using: .utf8),
+              let any = try? JSONSerialization.jsonObject(with: data),
+              let o = any as? [String: Any] else { return }
+        switch o["type"] as? String ?? "" {
+        case "frame":
+            if !guardBlocked { overlay?.update(o["data"] as? String ?? "") }
+        case "diag":
+            NSLog("PBS_WV page: %@", o["msg"] as? String ?? "")
+        case "ready", "getcfg":
+            sendCfg()
+        case "guard":
+            blockGuardUpdate(o["msg"] as? String ?? "")
+        case "guardok":
+            updateGuardStatus(o["msg"] as? String ?? "")
+        default:
+            break
+        }
+    }
+
+    private func sendCfg() {
+        if guardBlocked { return }
+        var m: [String: Any] = ["type": "cfg"]
+        for k in ["espOn", "box", "skeleton", "name", "hp"] { m[k] = Prefs.bool(k, true) }
+        for k in ["aimOn", "fastReloadOn", "fastSwapOn", "noRecoilOn", "noSpreadOn"] { m[k] = Prefs.bool(k, false) }
+        m["fastReloadLevel"] = Prefs.int("fastReloadLevel", 40)
+        m["fastSwapLevel"] = Prefs.int("fastSwapLevel", 60)
+        m["noRecoilLevel"] = Prefs.int("noRecoilLevel", 100)
+        m["noSpreadLevel"] = Prefs.int("noSpreadLevel", 100)
+        m["aimFovPx"] = Prefs.int("aimFovPx", 240)
+        m["aimSmooth"] = Prefs.int("aimSmooth", 8)
+        m["aimStrength"] = 1.0
+        m["aimMode"] = Prefs.string("aimMode", "auto")
+        m["aimBone"] = Prefs.string("aimBone", "0")
+        m["aimHold"] = Prefs.string("aimHold", "always")
+        m["aimVisibleOnly"] = Prefs.bool("aimVisibleOnly", true)
+        m["aimKey"] = Prefs.string("aimKey", "")
+        m["aimHeld"] = physKeyHeld
+        m["aimExclude"] = Prefs.strings("aimExclude").compactMap { Int($0) }.sorted()
+        guard let d = try? JSONSerialization.data(withJSONObject: m),
+              let js = String(data: d, encoding: .utf8) else { return }
+        let call = "window.PB_BRIDGE && window.PB_BRIDGE.onmessage && window.PB_BRIDGE.onmessage({data: \(jsQuote(js))})"
+        DispatchQueue.main.async { [weak self] in
+            self?.webView?.evaluateJavaScript(call, completionHandler: nil)
+        }
+    }
+
+    // MARK: - Guard gate
+
+    private func refreshGuardBadge() {
+        let show = Prefs.bool("showGuard", true)
+        guardBadge?.isHidden = !(show && !guardBlocked)
+    }
+
+    private func updateGuardStatus(_ name: String) {
+        if guardBlocked { return }
+        let short = name.replacingOccurrences(of: "pb-guard-", with: "").replacingOccurrences(of: ".js", with: "")
+        DispatchQueue.main.async { [weak self] in
+            guard let self = self else { return }
+            self.guardBadge?.text = "Guard OK: \(short)"
+            self.guardBadge?.textColor = rgb(120, 240, 150)
+            self.refreshGuardBadge()
+        }
+    }
+
+    private func blockGuardUpdate(_ actual: String) {
+        if guardBlocked { return }
+        guardBlocked = true
+        NSLog("PBS_GUARD guard changed: %@", actual)
+        DispatchQueue.main.async { [weak self] in
+            guard let self = self else { return }
+            self.webView?.stopLoading()
+            self.webView?.loadHTMLString("", baseURL: nil)
+            self.webView?.isHidden = true
+            self.overlay?.update("")
+            self.overlay?.isHidden = true
+            self.guardBadge?.isHidden = true
+            self.showGuardBlockedScreen()
+        }
+    }
+
+    private func showGuardBlockedScreen() {
+        let cover = UIView()
+        cover.backgroundColor = rgb(16, 18, 24)
+        cover.frame = view.bounds
+        cover.autoresizingMask = [.flexibleWidth, .flexibleHeight]
+
+        let t1 = UILabel()
+        t1.text = "เกมได้อัปเดตระบบป้องกันแล้ว"
+        t1.font = .systemFont(ofSize: 22)
+        t1.textColor = .white
+        t1.textAlignment = .center
+        t1.numberOfLines = 0
+
+        let t2 = UILabel()
+        t2.text = "โปรจะยังใช้งานไม่ได้จนกว่าจะมีอัปเดตใหม่\nรอแจ้งจากแอดมินก่อนเข้าเล่นครับ"
+        t2.font = .systemFont(ofSize: 15)
+        t2.textColor = rgb(160, 170, 190)
+        t2.textAlignment = .center
+        t2.numberOfLines = 0
+
+        let stack = UIStackView(arrangedSubviews: [t1, t2])
+        stack.axis = .vertical
+        stack.spacing = 14
+        stack.alignment = .center
+        stack.translatesAutoresizingMaskIntoConstraints = false
+        cover.addSubview(stack)
+        NSLayoutConstraint.activate([
+            stack.centerXAnchor.constraint(equalTo: cover.centerXAnchor),
+            stack.centerYAnchor.constraint(equalTo: cover.centerYAnchor),
+            stack.leadingAnchor.constraint(greaterThanOrEqualTo: cover.leadingAnchor, constant: 24),
+            stack.trailingAnchor.constraint(lessThanOrEqualTo: cover.trailingAnchor, constant: -24),
+        ])
+        view.addSubview(cover)
+    }
+
+    // MARK: - WKWebView delegates
+
+    func webView(_ webView: WKWebView,
+                 decidePolicyFor navigationAction: WKNavigationAction,
+                 decisionHandler: @escaping (WKNavigationActionPolicy) -> Void) {
+        guard let url = navigationAction.request.url else { decisionHandler(.cancel); return }
+        if url.scheme == "about" { decisionHandler(.allow); return }
+        guard let host = url.host?.lowercased() else { decisionHandler(.cancel); return }
+        if isAllowedHost(host) {
+            // target=_blank / window.open: keep it in this WebView (Android sets
+            // setSupportMultipleWindows(false) for the same behaviour)
+            if navigationAction.targetFrame == nil {
+                webView.load(navigationAction.request)
+                decisionHandler(.cancel)
+                return
+            }
+            decisionHandler(.allow)
+            return
+        }
+        NSLog("PBS blocked nav: %@", url.absoluteString)
+        decisionHandler(.cancel)
+    }
+
+    func webView(_ webView: WKWebView, createWebViewWith configuration: WKWebViewConfiguration,
+                 for navigationAction: WKNavigationAction, windowFeatures: WKWindowFeatures) -> WKWebView? {
+        if let url = navigationAction.request.url, let host = url.host?.lowercased(), isAllowedHost(host) {
+            webView.load(navigationAction.request)
+        }
+        return nil
+    }
+
+    func webViewWebContentProcessDidTerminate(_ webView: WKWebView) {
+        if !guardBlocked { webView.reload() }
+    }
+
+    func webView(_ webView: WKWebView, runJavaScriptAlertPanelWithMessage message: String,
+                 initiatedByFrame frame: WKFrameInfo, completionHandler: @escaping () -> Void) {
+        let ac = UIAlertController(title: nil, message: message, preferredStyle: .alert)
+        ac.addAction(UIAlertAction(title: I18n.t("ok"), style: .default) { _ in completionHandler() })
+        present(ac, animated: true)
+    }
+
+    func webView(_ webView: WKWebView, runJavaScriptConfirmPanelWithMessage message: String,
+                 initiatedByFrame frame: WKFrameInfo, completionHandler: @escaping (Bool) -> Void) {
+        let ac = UIAlertController(title: nil, message: message, preferredStyle: .alert)
+        ac.addAction(UIAlertAction(title: I18n.t("ok"), style: .default) { _ in completionHandler(true) })
+        ac.addAction(UIAlertAction(title: I18n.t("close"), style: .cancel) { _ in completionHandler(false) })
+        present(ac, animated: true)
+    }
+
+    func webView(_ webView: WKWebView, runJavaScriptTextInputPanelWithPrompt prompt: String,
+                 defaultText: String?, initiatedByFrame frame: WKFrameInfo,
+                 completionHandler: @escaping (String?) -> Void) {
+        let ac = UIAlertController(title: nil, message: prompt, preferredStyle: .alert)
+        ac.addTextField { $0.text = defaultText }
+        ac.addAction(UIAlertAction(title: I18n.t("ok"), style: .default) { _ in
+            completionHandler(ac.textFields?.first?.text)
+        })
+        ac.addAction(UIAlertAction(title: I18n.t("close"), style: .cancel) { _ in completionHandler(nil) })
+        present(ac, animated: true)
+    }
+}
