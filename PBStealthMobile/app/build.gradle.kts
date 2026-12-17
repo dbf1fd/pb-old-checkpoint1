@@ -21,13 +21,14 @@ android {
         applicationId = "com.yurur.pbstealth"
         minSdk = 24
         targetSdk = 35
-        versionCode = 25
-        versionName = "4.4"
+        versionCode = 26
+        versionName = "4.5"
         val wvAsset = file("src/main/assets/webview.bin")
         val wvHash = if (wvAsset.exists()) MessageDigest.getInstance("SHA-256")
             .digest(wvAsset.readBytes())
             .joinToString("") { "%02x".format(it) } else ""
         buildConfigField("String", "WEBVIEW_JS_SHA256", "\"$wvHash\"")
+        ndk { abiFilters += listOf("arm64-v8a", "x86_64") }
     }
 
     buildFeatures { buildConfig = true }

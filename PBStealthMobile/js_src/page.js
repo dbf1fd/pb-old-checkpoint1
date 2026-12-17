@@ -472,7 +472,7 @@
   }
 
   const te = new TextEncoder(), hexCache = new Map();
-  let lastSend = 0, cachedZm = null, cachedTeam = -1, aimDumped = false, lastAim = 0, visDumped = false, fovRef = 0;
+  let lastSend = 0, cachedZm = null, cachedTeam = -1, aimDumped = false, lastAim = 0, visDumped = false, fovRef = 0, lastWpnRefresh = 0;
   let tickErrLogged = false;
   function tick() {
     if (guardBlocked) { try { window.postMessage({ __pb: 1, type: "frame", data: "" }, "*"); } catch (_) {} return; }
@@ -484,8 +484,9 @@
     if (!zmInst || !jbInst) { _rawSetTimeout(tick, 250); return; }
     _rawRaf(tick);
     try {
-      try { refreshWeapons(); installAssist(); } catch (e) { if (!tickErrLogged) { tickErrLogged = true; sendDiag("assist tick err:" + e); } }
       const now = performance.now();
+      if (now - lastWpnRefresh >= 200) { lastWpnRefresh = now; try { refreshWeapons(); } catch (e) { if (!tickErrLogged) { tickErrLogged = true; sendDiag("assist tick err:" + e); } } }
+      try { installAssist(); } catch (e) { if (!tickErrLogged) { tickErrLogged = true; sendDiag("assist tick err:" + e); } }
       // ESP frame at display rate capped ~60 Hz (16 ms); aim runs every rAF.
       const sendDue = now - lastSend >= 16;
       if (now - lastFireQuery >= 100) { lastFireQuery = now; try { domFireHeld = !!document.querySelector(".pb-touch-fire.is-held, button.pb-touch-fire.is-held"); } catch (_) {} }

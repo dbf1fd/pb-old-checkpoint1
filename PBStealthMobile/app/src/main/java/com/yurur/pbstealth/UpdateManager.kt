@@ -62,6 +62,11 @@ object UpdateManager {
                 val file = m.optString("file", "")
                 val sha = m.optString("sha256", "").lowercase()
                 val url = m.optString("url", "")
+                val parsedUrl = Uri.parse(url)
+                val serverHost = Uri.parse(License.SERVER).host ?: ""
+                if (parsedUrl.scheme != "https" || parsedUrl.host != serverHost) {
+                    report(cb, "URL อัปเดตไม่น่าเชื่อถือ"); return@Thread
+                }
                 val signedUrl = m.optString("github_url", "").ifEmpty { url }
                 val sig = m.optString("sig", "")
                 if (vc <= 0 || file.isEmpty() || sha.length != 64 || url.isEmpty() || sig.isEmpty()) {

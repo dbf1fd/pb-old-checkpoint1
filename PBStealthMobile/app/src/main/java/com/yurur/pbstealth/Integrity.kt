@@ -54,19 +54,25 @@ object Integrity {
         } catch (_: Throwable) { null }
     }
 
-    private fun certOk(ctx: Context): Boolean = certDigestBytes(ctx) != null
+    private fun certOk(ctx: Context): Boolean = certDer(ctx) != null
 
-    /** SHA-256 digest of the signing certificate that matches the pin, or null. */
-    fun certDigestBytes(ctx: Context): ByteArray? {
+    /** Raw signing certificate DER bytes matching the pin, or null. */
+    fun certDer(ctx: Context): ByteArray? {
         val sigs = certs(ctx) ?: return null
         val md = MessageDigest.getInstance("SHA-256")
         for (s in sigs) {
-            val d = md.digest(s.toByteArray())
-            val h = hex(d)
-            if (h == RELEASE_CERT_SHA256) return d
-            if (BuildConfig.DEBUG && h == DEBUG_CERT_SHA256) return d
+            val der = s.toByteArray()
+            val h = hex(md.digest(der))
+            if (h == RELEASE_CERT_SHA256) return der
+            if (BuildConfig.DEBUG && h == DEBUG_CERT_SHA256) return der
         }
         return null
+    }
+
+    /** SHA-256 digest of the signing certificate that matches the pin, or null. */
+    fun certDigestBytes(ctx: Context): ByteArray? {
+        val der = certDer(ctx) ?: return null
+        return MessageDigest.getInstance("SHA-256").digest(der)
     }
 
     private fun debuggerAttached(): Boolean {
@@ -178,14 +184,17 @@ object Integrity {
 
     fun ok(ctx: Context): Boolean {
         appCtx = ctx.applicationContext
+        val der = certDer(ctx) ?: return false
         if (!BuildConfig.DEBUG) {
             if ((ctx.applicationInfo.flags and ApplicationInfo.FLAG_DEBUGGABLE) != 0) return false
+            // Native Rust core: cert hash, TracerPid, Frida maps/threads/ports, root paths, qemu
+            if (!NativeCore.checkIntegrity(der)) return false
             if (debuggerAttached()) return false
             if (fridaIndicators()) return false
             if (hookPortOpen()) return false
             if (rootIndicators()) return false
             if (emulatorIndicators()) return false
         }
-        return certOk(ctx)
+        return true
     }
 }

@@ -20,6 +20,7 @@ import android.widget.TextView
 import android.widget.Toast
 import android.annotation.SuppressLint
 import android.net.Uri
+import android.util.Base64
 import android.webkit.CookieManager
 import android.webkit.WebChromeClient
 import android.webkit.WebSettings
@@ -211,8 +212,15 @@ class MainActivity : Activity() {
                 val r = License.activate(this, k)
                 ui.post {
                     go.isEnabled = true
-                    if (r.ok) { getSharedPreferences("pbs", MODE_PRIVATE).edit().putString("expires", r.expires).putString("plan", r.plan).apply(); buildGame() }
-                    else status.text = r.message
+                    if (r.ok) {
+                        val raw = try { Base64.decode(r.assetKeyB64, Base64.DEFAULT) } catch (_: Throwable) { ByteArray(0) }
+                        if (raw.size != 32 || !AssetKeyStore.store(this, raw)) {
+                            status.text = "ไม่สามารถผูกคีย์กับเครื่องนี้ได้"
+                            return@post
+                        }
+                        getSharedPreferences("pbs", MODE_PRIVATE).edit().putString("expires", r.expires).putString("plan", r.plan).apply()
+                        buildGame()
+                    } else status.text = r.message
                 }
             }.start()
         }
@@ -647,23 +655,15 @@ class MainActivity : Activity() {
     }
 
     private fun decryptWebview(enc: ByteArray): ByteArray {
-        // PBWV2 | salt(16) | iv(12) | ciphertext+tag - AES-256-GCM, key bound to APK signing cert
-        if (enc.size < 5 + 16 + 12 + 16) throw IllegalStateException("bad asset")
-        if (String(enc, 0, 5, Charsets.US_ASCII) != "PBWV2") throw IllegalStateException("bad magic")
-        val certDigest = Integrity.certDigestBytes(this) ?: throw IllegalStateException("bad signer")
-        val salt = enc.copyOfRange(5, 21)
-        val iv = enc.copyOfRange(21, 33)
-        val header = enc.copyOfRange(0, 33)
-        val payload = enc.copyOfRange(33, enc.size)
-        val pepper = byteArrayOf(
-            0xcb.toByte(), 0x8c.toByte(), 0x31.toByte(), 0x47.toByte(), 0x79.toByte(), 0x60.toByte(), 0x47.toByte(), 0xeb.toByte(),
-            0x6b.toByte(), 0x70.toByte(), 0x05.toByte(), 0xfa.toByte(), 0x91.toByte(), 0xc6.toByte(), 0x0a.toByte(), 0xad.toByte(),
-            0x2f.toByte(), 0xac.toByte(), 0x81.toByte(), 0xc4.toByte(), 0x91.toByte(), 0x38.toByte(), 0x1d.toByte(), 0xda.toByte(),
-            0x4b.toByte(), 0x3f.toByte(), 0x1d.toByte(), 0xe8.toByte(), 0x2b.toByte(), 0xce.toByte(), 0xa8.toByte(), 0x6c.toByte()
-        )
-        val md = MessageDigest.getInstance("SHA-256")
-        md.update(certDigest); md.update(salt); md.update(pepper); md.update("PBStealth.WebView.v2".toByteArray(Charsets.UTF_8))
-        val key = md.digest()
+        // PBWV4 | iv(12) | ciphertext+tag - AES-256-GCM with server-issued asset key
+        // wrapped by AndroidKeyStore (AssetKeyStore). No static key/IV in DEX.
+        if (enc.size < 5 + 12 + 16) throw IllegalStateException("bad asset")
+        if (String(enc, 0, 5, Charsets.US_ASCII) != "PBWV4") throw IllegalStateException("bad magic")
+        val iv = enc.copyOfRange(5, 17)
+        val header = enc.copyOfRange(0, 17)
+        val payload = enc.copyOfRange(17, enc.size)
+        val key = AssetKeyStore.load(this) ?: throw IllegalStateException("no asset key")
+        if (key.size != 32) throw IllegalStateException("bad key")
         val c = Cipher.getInstance("AES/GCM/NoPadding")
         c.init(Cipher.DECRYPT_MODE, SecretKeySpec(key, "AES"), GCMParameterSpec(128, iv))
         c.updateAAD(header)
