@@ -1,0 +1,56 @@
+name: iOS unsigned IPA
+
+# Builds PBStealthIOS on a GitHub-hosted macOS runner (no local Mac needed).
+# Manual trigger only: Actions tab -> "iOS unsigned IPA" -> Run workflow.
+# Output: artifact "PBStealthIOS-unsigned-ipa" (install with TrollStore, or re-sign
+# with AltStore/SideStore using your own Apple ID).
+on:
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: macos-15
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+
+      - name: Regenerate webview.bin + pin hash
+        run: |
+          cd PBStealthMobile
+          npm install --no-save javascript-obfuscator@5.12.0
+          node scripts/obfuscate.mjs
+          cd ..
+          node PBStealthIOS/scripts/sync-webview.mjs
+
+      - name: Install XcodeGen
+        run: brew install xcodegen
+
+      - name: Generate Xcode project
+        run: cd PBStealthIOS && xcodegen generate
+
+      - name: Build (unsigned)
+        run: |
+          cd PBStealthIOS
+          xcodebuild -project PBStealthIOS.xcodeproj -scheme PBStealthIOS \
+            -configuration Release -sdk iphoneos -derivedDataPath build/dd \
+            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" \
+            CONFIGURATION_BUILD_DIR="$PWD/build/unsigned" build
+
+      - name: Package IPA
+        run: |
+          cd PBStealthIOS
+          mkdir -p dist
+          rm -rf build/Payload dist/PBStealthIOS-unsigned.ipa
+          mkdir -p build/Payload
+          cp -R build/unsigned/PBStealthIOS.app build/Payload/
+          ( cd build && zip -qry ../dist/PBStealthIOS-unsigned.ipa Payload )
+          ls -l dist/
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: PBStealthIOS-unsigned-ipa
+          path: PBStealthIOS/dist/PBStealthIOS-unsigned.ipa

@@ -93,6 +93,28 @@ node scripts/sync-webview.mjs
 App Store is not a distribution route for this tool. TestFlight is possible for
 internal builds only (90-day expiry).
 
+## Build without a Mac (GitHub Actions)
+
+`.github/workflows/ios.yml` builds the app on GitHub's macOS runner:
+
+1. Push to the repo, open **Actions -> "iOS unsigned IPA" -> Run workflow**.
+2. The job installs node/xcodegen, regenerates `webview.bin` + pin, runs
+   `xcodegen generate`, `xcodebuild` (unsigned), packages the IPA and uploads
+   artifact **`PBStealthIOS-unsigned-ipa`**.
+3. Download the artifact IPA and install via TrollStore, or re-sign with
+   AltStore/SideStore using your own Apple ID.
+
+Cost: private repos get 2,000 Actions minutes/month but macOS runners bill at a
+10x multiplier (~200 real macOS minutes/month, one build is ~2-4 min); public
+repos are effectively free. Alternatives: Codemagic (free 250-500 macOS M2
+minutes/month) or Xcode Cloud (25 compute hours/month, needs the $99 Apple
+Developer Program).
+
+For a signed `ad-hoc` / `development` IPA from CI you need an Apple Developer
+account: add the `.p12` certificate, provisioning profile and team ID as repo
+secrets and swap the unsigned `xcodebuild` step for `./scripts/build.sh ad-hoc`
+with a keychain setup step.
+
 ## Security / anti-crack
 
 - `webview.bin` AES-256-CBC encrypted (same key/iv as Android) + SHA-256 pinned
