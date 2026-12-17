@@ -206,10 +206,18 @@ public sealed class GuardPatcher
            9098 digest hashes function source, so rewriting its body
            guaranteed an attestation mismatch on every challenge. */
         s = DebuggerRe.Replace(s, "");
+
+        /* C2xNNprn added the foreign-code watcher (Xt(window) at module scope):
+           it instruments timers/rAF/canvas.getContext and reports stack frames
+           from <anonymous>/extensions/userscripts. Disable the top-level call
+           only - the Xt function itself stays untouched so its pb.attest digest
+           is unchanged. */
+        s = ForeignWatchRe.Replace(s, "$1void 0$3");
         return s;
     }
 
     static readonly Regex DebuggerRe = new(@"(?<![\w$.])debugger\s*;?", RegexOptions.Compiled);
+    static readonly Regex ForeignWatchRe = new(@"(\)try\{)([A-Za-z_$][\w$]*)\(window\)(\}catch)", RegexOptions.Compiled);
 
     public static string PatchHostFlag(string src) => PatchGuard(src, out _);
 
