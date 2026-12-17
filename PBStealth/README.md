@@ -1,4 +1,4 @@
-# PBStealth — YORUR5R5 Pc
+﻿# PBStealth â€” YORUR5R5 Pc
 
 Current version: **0.8.10** (`Program.Version`, `PBStealth.csproj <Version>`)
 Brand: **YORUR5R5 Pc**
@@ -8,10 +8,10 @@ runtime page scripts; **the game's files, bundles and assets are never modified*
 
 Two pipelines exist in the source:
 
-- **legacy (customer build)** — `.NET` `ClientWebSocket` CDP + `Runtime.evaluate`
+- **legacy (customer build)** â€” `.NET` `ClientWebSocket` CDP + `Runtime.evaluate`
   probe, GDI+ layered overlay, in-page `Probe.js` / `AimJs` / `ItemBoostJs` /
   `AssistJs`, triggerbot (TURBO page), optional document-start mobile spoof.
-- **bootstrap (`--stealth`, internal)** — WinHTTP WebSocket CDP, single JS
+- **bootstrap (`--stealth`, internal)** â€” WinHTTP WebSocket CDP, single JS
   payload, ImGui + D3D11/DirectComposition overlay from `pbs_overlay.dll`.
 
 The customer release and our tests use the **legacy** pipeline. `build-old.ps1`
@@ -42,17 +42,17 @@ powershell -ExecutionPolicy Bypass -File .\scripts\release.ps1
 
 `release.ps1` performs:
 
-1. `build-old.ps1` — fresh legacy build.
+1. `build-old.ps1` â€” fresh legacy build.
 2. Sanity check dev DLL contains `GuardGate`.
-3. `protect.ps1` — Obfuscar obfuscation (`RenameFields=true`,
+3. `protect.ps1` â€” Obfuscar obfuscation (`RenameFields=true`,
    `KeepPublicApi=true`, `RenameProperties/Events=false`, `HideStrings=true`)
-   → `bin\Release-old-protected\`.
+   â†’ `bin\Release-old-protected\`.
 4. Sanity check protected DLL differs from dev DLL.
 5. Self-contained RID build + `protect-single.ps1` (Obfuscar on
    `bin\Release\net8.0-windows\win-x64`) + single-file compressed publish
    (`PublishSingleFile`, `EnableCompressionInSingleFile`,
    `IncludeNativeLibrariesForSelfExtract`, `DebugType=none`)
-   → `bin\Release-single\PBStealth.exe`.
+   â†’ `bin\Release-single\PBStealth.exe`.
 6. Sanity check symbol `BrowserLocator` is absent from the single-file exe.
 
 Customer deliverable (single file, no .NET install needed):
@@ -78,7 +78,7 @@ comes from server license activation and `GuardGate`.
 
 ## Run / CLI
 
-Normal launch: enter license key in the activation window → choose browser →
+Normal launch: enter license key in the activation window â†’ choose browser â†’
 game opens. Saved browser is preselected next time.
 
 Legacy flags:
@@ -101,8 +101,8 @@ Legacy flags:
 | `--windowtest <w> <h>` | WindowMap smoke test |
 | `--stealth` | run bootstrap pipeline from a legacy-default exe (internal) |
 
-Hotkeys: `Insert`/`F8` settings · `F7` overlay on/off · `F9` aim assist ·
-`F10` panic hide · `End` quit.
+Hotkeys: `Insert`/`F8` settings Â· `F7` overlay on/off Â· `F9` aim assist Â·
+`F10` panic hide Â· `End` quit.
 
 Browser launch uses an isolated temp profile with
 `--remote-debugging-port=<port> --remote-allow-origins=* --user-data-dir=...
@@ -112,7 +112,7 @@ interception and navigates to the game URL.
 
 ### Ports
 
-If no `--port` is supplied, the host tries `9222`, then `9223…` up to 100
+If no `--port` is supplied, the host tries `9222`, then `9223â€¦` up to 100
 loopback ports, picking the first free one. This avoids collisions such as
 LDPlayer `adb.exe` listening on 9222. An explicit `--port` is always honoured.
 
@@ -120,7 +120,7 @@ LDPlayer `adb.exe` listening on 9222. An explicit `--port` is always honoured.
 
 `LicenseForm`: after key activation, `BrowserLocator.FindAll()` lists detected
 Chromium browsers (Chrome/Brave/Edge/Opera/Vivaldi/Chromium/Yandex) with icon
-tiles plus a Browse… manual picker. The previously saved `browserPath` is
+tiles plus a Browseâ€¦ manual picker. The previously saved `browserPath` is
 preselected; fallback picker appears only when no auto browser is available in
 the launcher flow.
 
@@ -138,13 +138,13 @@ saved automatically or via Save.
 |---|---|---|
 | Enable ESP | `esp` | box/hp/name/dist/team |
 | Aim assist | `aim` | via game's own `pb.player.addLook` |
-| Smooth | `aimSmooth` | 1–20 |
-| FOV mode/value | `aimFovMode` + `aimFovDeg` / `aimFovPx` | deg 1–180 or px 1–1400 |
+| Smooth | `aimSmooth` | 1â€“20 |
+| FOV mode/value | `aimFovMode` + `aimFovDeg` / `aimFovPx` | deg 1â€“180 or px 1â€“1400 |
 | Bone | `aimBone` | auto/head/neck/chest/pelvis/upperarm/forearm/hand/thigh/shin/foot |
 | Never lock | `aimBlock` | csv of blocked parts |
-| Visible only | `aimVisibleOnly` | eye→bone Rapier raycast |
+| Visible only | `aimVisibleOnly` | eyeâ†’bone Rapier raycast |
 | Hold to aim | `aimHold` + `aimHoldKey` | LMB/RMB/MMB/Mouse4/5 and keys |
-| Lead / Track | `aimPredictMs` 0–250, `aimTrack` 0–1.5 | velocity prediction |
+| Lead / Track | `aimPredictMs` 0â€“250, `aimTrack` 0â€“1.5 | velocity prediction |
 | Overlay draw | `overlay` | OS layered window; WDA_EXCLUDEFROMCAPTURE |
 | colours/status | `enemyColor`, `teamColor`, `statusText`, `crosshair`, `aimDrawFov`, `showBox/Hp/Name/Dist/Team`, `hideLockLabel` | |
 
@@ -152,12 +152,12 @@ Projection uses actual game canvas rect, camera matrices, `VP` transform and
 world-space actor positions; aim path calls game's `addLook` (no synthetic input
 injection). Visible check uses world raycast with own collider excluded.
 
-### TURBO — reload / swap
+### TURBO â€” reload / swap
 
 | control | config key | notes |
 |---|---|---|
-| Fast ammo reload | `itemBoostReloadOn`, `itemBoostReload` | percent 0–90, default 40 when saved by UI |
-| Fast weapon swap | `itemBoostSwapOn`, `itemBoostSwap` | percent 0–90 |
+| Fast ammo reload | `itemBoostReloadOn`, `itemBoostReload` | percent 0â€“90, default 40 when saved by UI |
+| Fast weapon swap | `itemBoostSwapOn`, `itemBoostSwap` | percent 0â€“90 |
 
 `Probe.ItemBoostJs` re-applied every 500 ms (weapon object is recreated on
 respawn/swap). It writes only instance-level values: `weapon.itemFx` flags and
@@ -170,8 +170,8 @@ On the TURBO page section `RECOIL / SPREAD`:
 
 | control | config key | notes |
 |---|---|---|
-| No recoil | `noRecoilOn`, `noRecoil` | toggle + level 0–100% reduction |
-| No spread | `noSpreadOn`, `noSpread` | toggle + level 0–100% reduction |
+| No recoil | `noRecoilOn`, `noRecoil` | toggle + level 0â€“100% reduction |
+| No spread | `noSpreadOn`, `noSpread` | toggle + level 0â€“100% reduction |
 
 `Probe.AssistJs(recoilOn, recoilLevel, spreadOn, spreadLevel)` runs every 400 ms
 while enabled and installs/updates non-enumerable instance shadows on the local
@@ -188,9 +188,9 @@ weapon system (`__pbs` state):
 - State is stored in non-enumerable `__pbs` own properties on the weapon/player
   objects, not on `window`.
 
-### Mobile bypass (PC → device=mobile / touch)
+### Mobile bypass (PC â†’ device=mobile / touch)
 
-Toggle on **DISPLAY → MOBILE BYPASS** (`mobileBypass` in config) — the host arms
+Toggle on **DISPLAY â†’ MOBILE BYPASS** (`mobileBypass` in config) â€” the host arms
 or removes the document-start script on the live CDP target and reloads the game
 page automatically (`Page.reload`), so the customer does not restart the app or
 re-enter the license key. Or run with `--mobile` at startup. The script must run
@@ -207,8 +207,8 @@ Implementation (`Probe.MobileSpoofJs`, injected with CDP
   `appVersion`, `platform` = `Linux armv8l`, `maxTouchPoints` = 5, and
   `userAgentData.mobile=true` / `platform=Android` when present.
 - Instance-level `window.matchMedia` wrapper for device queries:
-  `(any-)pointer: fine` → false, `(any-)pointer: coarse` → true,
-  `(any-)hover: hover` → false, `(any-)hover: none` → true; other queries pass
+  `(any-)pointer: fine` â†’ false, `(any-)pointer: coarse` â†’ true,
+  `(any-)hover: hover` â†’ false, `(any-)hover: none` â†’ true; other queries pass
   through to native.
 - Ensures `ontouchstart` exists on `window`.
 - Clears stale session keys `pb.room.pcInput.v2` / `pb.room.pcInput.v1` (and
@@ -219,7 +219,7 @@ Implementation (`Probe.MobileSpoofJs`, injected with CDP
   (`isPhysicalKey`) rejects `keyCode === 229` as IME composition, so physical
   keyboard use no longer triggers device report `9030 reason=key` or flips
   `physicalInput`.
-- HTTP `User-Agent` header is **not** changed (avoids Cloudflare desktop→mobile
+- HTTP `User-Agent` header is **not** changed (avoids Cloudflare desktopâ†’mobile
   header/fingerprint challenge loop); spoof is JS/runtime only.
 
 Why each piece matters (scan of game bundle):
@@ -241,13 +241,13 @@ Why each piece matters (scan of game bundle):
    `.pb-touch-physical` to touch controls; `isPhysicalKey` requires
    `keyCode !== 229` (neutralised by our event override).
 5. `boot` / `matchPage` call `seedTouchInput(lease.touch)` and
-   `seedPhysicalInput(lease.physical)` from the server claim — server-issued
+   `seedPhysicalInput(lease.physical)` from the server claim â€” server-issued
    lease can still influence touch/physical seed state.
 6. Guard: `patchedNatives` checks selected native/prototype functions
    (`EventTarget.prototype.addEventListener`, `WebSocket.send`,
    `performance.now`, rAF, WebGL, `PointerEvent`/`MouseEvent`,
    `Function.prototype.toString`, `Element.prototype.requestPointerLock`);
-   `unknownGlobals` flags new string keys on `window` (≥3);
+   `unknownGlobals` flags new string keys on `window` (â‰¥3);
    `toolTraces` flags specific `__esp*`/`__norecoil` style keys + DOM ids +
    storage keys; `input-synthetic` currently inert (game does not feed the
    untrusted counter). This bypass adds no window globals, no DOM ids, no
@@ -263,16 +263,16 @@ untouched; the script runs only in page memory at document-start.
 
 ## Guard / anti-cheat notes (legacy pipeline)
 
-- **GuardGate** pins the served guard bundle:
-  `ExpectedFile = pb-guard-CUv-jBdl.js`,
-  `ExpectedSha256 = c11a72ce8930f89ab77651c0098704d15b6eddb4f00029311a774966ab1d19bc`.
+- **GuardGate** (Bootstrap/GuardFetchPatcher pipeline only; the legacy `LegacyMain` path shipped in v0.8.10 does not call it) pins the served guard bundle:
+  `ExpectedFile = pb-guard-BcmuzLal.js`,
+  `ExpectedSha256 = b22be3df3262ef337c5f10d740a6aceb4aa3669a43f840d49ffd9707b3efd864`.
   On launch, every served guard response is hashed; mismatch logs, notifies,
   reports via license server `/api/v1/guard-report`, closes the game browser and
   exits the app. Update the pin with `node scripts/pin-guard.mjs` after auditing a
   new guard build.
 - **GuardPatcher** intercepts `*pb-guard-*.js*` at CDP `Fetch` Response stage,
   serves a rewritten JS only for `resourceType=="Script"`:
-  - host-flag const → `!0` so the game publishes `window.__pb` (debug world).
+  - host-flag const â†’ `!0` so the game publishes `window.__pb` (debug world).
   - allowlist regex adds `__pb.*`.
   - strips `debugger;` probe (devtools pause measurement; not in `pb.attest`).
   No function bodies that are in the bundle's `pb.attest` manifest are modified;
@@ -283,8 +283,8 @@ untouched; the script runs only in page memory at document-start.
   path; no page globals or DOM overlay (overlay is an OS layered window,
   `WDA_EXCLUDEFROMCAPTURE`). Aim uses game `addLook`; input uses OS-level
   `SendInput`/game APIs.
-- `recoil-tamper` in the audited guard checks classes `{3,4,10,18}`, ≥12 shots
-  and ≥60% vertical recoil `<0.8°`. Current pinned build has no active sentinel
+- `recoil-tamper` in the audited guard checks classes `{3,4,10,18}`, â‰¥12 shots
+  and â‰¥60% vertical recoil `<0.8Â°`. Current pinned build has no active sentinel
   import wiring the check, but `AssistJs` still leaves `recV`/`onRecoil` natural
   so the feed stays clean if wired later.
 - Logs: `%LOCALAPPDATA%\PBStealth\PBStealth.log`. R8/obfuscar mapping is not
@@ -297,7 +297,7 @@ untouched; the script runs only in page memory at document-start.
 - Server: `https://pb-license-server.l41nzxgen1c3.workers.dev` (loaded from
   config `licenseServer`; can be overridden by `--license-server` in bootstrap).
 - Legacy startup: `LicenseForm` always asks for the license key (key is never
-  persisted to config) → `LicenseClient.Activate(server, key)` → browser picker →
+  persisted to config) â†’ `LicenseClient.Activate(server, key)` â†’ browser picker â†’
   launch. Heartbeat/activate revalidation every 5 minutes; failure locks features.
 - `LicenseClient.MinVersion(server, 4000)` rollout gate: if server reports a
   required version newer than `Program.Version`, shows NoticeForm and blocks play;
@@ -306,7 +306,7 @@ untouched; the script runs only in page memory at document-start.
 - `--allow-trial`, `--license`, `--mint-license`, `--strict-license`,
   `--license-server`, `--key` are bootstrap-pipeline flags (not legacy).
 
-Browser selection: DISPLAY → *Play through* combo lists browsers detected by
+Browser selection: DISPLAY â†’ *Play through* combo lists browsers detected by
 `BrowserLocator` (registry App Paths, known install layouts, DevTools ports);
 Rescan refreshes. The activation picker is the primary chooser on normal launch.
 

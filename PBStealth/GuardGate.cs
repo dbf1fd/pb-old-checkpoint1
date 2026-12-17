@@ -14,8 +14,8 @@ namespace PBStealth;
 /// </summary>
 internal static class GuardGate
 {
-    public const string ExpectedFile = "pb-guard-CUv-jBdl.js";
-    public const string ExpectedSha256 = "c11a72ce8930f89ab77651c0098704d15b6eddb4f00029311a774966ab1d19bc";
+    public const string ExpectedFile = "pb-guard-BcmuzLal.js";
+    public const string ExpectedSha256 = "b22be3df3262ef337c5f10d740a6aceb4aa3669a43f840d49ffd9707b3efd864";
 
     static int _blocked;
 

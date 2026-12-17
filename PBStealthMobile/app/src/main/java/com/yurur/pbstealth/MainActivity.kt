@@ -262,7 +262,7 @@ class MainActivity : Activity() {
                             "diag" -> Log.i("PBS_WV", "page: " + o.optString("msg"))
                             // page.js asks for cfg on every document load; without this a new
                             // match page kept CFG defaults (settings appeared to reset each round)
-                            "ready" -> sendCfg()
+                            "ready", "getcfg" -> sendCfg()
                         }
                     } catch (_: Throwable) {}
                 }

@@ -48,18 +48,34 @@
     noRecoilOn: false, noRecoilLevel: 100,
     noSpreadOn: false, noSpreadLevel: 100
   };
+  let cfgSeen = false, lastCfgLog = "";
   window.addEventListener("message", (e) => {
     if (e.source !== window || !e.data || !e.data.__pb_cfg) return;
     const d = e.data.data || {}; for (const k in CFG) if (k in d) CFG[k] = d[k];
+    cfgSeen = true;
+    const s = "cfg aim=" + CFG.aimOn + " reload=" + CFG.fastReloadOn + "/" + CFG.fastReloadLevel
+      + " swap=" + CFG.fastSwapOn + "/" + CFG.fastSwapLevel
+      + " recoil=" + CFG.noRecoilOn + "/" + CFG.noRecoilLevel
+      + " spread=" + CFG.noSpreadOn + "/" + CFG.noSpreadLevel;
+    if (s !== lastCfgLog) { lastCfgLog = s; sendDiag(s); }
   });
-  // Ask the app for the current config on every match document load. Before this,
-  // cfg was only pushed once per app session, so every new match/page load fell back
-  // to the CFG defaults (looked like settings resetting every round).
+  // Ask the app for the current config on every match document load; retry until it arrives.
   try { window.postMessage({ __pb: 1, type: "ready" }, "*"); } catch (_) {}
+  let readyTries = 0;
+  const readyTimer = setInterval(() => {
+    if (cfgSeen || readyTries >= 12) {
+      if (!cfgSeen && readyTries >= 12) sendDiag("cfg timeout (no cfg after 12 ready)");
+      clearInterval(readyTimer); return;
+    }
+    readyTries++;
+    try { window.postMessage({ __pb: 1, type: "ready" }, "*"); } catch (_) {}
+  }, 600);
 
   // 2. one-shot prototype hook on pb.attest to capture live instances, then self-restore
   let zmInst = null, jbInst = null, zmHooked = false, jbHooked = false;
   let wsInst = null, wsHooked = false;
+  let gameInst = null, gameHooked = false;
+  let wrapInst = null, wrapHooked = false;
   const assist = { ws: null, st: null, jb: null };
   const clampPct = (v) => { const n = Number(v); return isFinite(n) ? Math.max(0, Math.min(100, n)) : 0; };
   const recoilKeep = () => CFG.noRecoilOn ? 1 - clampPct(CFG.noRecoilLevel) / 100 : 1;
@@ -76,6 +92,23 @@
     }
     if (typeof o.xhTarget === "number" && o.xhTarget > 0) o.xhTarget *= k;
   }
+  function refreshWeapons() {
+    try {
+      // PC uses pb.pbWeapons() on the main game object; on mobile the main game
+      // class is not in pb.attest, but its weapons wrapper (Ys, attested) holds
+      // the live J1 controller in .ws and is updated every frame.
+      let w = null;
+      try { if (wrapInst && wrapInst.ws) w = wrapInst.ws; } catch (_) {}
+      if (!w) { const g = gameInst; w = g && typeof g.pbWeapons === "function" ? g.pbWeapons() : null; }
+      if (w && w !== wsInst) {
+        wsInst = w; wsTimeSeen = -1; wsSeenAt = performance.now();
+        sendDiag("assist pbWeapons live ws keys=" + Object.keys(w).slice(0, 6).join(","));
+        installAssist();
+        sendDiag("assist installed via pbWeapons");
+      }
+    } catch (e) { sendDiag("refreshWeapons err:" + e); }
+  }
+
   function installAssist() {
     if (!wsInst) return;
     if (assist.ws !== wsInst) {
@@ -152,10 +185,13 @@
   }
   const boneCache = new WeakMap(), rootUpdateTimes = new WeakMap();
   const BONE_NAMES = ["Head","Spine3","Pelvis","Neck","Spine2","L_UpperArm","L_Forearm","L_Hand","R_UpperArm","R_Forearm","R_Hand","L_Thigh","L_Calf","L_Foot","R_Thigh","R_Calf","R_Foot"];
-  let wsTimeSeen = -1, wsSeenAt = 0;
+  let wsTimeSeen = -1, wsSeenAt = 0, hookLogged = false;
   function tryHookProtos() {
     try {
-      if (zmHooked && jbHooked && wsHooked) return true;
+      if (zmHooked && jbHooked && (wrapHooked || wsHooked || gameHooked)) {
+        if (!hookLogged) { hookLogged = true; sendDiag("hooks ready zm=" + zmHooked + " jb=" + jbHooked + " wrap=" + wrapHooked + " ws=" + wsHooked + " game=" + gameHooked); }
+        return true;
+      }
       const attest = window[Symbol.for("pb.attest")];
       if (!attest || typeof attest.entries !== "function") return false;
       for (const [k, mod] of attest.entries()) {
@@ -171,20 +207,39 @@
             jbHooked = true; const oc = p.updateCamera;
             p.updateCamera = function () { jbInst = this; p.updateCamera = oc; return oc.apply(this, arguments); };
           }
+          // Ys (real weapons wrapper, holds .ws = live J1) vs Z1 (offline adapter):
+          // both have onFire/onHit/update; Ys also implements setBaseFov/cameraShake/dispose.
+          if (!wrapHooked && typeof p.onFire === "function" && typeof p.onHit === "function" && typeof p.update === "function" &&
+              typeof p.setBaseFov === "function" && typeof p.cameraShake === "function" && typeof p.dispose === "function") {
+            wrapHooked = true; const owr = p.update;
+            p.update = function () {
+              wrapInst = this; p.update = owr;
+              try { sendDiag("assist wrap captured ws=" + !!(this && this.ws)); refreshWeapons(); } catch (e) { sendDiag("wrap err:" + e); }
+              return owr.apply(this, arguments);
+            };
+          }
+          if (!gameHooked && typeof p.pbWeapons === "function" && typeof p.update === "function") {
+            gameHooked = true; const og = p.update;
+            p.update = function () { gameInst = this; p.update = og; try { refreshWeapons(); } catch (_) {} return og.apply(this, arguments); };
+          }
           if (!wsHooked && typeof p.aimRay === "function" && typeof p.syncCamera === "function" && typeof p.kick === "function") {
             const cap = typeof p.update === "function" ? "update" : "syncCamera";
             wsHooked = true; const ow = p[cap];
             p[cap] = function () {
               wsInst = this; p[cap] = ow; wsTimeSeen = -1; wsSeenAt = performance.now();
-              try { installAssist(); } catch (_) {}
-              try { sendDiag("assist ws captured reload=" + CFG.fastReloadOn + "/" + CFG.fastReloadLevel + " swap=" + CFG.fastSwapOn + "/" + CFG.fastSwapLevel + " recoil=" + CFG.noRecoilOn + "/" + CFG.noRecoilLevel + " spread=" + CFG.noSpreadOn + "/" + CFG.noSpreadLevel); } catch (_) {}
+              try {
+                sendDiag("assist ws captured reload=" + CFG.fastReloadOn + "/" + CFG.fastReloadLevel + " swap=" + CFG.fastSwapOn + "/" + CFG.fastSwapLevel + " recoil=" + CFG.noRecoilOn + "/" + CFG.noRecoilLevel + " spread=" + CFG.noSpreadOn + "/" + CFG.noSpreadLevel);
+                installAssist();
+                sendDiag("assist installed ws");
+              } catch (e) { sendDiag("assist install err:" + e); }
               return ow.apply(this, arguments);
             };
           }
         }
       }
-      return zmHooked && jbHooked && wsHooked;
-    } catch (_) { return false; }
+      if (zmHooked && jbHooked && (wrapHooked || wsHooked || gameHooked) && !hookLogged) { hookLogged = true; sendDiag("hooks ready zm=" + zmHooked + " jb=" + jbHooked + " wrap=" + wrapHooked + " ws=" + wsHooked + " game=" + gameHooked); }
+      return zmHooked && jbHooked && (wrapHooked || wsHooked || gameHooked);
+    } catch (e) { sendDiag("hooks err:" + e); return false; }
   }
   /* Each match constructs a new weapon controller (J1), so the one-shot capture
      hook must be re-armed when the captured instance's update time stops advancing.
@@ -192,11 +247,12 @@
   const protoTimer = setInterval(() => {
     try {
       const inMatch = String(window.location.search || "").includes("page=match");
-      if (inMatch && zmHooked && jbHooked && wsHooked) {
+      if (inMatch && zmHooked && jbHooked && (wrapHooked || wsHooked || gameHooked)) {
         if (wsInst) {
           if (wsInst.time !== wsTimeSeen) { wsTimeSeen = wsInst.time; wsSeenAt = performance.now(); }
           else if (performance.now() - wsSeenAt > 1500) {
             wsHooked = false; wsInst = null; assist.ws = null; assist.st = null;
+            gameHooked = false; gameInst = null; wrapHooked = false; wrapInst = null; sendDiag("ws stale rearm");
           }
         }
       }
@@ -327,7 +383,7 @@
       const R = ph && ph.R;
       sendDiag("handles world=" + !!ph + " Ray=" + (R && typeof R.Ray === "function") + " notGlass=" + !!(ph && ph.notGlass) + " selfCollider=" + !!(ph && ph.collider) + (ph && ph.collider ? " handle=" + ph.collider.handle : ""));
       const cam = jbInst && jbInst.camera;
-      sendDiag("cam pos=" + (cam && cam.position ? cam.position.x.toFixed(2) + "," + cam.position.y.toFixed(2) + "," + cam.position.z.toFixed(2) : "none") + " mwe=" + !!(cam && cam.matrixWorld && cam.matrixWorld.elements) + " rayMode=" + _rayMode);
+      sendDiag("cam pos=" + (cam && cam.position ? cam.position.x.toFixed(2) + "," + cam.position.y.toFixed(2) + "," + cam.position.z.toFixed(2) : "none") + " mwe=" + !!(cam && cam.matrixWorld && cam.matrixWorld.elements));
       if (firstEnemy) sendDiag("enemy keys=[" + Object.keys(firstEnemy).join(",") + "] occluded=" + firstEnemy.occluded + " root=" + !!(firstEnemy.root && firstEnemy.root.position) + " visual.root=" + !!(firstEnemy.visual && firstEnemy.visual.root && firstEnemy.visual.root.position) + " pos=" + !!(firstEnemy.pos));
     } catch (err) { sendDiag("dumpShape fail:" + err); }
   }
@@ -361,6 +417,7 @@
 
   const te = new TextEncoder(), hexCache = new Map();
   let lastSend = 0, cachedZm = null, cachedTeam = -1, aimDumped = false, lastAim = 0, visDumped = false, fovRef = 0;
+  let tickErrLogged = false;
   function tick() {
     // leaving the match (SPA nav to lobby/room) keeps this loop alive — clear so ESP stops
     if (!String(window.location.search || "").includes("page=match")) {
@@ -370,7 +427,7 @@
     if (!zmInst || !jbInst) { setTimeout(tick, 250); return; }
     requestAnimationFrame(tick);
     try {
-      try { installAssist(); } catch (_) {}
+      try { refreshWeapons(); installAssist(); } catch (e) { if (!tickErrLogged) { tickErrLogged = true; sendDiag("assist tick err:" + e); } }
       const now = performance.now();
       // ESP frame at display rate capped ~60 Hz (16 ms); aim runs every rAF.
       const sendDue = now - lastSend >= 16;
