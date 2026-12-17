@@ -5,8 +5,6 @@ import MachO
 
 // Local iOS tamper / environment check (release builds only; DEBUG + simulator skip).
 enum Integrity {
-    private static var antiDebugArmed = false
-
     private static let JB_PATHS = [
         "/Applications/Cydia.app", "/Applications/Sileo.app", "/Applications/Zebra.app",
         "/Library/MobileSubstrate/MobileSubstrate.dylib", "/bin/bash", "/usr/sbin/sshd",
@@ -23,12 +21,6 @@ enum Integrity {
         "frida", "gadget", "substrate", "substitute", "cydia", "ellekit",
         "tweakinject", "libhooker", "palera1n", "dopamine", "xina", "taurine",
     ]
-
-    private static func armAntiDebug() {
-        if antiDebugArmed { return }
-        antiDebugArmed = true
-        _ = ptrace(PT_DENY_ATTACH, 0, nil, nil)
-    }
 
     private static func jbPaths() -> Bool {
         for p in JB_PATHS where FileManager.default.fileExists(atPath: p) { return true }
@@ -100,7 +92,6 @@ enum Integrity {
         #if targetEnvironment(simulator)
         return true
         #else
-        armAntiDebug()
         if debuggerAttached() { return false }
         if envHooks() { return false }
         if fridaImages() { return false }
