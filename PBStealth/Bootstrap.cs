@@ -187,6 +187,14 @@ internal static class Bootstrap
             catch (Exception e) { Program.Log("browser.close: " + e.Message); }
         };
 
+        GuardPolicy.Initialize(Program.Log);
+        GuardPolicy.StartAutoRefresh(Program.Log);
+        if (GuardPolicy.Outdated(out string policyMin))
+        {
+            Program.Log("guard policy: BLOCKED app " + Program.Version + " requires " + policyMin);
+            return 7;
+        }
+
         var store = new FrameStore();
         var overlay = new NativeOverlay();
         bool overlayReady = false;
@@ -243,6 +251,8 @@ internal static class Bootstrap
         double carryX = 0, carryY = 0;
         bool lastAimOn = BuiltinEsp.AimOn;
         bool lastKeyAim = false, lastKeyOverlay = false, lastKeyPanic = false, lastKeyQuit = false, lastKeySettings = false, lastKeyFov = false;
+        bool wasPlaying = false;
+        long lastGuardMon = 0;
 
         Program.OverlayVisible = true;
         Program.OverlaySink = on => { if (overlayReady) overlay.Show(on); };
@@ -319,6 +329,20 @@ internal static class Bootstrap
 
             if (store.Get(out FrameData frame, out long seq))
             {
+                if (now - lastGuardMon >= 1000)
+                {
+                    lastGuardMon = now;
+                    GuardGate.MonitorLoaded(frame.Ok, Program.Log);
+                }
+                if (GuardGate.IsBlocked)
+                {
+                    try { Program.LockFeatures(); } catch { }
+                    Thread.Sleep(100);
+                    continue;
+                }
+                if (frame.Ok && !wasPlaying) _ = GuardPolicy.RefreshAsync(Program.Log, 2000);
+                wasPlaying = frame.Ok;
+
                 if (overlayReady && BrowserLocator.FindGameViewport(frame.W, frame.H, frame.Dpr, out int ox0, out int oy0, out double scale0))
                 {
                     lastScale = scale0;

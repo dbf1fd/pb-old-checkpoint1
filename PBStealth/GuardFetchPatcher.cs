@@ -81,6 +81,11 @@ internal sealed class GuardFetchPatcher
             /* every launch: is this still the guard build we audited? */
             if (!GuardGate.Matches(fileName, body))
             {
+                _log($"guard gate: {fileName} not in active pin {GuardGate.ActiveFile} - refreshing policy");
+                GuardPolicy.RefreshSync(_log, 2500);
+            }
+            if (!GuardGate.Matches(fileName, body))
+            {
                 GuardGate.Block(fileName, GuardGate.Sha256(body), _log);
                 Fulfill(reqId, BlockStub);
                 return;

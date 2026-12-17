@@ -163,9 +163,16 @@ internal static class UpdateService
 
     static bool Verify(string version, string file, string sha, string url, string sigB64)
     {
+        string payload = "pbstealth-update-v1\n" + version + "\n" + file + "\n" + sha.ToLowerInvariant() + "\n" + url;
+        return VerifySignedPayload(payload, sigB64);
+    }
+
+    /// <summary>Verify any canonical UTF-8 payload with the embedded update/guard-policy key.</summary>
+    internal static bool VerifySignedPayload(string payload, string sigB64)
+    {
         try
         {
-            string payload = "pbstealth-update-v1\n" + version + "\n" + file + "\n" + sha.ToLowerInvariant() + "\n" + url;
+            if (string.IsNullOrWhiteSpace(payload) || string.IsNullOrWhiteSpace(sigB64)) return false;
             using var ecdsa = ECDsa.Create();
             ecdsa.ImportSubjectPublicKeyInfo(Convert.FromBase64String(PublicKeyB64), out _);
             return ecdsa.VerifyData(Encoding.UTF8.GetBytes(payload), Convert.FromBase64String(sigB64),
@@ -173,7 +180,7 @@ internal static class UpdateService
         }
         catch (Exception e)
         {
-            Program.Log("update: verify error (" + e.Message + ")");
+            Program.Log("signature verify error (" + e.Message + ")");
             return false;
         }
     }

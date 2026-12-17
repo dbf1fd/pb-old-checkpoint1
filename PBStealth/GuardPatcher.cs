@@ -79,7 +79,12 @@ public sealed class GuardPatcher
             string sha = GuardGate.Sha256(body);
             if (!GuardGate.Matches(fileName, body))
             {
-                _log($"guard gate: mismatch {fileName} sha={sha[..12]} len={body.Length} expected={GuardGate.ExpectedSha256[..12]}");
+                _log($"guard gate: {fileName} sha={sha[..12]} not in active pin {GuardGate.ActiveFile} {GuardGate.ActiveSha256[..12]} - refreshing policy");
+                await GuardPolicy.RefreshAsync(_log, 2500).ConfigureAwait(false);
+            }
+            if (!GuardGate.Matches(fileName, body))
+            {
+                _log($"guard gate: mismatch {fileName} sha={sha[..12]} len={body.Length} expected={GuardGate.ActiveFile} {GuardGate.ActiveSha256[..12]}");
                 GuardGate.Block(fileName, sha, _log);
                 await FulfillAsync(reqId, "throw new Error('pb-guard: blocked by client gate');").ConfigureAwait(false);
                 return;

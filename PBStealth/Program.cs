@@ -40,7 +40,7 @@ public static class Program
     static long _trigNextTap;
 
     public static string Status { get; private set; } = "starting";
-    public const string Version = "0.8.18";
+    public const string Version = "0.8.19";
     public static string ProfileDir { get; private set; } = "";
     public static string LogPath => _logPath;
     /// <summary>Evaluate a JS snippet in the game page (read-only callers only). Null until CDP attaches.</summary>
@@ -891,6 +891,22 @@ public static class Program
             return;
         }
 
+        /* signed hot-pin policy: minor guard rebuilds do not need a new exe.
+           Network failure falls back to cache / built-in pin and never locks play. */
+        GuardPolicy.Initialize(Log);
+        GuardPolicy.StartAutoRefresh(Log);
+        if (GuardPolicy.Outdated(out string policyMin))
+        {
+            Log("guard policy: BLOCKED app " + Version + " requires " + policyMin);
+            using var policyNotice = new NoticeForm(
+                I18n.L("ต้องอัปเดตโปรแกรมก่อนเข้าเล่น", "Please update before playing"),
+                I18n.L($"นโยบาย guard ล่าสุดต้องใช้เวอร์ชัน {policyMin} ขึ้นไป\nกรุณาอัปเดตโปรแกรมแล้วเข้าใหม่",
+                       $"The latest guard policy requires app {policyMin} or newer.\nPlease update and relaunch."),
+                $"{I18n.BrandVersion} → {policyMin}");
+            policyNotice.ShowDialog();
+            return;
+        }
+
         string url = "https://shootingpoint.xyz/";
         _gameUrl = url;
         int port = 9222;
@@ -1056,6 +1072,8 @@ public static class Program
         });
 
         bool inited = false;
+        bool wasPlaying = false;
+        long lastGuardMon = 0;
         while (!_cts.IsCancellationRequested)
         {
             RevalidateIfDue();
@@ -1074,6 +1092,22 @@ public static class Program
             Status = snap.Ok
                 ? $"state ok · actors {snap.Actors.Count} · view {snap.W}x{snap.H} @{snap.Dpr:0.##}"
                 : "waiting: " + (snap.Why ?? "no state");
+
+            bool playing = snap.Ok && snap.Me != null;
+            if (playing && !wasPlaying)
+                _ = GuardPolicy.RefreshAsync(Log, 2000);
+            if (Environment.TickCount64 - lastGuardMon >= 1000)
+            {
+                lastGuardMon = Environment.TickCount64;
+                GuardGate.MonitorLoaded(playing, Log);
+            }
+            wasPlaying = playing;
+            if (GuardGate.IsBlocked)
+            {
+                try { LockFeatures(); } catch { }
+                Thread.Sleep(150);
+                continue;
+            }
 
             if (snap.Ok && WindowMap.Resolve(snap.W, snap.H, out var wx, out var wy, out var wsx, out var wsy))
             {

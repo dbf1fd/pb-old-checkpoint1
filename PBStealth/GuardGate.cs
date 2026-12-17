@@ -4,13 +4,10 @@ using System.Text;
 namespace PBStealth;
 
 /// <summary>
-/// Compile-time pin of the guard bundle we have audited. Every launch compares
-/// the served bundle against it: a mismatch means the anti-cheat changed and our
-/// patch assumptions may no longer hold, so play is refused until a new build
-/// ships with a fresh pin.
-///
-/// Update with: node scripts/pin-guard.mjs  (fetches through CDP and rewrites
-/// the two constants below).
+/// Built-in guard pin (fallback) + signed hot-pin policy. Every launch / guard
+/// request compares the served bundle against the active pin: a mismatch means
+/// the anti-cheat changed and our patch assumptions may no longer hold, so play
+/// is refused until a new build or a signed policy is approved.
 /// </summary>
 internal static class GuardGate
 {
@@ -18,11 +15,18 @@ internal static class GuardGate
     public const string ExpectedSha256 = "8123d743ed5a9f0dbadddb68976ef019f51c03e6829e4d086bd329e7e14a0db6";
 
     static int _blocked;
+    static volatile string _loadedFile = "";
+    static volatile string _loadedSha = "";
+
+    public static string ActiveFile => GuardPolicy.Active?.File ?? ExpectedFile;
+    public static string ActiveSha256 => GuardPolicy.Active?.Sha256 ?? ExpectedSha256;
+    public static string LoadedFile => _loadedFile;
+    public static string LoadedSha => _loadedSha;
 
     /// <summary>Customer-visible one-liner drawn by the overlay status text.</summary>
     public static string Status = "";
 
-    /// <summary>Set once the served bundle matched the pin; ScanForm waits on it.</summary>
+    /// <summary>Set once the served bundle matched the active pin; ScanForm waits on it.</summary>
     public static volatile bool Passed;
     public static bool IsBlocked => Volatile.Read(ref _blocked) == 1;
 
@@ -30,24 +34,53 @@ internal static class GuardGate
         Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(body))).ToLowerInvariant();
 
     public static bool Matches(string fileName, string body) =>
-        string.Equals(fileName, ExpectedFile, StringComparison.OrdinalIgnoreCase)
-        && string.Equals(Sha256(body), ExpectedSha256, StringComparison.OrdinalIgnoreCase);
+        string.Equals(fileName, ActiveFile, StringComparison.OrdinalIgnoreCase)
+        && string.Equals(Sha256(body), ActiveSha256, StringComparison.OrdinalIgnoreCase);
 
     public static void MarkChecking() =>
         Status = I18n.L("กำลังตรวจสอบ guard…", "checking guard…");
 
     public static void MarkOk(string fileName, string sha)
     {
+        _loadedFile = fileName;
+        _loadedSha = sha;
         Status = I18n.L("guard ผ่าน · ", "guard ok · ") + fileName.Replace(".js", "") + " · " + sha[..8];
         Passed = true;
     }
 
-    /// <summary>Refuse play: notify the maintainer, tell the user, close the browser.</summary>
+    /// <summary>
+    /// Called on each game tick while the page is alive. If the active policy
+    /// moved to a new guard while the loaded page still runs an older guard and
+    /// the user is in play, notify and stop immediately.
+    /// </summary>
+    public static void MonitorLoaded(bool playing, Action<string> log)
+    {
+        if (IsBlocked) return;
+        if (GuardPolicy.Outdated(out string required))
+        {
+            log("guard monitor: policy requires app " + required + " (current " + Program.Version + ")");
+            Block("pb-guard (policy min_app)", _loadedSha, log);
+            return;
+        }
+        if (!Passed) return;
+        var p = GuardPolicy.Active;
+        if (p == null) return;
+        bool mismatch = !string.Equals(_loadedFile, p.File, StringComparison.OrdinalIgnoreCase)
+                        || !string.Equals(_loadedSha, p.Sha256, StringComparison.OrdinalIgnoreCase);
+        if (mismatch && playing)
+        {
+            log($"guard monitor: loaded {_loadedFile} ({Short(_loadedSha)}) != policy {p.File} ({Short(p.Sha256)}) - stopping play");
+            Block(_loadedFile, _loadedSha, log);
+        }
+    }
+
+    /// <summary>Refuse play: notify the maintainer, tell the user, stop features, close browser.</summary>
     public static void Block(string fileName, string actual, Action<string> log)
     {
         if (Interlocked.Exchange(ref _blocked, 1) == 1) return;
 
-        log($"guard gate: BLOCKED {fileName} sha={Short(actual)} expected={Short(ExpectedSha256)}");
+        try { Program.LockFeatures(); } catch { }
+        log($"guard gate: BLOCKED {fileName} sha={Short(actual)} expected={ActiveFile} {Short(ActiveSha256)}");
         Status = I18n.L("guard เปลี่ยน — หยุดชั่วคราว", "guard changed — paused");
         Task.Run(() => Report(fileName, actual, log));
 
@@ -60,7 +93,7 @@ internal static class GuardGate
                            "The game's anti-cheat (guard) was updated"),
                     I18n.L("ระบบหยุดให้บริการชั่วคราวเพื่อตรวจความปลอดภัย\nกรุณาอย่าเพิ่งเล่น และรอประกาศอัปเดตจากแอดมิน",
                            "Play is paused until we verify the new build.\nPlease do not play yet — wait for an admin update."),
-                    $"{fileName}\nsha256 {Short(actual)}…");
+                    $"{fileName}\nsha256 {Short(actual)}…\nexpected {ActiveFile} {Short(ActiveSha256)}…");
                 notice.ShowDialog();
             }
             catch (Exception e) { log("notice: " + e.Message); }
