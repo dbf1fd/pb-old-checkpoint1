@@ -9,12 +9,25 @@ top-left guard status badge + panel toggle, AES-encrypted webview asset.
 We only run our own WKWebView host + runtime page scripts; **game files are
 never modified**.
 
+## Current build
+
+- Artifact: `dist/PBStealthIOS-unsigned.ipa` (build output, gitignored)
+- Latest verified build: commit `63e3814`, Codemagic build #4, 203,842 bytes
+  - SHA256: `EB8A016861C64B38E48ABFA45DECBB3ECD4A4D7915A610F4C3F148041EB9D7B3`
+  - Note: `obfuscate.mjs` randomizes its string-array transform every run, so
+    `webview.bin` and the IPA bytes change on each build even with the same
+    source; `sync-webview.mjs` repins `PBWebviewSHA256` automatically.
+- Verified on device: iPhone `YoruDekD` iOS 27.2.1 via Sideloadly + free Apple
+  ID: app launches (UIScene lifecycle), passes Cloudflare Turnstile, loads the
+  game. In-game feature checks (ESP/aim/TURBO/guard badge) are still manual.
+
 ## Files
 
 | Path | Role |
 |---|---|
-| `Sources/AppDelegate.swift` | window lifecycle, landscape lock, idle timer off, playback audio session |
-| `Sources/GameViewController.swift` | key screen, WKWebView setup, document-start script injection (bridge shim + decrypted webview.bin), guard badge/gate/block screen, cfg push, gear/panel/scrim, nav allowlist, JS dialogs, hardware-key hold capture |
+| `Sources/AppDelegate.swift` | audio session (playback), idle timer off, landscape lock, UIScene configuration |
+| `Sources/SceneDelegate.swift` | UIScene lifecycle — creates the `UIWindow` + `GameViewController` (required by Xcode 26+/iOS 26 SDK or the app crashes at launch) |
+| `Sources/GameViewController.swift` | key screen, WKWebView setup, document-start script injection (bridge shim + decrypted webview.bin), guard badge/gate/block screen, cfg push, gear/panel/scrim, nav allowlist, JS dialogs, hardware-key hold capture, Safari-like UA |
 | `Sources/EspOverlayView.swift` | Swift port of `EspOverlay.kt` — frame parse on a background queue (view-projection + culling + outlier filter) and CoreGraphics ESP draw |
 | `Sources/PanelView.swift` | settings panel (ESP / Appearance / Aim / TURBO / License+Language), same pref keys as Android |
 | `Sources/ColorPickerVC.swift` | RGB picker |
@@ -23,10 +36,12 @@ never modified**.
 | `Sources/WebviewCrypto.swift` | AES-256-CBC decrypt (CommonCrypto) with the same KEY/IV as Android |
 | `Sources/Prefs.swift`, `I18n.swift` | UserDefaults helpers, th/en strings |
 | `Resources/webview.bin` | obfuscated + encrypted JS produced by `PBStealthMobile/scripts/obfuscate.mjs` |
-| `Info.plist` | bundle plist, `PBWebviewSHA256` pinned asset hash |
+| `Info.plist` | bundle plist, `UIApplicationSceneManifest`, `PBWebviewSHA256` pinned asset hash, landscape only |
 | `project.yml` | XcodeGen spec |
 | `scripts/sync-webview.mjs` | copies `webview.bin` from the mobile project and repins the hash in `Info.plist` |
 | `scripts/build.sh` | macOS build/archive/export (`development`, `ad-hoc`, `enterprise`, `unsigned`) |
+| `scripts/ExportOptions-*.plist` | xcodebuild export templates |
+| `../codemagic.yaml` (repo root) | Codemagic workflow `iOS unsigned IPA` (mac_mini_m2) |
 
 ## Architecture vs Android
 
@@ -49,42 +64,95 @@ never modified**.
   Panel > Appearance > "Show guard status" (pref `showGuard`).
 - **Asset integrity**: `PBWebviewSHA256` in Info.plist must match the embedded
   `webview.bin` or the app shows "Integrity check failed".
+- **UIScene lifecycle**: `UIApplicationSceneManifest` + `SceneDelegate` must
+  stay — building with the iOS 26+ SDK without it crashes at launch.
+- **Navigation policy**: `decidePolicyFor` only filters **main-frame**
+  navigations (shootingpoint.xyz, discord.com, discordapp.com + `about:`);
+  subframe/iframe navigations are always allowed so Cloudflare Turnstile
+  (`challenges.cloudflare.com`) and OAuth widgets work. Android's
+  `shouldOverrideUrlLoading` only sees main frames, so this matches it.
+- **User agent**: `wv.customUserAgent` mimics mobile Safari
+  (`Version/<ios>.0 ... Safari/604.1`) — Cloudflare Turnstile rejects the bare
+  WKWebView UA (no Safari token).
+- **Gear button**: separate `UITapGestureRecognizer` (open/close panel) and
+  `UIPanGestureRecognizer` (drag anywhere).
 
-## Build (macOS required)
+## Known crash/fix history (iOS 27.2.1 test)
+
+1. `WebviewCrypto.decrypt` — Swift exclusivity violation on `out`
+   (`overlapping accesses to 'out'`) → copy capacity to a local before
+   `withUnsafeMutableBytes` (commit `a96c267`).
+2. App opened then closed immediately → missing UIScene lifecycle → added
+   `SceneDelegate` + `UIApplicationSceneManifest` (commit `16eceb7`).
+3. Cloudflare Turnstile looped after ticking the box → iframe navigations were
+   being blocked by the host allowlist + bare WKWebView UA → allow subframes,
+   Safari UA, separate gear tap recognizer (commit `63e3814`).
+
+## Build on macOS (Xcode)
 
 Prereqs: macOS + Xcode (15+), `brew install xcodegen`, Node 18+, an Apple
 Developer account for on-device signing.
 
 ```bash
 cd PBStealthIOS
-
-# dev build (needs a connected iPhone + team set in Xcode)
-TEAM_ID=ABCDE12345 ./scripts/build.sh development
-
-# ad-hoc IPA (register customer device UDIDs in the portal, 100 devices/year)
-TEAM_ID=ABCDE12345 ./scripts/build.sh ad-hoc
-
-# enterprise IPA (Apple Developer Enterprise Program)
-TEAM_ID=ABCDE12345 ./scripts/build.sh enterprise
-
-# unsigned IPA (TrollStore, or let AltStore/SideStore re-sign with the user's Apple ID)
-./scripts/build.sh unsigned
+TEAM_ID=ABCDE12345 ./scripts/build.sh development   # dev build
+TEAM_ID=ABCDE12345 ./scripts/build.sh ad-hoc       # registered devices
+TEAM_ID=ABCDE12345 ./scripts/build.sh enterprise   # enterprise cert
+./scripts/build.sh unsigned                        # unsigned IPA (TrollStore / Sideloadly / AltStore)
 ```
 
 `build.sh` runs `PBStealthMobile/scripts/obfuscate.mjs` (regenerates
-`webview.bin` from `js_src`), then `scripts/sync-webview.mjs` (copies asset +
-repins hash in Info.plist), `xcodegen generate`, and `xcodebuild` archive/export.
+`webview.bin` from `js_src`), `scripts/sync-webview.mjs` (copies asset +
+repins hash in Info.plist), `xcodegen generate`, then `xcodebuild`
+archive/export.
 
-Script-only rebuild (no JS change):
+## Build without a Mac
 
-```bash
-node scripts/sync-webview.mjs
-```
+### Codemagic (working route — used for the current IPA)
+
+- Repo mirror: https://gitlab.com/yorur-group/pb-old-checkpoint1 (private),
+  branch `webview-ab` (GitHub repo `rlrclt/PB-old-checkpoint1` is still pushed
+  too; GitLab is only the CI mirror because GitHub Actions is blocked — see
+  below).
+- Codemagic app: https://codemagic.io/app/6b2371e7ae8f3f265e7cbb7f, workflow
+  **iOS unsigned IPA** from `codemagic.yaml` at repo root, runs on Mac mini M2.
+- Push changes to both remotes, then Codemagic → **Start new build** → wait
+  ~1.5–2 min → artifact `PBStealthIOS-unsigned.ipa` → download.
+- Free tier: 250 macOS M2 minutes/month (~1m35s per build).
+- Pull the artifact from the build page or via the Codemagic web API
+  (`/api/v3/teams/<team>/builds?app_id=<app>` → `artifacts[].short_lived_download_url`).
+
+### GitHub Actions (configured, currently blocked by account flag)
+
+`.github/workflows/ios.yml` builds the same unsigned IPA on `macos-15` when
+pushed to `PBStealthIOS/`, `PBStealthMobile/js_src/` or the workflow file,
+and via manual dispatch. GitHub currently rejects it for this account:
+`Actions has been disabled for this user` (HTTP 422) because the account is
+flagged. Support ticket **#5164448** was filed via GitHub Support (SMS
+verified, email `l41nzxgen1c3@gmail.com`). Once unflagged the workflow will run
+unchanged.
+
+## Install on iPhone from Windows (Sideloadly)
+
+1. Drivers: the Apple Devices app from Microsoft Store (MSIX) or desktop iTunes
+   provides `usbmuxd` on port 27015; on first launch Apple Devices asks to
+   accept its license agreement.
+2. Sideloadly: https://sideloadly.io — `Sideloadly.exe` v0.80 installed to
+   `%LOCALAPPDATA%\Sideloadly\sideloadly.exe` (winget manifest 0.60.0 has a
+   stale hash; the installer is unsigned NSIS; run with `/S` if silent).
+   Pass the IPA path as argument to preload it.
+3. Connect iPhone by USB, unlock, **Trust This Computer**.
+4. Sideloadly: device = `<name> (iOS) <udid> @USB`, enter Apple ID + password,
+   Start, enter the 6-digit 2FA code.
+5. Free Apple ID signing expires after 7 days — re-run Sideloadly (or use
+   AltStore/SideStore rotation / paid Apple Developer Program for 1 year).
+   TrollStore installs the unsigned IPA permanently on supported iOS versions.
 
 ## Distribution notes
 
 | Route | Works for | Caveat |
 |---|---|---|
+| Sideloadly + free Apple ID | any iPhone (USB) | 7-day cert, re-sign weekly |
 | `development` / `ad-hoc` | registered devices (UDID) | UDID must be added to the portal; profile expires yearly |
 | `enterprise` | any device via link | certificate can be revoked by Apple at any time |
 | `unsigned` + TrollStore | iOS versions supported by TrollStore | permanent install, no revoke, user needs TrollStore |
@@ -92,33 +160,6 @@ node scripts/sync-webview.mjs
 
 App Store is not a distribution route for this tool. TestFlight is possible for
 internal builds only (90-day expiry).
-
-## Build without a Mac (GitHub Actions)
-
-`.github/workflows/ios.yml` builds the app on GitHub's macOS runner:
-
-1. Push to the repo, open **Actions -> "iOS unsigned IPA" -> Run workflow**.
-2. The job installs node/xcodegen, regenerates `webview.bin` + pin, runs
-   `xcodegen generate`, `xcodebuild` (unsigned), packages the IPA and uploads
-   artifact **`PBStealthIOS-unsigned-ipa`**.
-3. Download the artifact IPA and install via TrollStore, or re-sign with
-   AltStore/SideStore using your own Apple ID.
-
-Cost: private repos get 2,000 Actions minutes/month but macOS runners bill at a
-10x multiplier (~200 real macOS minutes/month, one build is ~2-4 min); public
-repos are effectively free. Alternatives: Codemagic (free 250-500 macOS M2
-minutes/month) or Xcode Cloud (25 compute hours/month, needs the $99 Apple
-Developer Program).
-
-If GitHub Actions is unavailable (account-level "Actions disabled"), use the
-included `codemagic.yaml`: sign in at codemagic.io with GitHub, add this repo,
-run the **iOS unsigned IPA** workflow, download the artifact. Free tier gives
-~250 macOS M2 minutes/month.
-
-For a signed `ad-hoc` / `development` IPA from CI you need an Apple Developer
-account: add the `.p12` certificate, provisioning profile and team ID as repo
-secrets and swap the unsigned `xcodebuild` step for `./scripts/build.sh ad-hoc`
-with a keychain setup step.
 
 ## Security / anti-crack
 
@@ -141,5 +182,5 @@ with a keychain setup step.
 - No intent URL handling (Android `onNewIntent`): app always opens the lobby.
 - iOS hwid = SHA-256(identifierForVendor); a key already bound to an Android
   hwid will be rejected with `hwid_mismatch` until re-issued by the server.
-- iOS build cannot be compiled or tested on Windows — the Swift sources were
-  written by porting the Kotlin app and have not been compiled yet.
+- The Safari-like UA is fixed to iPhone form factor; iPad runs the phone UA /
+  landscape layout.

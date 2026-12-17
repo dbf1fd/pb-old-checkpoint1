@@ -344,6 +344,16 @@ multiplies by `2 ** ((aimSensitivity - 50) / 25)` (default 50 â†’ 1.0). Sou
 - Build/distribution needs macOS + Xcode + XcodeGen; `scripts/build.sh` supports
   `development`, `ad-hoc`, `enterprise`, and `unsigned` (TrollStore / AltStore re-sign).
   See `PBStealthIOS/README.md`.
+- iOS 26+ SDK build requirements: `SceneDelegate` + `UIApplicationSceneManifest` (else
+  launch crash); Cloudflare Turnstile needs subframe navigations allowed in
+  `decidePolicyFor` (only main-frame hosts are filtered) + a Safari-like
+  `customUserAgent`.
+- Built without a local Mac via Codemagic (`codemagic.yaml`, Mac mini M2, ~1m35s);
+  GitLab mirror `yorur-group/pb-old-checkpoint1` branch `webview-ab` feeds Codemagic.
+  GitHub Actions workflow is ready but the GitHub account is flagged (ticket #5164448).
+- Current IPA: `PBStealthIOS/dist/PBStealthIOS-unsigned.ipa` (203,842 bytes, SHA256
+  `EB8A0168...9D7B3`, commit `63e3814`) — installed on iPhone iOS 27.2.1 via Sideloadly
+  (free Apple ID = 7-day cert); app opens and passes Cloudflare into the game.
 
 ### Obfuscation / release
 - R8/ProGuard does **not** protect `assets/` â€” the real logic is `page.js`/`content.js`/`webview.js`,
