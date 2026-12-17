@@ -3,7 +3,7 @@
 Reference document for porting the PC companion architecture to another
 browser/Chromium WebGL game.
 
-Current build: **v0.8.10**, customer pipeline = **legacy** (`LEGACY_DEFAULT`),
+Current build: **v0.8.11**, customer pipeline = **legacy** (`LEGACY_DEFAULT`),
 single-file .NET 8 WinForms exe.
 
 Hard rule carried across every game: **never modify the target game's files,

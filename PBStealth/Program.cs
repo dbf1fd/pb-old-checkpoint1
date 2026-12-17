@@ -40,7 +40,7 @@ public static class Program
     static long _trigNextTap;
 
     public static string Status { get; private set; } = "starting";
-    public const string Version = "0.8.10";
+    public const string Version = "0.8.11";
     public static string ProfileDir { get; private set; } = "";
     public static string LogPath => _logPath;
     /// <summary>Evaluate a JS snippet in the game page (read-only callers only). Null until CDP attaches.</summary>

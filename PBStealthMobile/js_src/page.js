@@ -6,6 +6,51 @@
 
   function sendDiag(msg) { try { window.postMessage({ __pb: 1, type: "diag", data: String(msg) }, "*"); } catch (_) {} }
 
+  /* Guard pin gate: if the game's anti-cheat bundle changes, stop play until a
+     new APK ships with a fresh pin (fail-closed, no play on an unaudited guard). */
+  const GUARD_FILE = "pb-guard-BcmuzLal.js";
+  let guardBlocked = false, guardNamesSeen = 0;
+  function guardScan() {
+    const names = new Set();
+    try {
+      for (const e of performance.getEntriesByType("resource")) {
+        const m = /\/bundle\/(pb-guard-[^/?#]+\.js)(?:[?#]|$)/.exec(e.name || "");
+        if (m) names.add(m[1]);
+      }
+    } catch (_) {}
+    try {
+      for (const el of document.querySelectorAll('script[src*="pb-guard-"],link[href*="pb-guard-"]')) {
+        const m = /\/bundle\/(pb-guard-[^/?#]+\.js)(?:[?#]|$)/.exec(el.src || el.href || "");
+        if (m) names.add(m[1]);
+      }
+    } catch (_) {}
+    try {
+      const a = window[Symbol.for("pb.attest")];
+      if (a && typeof a.keys === "function") for (const k of a.keys()) {
+        const m = /bundle\/(pb-guard-[^/?#]+\.js)$/.exec(String(k));
+        if (m) names.add(m[1]);
+      }
+    } catch (_) {}
+    if (names.size) guardNamesSeen = performance.now();
+    for (const n of names) if (n !== GUARD_FILE && !guardBlocked) {
+      guardBlocked = true;
+      try { window.postMessage({ __pb: 1, type: "guard", data: n }, "*"); } catch (_) {}
+      try { sendDiag("guard blocked: " + n); } catch (_) {}
+    }
+    return guardBlocked;
+  }
+  guardScan();
+  const guardTimer = setInterval(guardScan, 400);
+  // match page must show the audited guard within 12 s; otherwise fail closed
+  if (String(window.location.search || "").includes("page=match")) {
+    setTimeout(() => {
+      if (!guardBlocked && !guardNamesSeen) {
+        guardBlocked = true;
+        try { window.postMessage({ __pb: 1, type: "guard", data: "not-found" }, "*"); } catch (_) {}
+      }
+    }, 12000);
+  }
+
   // 1. crisp/low res before the game reads localStorage (perf + stable canvas buffer)
   try {
     const ls = window.localStorage; if (ls) {
@@ -419,6 +464,7 @@
   let lastSend = 0, cachedZm = null, cachedTeam = -1, aimDumped = false, lastAim = 0, visDumped = false, fovRef = 0;
   let tickErrLogged = false;
   function tick() {
+    if (guardBlocked) { try { window.postMessage({ __pb: 1, type: "frame", data: "" }, "*"); } catch (_) {} return; }
     // leaving the match (SPA nav to lobby/room) keeps this loop alive — clear so ESP stops
     if (!String(window.location.search || "").includes("page=match")) {
       window.postMessage({ __pb: 1, type: "frame", data: "" }, "*");

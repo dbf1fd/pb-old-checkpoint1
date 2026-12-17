@@ -13,23 +13,15 @@ only read page state and write the game's own input accumulator (`input.lookDX/l
 
 ## Current release
 
-**v3.8** (versionCode = 19) - dist/YORUR5R5 PB-Mobile v3.8.apk. Changes since v3.7:
+**v3.9** (versionCode = 20) - dist/YORUR5R5 PB-Mobile v3.9.apk. Changes since v3.8:
 
-- Removed temporary pbdiag.log external diagnostics added in v3.4-v3.7.
-- content.js APPROVED bundle names refreshed to live build
-  (index-BYBNuqtz.js, pb-guard-BcmuzLal.js, main-Bk1LjqRy.js, PbHud-DXB0Ysyu.js).
-- v3.7 fix verified live: wrapper hook filters setBaseFov+cameraShake+dispose
-  to capture Ys/to (holds live .ws) instead of the Z1/DS adapter or non-attested
-  J1/BS controller.
+- Guard pin gate: page.js watches served pb-guard-*.js filename + pb.attest key;
+  mismatch (or no guard within 12 s on match page) sends guard message to
+  MainActivity, which stops the WebView, clears overlay, blocks cfg and replaces
+  the screen with an anti-cheat-updated notice (fail-closed). Pin is
+  pb-guard-BcmuzLal.js (live sha b22be3df...d864).
+- v3.8 clean release (diagnostics removed, bundle names refreshed) plus this gate.
 
-**v3.7** (versionCode = 18) - dist/YORUR5R5 PB-Mobile v3.7.apk. Wrapper hook
-filter fixed; verified working on live game.
-
-**v3.6** (versionCode = 17) - first wrapper capture attempt (hit adapter).
-
-**v3.5** (versionCode = 16) - attempted pbWeapons main-game hook (main class not attested).
-
-**v3.4** (versionCode = 15) - diagnostic build.
 
 ---
 

@@ -1,6 +1,6 @@
 ﻿# PBStealth â€” YORUR5R5 Pc
 
-Current version: **0.8.10** (`Program.Version`, `PBStealth.csproj <Version>`)
+Current version: **0.8.11** (`Program.Version`, `PBStealth.csproj <Version>`)
 Brand: **YORUR5R5 Pc**
 
 Windows Chromium/CDP game companion. We only run our own host application and
@@ -57,13 +57,13 @@ powershell -ExecutionPolicy Bypass -File .\scripts\release.ps1
 
 Customer deliverable (single file, no .NET install needed):
 
-`dist\YORUR5R5 Pc v0.8.10.exe`
+`dist\YORUR5R5 Pc v0.8.11.exe`
 
 Copy it from `bin\Release-single\PBStealth.exe` after a release build. Current
 build metadata:
 
 - Size: 64.7 MB
-- SHA256: `D169347F3A96664E477B5A5B058A84791B34B69F442CD2649201390EF0145A0C`
+- SHA256: `2FDDA1BD34CFC9D0654CC759ADD3E2E6BE0A442D3E02110866B647B164767808`
 - Not code-signed (SmartScreen/AV may warn on first run)
 
 The folder build `bin\Release-old-protected\PBStealth.exe` (+ dll, deps,
@@ -263,7 +263,7 @@ untouched; the script runs only in page memory at document-start.
 
 ## Guard / anti-cheat notes (legacy pipeline)
 
-- **GuardGate** (Bootstrap/GuardFetchPatcher pipeline only; the legacy `LegacyMain` path shipped in v0.8.10 does not call it) pins the served guard bundle:
+- **GuardGate** pins the served guard bundle (enforced by `GuardPatcher` in the legacy `LegacyMain` path and by `GuardFetchPatcher` in the bootstrap path):
   `ExpectedFile = pb-guard-BcmuzLal.js`,
   `ExpectedSha256 = b22be3df3262ef337c5f10d740a6aceb4aa3669a43f840d49ffd9707b3efd864`.
   On launch, every served guard response is hashed; mismatch logs, notifies,

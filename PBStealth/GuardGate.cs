@@ -70,8 +70,14 @@ internal static class GuardGate
         }
 
         var ui = Program.UiContext;
-        if (ui != null) ui.Post(_ => Show(), null);
-        else Show();
+        if (ui != null) { ui.Post(_ => Show(), null); return; }
+        try
+        {
+            var form = Program.OverlayForm;
+            if (form != null && form.IsHandleCreated) { form.BeginInvoke((Action)Show); return; }
+        }
+        catch { }
+        Show();
     }
 
     static void Report(string fileName, string actual, Action<string> log)

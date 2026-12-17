@@ -37,6 +37,7 @@ import java.security.MessageDigest
    page's MAIN world before game scripts, ESP frames go up via the PB_BRIDGE
    WebMessageListener, cfg goes back through the JavaScriptReplyProxy. No game-file edits. */
 class MainActivity : Activity() {
+    private var guardBlocked = false
     private var webView: WebView? = null
     @Volatile private var reply: JavaScriptReplyProxy? = null
     private var overlay: EspOverlay? = null
@@ -258,11 +259,12 @@ class MainActivity : Activity() {
                     try {
                         val o = JSONObject(raw)
                         when (o.optString("type")) {
-                            "frame" -> overlay?.update(o.optString("data"))
+                            "frame" -> if (!guardBlocked) overlay?.update(o.optString("data"))
                             "diag" -> Log.i("PBS_WV", "page: " + o.optString("msg"))
                             // page.js asks for cfg on every document load; without this a new
                             // match page kept CFG defaults (settings appeared to reset each round)
                             "ready", "getcfg" -> sendCfg()
+                            "guard" -> blockGuardUpdate(o.optString("msg"))
                         }
                     } catch (_: Throwable) {}
                 }
@@ -597,7 +599,41 @@ class MainActivity : Activity() {
             .setNegativeButton(tr("close"), null).show()
     }
 
+    private fun blockGuardUpdate(actual: String) {
+        if (guardBlocked) return
+        guardBlocked = true
+        Log.i("PBS_GUARD", "guard changed: " + actual)
+        ui.post {
+            try { webView?.stopLoading() } catch (_: Throwable) {}
+            try { webView?.loadUrl("about:blank") } catch (_: Throwable) {}
+            try { overlay?.update(""); overlay?.visibility = View.GONE } catch (_: Throwable) {}
+            try { webView?.visibility = View.GONE } catch (_: Throwable) {}
+            val pad = (24 * resources.displayMetrics.density).toInt()
+            val box = LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL
+                gravity = android.view.Gravity.CENTER
+                setBackgroundColor(Color.rgb(16, 18, 24))
+                setPadding(pad, pad, pad, pad)
+            }
+            box.addView(TextView(this).apply {
+                text = "เกมได้อัปเดตระบบป้องกันแล้ว"
+                textSize = 22f
+                setTextColor(Color.WHITE)
+                gravity = android.view.Gravity.CENTER
+            })
+            box.addView(TextView(this).apply {
+                text = "โปรจะยังใช้งานไม่ได้จนกว่าจะมีอัปเดตใหม่\nรอแจ้งจากแอดมินก่อนเข้าเล่นครับ"
+                textSize = 15f
+                setTextColor(Color.rgb(160, 170, 190))
+                gravity = android.view.Gravity.CENTER
+                setPadding(0, pad / 2, 0, 0)
+            })
+            setContentView(box)
+        }
+    }
+
     private fun sendCfg() {
+        if (guardBlocked) return
         val prefs = getSharedPreferences("pbs", MODE_PRIVATE)
         val cfg = JSONObject()
         for (k in listOf("espOn", "box", "skeleton", "name", "hp", "aimOn", "fastReloadOn", "fastSwapOn", "noRecoilOn", "noSpreadOn")) cfg.put(k, prefs.getBoolean(k, k == "espOn" || k == "box" || k == "skeleton" || k == "name" || k == "hp"))

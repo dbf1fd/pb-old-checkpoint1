@@ -14,6 +14,7 @@ public sealed class GuardPatcher
     readonly CdpClient _cdp;
     readonly Action<string> _log;
     int _hits;
+    int _gatePassed;
 
     public GuardPatcher(CdpClient cdp, Action<string> log)
     {
@@ -32,6 +33,16 @@ public sealed class GuardPatcher
             }
         }).ConfigureAwait(false);
         _log("fetch interception armed (pb-guard)");
+        GuardGate.MarkChecking();
+
+        /* fail closed: a page that never loads the guard cannot be verified */
+        Task.Run(async () =>
+        {
+            await Task.Delay(20000);
+            if (Volatile.Read(ref _gatePassed) == 1) return;
+            _log("guard gate: bundle never arrived within 20s");
+            GuardGate.Block("pb-guard (not loaded)", "", _log);
+        });
     }
 
     void OnEvent(string method, System.Text.Json.JsonElement p)
@@ -64,6 +75,17 @@ public sealed class GuardPatcher
                 ? Encoding.UTF8.GetString(Convert.FromBase64String(res.GetProperty("body").GetString()))
                 : res.GetProperty("body").GetString();
 
+            string fileName = url.Split('/').Last().Split('?')[0];
+            string sha = GuardGate.Sha256(body);
+            if (!GuardGate.Matches(fileName, body))
+            {
+                _log($"guard gate: mismatch {fileName} sha={sha[..12]} expected={GuardGate.ExpectedSha256[..12]}");
+                GuardGate.Block(fileName, sha, _log);
+                await FulfillAsync(reqId, "throw new Error('pb-guard: blocked by client gate');").ConfigureAwait(false);
+                return;
+            }
+            Volatile.Write(ref _gatePassed, 1);
+
             var patched = PatchGuard(body, out bool allowPatched);
             if (patched == null)
             {
@@ -72,6 +94,7 @@ public sealed class GuardPatcher
                 return;
             }
 
+            GuardGate.MarkOk(fileName, sha);
             var outB64 = Convert.ToBase64String(Encoding.UTF8.GetBytes(patched));
             await _cdp.CommandAsync("Fetch.fulfillRequest", new
             {
@@ -94,6 +117,26 @@ public sealed class GuardPatcher
             _log("guard patch failed: " + e.Message);
             await ContinueAsync(reqId).ConfigureAwait(false);
         }
+    }
+
+    async Task FulfillAsync(string reqId, string js)
+    {
+        try
+        {
+            await _cdp.CommandAsync("Fetch.fulfillRequest", new
+            {
+                requestId = reqId,
+                responseCode = 200,
+                responseHeaders = new object[]
+                {
+                    new { name = "Content-Type", value = "text/javascript; charset=utf-8" },
+                    new { name = "Cache-Control", value = "no-store" },
+                    new { name = "Access-Control-Allow-Origin", value = "*" }
+                },
+                body = Convert.ToBase64String(Encoding.UTF8.GetBytes(js))
+            }, 8000).ConfigureAwait(false);
+        }
+        catch (Exception e) { _log("guard block fulfill failed: " + e.Message); }
     }
 
     async Task ContinueAsync(string reqId)

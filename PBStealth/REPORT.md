@@ -1,7 +1,7 @@
-# PBStealth — build report (v0.8.10)
+# PBStealth — build report (v0.8.11)
 
-Current release: **YORUR5R5 Pc v0.8.10** (`Program.Version = "0.8.10"`,
-`PBStealth.csproj <Version>0.8.10</Version>`). TURBO-page triggerbot: immediate
+Current release: **YORUR5R5 Pc v0.8.11** (`Program.Version = "0.8.11"`,
+`PBStealth.csproj <Version>0.8.11</Version>`). TURBO-page triggerbot: immediate
 auto-fire via OS-level `SendInput` when the crosshair is on an allowed visible
 enemy bone, optional hold key + keybind, gated to the foreground game browser
 window. Detection uses `Probe.TriggerJs` (per-part bone points + part radius +
@@ -14,8 +14,8 @@ No game files modified. Full feature/architecture/build documentation is in
 
 | artifact | path | notes |
 |---|---|---|
-| customer single-file | `dist\YORUR5R5 Pc v0.8.10.exe` | 64.7 MB, self-contained, obfuscated single-file |
-| single-file build output | `bin\Release-single\PBStealth.exe` | same SHA256 `D169347F3A96...A0C` |
+| customer single-file | `dist\YORUR5R5 Pc v0.8.11.exe` | 64.7 MB, self-contained, obfuscated single-file |
+| single-file build output | `bin\Release-single\PBStealth.exe` | same SHA256 `2FDDA1BD34CF...7808` |
 | protected folder build | `bin\Release-old-protected\PBStealth.exe` | + `PBStealth.dll`, deps/runtimeconfig/config, `pbs_overlay.dll` |
 | dev/test legacy build | `bin\Release-old\net8.0-windows\PBStealth.exe` | legacy default, .NET 8 runtime required |
 | bootstrap build (internal) | `bin\Release\net8.0-windows\PBStealth.exe` | default points to bootstrap; use `--legacy` for old pipeline |
