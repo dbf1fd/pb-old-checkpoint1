@@ -13,14 +13,10 @@ only read page state and write the game's own input accumulator (`input.lookDX/l
 
 ## Current release
 
-**v3.9** (versionCode = 20) - dist/YORUR5R5 PB-Mobile v3.9.apk. Changes since v3.8:
+**v4.0** (versionCode = 21) - dist/YORUR5R5 PB-Mobile v4.0.apk. Changes since v3.9:
 
-- Guard pin gate: page.js watches served pb-guard-*.js filename + pb.attest key;
-  mismatch (or no guard within 12 s on match page) sends guard message to
-  MainActivity, which stops the WebView, clears overlay, blocks cfg and replaces
-  the screen with an anti-cheat-updated notice (fail-closed). Pin is
-  pb-guard-BcmuzLal.js (live sha b22be3df...d864).
-- v3.8 clean release (diagnostics removed, bundle names refreshed) plus this gate.
+- Guard status badge top-left from the first page/lobby: "Guard: checking..." -> "Guard OK: <name>" when the pinned guard file/attest key is seen; mismatch still blocks the whole game screen immediately.
+- Panel > Appearance > "Show guard status" toggles the badge (prefs key showGuard, default on).
 
 
 ---

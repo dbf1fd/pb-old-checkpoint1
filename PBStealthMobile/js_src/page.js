@@ -9,7 +9,7 @@
   /* Guard pin gate: if the game's anti-cheat bundle changes, stop play until a
      new APK ships with a fresh pin (fail-closed, no play on an unaudited guard). */
   const GUARD_FILE = "pb-guard-BcmuzLal.js";
-  let guardBlocked = false, guardNamesSeen = 0;
+  let guardBlocked = false, guardNamesSeen = 0, guardOkSent = false;
   function guardScan() {
     const names = new Set();
     try {
@@ -32,6 +32,10 @@
       }
     } catch (_) {}
     if (names.size) guardNamesSeen = performance.now();
+    if (!guardBlocked && names.has(GUARD_FILE) && !guardOkSent) {
+      guardOkSent = true;
+      try { window.postMessage({ __pb: 1, type: "guardok", data: GUARD_FILE }, "*"); } catch (_) {}
+    }
     for (const n of names) if (n !== GUARD_FILE && !guardBlocked) {
       guardBlocked = true;
       try { window.postMessage({ __pb: 1, type: "guard", data: n }, "*"); } catch (_) {}

@@ -38,6 +38,7 @@ import java.security.MessageDigest
    WebMessageListener, cfg goes back through the JavaScriptReplyProxy. No game-file edits. */
 class MainActivity : Activity() {
     private var guardBlocked = false
+    private var guardBadge: TextView? = null
     private var webView: WebView? = null
     @Volatile private var reply: JavaScriptReplyProxy? = null
     private var overlay: EspOverlay? = null
@@ -151,6 +152,7 @@ class MainActivity : Activity() {
         "fastSwap" to "เปิดสลับอาวุธเร็ว|Fast weapon swap", "fastSwapLvl" to "ระดับสลับอาวุธ|Swap level",
         "noRecoil" to "ไร้แรงดีด (No Recoil)|No recoil", "noRecoilLvl" to "ระดับลดแรงดีด|Recoil level",
         "noSpread" to "กระสุนตรง (No Spread)|No spread", "noSpreadLvl" to "ระดับลดการกระจาย|Spread level",
+        "showGuard" to "แสดงสถานะ Guard มุมซ้ายบน|Show guard status",
         "ok" to "ตกลง|OK", "close" to "ปิด|Close",
     )
     private fun tr(k: String): String {
@@ -228,6 +230,21 @@ class MainActivity : Activity() {
         overlay = EspOverlay(this)
         root.addView(wv, FrameLayout.LayoutParams(-1, -1))
         root.addView(overlay, FrameLayout.LayoutParams(-1, -1))
+        guardBadge = TextView(this).apply {
+            text = "Guard: checking..."
+            textSize = 11f
+            setTextColor(Color.rgb(170, 210, 230))
+            setPadding(16, 7, 16, 7)
+            background = android.graphics.drawable.GradientDrawable().apply {
+                setColor(Color.argb(170, 10, 14, 20)); cornerRadius = 8f
+            }
+        }
+        val gbLp = FrameLayout.LayoutParams(FrameLayout.LayoutParams.WRAP_CONTENT, FrameLayout.LayoutParams.WRAP_CONTENT)
+        gbLp.gravity = android.view.Gravity.TOP or android.view.Gravity.START
+        val gbD = resources.displayMetrics.density
+        gbLp.topMargin = (8 * gbD).toInt(); gbLp.leftMargin = (10 * gbD).toInt()
+        root.addView(guardBadge, gbLp)
+        guardBadge?.visibility = if (getSharedPreferences("pbs", MODE_PRIVATE).getBoolean("showGuard", true)) View.VISIBLE else View.GONE
         buildPanel(root)
         setContentView(root)
 
@@ -265,6 +282,7 @@ class MainActivity : Activity() {
                             // match page kept CFG defaults (settings appeared to reset each round)
                             "ready", "getcfg" -> sendCfg()
                             "guard" -> blockGuardUpdate(o.optString("msg"))
+                            "guardok" -> updateGuardStatus(o.optString("msg"))
                         }
                     } catch (_: Throwable) {}
                 }
@@ -437,6 +455,7 @@ class MainActivity : Activity() {
         val look = card(tr("appearance"))
         check(look, "showAlly", tr("showAlly"), true)
         check(look, "showHud", tr("showHud"), true)
+        check(look, "showGuard", tr("showGuard"), true, { refreshGuardBadge() })
         slider(look, tr("textSize"), 40, 14, prefs.getInt("textSize", 24), { prefs.edit().putInt("textSize", it).apply() })
         look.addView(TextView(this).apply { text = tr("colors"); textSize = 13f; setTextColor(Color.argb(220, 200, 210, 230)); setPadding(0, dp(6), 0, 0) })
         val crow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
@@ -597,6 +616,21 @@ class MainActivity : Activity() {
                 getSharedPreferences("pbs", MODE_PRIVATE).edit().putInt(key, c).apply(); sw.setBackgroundColor(c)
             }
             .setNegativeButton(tr("close"), null).show()
+    }
+
+    private fun refreshGuardBadge() {
+        val show = getSharedPreferences("pbs", MODE_PRIVATE).getBoolean("showGuard", true)
+        guardBadge?.visibility = if (show && !guardBlocked) View.VISIBLE else View.GONE
+    }
+
+    private fun updateGuardStatus(name: String) {
+        if (guardBlocked) return
+        val short = name.removePrefix("pb-guard-").removeSuffix(".js")
+        ui.post {
+            guardBadge?.text = "Guard OK: $short"
+            guardBadge?.setTextColor(Color.rgb(120, 240, 150))
+            refreshGuardBadge()
+        }
     }
 
     private fun blockGuardUpdate(actual: String) {
