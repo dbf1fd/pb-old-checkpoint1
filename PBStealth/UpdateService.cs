@@ -49,7 +49,7 @@ internal static class UpdateService
     public static bool StartupForceCheck()
     {
         if (Interlocked.Exchange(ref _checking, 1) == 1) return true;
-        try { return CheckCoreAsync(true, true).GetAwaiter().GetResult(); }
+        try { return CheckCoreAsync(false, true).GetAwaiter().GetResult(); }
         catch (Exception e) { Program.Log("update: startup check error (" + e.Message + ")"); return true; }
         finally { Interlocked.Exchange(ref _checking, 0); }
     }
