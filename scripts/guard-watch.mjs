@@ -25,10 +25,16 @@ const hasFlag = (f) => args.includes(f);
 const argVal = (f, d) => { const i = args.indexOf(f); return i >= 0 && args[i + 1] ? args[i + 1] : d; };
 const DRY = hasFlag("--dry-run");
 const FORCE = hasFlag("--force");
+const LOOP = hasFlag("--loop");
+const INTERVAL = Math.max(15, Number(argVal("--interval", process.env.WATCH_INTERVAL || "60")) || 60);
 const KEY_PATH = argVal("--key", "");
 
 const log = (...a) => console.log("[" + new Date().toISOString() + "]", ...a);
-const die = (msg) => { console.error("ERROR: " + msg); process.exit(1); };
+const die = (msg) => {
+  if (LOOP) throw new Error(msg);
+  console.error("ERROR: " + msg);
+  process.exit(1);
+};
 const sha256 = (buf) => crypto.createHash("sha256").update(buf).digest("hex");
 
 async function getText(url) {
@@ -41,7 +47,14 @@ async function getText(url) {
   return await res.text();
 }
 
+let lastAlertKey = "", lastAlertAt = 0;
 async function alert(msg) {
+  const now = Date.now();
+  if (msg === lastAlertKey && now - lastAlertAt < 30 * 60 * 1000) {
+    log("ALERT (suppressed repeat):", msg);
+    return;
+  }
+  lastAlertKey = msg; lastAlertAt = now;
   log("ALERT:", msg);
   const url = process.env.ALERT_WEBHOOK_URL || "";
   if (!url) return;
@@ -191,6 +204,8 @@ function syntaxOk(patched) {
 /* ---------- main ---------- */
 function loadKey() {
   if (KEY_PATH) return readFileSync(KEY_PATH, "utf8");
+  const b64 = process.env.GUARD_SIGN_KEY_B64 || "";
+  if (b64) return Buffer.from(b64, "base64").toString("utf8");
   let pem = process.env.GUARD_SIGN_KEY || "";
   if (pem) return pem.replace(/\\n/g, "\n");
   const def = join(process.env.LOCALAPPDATA || "", "PBStealth", "update-private.pem");
@@ -209,20 +224,42 @@ function buildPolicy({ file, sha, minApp, seq, notes }) {
   return { seq, file, sha256: sha, min_app: minApp, issued_at: issuedAt, expires_at: expiresAt, notes, sig };
 }
 
-function uploadPolicy(jsonText, dry) {
-  const out = join(dry ? tmpdir() : process.cwd(), ASSET_NAME);
-  writeFileSync(out, jsonText);
-  if (dry) { log("dry-run: wrote local", out, "(not uploaded)"); return; }
+async function uploadPolicy(jsonText, dry) {
+  if (dry) {
+    const out = join(tmpdir(), ASSET_NAME);
+    writeFileSync(out, jsonText);
+    log("dry-run: wrote local", out, "(not uploaded)");
+    return;
+  }
   const token = process.env.GH_TOKEN || process.env.GITHUB_TOKEN || "";
   if (!token) die("GH_TOKEN missing for release upload");
-  const env = { ...process.env, GH_TOKEN: token };
-  const rel = spawnSync("gh", ["api", "repos/" + RELEASE_REPO + "/releases/latest", "--jq", ".tag_name"], { encoding: "utf8", env });
-  if (rel.status !== 0) die("resolve latest release failed: " + (rel.stderr || rel.stdout));
-  const tag = (rel.stdout || "").trim();
-  if (!tag) die("latest release tag empty");
-  const up = spawnSync("gh", ["release", "upload", tag, out, "--clobber", "-R", RELEASE_REPO], { encoding: "utf8", env });
-  if (up.status !== 0) die("release upload failed: " + (up.stderr || up.stdout));
-  log("uploaded", ASSET_NAME, "to", RELEASE_REPO + "@" + tag);
+  const ghHeaders = {
+    "Authorization": "Bearer " + token,
+    "Accept": "application/vnd.github+json",
+    "X-GitHub-Api-Version": "2022-11-28",
+    "User-Agent": "PBStealth-guard-watch",
+  };
+  const relRes = await fetch("https://api.github.com/repos/" + RELEASE_REPO + "/releases/latest", {
+    headers: ghHeaders, signal: AbortSignal.timeout(15000),
+  });
+  if (!relRes.ok) die("resolve latest release failed: HTTP " + relRes.status);
+  const rel = await relRes.json();
+  const old = (rel.assets || []).find((a) => a.name === ASSET_NAME);
+  if (old && old.url) {
+    const del = await fetch(old.url, { method: "DELETE", headers: ghHeaders, signal: AbortSignal.timeout(15000) });
+    if (!del.ok && del.status !== 404) die("delete old guard-policy asset failed: HTTP " + del.status);
+  }
+  const up = await fetch("https://uploads.github.com/repos/" + RELEASE_REPO + "/releases/" + rel.id + "/assets?name=" + encodeURIComponent(ASSET_NAME), {
+    method: "POST",
+    headers: { ...ghHeaders, "Content-Type": "application/json" },
+    body: jsonText,
+    signal: AbortSignal.timeout(30000),
+  });
+  if (!up.ok) {
+    const t = await up.text().catch(() => "");
+    die("release upload failed: HTTP " + up.status + " " + t.slice(0, 200));
+  }
+  log("uploaded", ASSET_NAME, "to", RELEASE_REPO + "@" + (rel.tag_name || "latest"));
 }
 
 async function waitWorker(file, sha) {
@@ -289,7 +326,7 @@ async function main() {
   const jsonText = JSON.stringify(policy, null, 2) + "\n";
   log("new policy:", JSON.stringify({ seq, file: guardFile, sha256: guardSha, min_app: minApp, notes }));
 
-  uploadPolicy(jsonText, DRY);
+  await uploadPolicy(jsonText, DRY);
   if (DRY) return;
   const live = await waitWorker(guardFile, guardSha);
   if (!live) {
@@ -299,8 +336,18 @@ async function main() {
   log("DONE: guard policy updated");
 }
 
-main().catch(async (e) => {
-  await alert("watcher error: " + (e && e.message ? e.message : String(e)));
-  console.error(e);
-  process.exit(1);
-});
+if (LOOP) {
+  log("guard-watch loop every", INTERVAL, "s");
+  (async () => {
+    for (;;) {
+      try { await main(); } catch (e) { console.error("[" + new Date().toISOString() + "] run error:", e && e.message ? e.message : e); }
+      await new Promise((r) => setTimeout(r, INTERVAL * 1000));
+    }
+  })();
+} else {
+  main().catch(async (e) => {
+    await alert("watcher error: " + (e && e.message ? e.message : String(e)));
+    console.error(e);
+    process.exit(1);
+  });
+}

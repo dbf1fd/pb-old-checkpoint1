@@ -1,0 +1,17 @@
+app = "pb-guard-watch-rlrclt"
+primary_region = "sin"
+
+[build]
+  dockerfile = "Dockerfile"
+
+[processes]
+  watcher = "node /app/guard-watch.mjs --loop --interval 60"
+
+[[restart]]
+  policy = "always"
+  retries = 10
+
+[machine]
+  cpu_kind = "shared"
+  cpus = 1
+  memory_mb = 256
