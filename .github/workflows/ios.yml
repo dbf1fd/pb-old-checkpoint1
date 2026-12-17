@@ -1,11 +1,18 @@
 name: iOS unsigned IPA
 
 # Builds PBStealthIOS on a GitHub-hosted macOS runner (no local Mac needed).
-# Manual trigger only: Actions tab -> "iOS unsigned IPA" -> Run workflow.
+# Runs on pushes to webview-ab touching PBStealthIOS/js_src/workflow, or manually
+# (Actions tab -> "iOS unsigned IPA" -> Run workflow).
 # Output: artifact "PBStealthIOS-unsigned-ipa" (install with TrollStore, or re-sign
 # with AltStore/SideStore using your own Apple ID).
 on:
   workflow_dispatch:
+  push:
+    branches: [webview-ab]
+    paths:
+      - "PBStealthIOS/**"
+      - "PBStealthMobile/js_src/**"
+      - ".github/workflows/ios.yml"
 
 jobs:
   build:
