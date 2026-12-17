@@ -247,6 +247,10 @@ final class GameViewController: UIViewController, WKScriptMessageHandler, WKNavi
         wv.scrollView.contentInsetAdjustmentBehavior = .never
         wv.scrollView.pinchGestureRecognizer?.isEnabled = false
         if #available(iOS 16.4, *) { wv.isInspectable = false }
+        // Cloudflare Turnstile rejects the bare WKWebView UA (no Version/Safari token)
+        let osVer = UIDevice.current.systemVersion.replacingOccurrences(of: ".", with: "_")
+        let major = UIDevice.current.systemVersion.split(separator: ".").first.map(String.init) ?? "18"
+        wv.customUserAgent = "Mozilla/5.0 (iPhone; CPU iPhone OS \(osVer) like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/\(major).0 Mobile/15E148 Safari/604.1"
         webView = wv
         root.addSubview(wv)
 
@@ -332,6 +336,7 @@ final class GameViewController: UIViewController, WKScriptMessageHandler, WKNavi
             gear.topAnchor.constraint(equalTo: root.safeAreaLayoutGuide.topAnchor, constant: 8),
             gear.trailingAnchor.constraint(equalTo: root.safeAreaLayoutGuide.trailingAnchor, constant: -8),
         ])
+        gear.addGestureRecognizer(UITapGestureRecognizer(target: self, action: #selector(onGearTap)))
         gear.addGestureRecognizer(UIPanGestureRecognizer(target: self, action: #selector(onGearPan(_:))))
     }
 
@@ -342,18 +347,14 @@ final class GameViewController: UIViewController, WKScriptMessageHandler, WKNavi
         case .changed:
             gear.transform = CGAffineTransform(translationX: gearOffset.x + t.x, y: gearOffset.y + t.y)
         case .ended, .cancelled, .failed:
-            if abs(t.x) < 12 && abs(t.y) < 12 {
-                gear.transform = .identity
-                gearOffset = .zero
-                togglePanel()
-            } else {
-                gearOffset.x += t.x
-                gearOffset.y += t.y
-            }
+            gearOffset.x += t.x
+            gearOffset.y += t.y
         default:
             break
         }
     }
+
+    @objc private func onGearTap() { togglePanel() }
 
     private func togglePanel() {
         guard let p = panel, let s = scrim else { return }
@@ -558,6 +559,9 @@ final class GameViewController: UIViewController, WKScriptMessageHandler, WKNavi
                  decisionHandler: @escaping (WKNavigationActionPolicy) -> Void) {
         guard let url = navigationAction.request.url else { decisionHandler(.cancel); return }
         if url.scheme == "about" { decisionHandler(.allow); return }
+        // subframes (Cloudflare Turnstile challenges.cloudflare.com, OAuth widgets) are
+        // never host-filtered — Android's shouldOverrideUrlLoading also only sees main frames
+        if navigationAction.targetFrame?.isMainFrame == false { decisionHandler(.allow); return }
         guard let host = url.host?.lowercased() else { decisionHandler(.cancel); return }
         if isAllowedHost(host) {
             // target=_blank / window.open: keep it in this WebView (Android sets
