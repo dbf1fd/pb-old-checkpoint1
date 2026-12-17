@@ -153,7 +153,25 @@ public sealed class LicenseForm : Form
             Text = "hwid " + LicenseClient.Hwid()[..16] + "…"
         };
 
-        _stepKey.Controls.AddRange(new Control[] { shield, title, sub, _key, _go, _status, hwid });
+        var checkUpdate = new Button
+        {
+            Text = I18n.L("ตรวจสอบอัปเดต", "Check for updates"),
+            Left = 40, Top = 316, Width = W - 92, Height = 30,
+            FlatStyle = FlatStyle.Flat,
+            BackColor = Color.FromArgb(40, 46, 60),
+            ForeColor = Color.White,
+            Font = new Font("Segoe UI", 9f),
+            Cursor = Cursors.Hand,
+        };
+        checkUpdate.FlatAppearance.BorderSize = 0;
+        checkUpdate.FlatAppearance.MouseOverBackColor = Color.FromArgb(55, 62, 80);
+        checkUpdate.Click += (_, _) =>
+        {
+            SetStatus(I18n.L("กำลังตรวจสอบอัปเดต…", "Checking for updates…"), Color.FromArgb(150, 180, 230));
+            UpdateService.CheckManual();
+        };
+
+        _stepKey.Controls.AddRange(new Control[] { shield, title, sub, _key, _go, _status, hwid, checkUpdate });
         _card.Controls.Add(_stepKey);
     }
 

@@ -43,6 +43,17 @@ internal static class UpdateService
         Task.Run(async () => { try { await CheckOnceAsync(true).ConfigureAwait(false); } catch (Exception e) { Program.Log("update: " + e.Message); } });
     }
 
+    /// <summary>Blocking startup gate: if a valid signed update exists, download and
+    /// self-replace without asking. Returns false only when an available update
+    /// could not be applied (caller should abort startup).</summary>
+    public static bool StartupForceCheck()
+    {
+        if (Interlocked.Exchange(ref _checking, 1) == 1) return true;
+        try { return CheckCoreAsync(true, true).GetAwaiter().GetResult(); }
+        catch (Exception e) { Program.Log("update: startup check error (" + e.Message + ")"); return true; }
+        finally { Interlocked.Exchange(ref _checking, 0); }
+    }
+
     static void Info(string msg)
     {
         try { Program.OnUi(() => { MessageBox.Show(msg, "PBStealth Update", MessageBoxButtons.OK, MessageBoxIcon.Information); }); } catch { }
@@ -62,12 +73,12 @@ internal static class UpdateService
         }
         try
         {
-            await CheckCoreAsync(manual).ConfigureAwait(false);
+            await CheckCoreAsync(manual, true).ConfigureAwait(false);
         }
         finally { Interlocked.Exchange(ref _checking, 0); }
     }
 
-    static async Task CheckCoreAsync(bool manual)
+    static async Task<bool> CheckCoreAsync(bool manual, bool forceApply)
     {
         string text;
         try
@@ -85,7 +96,7 @@ internal static class UpdateService
         {
             Program.Log("update: manifest unavailable (" + e.Message + ")");
             if (manual) Warn(I18n.L("ตรวจสอบอัปเดตไม่สำเร็จ: เชื่อมต่อเซิร์ฟเวอร์ไม่ได้", "Update check failed: cannot reach server"));
-            return;
+            return true;
         }
 
         string version, file, sha, url, signedUrl, sig;
@@ -100,25 +111,26 @@ internal static class UpdateService
             signedUrl = r.TryGetProperty("github_url", out var gu) && gu.ValueKind == JsonValueKind.String && !string.IsNullOrWhiteSpace(gu.GetString()) ? gu.GetString() : url;
             sig = r.GetProperty("sig").GetString() ?? "";
         }
-        catch (Exception e) { Program.Log("update: bad manifest (" + e.Message + ")"); return; }
+        catch (Exception e) { Program.Log("update: bad manifest (" + e.Message + ")"); if (manual) Warn(I18n.L("ตรวจสอบอัปเดตไม่สำเร็จ: manifest ไม่ถูกต้อง", "Update check failed: invalid manifest")); return true; }
 
         if (!Verify(version, file, sha, signedUrl, sig))
         {
             Program.Log("update: manifest signature INVALID - ignored");
             if (manual) Warn(I18n.L("ตรวจสอบอัปเดตไม่สำเร็จ: ลายเซ็น manifest ไม่ถูกต้อง", "Update check failed: invalid manifest signature"));
-            return;
+            return true;
         }
         if (!Version.TryParse(version.TrimStart('v', 'V'), out var rv) ||
             !Version.TryParse(Program.Version.TrimStart('v', 'V'), out var cv) || rv <= cv)
         {
             Program.Log("update: up to date (remote " + version + ", current " + Program.Version + ")");
             if (manual) Info(I18n.L("อัปเดตล่าสุดแล้ว (v" + Program.Version + ")", "You are up to date (v" + Program.Version + ")"));
-            return;
+            return true;
         }
         if (string.IsNullOrWhiteSpace(file) || string.IsNullOrWhiteSpace(sha) || string.IsNullOrWhiteSpace(url))
         {
             Program.Log("update: manifest incomplete");
-            return;
+            if (manual) Warn(I18n.L("ตรวจสอบอัปเดตไม่สำเร็จ: manifest ไม่ครบถ้วน", "Update check failed: incomplete manifest"));
+            return false;
         }
 
         Program.Log("update: found v" + version + " (current " + Program.Version + ")");
@@ -141,25 +153,27 @@ internal static class UpdateService
             {
                 TryDelete(tmp);
                 Program.Log("update: sha256 mismatch (got " + actual[..12] + " expected " + sha[..12] + ") - ignored");
-                return;
+                if (manual || forceApply) Warn(I18n.L("อัปเดตอัตโนมัติไม่สำเร็จ: sha256 ไม่ตรง", "Automatic update failed: sha256 mismatch"));
+                return false;
             }
         }
         catch (Exception e)
         {
             TryDelete(tmp);
             Program.Log("update: download failed (" + e.Message + ")");
-            if (manual) Warn(I18n.L("ดาวน์โหลดอัปเดตไม่สำเร็จ: " + e.Message, "Update download failed: " + e.Message));
-            return;
+            if (manual || forceApply) Warn(I18n.L("ดาวน์โหลดอัปเดตไม่สำเร็จ: " + e.Message, "Update download failed: " + e.Message));
+            return false;
         }
 
-        bool accept = Program.OnUi(() => UpdateForm.ShowUpdate(version, Program.Version, ""));
+        bool accept = forceApply || Program.OnUi(() => UpdateForm.ShowUpdate(version, Program.Version, ""));
         if (!accept)
         {
             TryDelete(tmp);
             Program.Log("update: skipped v" + version);
-            return;
+            return true;
         }
-        ApplyAndRestart(tmp, version);
+        Program.Log("update: applying forced v" + version);
+        return ApplyAndRestart(tmp, version);
     }
 
     static bool Verify(string version, string file, string sha, string url, string sigB64)
@@ -186,13 +200,13 @@ internal static class UpdateService
         }
     }
 
-    static void ApplyAndRestart(string tmp, string version)
+    static bool ApplyAndRestart(string tmp, string version)
     {
         string exe = Environment.ProcessPath;
         if (string.IsNullOrEmpty(exe))
         {
             Program.Log("update: no process path");
-            return;
+            return false;
         }
         try
         {
@@ -220,12 +234,14 @@ internal static class UpdateService
             });
             try { Program.ExitAndCloseGame(); } catch { }
             Environment.Exit(0);
+            return true;
         }
         catch (Exception e)
         {
             Program.Log("update: apply failed (" + e.Message + ")");
             MessageBox.Show("อัปเดตไม่สำเร็จ: " + e.Message + "\nดาวน์โหลดไฟล์ไว้ที่:\n" + tmp,
                 "PBStealth Update", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+            return false;
         }
     }
 

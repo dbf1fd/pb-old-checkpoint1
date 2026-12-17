@@ -40,7 +40,7 @@ public static class Program
     static long _trigNextTap;
 
     public static string Status { get; private set; } = "starting";
-    public const string Version = "0.8.20";
+    public const string Version = "0.8.21";
     public static string ProfileDir { get; private set; } = "";
     public static string LogPath => _logPath;
     /// <summary>Evaluate a JS snippet in the game page (read-only callers only). Null until CDP attaches.</summary>
@@ -855,6 +855,14 @@ public static class Program
             bool ok = WindowMap.Resolve(w, h, out var ox, out var oy, out var sx, out var sy);
             File.WriteAllText(Path.Combine(AppContext.BaseDirectory, "windowtest.txt"),
                 $"ok={ok} ox={ox} oy={oy} sx={sx} sy={sy} debug={WindowMap.Debug}");
+            return;
+        }
+
+        // Mandatory auto-update: if a valid signed update exists, apply it now
+        // before the license window opens. A failed mandatory download aborts.
+        if (!UpdateService.StartupForceCheck())
+        {
+            Log("update: mandatory update failed — startup aborted");
             return;
         }
 
