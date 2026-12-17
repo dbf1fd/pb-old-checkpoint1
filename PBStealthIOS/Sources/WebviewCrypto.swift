@@ -9,6 +9,8 @@ enum WebviewCrypto {
         guard let key = Data(base64Encoded: keyB64), let iv = Data(base64Encoded: ivB64) else { return nil }
         var out = Data(count: data.count + kCCBlockSizeAES128)
         var outLen = 0
+        let outCap = out.count
+        let inCount = data.count
         let status = out.withUnsafeMutableBytes { outPtr -> CCCryptorStatus in
             data.withUnsafeBytes { inPtr in
                 key.withUnsafeBytes { keyPtr in
@@ -18,8 +20,8 @@ enum WebviewCrypto {
                                 CCOptions(kCCOptionPKCS7Padding),
                                 keyPtr.baseAddress, kCCKeySizeAES256,
                                 ivPtr.baseAddress,
-                                inPtr.baseAddress, data.count,
-                                outPtr.baseAddress, out.count,
+                                inPtr.baseAddress, inCount,
+                                outPtr.baseAddress, outCap,
                                 &outLen)
                     }
                 }
