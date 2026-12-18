@@ -7,6 +7,33 @@
   const _rawSetInterval = window.setInterval.bind(window);
   const _rawClearInterval = window.clearInterval.bind(window);
   const _rawRaf = window.requestAnimationFrame.bind(window);
+  /* Anti-incognito false positive (Android WebView / emulators): the guard classifies
+     a storage quota below 2x performance.memory.jsHeapSizeLimit as Incognito/Private.
+     Many WebViews report a tiny navigator.storage quota or no memory API, so report
+     a normal-window quota before the guard module reads it. */
+  try {
+    const sm = navigator.storage;
+    if (sm && typeof sm.estimate === "function") {
+      const origEst = sm.estimate.bind(sm);
+      const fake = async () => {
+        let r = {};
+        try { r = (await origEst()) || {}; } catch (_) {}
+        const pm = performance && performance.memory;
+        const heap = (pm && typeof pm.jsHeapSizeLimit === "number" && pm.jsHeapSizeLimit > 0)
+          ? pm.jsHeapSizeLimit : (2 ** 30);
+        const quota = Math.max(Number(r.quota) || 0, heap * 4);
+        return Object.assign({}, r, { quota: quota, usage: Math.min(Number(r.usage) || 0, quota) });
+      };
+      try { Object.defineProperty(fake, "toString", { value: () => String(origEst), configurable: true }); } catch (_) {}
+      let patched = false;
+      try {
+        Object.defineProperty(sm, "estimate", { value: fake, configurable: true, writable: true });
+        patched = true;
+      } catch (_) {}
+      if (!patched) { try { sm.estimate = fake; } catch (_) {} }
+    }
+  } catch (_) {}
+
   /* PBStealth mobile reader — ported from PB Mobile's proven page.js (same pb.attest
      one-shot self-restoring discovery, same frame format), plus a CFG listener and a
      self-contained aim that writes the game's own look input. No CDP, no game-file edits. */
