@@ -1,83 +1,107 @@
-# Auto Hot-Pin Watcher Plan (PC guard)
+# Guard hot-pin + Fly watcher (implemented 2026-12-18)
 
-Status: planned, not implemented yet. PC v0.8.19 already consumes the signed
-`/api/v1/guard-policy` endpoint; this plan covers unattended policy updates
-while the operator is away.
+Status: **implemented** (PC client, Android v4.6 client, Fly.io watcher, worker route).
+Replaces the earlier "planned" watcher notes.
 
-## Goal
+## Architecture
 
-When the game re-issues `pb-guard-*.js`, a watcher should decide whether the
-change is a compatible rebuild. If compatible, it signs and uploads a fresh
-`guard-policy.json` automatically so PC v0.8.19+ clients keep playing without
-a new exe build. If the guard logic changed, it must alert a human instead of
-signing anything.
+```
+game site (/index.html -> /bundle/index-*.js -> /bundle/pb-guard-*.js)
+        |
+        v
+Fly.io app: pb-guard-watch-rlrclt  (scripts/guard-watch.mjs --loop --interval 60)
+  - fetch live guard + sha256
+  - compare against worker /api/v1/guard-policy
+  - structural gate (same rules as PC GuardPatcher)
+  - sign guard-policy.json (ECDSA P-256, seq = max(Date.now(), prev+1))
+  - upload to latest release rlrclt/pb-native-releases (delete old asset + upload new)
+  - poll worker until new file+sha is live
+        |
+        v
+worker /api/v1/guard-policy  (GitHub latest release asset guard-policy.json)
+        |
+        +--> PC exe v0.8.19+  GuardPolicy.cs (refresh every 5 min; monitor each tick)
+        +--> Android v4.6    GuardPolicyClient.kt (refresh on activate + every 5 min)
+```
 
-## Existing pieces
+## Fly.io watcher
 
-- Client: `PBStealth/GuardPolicy.cs` fetches `GET /api/v1/guard-policy`,
-  verifies ECDSA P-256 with the update key, caches it, checks `seq`,
-  `min_app`, filename and sha256. Patchers re-check on mismatch; mid-play
-  policy changes are monitored every 1 s.
-- Worker: `GET /api/v1/guard-policy` proxies the latest GitHub release asset
-  `guard-policy.json` (same pattern as `update.json`).
-- Signer: `scripts/make-guard-policy.mjs` signs with
-  `%LOCALAPPDATA%\PBStealth\update-private.pem`.
-- Guard selftest: `PBStealth.exe --selftest <guard.js>` runs
-  `GuardPatcher.PatchGuard`.
+- App: `pb-guard-watch-rlrclt`, region `sin`, machine `shared-cpu-1x:256MB`,
+  process `node /app/guard-watch.mjs --loop --interval 60`.
+- Files: `scripts/guard-watch.mjs`, `Dockerfile`, `fly.toml`.
+- Fly secrets: `GUARD_SIGN_KEY_B64` (base64 of update-private.pem),
+  `GH_TOKEN` (contents:write on rlrclt/pb-native-releases),
+  `GUARD_EVENT_TOKEN` (shared with worker `GUARD_WATCH_TOKEN`).
+- Optional `ALERT_WEBHOOK_URL` for Discord-compatible alert on gate/upload failure.
+- Deploy: `flyctl deploy --ha=false --remote-only -a pb-guard-watch-rlrclt --yes`
+- Logs: `flyctl logs --no-tail -a pb-guard-watch-rlrclt`
 
-## Watcher flow (every 60 s on an always-on PC/VPS)
+## Compatibility gate (auto-sign only if all pass)
 
-1. **Discover**
-   - GET `https://shootingpoint.xyz/` (browser-like UA), extract `index-*.js`.
-   - GET the index bundle, extract the `pb-guard-*.js` filename.
-   - Download the guard body and compute SHA-256.
-2. **Diff against current policy**
-   - Read current `guard-policy.json` (local state or endpoint).
-   - Same `file` + `sha256` -> exit 0, no work.
-3. **Compatibility gate (all must pass before auto-signing)**
-   - Run `PBStealth.exe --selftest <new-guard.js>`; require
-     `OK`, `allowlist=True`, `host=True`.
-   - Run the patched guard through the structural fingerprint check:
-     decode/inspect the report kinds and verify the set still equals the
-     known set from v0.8.19 (`automation`, `chams-material`,
-     `const-tamper`, `extra-canvas`, `foreign-code`, `gl-depth`,
-     `gl-hook`, `hp-tamper`, `input-synthetic`, `proto-tamper`,
-     `recoil-tamper`, `speed-tamper`, `time-tamper`, `unknown-global`).
-   - Verify `Xt(window)` still exists and is neutralised by GuardPatcher,
-     and the host-flag rewrite still matches.
-   - If any check fails: do **not** sign; keep the old policy; send alert.
-4. **Sign + publish (only when safe)**
-   - Generate policy with `seq = Date.now()`, `min_app` equal to the
-     minimum client version that already supports the patch (currently
-     `0.8.19`; do not raise unless a new exe is actually required).
-   - `node scripts/make-guard-policy.mjs --file <name> --sha256 <hash>
-     --min-app 0.8.19 --notes "auto guard rebuild" --out guard-policy.json`
-   - Upload to the latest GitHub release used by the worker:
-     `gh release upload <latest-tag> guard-policy.json --clobber -R rlrclt/pb-native-releases`
-   - Wait/poll `GET https://pb-license-server.l41nzxgen1c3.workers.dev/api/v1/guard-policy`
-     until `sha256` equals the new guard; retry upload on failure.
-   - Log result to a local state file with timestamp, filename, sha, seq.
-5. **Alert on unsafe change**
-   - Discord/Telegram webhook with: new guard name, sha, failed gate reason,
-     index filename, timestamp.
-   - Leave policy unchanged. Existing loaded clients stay on their old page;
-     new/reloaded clients remain blocked until a human ships a new exe or
-     approves a policy manually.
+- Filename matches `^pb-guard-[A-Za-z0-9_-]+\.js$`; guard 56KB-class build.
+- `allowNeedle` (`(?:\d+|__cf.*|`) present.
+- Host-flag const pattern found and rewritten to `!0`.
+- `debugger` probe present and stripped; foreign-code watcher `Xt(window)` present and
+  rewritten to `void 0(window)` (top-level call only).
+- Edits must not fall inside any `pb.attest` listed function (currently 100 entries).
+- Export count unchanged; patched source passes `node --check`.
+- On fail: no policy signed; alert/worker event `fail`; existing policy stays active.
 
-## Scheduling
+## Worker guard-watch event route
 
-- Local PC (key stays local): run as a background daemon on login or a
-  Windows Scheduled Task every 1 minute. Requires PC awake/on and `gh` auth.
-- If PC may sleep: run the same script on a small VPS, or convert to a
-  Cloudflare Worker Cron + secret-key signing (higher key exposure risk;
-  not preferred).
-- Never run more than one signer simultaneously; use a lock file and check
-  the remote policy `seq` before uploading.
+`POST /api/v1/guard-watch-event` (header `x-guard-token` = `GUARD_WATCH_TOKEN`):
+- `{status:"check", detail}` → Discord heartbeat channel (`DISCORD_GUARD_WEBHOOK`),
+  Thai embed "🔍 Fly watcher ตรวจเว็บเกม: ปกติ"; no audit-log row.
+- `{status:"ok"|"fail", detail, force?}` → audit_logs action
+  `guard_watch_update` / `guard_watch_fail`; change report to
+  `DISCORD_GUARD_CHANGE_WEBHOOK` (fallback `DISCORD_GUARD_WEBHOOK`);
+  customer @everyone alert to `DISCORD_GUARD_ALERT_WEBHOOK` (skipped when `force=true`).
+- Worker secret pair: `GUARD_WATCH_TOKEN` (Cloudflare) = `GUARD_EVENT_TOKEN` (Fly).
 
-## Rollback / failure rules
+## Client behavior
 
-- Policy upload failure: retry 3 times, then alert; old policy stays valid.
-- Worker route missing/404: clients fall back to built-in pin; watcher alert.
-- Guard changed to unknown logic: no auto-sign, alert only.
-- If a safe policy was auto-signed but later found wrong: sign a new policy
-  with higher `seq` and either the previous trusted guard or a new exe's pin.
+- **PC v0.8.23**: built-in pin `pb-guard-D-Jsxe01.js` / `8123d743…`; loads cached policy,
+  refresh startup + every 5 min; GuardPatcher verifies file+sha on guard request; mismatch
+  refreshes policy then blocks if still mismatch; monitor stops play on loaded != policy.
+  Guard mismatch is reported via `/api/v1/guard-report` (`guard_changed` + Discord).
+- **Android v4.6**:
+  - `GuardPolicyClient.kt`: fetch signed policy on activation + every 5 min, verify
+    ECDSA P-256 (`PUBLIC_KEY_B64` same as APK update manifest), verify cached JSON on load,
+    fallback built-in D-Jsxe01.
+  - `MainActivity.shouldInterceptRequest`: blocks any `/bundle/pb-guard-*` whose filename
+    != active policy; for matching filename downloads guard and requires SHA-256 match
+    before returning bytes to WebView; mismatch triggers guard dialog + report.
+  - `page.js`: `guardFile` comes from app cfg (lobby + match); pre-CFG listener before
+    match-only early return; fail-closed guard scan every 400 ms.
+  - On policy change: `onGuardPolicyChanged()` reloads WebView with new guard;
+    on mismatch: `blockGuardUpdate()` stops WebView, shows dialog, reports
+    `License.reportGuard()` → `/api/v1/guard-report` (guard_changed, app=4.6).
+  - Existing hardening kept: PBWV4 asset (Keystore-wrapped server key), Rust JNI Ed25519 +
+    integrity, cert pin, root/Frida checks, R8, FLAG_SECURE.
+
+## Operational notes / failure rules
+
+- Policy upload failure: watcher exits non-zero / logs; old policy remains valid.
+- Network/Cloudflare 403 on `/index.html`: logged as run error, loop retries next minute;
+  observed transient 403 for ~4 min on 2026-12-18 before recovery.
+- Game has served multiple guard builds in one day (observed 2026-12-18:
+  D-Jsxe01, 9EEzYgpk, D9NTphcz, Be9ADF2s and repeated flips). Watcher updates policy on each
+  flip; customers can be blocked/reloaded each time. Recommended future hardening:
+  debounce new guard across 2-3 checks and cooldown @everyone alerts.
+- Rolling back a bad policy: sign a new policy with higher `seq` and the previous file+sha;
+  upload to latest release; poll worker.
+- Worker/session ownership: worker.js is maintained by session
+  `ses_d8b14ff05ffe4g4teQPnsshFyr`; preserve `/api/v1/guard-watch-event`,
+  `/api/v1/guard-policy`, `/api/v1/guard-report`, secrets and ACTION_TH labels.
+
+## Current test evidence (2026-12-18)
+
+- End-to-end local watcher upload: policy seq updated, worker served new file+sha.
+- Live fetch via `/index.html` (root `/` returns Cloudflare 403 to plain HTTP clients).
+- D1 audit logs: `guard_watch_update` entries for 13:00/13:18/13:39/13:42/14:03...
+  with `gate=g0 dbg=1 fw=1`.
+- Android emulator (LDPlayer): debug test build with same WebView/policy/intercept code
+  loaded real policy `pb-guard-Be9ADF2s.js` (seq 1797578026700) and showed
+  `Guard OK: Be9ADF2s` on lobby; final release APK rebuilt without test hooks.
+- Guard-report pipeline tested: `POST /api/v1/guard-report` → `{"ok":true}` and D1
+  `guard_changed` row `app=4.6` (test key deleted from D1 afterwards).

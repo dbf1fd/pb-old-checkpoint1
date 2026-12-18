@@ -1,9 +1,10 @@
 # APK anti-crack / anti-CDP hardening reference
 
 Reference implementation: **PBStealthMobile** (`PBStealthMobile/`, branch `webview-ab`,
-WebView/Chromium variant, v4.1, `versionCode = 22`). This document states exactly what the
-current APK ships, what it does **not** ship, and how to build a thicker anti-crack /
-anti-CDP-dump stack when applying the same pattern to another Android app.
+WebView/Chromium variant). Sections 1-5 describe the v4.1 baseline; **Section 6 records
+the current v4.5/v4.6 hot-pin + hardening state** (`versionCode = 27`, `versionName = 4.6`).
+This document states what the APK ships, what it does **not** ship, and how to build a
+thicker anti-crack / anti-CDP-dump stack when applying the same pattern to another app.
 
 Hard rule for PBStealthMobile: never modify the target game's files/bundles. The APK only
 contains our own Kotlin host plus our own injected JS (`assets/webview.js` generated from
@@ -426,3 +427,65 @@ fully un-dumpable against a determined attacker with root/instrumentation: stati
 still be unzipped/deobfuscated and runtime checks can be patched or hooked. State this
 plainly; design the business logic and entitlement enforcement server-side so a patched
 client has nothing valuable to unlock on its own.
+
+---
+
+## 6. Current state: v4.5 and v4.6 (2026-12-18)
+
+### 6.1 Builds
+
+| version | versionCode | notes |
+|---|---|---|
+| v4.5 | 26 | native Rust JNI Ed25519+integrity, short token verify, PBWV4 asset, Keystore wrap, thinner skeleton, perf tuning |
+| v4.6 | 27 | signed remote guard hot-pin + WebView guard SHA intercept, 5-min policy refresh, guard-report to Discord, lobby guard check fix |
+
+Current local artifact:
+- `PBStealthMobile/dist/YORUR5R5 PB-Mobile v4.6.apk`
+- size 3,914,612 bytes; SHA-256 `0fc3892f30ef6aa9ed6aa8df0fa74571e288924a955fbfc8d979e276ccb3807b`
+- signed v2 with release cert digest `f1a65087f68ca03ef376a336fca9afb59602cad57bc3b0b48a5df45b58fc8b12`
+- contains `lib/arm64-v8a/libpbstealth_license_core.so` (351,880 B),
+  `lib/x86_64/libpbstealth_license_core.so` (424,352 B),
+  `assets/webview.bin` 102,826 bytes (PBWV4, asset key derivation unchanged from v4.5:
+  `SHA256("pbstealth-asset-v4.5|" + normalized_base64(DER(license-ed25519-private.pem)))`,
+  delivered by worker `asset_key_b64`, wrapped by AndroidKeyStore AES-GCM `AssetKeyStore`).
+
+### 6.2 Android guard hot-pin (v4.6)
+
+- `GuardPolicyClient.kt`:
+  - GET `/api/v1/guard-policy` on activation (4 s timeout) and every 5 min via `policyWatch`.
+  - Verifies ECDSA P-256 with `PUBLIC_KEY_B64` (same key as APK update manifest).
+  - Payload: `pbstealth-guard-policy-v1\n<seq>\n<file>\n<sha256>\n<min_app>\n<issued_at>\n<expires_at>\n<sha256(notes)>`.
+  - Validates `file` regex, `sha256` 64 hex, monotonic `seq`; cache JSON is re-verified on
+    every load; fallback built-in `pb-guard-D-Jsxe01.js` / `8123d743…`.
+- `MainActivity.shouldInterceptRequest`: for `/bundle/pb-guard-*`
+  - filename must equal active policy file, else block JS + `blockGuardUpdate` + report;
+  - download guard and require SHA-256 == active policy sha before returning bytes;
+  - sha mismatch → block + report; network failure returns null (WebView fetch) after 2 tries.
+- `page.js`:
+  - `guardFile` dynamic from app cfg `guardFile`; `guardScan` every 400 ms.
+  - Pre-CFG listener before the match-only early return so lobby/login also receives the
+    hot-pin and reports `guardok` (bug fixed: lobby previously stuck on `Guard: checking...`).
+- Policy change during app lifetime: `onGuardPolicyChanged()` updates guardFile + reloads
+  WebView; guard mismatch: `blockGuardUpdate()` stops WebView, shows guard dialog and calls
+  `License.reportGuard()` → `POST /api/v1/guard-report` with
+  `{key, hwid, guard_file, guard_sha256, app_version, game}`.
+  Worker logs `guard_changed` and notifies `DISCORD_GUARD_WEBHOOK`.
+
+### 6.3 Device-test evidence (LDPlayer emulator, 2026-12-18)
+
+- Release v4.6 installs, Integrity passes, reaches key-entry screen.
+- Full production activation with a real customer key was not run; a temporary debug test
+  build (same WebView/policy/intercept code, local asset key bypass, hooks removed before
+  final release build) verified:
+  - signed policy fetched + ECDSA verified from worker;
+  - live guard `pb-guard-Be9ADF2s.js` (policy seq `1797578026700`) loaded through
+    intercept, SHA matched, badge `Guard OK: Be9ADF2s` on lobby;
+  - game rotated guards during testing: D-Jsxe01 → 9EEzYgpk → D9NTphcz → Be9ADF2s.
+- Guard-report endpoint tested: `POST /api/v1/guard-report` → `{"ok":true}`, D1 row
+  `guard_changed` with `app=4.6`; test key deleted from D1.
+- Still unverified on device: real activation flow, automatic WebView reload after 5-min
+  policy refresh, and the mismatch dialog/report path triggered naturally (policy/guard
+  matched throughout).
+- Needs rebuild only when game internals change, new anti-cheat detects injected page.js,
+  or app/security/license/native changes. Guard-only file/sha changes are handled by
+  signed hot-pin without a new APK (existing v4.5 customers must install v4.6 once).
