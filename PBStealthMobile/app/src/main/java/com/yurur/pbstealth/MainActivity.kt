@@ -23,9 +23,13 @@ import android.net.Uri
 import android.util.Base64
 import android.webkit.CookieManager
 import android.webkit.WebChromeClient
+import android.webkit.WebResourceResponse
 import android.webkit.WebSettings
 import android.webkit.WebView
 import android.webkit.WebViewClient
+import java.io.ByteArrayInputStream
+import java.net.HttpURLConnection
+import java.net.URL
 import android.webkit.WebStorage
 import androidx.webkit.JavaScriptReplyProxy
 import androidx.webkit.WebMessageCompat
@@ -67,6 +71,7 @@ class MainActivity : Activity() {
         // WebView CDP remote debugging: only in debug builds, never in customer APKs.
         WebView.setWebContentsDebuggingEnabled(BuildConfig.DEBUG)
         if (!Integrity.ok(this)) { showBlocked(); return }
+        GuardPolicyClient.loadCache(this)
         gate()
         UpdateManager.autoCheck(this)
         ui.postDelayed(securityWatch, 8000L)
@@ -210,6 +215,7 @@ class MainActivity : Activity() {
             go.isEnabled = false; status.text = "กำลังตรวจสอบ..."
             Thread {
                 val r = License.activate(this, k)
+                if (r.ok) GuardPolicyClient.refresh(this, 4000)
                 ui.post {
                     go.isEnabled = true
                     if (r.ok) {
@@ -259,6 +265,18 @@ class MainActivity : Activity() {
                     if (isAllowedHost(h)) return false
                     Log.i("PBS", "blocked nav: " + request?.url)
                     return true
+                }
+                override fun shouldInterceptRequest(view: WebView?, request: android.webkit.WebResourceRequest?): WebResourceResponse? {
+                    val u = request?.url ?: return null
+                    val s = u.toString()
+                    if (!s.contains("/bundle/pb-guard-")) return null
+                    val name = u.path?.substringAfterLast('/') ?: return null
+                    if (!GuardPolicyClient.isApproved(name)) {
+                        Log.i("PBS_GUARD", "guard intercept blocked: " + name + " expected=" + GuardPolicyClient.activeFile)
+                        ui.post { blockGuardUpdate(name) }
+                        return blockedJsResponse()
+                    }
+                    return fetchAndVerifyGuard(s, name)
                 }
             }
         }
@@ -654,6 +672,47 @@ class MainActivity : Activity() {
             .setNegativeButton(tr("close"), null).show()
     }
 
+    private fun blockedJsResponse(): WebResourceResponse {
+        val js = "throw new Error('pb-guard: blocked by client gate');"
+        return WebResourceResponse("text/javascript", "utf-8", 200, "OK", emptyMap(), ByteArrayInputStream(js.toByteArray(Charsets.UTF_8)))
+    }
+
+    private fun fetchAndVerifyGuard(url: String, name: String): WebResourceResponse? {
+        var lastErr: Throwable? = null
+        for (attempt in 0 until 2) {
+            try {
+                val c = (URL(url).openConnection() as HttpURLConnection).apply {
+                    requestMethod = "GET"
+                    connectTimeout = 8000
+                    readTimeout = 8000
+                    setRequestProperty("User-Agent", "Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36 Chrome/131 Safari/537.36")
+                    setRequestProperty("Accept", "*/*")
+                    useCaches = false
+                }
+                try {
+                    if (c.responseCode !in 200..299) throw IllegalStateException("HTTP " + c.responseCode)
+                    val bytes = c.inputStream.use { it.readBytes() }
+                    val sha = GuardPolicyClient.sha256Hex(bytes)
+                    if (!sha.equals(GuardPolicyClient.activeSha, ignoreCase = true)) {
+                        Log.i("PBS_GUARD", "guard intercept sha mismatch: " + name + " " + sha)
+                        ui.post { blockGuardUpdate(name + " sha=" + sha.take(12)) }
+                        return blockedJsResponse()
+                    }
+                    val headers = mapOf(
+                        "Content-Type" to "text/javascript; charset=utf-8",
+                        "Cache-Control" to "no-store",
+                        "Access-Control-Allow-Origin" to "*"
+                    )
+                    return WebResourceResponse("text/javascript", "utf-8", 200, "OK", headers, ByteArrayInputStream(bytes))
+                } finally {
+                    try { c.disconnect() } catch (_: Throwable) {}
+                }
+            } catch (e: Throwable) { lastErr = e }
+        }
+        Log.i("PBS_GUARD", "guard intercept fetch failed: " + lastErr?.message)
+        return null
+    }
+
     private fun decryptWebview(enc: ByteArray): ByteArray {
         // PBWV4 | iv(12) | ciphertext+tag - AES-256-GCM with server-issued asset key
         // wrapped by AndroidKeyStore (AssetKeyStore). No static key/IV in DEX.
@@ -786,6 +845,7 @@ class MainActivity : Activity() {
         cfg.put("aimVisibleOnly", prefs.getBoolean("aimVisibleOnly", true))
         cfg.put("aimKey", prefs.getString("aimKey", ""))
         cfg.put("aimHeld", physKeyHeld || aimMouseHeld)
+        cfg.put("guardFile", GuardPolicyClient.activeFile)
         val excl = JSONArray()
         val ex = prefs.getStringSet("aimExclude", emptySet()) ?: emptySet()
         for (s in ex) excl.put(s.toInt())

@@ -15,7 +15,8 @@
 
   /* Guard pin gate: if the game's anti-cheat bundle changes, stop play until a
      new APK ships with a fresh pin (fail-closed, no play on an unaudited guard). */
-  const GUARD_FILE = "pb-guard-D-Jsxe01.js";
+  let guardFile = "pb-guard-D-Jsxe01.js";
+  let guardCfgSeen = false;
   let guardBlocked = false, guardNamesSeen = 0, guardOkSent = false;
   function guardScan() {
     const names = new Set();
@@ -39,11 +40,12 @@
       }
     } catch (_) {}
     if (names.size) guardNamesSeen = performance.now();
-    if (!guardBlocked && names.has(GUARD_FILE) && !guardOkSent) {
+    if (!guardCfgSeen) return false;
+    if (!guardBlocked && names.has(guardFile) && !guardOkSent) {
       guardOkSent = true;
-      try { window.postMessage({ __pb: 1, type: "guardok", data: GUARD_FILE }, "*"); } catch (_) {}
+      try { window.postMessage({ __pb: 1, type: "guardok", data: guardFile }, "*"); } catch (_) {}
     }
-    for (const n of names) if (n !== GUARD_FILE && !guardBlocked) {
+    for (const n of names) if (n !== guardFile && !guardBlocked) {
       guardBlocked = true;
       try { window.postMessage({ __pb: 1, type: "guard", data: n }, "*"); } catch (_) {}
       try { sendDiag("guard blocked: " + n); } catch (_) {}
@@ -102,12 +104,16 @@
     fastReloadOn: false, fastReloadLevel: 40,
     fastSwapOn: false, fastSwapLevel: 60,
     noRecoilOn: false, noRecoilLevel: 100,
-    noSpreadOn: false, noSpreadLevel: 100
+    noSpreadOn: false, noSpreadLevel: 100,
+    guardFile: "pb-guard-D-Jsxe01.js"
   };
   let cfgSeen = false, lastCfgLog = "";
   window.addEventListener("message", (e) => {
     if (e.source !== window || !e.data || !e.data.__pb_cfg) return;
     const d = e.data.data || {}; for (const k in CFG) if (k in d) CFG[k] = d[k];
+    if (typeof CFG.guardFile === "string" && /^pb-guard-[A-Za-z0-9_-]+\.js$/.test(CFG.guardFile)) guardFile = CFG.guardFile;
+    guardCfgSeen = true;
+    guardScan();
     cfgSeen = true;
     const s = "cfg aim=" + CFG.aimOn + " reload=" + CFG.fastReloadOn + "/" + CFG.fastReloadLevel
       + " swap=" + CFG.fastSwapOn + "/" + CFG.fastSwapLevel
