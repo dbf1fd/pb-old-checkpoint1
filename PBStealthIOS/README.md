@@ -38,11 +38,11 @@ never modified**.
   separately by the host with no-cache and SHA-256 verified against the signed
   policy (Android intercepts and serves the exact verified bytes; iOS cannot).
 - Artifact: `dist/PBStealthIOS-unsigned.ipa` (build output, gitignored).
-  Latest build: Codemagic build #11 (`6b2552f66ab779f54a438185`), commit `8b735ac`,
-  v1.2.1 build 6, 270,328 bytes, SHA256
-  `02e77a976ef7a2ece16926e49ca1d97db01049a10fa6007bdaa67fc37c3182be`.
-  Previous build was commit `8be94de` (v1.2.1 build 5 advisory guard).
-  v1.2.1 build 6 has not yet been device-tested.
+  Latest build: Codemagic build #12 (`6b256ef76ab779f54a438f62`), commit `21f243d`,
+  v1.2.1 build 7, 272,562 bytes, SHA256
+  `09a1fdd094bd5f3de7f240be7f287a8f08d02a1bdef649d8307c7bc5a3b77be0`.
+  Previous build was commit `8b735ac` (v1.2.1 build 6, 270,328 bytes).
+  v1.2.1 build 7 has not yet been device-tested.
   - Note: `obfuscate.mjs` randomizes its string-array transform every run, so
     `webview.bin` and the IPA bytes change on each build even with the same
     source; `sync-webview.mjs` repins `PBWebviewSHA256` automatically.
