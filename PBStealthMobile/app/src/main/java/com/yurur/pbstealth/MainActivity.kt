@@ -275,8 +275,8 @@ class MainActivity : Activity() {
             settings.textZoom = 100
             // Present a normal Chrome Android UA to the game/guard (hide the "; wv)" WebView token).
             try {
-                val rawUa = WebSettings.getDefaultUserAgent(context)
-                settings.userAgentString = rawUa.replace("; wv)", ")").replace(" Version/4.0", "")
+                val ua = ProfileRuntime.normalizeUserAgent(context)
+                if (ua.isNotEmpty()) settings.userAgentString = ua
             } catch (_: Throwable) {}
             webChromeClient = WebChromeClient()
             webViewClient = object : WebViewClient() {
@@ -303,10 +303,12 @@ class MainActivity : Activity() {
             }
         }
         webView = wv
+        recordHostRuntime(wv)
         overlay = EspOverlay(this)
         root.addView(wv, FrameLayout.LayoutParams(-1, -1))
         root.addView(overlay, FrameLayout.LayoutParams(-1, -1))
         guardBadge = TextView(this).apply {
+            setOnClickListener { showDiagnostics() }
             text = "Guard: checking..."
             textSize = 11f
             setTextColor(Color.rgb(170, 210, 230))
@@ -343,7 +345,7 @@ class MainActivity : Activity() {
             // injected into the page at document start (same origin rule), before game scripts.
             WebViewCompat.addWebMessageListener(wv, "PB_BRIDGE", origin, object : WebViewCompat.WebMessageListener {
                 override fun onPostMessage(view: WebView, message: WebMessageCompat, sourceOrigin: Uri, isMainFrame: Boolean, replyProxy: JavaScriptReplyProxy) {
-                    if (!isMainFrame) return
+                    if (sourceOrigin.host != "shootingpoint.xyz") return
                     if (message.type != WebMessageCompat.TYPE_STRING) return
                     val raw = message.data ?: return
                     val first = reply == null
@@ -353,7 +355,14 @@ class MainActivity : Activity() {
                         val o = JSONObject(raw)
                         when (o.optString("type")) {
                             "frame" -> if (!guardBlocked) overlay?.update(o.optString("data"))
-                            "diag" -> Log.i("PBS_WV", "page: " + o.optString("msg"))
+                            "diag" -> {
+                                Log.i("PBS_WV", "page: " + o.optString("msg"))
+                                RuntimeDiagnostics.put("last_diag", o.optString("msg"))
+                            }
+                            "runtime" -> {
+                                RuntimeDiagnostics.putJson("page_runtime", o.optString("data"))
+                                RuntimeDiagnostics.save(this@MainActivity)
+                            }
                             // page.js asks for cfg on every document load; without this a new
                             // match page kept CFG defaults (settings appeared to reset each round)
                             "ready", "getcfg" -> sendCfg()
@@ -644,15 +653,40 @@ class MainActivity : Activity() {
     /* single manual wipe button on the key screen (never runs automatically):
        cookies, site storage (localStorage/IndexedDB), HTTP cache and history. */
     private fun wipeAllWebData() {
+        ProfileRuntime.wipe(this)
+    }
+
+    private fun recordHostRuntime(wv: WebView) {
         try {
-            CookieManager.getInstance().removeAllCookies(null)
-            CookieManager.getInstance().flush()
-            WebStorage.getInstance().deleteAllData()
+            RuntimeDiagnostics.put("app_version", BuildConfig.VERSION_NAME + " (" + BuildConfig.VERSION_CODE + ")")
+            RuntimeDiagnostics.put("android", android.os.Build.VERSION.RELEASE + " SDK " + android.os.Build.VERSION.SDK_INT)
+            RuntimeDiagnostics.put("device", android.os.Build.MANUFACTURER + " " + android.os.Build.MODEL)
+            RuntimeDiagnostics.put("host_ua", try { wv.settings.userAgentString } catch (_: Throwable) { "" })
+            RuntimeDiagnostics.put("guard_policy_file", GuardPolicyClient.activeFile)
+            RuntimeDiagnostics.put("guard_policy_sha", GuardPolicyClient.activeSha)
+            RuntimeDiagnostics.put("feature_doc_start", WebViewFeature.isFeatureSupported(WebViewFeature.DOCUMENT_START_SCRIPT))
+            RuntimeDiagnostics.put("feature_web_msg", WebViewFeature.isFeatureSupported(WebViewFeature.WEB_MESSAGE_LISTENER))
+            if (android.os.Build.VERSION.SDK_INT >= 26) {
+                val p = WebView.getCurrentWebViewPackage()
+                RuntimeDiagnostics.put("webview_pkg", p?.packageName ?: "?")
+                RuntimeDiagnostics.put("webview_ver", p?.versionName ?: "?")
+            }
+            RuntimeDiagnostics.save(this)
         } catch (_: Throwable) {}
+    }
+
+    private fun showDiagnostics() {
         try {
-            val tmp = WebView(this)
-            tmp.clearCache(true)
-            tmp.destroy()
+            val text = RuntimeDiagnostics.snapshot() + "\n\nfile: " + filesDir.absolutePath + "/runtime_diag.json"
+            val tv = android.widget.TextView(this).apply {
+                this.text = text
+                textSize = 11f
+                setTextIsSelectable(true)
+                setPadding(28, 28, 28, 28)
+            }
+            val sv = android.widget.ScrollView(this).apply { addView(tv) }
+            AlertDialog.Builder(this).setTitle("Runtime diagnostics").setView(sv)
+                .setPositiveButton(tr("ok"), null).show()
         } catch (_: Throwable) {}
     }
 
@@ -708,81 +742,17 @@ class MainActivity : Activity() {
         return WebResourceResponse("text/javascript", "utf-8", 200, "OK", emptyMap(), ByteArrayInputStream(js.toByteArray(Charsets.UTF_8)))
     }
 
-    /* PC GuardPatcher parity: add __pb.* to the guard allowlist, force the host
-       flag to !0 (exposes window.__pb debug handles), strip the devtools debugger
-       probe, and disable the top-level ForeignWatch timer/rAF/canvas watcher.
-       All edits are digest-neutral (not inside any pb.attest function) on the live
-       guard; the raw response SHA is verified before this runs, and guard fetch/XHR
-       integrity requests receive the untouched original bytes. */
+    /* Full PC GuardPatcher pipeline lives in GuardRuntime; this wrapper records
+       the patch result in the runtime diagnostics shown from the guard badge. */
     private fun patchGuardBody(bytes: ByteArray): ByteArray {
-        return try {
-            var s = String(bytes, Charsets.UTF_8)
-            val origLen = s.length
-            var allow = false
-            val allowNeedle = "(?:\\d+|__cf.*|"
-            if (s.contains(allowNeedle)) {
-                s = s.replace(allowNeedle, "(?:__pb.*|\\d+|__cf.*|")
-                allow = true
-            }
-            val flagPatterns = listOf(
-                Regex("""const\s+([A-Za-z_$][\w$]*)\s*=\s*typeof\s+location\s*!==[^;,]{0,160}?location\s*\[\s*[^\]]*\+\s*["']me["']\s*\]"""),
-                Regex("""const\s+([A-Za-z_$][\w$]*)\s*=\s*typeof\s+location\s*!==[^;,]{0,160}?location\s*\.\s*hostname"""),
-                Regex("""const\s+([A-Za-z_$][\w$]*)\s*=\s*typeof\s+location\s*!==\s*[A-Za-z_$][\w$]*\(\d+\)\s*&&\s*[A-Za-z_$][\w$]*\(location\[[A-Za-z_$][\w$]*\(\d+\)\]\)""")
-            )
-            var flagPatched = false
-            for (re in flagPatterns) {
-                val m = re.find(s) ?: continue
-                val eq = s.indexOf('=', m.range.first)
-                if (eq < 0) continue
-                val end = exprEnd(s, eq)
-                if (end <= eq) continue
-                val candidate = s.substring(0, eq + 1) + "!0" + s.substring(end)
-                if (candidate.length == s.length) continue
-                s = candidate
-                flagPatched = true
-                break
-            }
-            if (!flagPatched) {
-                Log.i("PBS_GUARD", "guard patch: host flag not found, serving original")
-                return bytes
-            }
-            var dbgHits = 0
-            val dbgRe = Regex("""(?<![\w$.])debugger\s*;?""")
-            s = dbgRe.replace(s) { dbgHits++; "" }
-            var fwHit = false
-            val fwRe = Regex("""(\)try\{)([A-Za-z_$][\w$]*)\(window\)(\}catch)""")
-            s = fwRe.replace(s) { m ->
-                fwHit = true
-                m.groupValues[1] + "void 0" + m.groupValues[3]
-            }
-            val out = s.toByteArray(Charsets.UTF_8)
-            Log.i("PBS_GUARD", "guard patched: allow=$allow hostFlag=true debugger=$dbgHits foreignWatch=$fwHit bytes=$origLen->" + out.size)
-            out
-        } catch (e: Throwable) {
-            Log.i("PBS_GUARD", "guard patch failed: " + e.message)
-            bytes
-        }
-    }
-
-    private fun exprEnd(s: String, eq: Int): Int {
-        var depth = 0
-        var quote = '\u0000'
-        var i = eq + 1
-        while (i < s.length) {
-            val ch = s[i]
-            if (quote != '\u0000') {
-                if (ch == '\\') i++
-                else if (ch == quote) quote = '\u0000'
-                i++
-                continue
-            }
-            if (ch == '"' || ch == '\'' || ch == '`') { quote = ch; i++; continue }
-            if (ch == '(' || ch == '[' || ch == '{') depth++
-            else if (ch == ')' || ch == ']' || ch == '}') depth--
-            else if (depth == 0 && (ch == ',' || ch == ';')) return i
-            i++
-        }
-        return s.length
+        val res = GuardRuntime.patch(bytes)
+        RuntimeDiagnostics.put("guard_patch", res.meta)
+        RuntimeDiagnostics.put("guard_original_bytes", bytes.size)
+        RuntimeDiagnostics.put("guard_patched_bytes", res.bytes.size)
+        RuntimeDiagnostics.put("guard_patch_applied", res.applied)
+        RuntimeDiagnostics.save(this)
+        Log.i("PBS_GUARD", res.meta)
+        return res.bytes
     }
 
     private fun fetchAndVerifyGuard(url: String, name: String, patchScript: Boolean): WebResourceResponse? {
@@ -806,7 +776,10 @@ class MainActivity : Activity() {
                         ui.post { blockGuardUpdate(name + " sha=" + sha.take(12), sha) }
                         return blockedJsResponse()
                     }
+                    RuntimeDiagnostics.put("guard_file_verified", name)
+                    RuntimeDiagnostics.put("guard_sha_verified", sha)
                     val body = if (patchScript) patchGuardBody(bytes) else bytes
+                    if (!patchScript) { RuntimeDiagnostics.put("guard_patch", "original (non-script request)"); RuntimeDiagnostics.save(this@MainActivity) }
                     val headers = mapOf(
                         "Content-Type" to "text/javascript; charset=utf-8",
                         "Cache-Control" to "no-store",

@@ -611,3 +611,32 @@ reader/aim/assist design onto the existing Android WebView/license shell.
     `node --check` pass; `check-patch-digest.mjs` reports 4 edits, all
     `inside attested fn: none`.
   - Not device-tested yet.
+
+## 10. v4.8.1 (2026-12-19) — host runtime framework additions
+
+- **`RuntimeSupport.kt`**:
+  - `GuardRuntime.patch()`: full PC GuardPatcher (allowlist + host flag + debugger +
+    ForeignWatch) with all-four-anchor validation; if any anchor is missing the
+    verified original bytes are served and the reason is recorded.
+  - `ProfileRuntime.normalizeUserAgent()`: strips `; wv)` and `Version/4.0`.
+  - `ProfileRuntime.wipe()`: synchronous cookie clear (2s latch), session cookies,
+    WebStorage.deleteAllData, WebViewDatabase form/auth/username, cache/history.
+  - `RuntimeDiagnostics`: thread-safe JSON snapshot persisted to
+    `filesDir/runtime_diag.json`.
+- **Page diagnostics**: `page.js` sends a `runtime` report (UA, platform,
+  webdriver value/descriptor, chrome/webview flags, `window.__pb` presence +
+  keys, actor count, `addLook`/`pbWeapons` availability, `__pbAttest`,
+  guard file, cfg flag) every 5 s through `webview_bridge.js`.
+- **Host diagnostics**: host records app/Android/device, WebView package+version,
+  feature flags, guard policy file/SHA, guard patch metadata; `onPostMessage`
+  accepts same-origin subframes and stores `page_runtime` / `last_diag`.
+  Tap the **Guard badge** to open the diagnostics dialog (release logs are
+  stripped by R8, so this is the durable readback).
+- Artifact:
+  - `PBStealthMobile/dist/YORUR5R5 PB-Mobile v4.8.1.apk`
+  - `versionCode 34`, `versionName 4.8.1`, label `YORUR5R5 Mobile v4.8.1`
+  - size 3,903,172 bytes; SHA-256
+    `e1dd56af0cee05f6e3935b9a44d9cd34841979c1803c7e4fdc483c8e35b50d11`
+  - `assets/webview.bin`: 91,136 bytes, SHA-256
+    `30d6223b58c39b86464159697ace8d3196e835fded0d4be24267c2ab8e931191`
+  - Not device-tested yet.

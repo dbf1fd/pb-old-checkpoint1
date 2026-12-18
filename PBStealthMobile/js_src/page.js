@@ -575,6 +575,43 @@
     }
   }
 
+  function reportRuntime() {
+    try {
+      const host = findPbWin(window, 0);
+      const pb = host && host.__pb;
+      let wd = null, wdDesc = null;
+      try { wd = navigator.webdriver === undefined ? null : !!navigator.webdriver; } catch (_) {}
+      try {
+        const d = Object.getOwnPropertyDescriptor(Navigator.prototype, "webdriver");
+        if (d) {
+          wdDesc = { get: typeof d.get === "function", value: "value" in d };
+          if (typeof d.get === "function") {
+            try { wdDesc.native = /\[native code\]/.test(Function.prototype.toString.call(d.get)); } catch (_) { wdDesc.native = false; }
+          }
+        }
+      } catch (e) { wdDesc = "err:" + e; }
+      let actors = -1;
+      if (pb && typeof pb.actors === "function") {
+        try { const a = pb.actors(); actors = Array.isArray(a) ? a.length : (a && typeof a.size === "number" ? a.size : -1); } catch (_) { actors = -1; }
+      }
+      const info = {
+        ua: navigator.userAgent || "", platform: navigator.platform || "", maxTouchPoints: navigator.maxTouchPoints || 0,
+        secure: !!window.isSecureContext, webdriver: wd, webdriverDesc: wdDesc,
+        chrome: typeof window.chrome, chromeWebview: !!(window.chrome && window.chrome.webview),
+        pb: !!pb, pbKeys: pb ? Object.keys(pb).slice(0, 40) : [], pbActors: actors,
+        hasAddLook: !!(pb && (pb.player || pb.me) && typeof (pb.player || pb.me).addLook === "function"),
+        hasPbWeapons: !!(pb && typeof pb.pbWeapons === "function"),
+        pbAttest: typeof window.__pbAttest, guardFile: guardFile, cfgSeen: cfgSeen,
+        loc: String(location.pathname || "") + String(location.search || "")
+      };
+      sendUp("runtime", JSON.stringify(info));
+    } catch (e) {
+      sendUp("runtime", JSON.stringify({ err: String(e) }));
+    }
+  }
+  _rawSetTimeout(reportRuntime, 1500);
+  _rawSetInterval(reportRuntime, 5000);
+
   // Start the overlay loop once the page is alive; tick idles on non-match pages.
   if (!loopStarted) { loopStarted = true; _rawRaf(tick); }
 })();
