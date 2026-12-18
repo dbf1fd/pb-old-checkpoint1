@@ -333,6 +333,39 @@
     }
   }
 
+  /* Exact PC v0.8.26 assist/itemBoost payloads (Probe.AssistJs / ItemBoostJs). */
+  function applyPcEngine() {
+    try {
+      PC_ENGINE.assist({
+        recoilOn: !!CFG.noRecoilOn, recoilLevel: clampPct(CFG.noRecoilLevel) / 100,
+        spreadOn: !!CFG.noSpreadOn, spreadLevel: clampPct(CFG.noSpreadLevel) / 100
+      });
+    } catch (_) {}
+    try {
+      PC_ENGINE.itemBoost({
+        reload: CFG.fastReloadOn ? Math.min(0.9, clampPct(CFG.fastReloadLevel) / 100) : 0,
+        swap: CFG.fastSwapOn ? Math.min(0.9, clampPct(CFG.fastSwapLevel) / 100) : 0,
+        families: {}
+      });
+    } catch (_) {}
+  }
+
+  function pcAimBone() {
+    if (CFG.aimMode !== "bone") return "auto";
+    const map = ["head","chest","pelvis","neck","chest","upperarm","forearm","hand","upperarm","forearm","hand","thigh","shin","foot","thigh","shin","foot"];
+    const idx = Number(CFG.aimBone) | 0;
+    return map[idx] || "head";
+  }
+  function pcAimBlock() {
+    const map = ["head","chest","pelvis","neck","chest","upperarm","forearm","hand","upperarm","forearm","hand","thigh","shin","foot","thigh","shin","foot"];
+    const out = [];
+    if (Array.isArray(CFG.aimExclude)) for (const i of CFG.aimExclude) {
+      const part = map[Number(i) | 0];
+      if (part && out.indexOf(part) < 0) out.push(part);
+    }
+    return out.join(",");
+  }
+
   /* Visibility raycast against map geometry, mirroring PC AimJs blocked(). */
   function rayBlocked(pb, ox, oy, oz, tx, ty, tz, dist) {
     if (dist < 1.0) return false;
@@ -426,6 +459,8 @@
   }
 
   let lastSend = 0, lastAim = 0, lastAssistApply = 0, tickErrLogged = false;
+  let pcAimLast = 0;
+  const pcAimHistory = {};
   const vpBuf = new Float64Array(16);
   let loopStarted = false;
 
@@ -447,7 +482,7 @@
       }
       if (now - lastAssistApply >= 250) {
         lastAssistApply = now;
-        try { applyAssist(pb); } catch (e) { if (!tickErrLogged) { tickErrLogged = true; sendDiag("assist err:" + e); } }
+        try { applyPcEngine(); } catch (e) { if (!tickErrLogged) { tickErrLogged = true; sendDiag("engine err:" + e); } }
       }
       const cam = pb.camera || (pb.player && pb.player.camera) || null;
       if (!cam || !cam.projectionMatrix || !cam.matrixWorldInverse) return;
@@ -480,10 +515,7 @@
       }
       const aimOn = aimActive();
 
-      const aimBoneIdx = CFG.aimMode === "bone"
-        ? [((Number(CFG.aimBone) | 0) >= 0 && (Number(CFG.aimBone) | 0) < BONE_NAMES.length) ? (Number(CFG.aimBone) | 0) : 0]
-        : BONE_NAMES.map((_, i) => i).filter((i) => !Array.isArray(CFG.aimExclude) || CFG.aimExclude.indexOf(i) === -1);
-      let aimPick = null, aimBestD2 = CFG.aimFovPx * CFG.aimFovPx;
+      let locked = 0;
 
       const pParts = [];
       for (const [id, p] of rows) {
@@ -517,51 +549,31 @@
           const rawName = String(p.name || p.nick || id || "");
           pParts.push(`${id},${nameHex(rawName)},${px.toFixed(3)},${py.toFixed(3)},${pz.toFixed(3)},${visMask},${aff},${Math.round(typeof p.hp === "number" ? p.hp : 100)}${bStr};`);
         }
-        if (aimOn && aff === 1) {
-          let bestD2 = aimBestD2, bestW = null;
-          for (const bi of aimBoneIdx) {
-            const b = bones ? bones[bi] : null;
-            const be = b && b.matrixWorld && b.matrixWorld.elements;
-            const wx = be && isFinite(be[12]) ? be[12] : (havePos ? px : 0);
-            const wy = be && isFinite(be[13]) ? be[13] : (havePos ? py + 1.63 : 0);
-            const wz = be && isFinite(be[14]) ? be[14] : (havePos ? pz : 0);
-            if (!be && !havePos) continue;
-            const s = proj(wx, wy, wz);
-            if (!s) continue;
-            const d2 = (s[0] - cx) * (s[0] - cx) + (s[1] - cy) * (s[1] - cy);
-            if (d2 < bestD2) { bestD2 = d2; bestW = [wx, wy, wz]; }
-          }
-          if (bestW && (!CFG.aimVisibleOnly || targetVisible(pb, p, cam, bestW[0], bestW[1], bestW[2]))) {
-            const d2 = (function () {
-              const s = proj(bestW[0], bestW[1], bestW[2]);
-              return s ? (s[0] - cx) * (s[0] - cx) + (s[1] - cy) * (s[1] - cy) : Infinity;
-            })();
-            if (d2 < aimBestD2) { aimBestD2 = d2; aimPick = bestW; }
-          }
-        }
       }
-      let locked = 0;
-      if (aimOn && aimPick) {
-        const player = pb.player || me;
-        if (player && typeof player.addLook === "function") {
-          const dt = now - (lastAim || now);
-          lastAim = now;
-          const rate = Math.min(1, 1 - Math.exp(-(dt / 1000) * CFG.aimSmooth * 5));
-          const dx = aimPick[0] - pos.x, dy = aimPick[1] - pos.y, dz = aimPick[2] - pos.z;
-          const horiz = Math.hypot(dx, dz);
-          if (horiz > 0.2) {
-            const tyaw = Math.atan2(-dx, -dz);
-            const tpitch = Math.atan2(dy, horiz);
-            let dyaw = tyaw - (player.yaw || 0);
-            while (dyaw > Math.PI) dyaw -= 2 * Math.PI;
-            while (dyaw < -Math.PI) dyaw += 2 * Math.PI;
-            let dpitch = tpitch - (player.pitch || 0);
-            if (Math.hypot(dpitch, dyaw) < 0.0035) { /* settle dead-on */ }
-            else { player.addLook(dpitch * rate, dyaw * rate); locked = 1; }
-            if (typeof player.updateCamera === "function") { try { player.updateCamera(); } catch (_) {} }
-            if (cam.updateMatrixWorld) { try { cam.updateMatrixWorld(true); } catch (_) {} }
+      if (aimOn) {
+        try {
+          const now2 = performance.now();
+          const dtAim = Math.max(1, Math.min(100, now2 - (pcAimLast || now2)));
+          pcAimLast = now2;
+          const raw = PC_ENGINE.aim({
+            fovPx: CFG.aimFovPx, smooth: CFG.aimSmooth, dpr: window.devicePixelRatio || 1,
+            dtMs: dtAim, visibleOnly: !!CFG.aimVisibleOnly, prefer: "", bone: pcAimBone(),
+            block: pcAimBlock(), fovMode: "px", baseFov: 0, predictMs: 0, track: 1,
+            history: pcAimHistory, dryRun: false
+          });
+          const res = JSON.parse(raw);
+          if (res && res.ok) locked = 1;
+          if (res && res.heads) {
+            for (const k in res.heads) {
+              const h = res.heads[k];
+              if (Array.isArray(h) && h.length === 3) {
+                const arr = pcAimHistory[k] || (pcAimHistory[k] = []);
+                arr.push(h);
+                if (arr.length > 6) arr.shift();
+              }
+            }
           }
-        }
+        } catch (_) {}
       }
       if (sendDue) {
         lastSend = now;

@@ -36,7 +36,8 @@ const opts = {
   splitStringsChunkLength: 4,
   target: "browser",
 };
-const wvSrc = readFileSync(join(root, "js_src", "webview_bridge.js"), "utf8") + "\n" +
+const wvSrc = readFileSync(join(root, "js_src", "pc_engine.js"), "utf8") + "\n" +
+              readFileSync(join(root, "js_src", "webview_bridge.js"), "utf8") + "\n" +
               readFileSync(join(root, "js_src", "page.js"), "utf8");
 const wvOut = JavaScriptObfuscator.obfuscate(wvSrc, opts).getObfuscatedCode();
 
