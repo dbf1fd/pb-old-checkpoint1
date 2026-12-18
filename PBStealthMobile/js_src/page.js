@@ -71,6 +71,7 @@
   let guardShieldHooked = 0, guardShieldDropped = 0;
   let chatClientHooked = false, chatConn = null, guardShieldRoots = null, guardShieldNextAt = 0;
   const guardShieldMarked = new WeakSet();
+  const guardAttestMaps = new WeakSet();
   function isGuardBeatPacket(p) {
     try {
       let b = null;
@@ -108,34 +109,52 @@
       return true;
     } catch (_) { return false; }
   }
-  function tryHookGuardChat() {
+  function scanGuardAttestEntry(k, mod) {
     if (chatClientHooked) return;
     try {
-      const a = window[Symbol.for("pb.attest")];
-      if (!a || typeof a.entries !== "function") return;
-      for (const [k, mod] of a.entries()) {
-        if (!/pb-base/i.test(String(k)) || !mod) continue;
-        for (const val of Object.values(mod)) {
-          if (!val || typeof val !== "function" || !val.prototype) continue;
-          const pr = val.prototype;
-          if (typeof pr.attach === "function" && typeof pr.detach === "function" &&
-              typeof pr.onLine === "function" && Object.getOwnPropertyDescriptor(pr, "connection")) {
-            chatClientHooked = true;
-            const oa = pr.attach;
-            pr.attach = function (conn) {
-              try { chatConn = conn || this.conn || null; if (chatConn) hookGuardConn(chatConn, true); } catch (_) {}
-              const r = oa.apply(this, arguments);
-              try { if (this && this.conn) { chatConn = this.conn; hookGuardConn(chatConn, true); } } catch (_) {}
-              return r;
-            };
-            sendDiag("guard shield chat hook armed");
-            return;
-          }
+      if (!/pb-base/i.test(String(k)) || !mod) return;
+      for (const val of Object.values(mod)) {
+        if (!val || typeof val !== "function" || !val.prototype) continue;
+        const pr = val.prototype;
+        if (typeof pr.attach === "function" && typeof pr.detach === "function" &&
+            typeof pr.onLine === "function" && Object.getOwnPropertyDescriptor(pr, "connection")) {
+          chatClientHooked = true;
+          const oa = pr.attach;
+          pr.attach = function (conn) {
+            try { chatConn = conn || this.conn || null; if (chatConn) hookGuardConn(chatConn, true); } catch (_) {}
+            const r = oa.apply(this, arguments);
+            try { if (this && this.conn) { chatConn = this.conn; hookGuardConn(chatConn, true); } } catch (_) {}
+            return r;
+          };
+          sendDiag("guard shield chat hook armed");
+          return;
         }
       }
     } catch (_) {}
   }
-  function guardShieldTick() {
+  function armGuardAttestMap() {
+    try {
+      const sym = Symbol.for("pb.attest");
+      let a = globalThis[sym];
+      if (!a) { a = new Map(); globalThis[sym] = a; }
+      if (!a || guardAttestMaps.has(a)) return;
+      guardAttestMaps.add(a);
+      const origSet = a.set;
+      a.set = function (k, v) {
+        const r = origSet.apply(this, arguments);
+        try { scanGuardAttestEntry(k, v); } catch (_) {}
+        return r;
+      };
+    } catch (_) {}
+  }
+  function tryHookGuardChat() {
+    if (chatClientHooked) return;
+    try {
+      const a = globalThis[Symbol.for("pb.attest")];
+      if (!a || typeof a.entries !== "function") return;
+      for (const [k, mod] of a.entries()) scanGuardAttestEntry(k, mod);
+    } catch (_) {}
+  }  function guardShieldTick() {
     try {
       if (chatConn) hookGuardConn(chatConn, true);
       const roots = [window.__pb, chatConn];
@@ -169,6 +188,7 @@
       try { _rawClearInterval(guardChatTimer); } catch (_) {}
     }
   }, 100);
+  armGuardAttestMap();
   tryHookGuardChat();
   guardShieldTick();
 
