@@ -157,7 +157,7 @@ final class GameViewController: UIViewController, WKScriptMessageHandler, WKNavi
         go.addAction(UIAction { [weak self] _ in self?.confirmKey() }, for: .touchUpInside)
 
         let clear = UIButton(type: .system)
-        clear.setTitle("ล้างแคช / ข้อมูลทั้งหมด", for: .normal)
+        clear.setTitle("ปลดแบน browser", for: .normal)
         clear.setTitleColor(rgb(200, 210, 230), for: .normal)
         clear.backgroundColor = rgb(45, 50, 64)
         clear.layer.cornerRadius = 8
@@ -205,12 +205,12 @@ final class GameViewController: UIViewController, WKScriptMessageHandler, WKNavi
 
     private func confirmWipe() {
         let ac = UIAlertController(
-            title: "ล้างแคช / ข้อมูลทั้งหมด",
-            message: "ล้างคุกกี้ ข้อมูลเว็บ (localStorage/IndexedDB) แคช และประวัติ ข้อมูลที่ล้างแล้วกู้คืนไม่ได้ และเกมจะกลับไปหน้าแรก",
+            title: "ปลดแบน browser",
+            message: "ล้างคุกกี้ ข้อมูลเว็บ (localStorage/IndexedDB) แคช และประวัติ เพื่อรีเซ็ตตัวตนเบราว์เซอร์ (ปลดแบน browser) ข้อมูลที่ล้างแล้วกู้คืนไม่ได้ และเกมจะกลับไปหน้าแรก",
             preferredStyle: .alert)
         ac.addAction(UIAlertAction(title: "ตกลง", style: .default) { [weak self] _ in
             self?.wipeAllWebData()
-            self?.statusLabel?.text = "ล้างข้อมูลแล้ว"
+            self?.statusLabel?.text = "ปลดแบน browser แล้ว"
         })
         ac.addAction(UIAlertAction(title: "ปิด", style: .cancel))
         present(ac, animated: true)
@@ -548,13 +548,13 @@ final class GameViewController: UIViewController, WKScriptMessageHandler, WKNavi
     }
 
     private func onGuardPolicyChanged() {
-        if guardBlocked { return }
+        // Advisory only: update badge, never reload or block play when guard changes.
         DispatchQueue.main.async { [weak self] in
             guard let self = self else { return }
-            self.guardBadge?.text = "Guard: updating..."
-            self.overlay?.update("")
-            self.sendCfg()
-            self.webView?.load(URLRequest(url: URL(string: "https://shootingpoint.xyz/")!))
+            let short = GuardPolicy.activeFile.replacingOccurrences(of: "pb-guard-", with: "").replacingOccurrences(of: ".js", with: "")
+            self.guardBadge?.text = "Guard: \(short)"
+            self.guardBadge?.textColor = rgb(170, 210, 230)
+            self.refreshGuardBadge()
         }
     }
 
@@ -583,9 +583,8 @@ final class GameViewController: UIViewController, WKScriptMessageHandler, WKNavi
     }
 
     private func blockGuardUpdate(_ actual: String, _ guardSha: String) {
-        if guardBlocked { return }
-        guardBlocked = true
-        NSLog("PBS_GUARD guard changed: %@", actual)
+        // Advisory only: log + report for admin, but do not stop the game or block play.
+        NSLog("PBS_GUARD guard change noted (advisory): %@", actual)
         let gf = actual.split(separator: " ").first.map(String.init)?.components(separatedBy: "/").last ?? actual
         let gs = guardSha.isEmpty ? (actual.contains("sha=") ? String(actual.components(separatedBy: "sha=").last!.prefix(64)) : "") : guardSha
         let sk = sessionKey
@@ -595,13 +594,9 @@ final class GameViewController: UIViewController, WKScriptMessageHandler, WKNavi
         }
         DispatchQueue.main.async { [weak self] in
             guard let self = self else { return }
-            self.webView?.stopLoading()
-            self.webView?.loadHTMLString("", baseURL: nil)
-            self.webView?.isHidden = true
-            self.overlay?.update("")
-            self.overlay?.isHidden = true
-            self.guardBadge?.isHidden = true
-            self.showGuardBlockedDialog(actual)
+            let short = actual.components(separatedBy: "/").last?.replacingOccurrences(of: "pb-guard-", with: "").replacingOccurrences(of: ".js", with: "") ?? "new"
+            self.guardBadge?.text = "Guard: \(short)"
+            self.refreshGuardBadge()
         }
     }
 

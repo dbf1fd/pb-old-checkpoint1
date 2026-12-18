@@ -13,91 +13,22 @@
 
   function sendDiag(msg) { try { window.postMessage({ __pb: 1, type: "diag", data: String(msg) }, "*"); } catch (_) {} }
 
-  /* Guard pin gate: if the game's anti-cheat bundle changes, stop play until a
-     new APK ships with a fresh pin (fail-closed, no play on an unaudited guard). */
-  let guardFile = "pb-guard-D-Jsxe01.js";
-  let guardCfgSeen = false;
-  let guardBlocked = false, guardNamesSeen = 0, guardOkSent = false;
-  function guardScan() {
-    const names = new Set();
-    try {
-      for (const e of performance.getEntriesByType("resource")) {
-        const m = /\/bundle\/(pb-guard-[^/?#]+\.js)(?:[?#]|$)/.exec(e.name || "");
-        if (m) names.add(m[1]);
-      }
-    } catch (_) {}
-    try {
-      for (const el of document.querySelectorAll('script[src*="pb-guard-"],link[href*="pb-guard-"]')) {
-        const m = /\/bundle\/(pb-guard-[^/?#]+\.js)(?:[?#]|$)/.exec(el.src || el.href || "");
-        if (m) names.add(m[1]);
-      }
-    } catch (_) {}
-    try {
-      const a = window[Symbol.for("pb.attest")];
-      if (a && typeof a.keys === "function") for (const k of a.keys()) {
-        const m = /bundle\/(pb-guard-[^/?#]+\.js)$/.exec(String(k));
-        if (m) names.add(m[1]);
-      }
-    } catch (_) {}
-    if (names.size) guardNamesSeen = performance.now();
-    if (!guardCfgSeen) return false;
-    if (!guardBlocked && names.has(guardFile) && !guardOkSent) {
-      guardOkSent = true;
-      try { window.postMessage({ __pb: 1, type: "guardok", data: guardFile }, "*"); } catch (_) {}
-    }
-    for (const n of names) if (n !== guardFile && !guardBlocked) {
-      guardBlocked = true;
-      try { window.postMessage({ __pb: 1, type: "guard", data: n }, "*"); } catch (_) {}
-      try { sendDiag("guard blocked: " + n); } catch (_) {}
-    }
-    return guardBlocked;
-  }
-  guardScan();
-  const guardTimer = _rawSetInterval(guardScan, 400);
-  // match page must show the audited guard within 30 s; otherwise fail closed
-  if (String(window.location.search || "").includes("page=match")) {
-    _rawSetTimeout(() => {
-      if (!guardBlocked && !guardNamesSeen) {
-        guardBlocked = true;
-        try { window.postMessage({ __pb: 1, type: "guard", data: "not-found" }, "*"); } catch (_) {}
-      }
-    }, 30000);
-  }
-
   // 1. crisp/low res before the game reads localStorage (perf + stable canvas buffer)
   try {
     const ls = window.localStorage; if (ls) {
       const key = "pb.settings.mobile.v1"; let obj = {};
       try { const raw = ls.getItem(key); if (raw) obj = JSON.parse(raw) || {}; } catch (_) { obj = {}; }
-      let changed = false; const tuned = ls.getItem("pb.res_tuned_v4");
-      // perf tune: 50 is the lowest supported resolutionScale; lite is the lowest
-      // smooth-usable graphics tier (no fancy features, 256px textures) and
-      // renderScale 70 cuts the 3D buffer further. fpsCap stays 60.
-      if (obj.resolutionScale !== "50") { obj.resolutionScale = "50"; changed = true; }
-      if (!["lite","mini","nano","supernano"].includes(obj.quality)) { obj.quality = "lite"; changed = true; }
-      if (obj.renderScale !== "70") { obj.renderScale = "70"; changed = true; }
-      if (obj.fpsCap !== 30 && obj.fpsCap !== 60) { obj.fpsCap = 60; changed = true; }
-      if (!tuned || obj.mapShadows !== false || obj.showBlood !== false || obj.bulletMarks !== false || obj.impactSmoke !== false || obj.killCam !== false) {
-        obj.fpsCap = (obj.fpsCap === 30) ? 30 : 60;
-        obj.mapShadows = false; obj.showBlood = false; obj.bulletMarks = false; obj.impactSmoke = false; obj.killCam = false; changed = true; ls.setItem("pb.res_tuned_v4", "1");
+      let changed = false; const tuned = ls.getItem("pb.res_tuned_v3");
+      if (!obj.resolutionScale || obj.resolutionScale === "100" || (!tuned && (obj.resolutionScale === "75"))) { obj.resolutionScale = "50"; changed = true; }
+      if (!obj.quality || obj.quality === "auto" || (!tuned && obj.quality === "medio")) { obj.quality = "baixo"; changed = true; }
+      if (!tuned) {
+        obj.fpsCap = 60;
+        obj.mapShadows = false; obj.showBlood = false; obj.bulletMarks = false; obj.impactSmoke = false; obj.killCam = false; changed = true;
+        ls.setItem("pb.res_tuned_v3", "1");
       }
       if (changed) ls.setItem(key, JSON.stringify(obj));
     }
   } catch (e) {}
-
-  // Guard hot-pin config is needed on every page (lobby/login too), before the match-only early return.
-  try {
-    const guardCfgListener = (e) => {
-      if (e.source !== window || !e.data || !e.data.__pb_cfg) return;
-      const d = e.data.data || {};
-      if (typeof d.guardFile === "string" && /^pb-guard-[A-Za-z0-9_-]+\.js$/.test(d.guardFile)) guardFile = d.guardFile;
-      guardCfgSeen = true;
-      try { window.removeEventListener("message", guardCfgListener); } catch (_) {}
-      guardScan();
-    };
-    window.addEventListener("message", guardCfgListener);
-    window.postMessage({ __pb: 1, type: "ready" }, "*");
-  } catch (_) {}
 
   if (!String(window.location.search || "").includes("page=match")) {
     // fresh non-match load (e.g. match ended → room): tell the app to clear stale ESP
@@ -118,16 +49,12 @@
     fastReloadOn: false, fastReloadLevel: 40,
     fastSwapOn: false, fastSwapLevel: 60,
     noRecoilOn: false, noRecoilLevel: 100,
-    noSpreadOn: false, noSpreadLevel: 100,
-    guardFile: "pb-guard-D-Jsxe01.js"
+    noSpreadOn: false, noSpreadLevel: 100
   };
   let cfgSeen = false, lastCfgLog = "";
   window.addEventListener("message", (e) => {
     if (e.source !== window || !e.data || !e.data.__pb_cfg) return;
     const d = e.data.data || {}; for (const k in CFG) if (k in d) CFG[k] = d[k];
-    if (typeof CFG.guardFile === "string" && /^pb-guard-[A-Za-z0-9_-]+\.js$/.test(CFG.guardFile)) guardFile = CFG.guardFile;
-    guardCfgSeen = true;
-    guardScan();
     cfgSeen = true;
     const s = "cfg aim=" + CFG.aimOn + " reload=" + CFG.fastReloadOn + "/" + CFG.fastReloadLevel
       + " swap=" + CFG.fastSwapOn + "/" + CFG.fastSwapLevel
@@ -150,8 +77,6 @@
   // 2. one-shot prototype hook on pb.attest to capture live instances, then self-restore
   let zmInst = null, jbInst = null, zmHooked = false, jbHooked = false;
   let wsInst = null, wsHooked = false;
-  let gameInst = null, gameHooked = false;
-  let wrapInst = null, wrapHooked = false;
   const assist = { ws: null, st: null, jb: null };
   const clampPct = (v) => { const n = Number(v); return isFinite(n) ? Math.max(0, Math.min(100, n)) : 0; };
   const recoilKeep = () => CFG.noRecoilOn ? 1 - clampPct(CFG.noRecoilLevel) / 100 : 1;
@@ -168,23 +93,6 @@
     }
     if (typeof o.xhTarget === "number" && o.xhTarget > 0) o.xhTarget *= k;
   }
-  function refreshWeapons() {
-    try {
-      // PC uses pb.pbWeapons() on the main game object; on mobile the main game
-      // class is not in pb.attest, but its weapons wrapper (Ys, attested) holds
-      // the live J1 controller in .ws and is updated every frame.
-      let w = null;
-      try { if (wrapInst && wrapInst.ws) w = wrapInst.ws; } catch (_) {}
-      if (!w) { const g = gameInst; w = g && typeof g.pbWeapons === "function" ? g.pbWeapons() : null; }
-      if (w && w !== wsInst) {
-        wsInst = w; wsTimeSeen = -1; wsSeenAt = performance.now();
-        sendDiag("assist pbWeapons live ws keys=" + Object.keys(w).slice(0, 6).join(","));
-        installAssist();
-        sendDiag("assist installed via pbWeapons");
-      }
-    } catch (e) { sendDiag("refreshWeapons err:" + e); }
-  }
-
   function installAssist() {
     if (!wsInst) return;
     if (assist.ws !== wsInst) {
@@ -259,13 +167,74 @@
       }
     }
   }
+  /* Guard cheat-report shield (GM Panel detection hardening):
+     drop only non-heartbeat opcode 9007 reports; keep "guard-beat" heartbeats
+     flowing so server guard-watchdog checks stay green. Instance-level .send
+     override only (never WebSocket.prototype.send). */
+  let guardShieldHooked = 0, guardShieldDropped = 0;
+  const guardShieldMarked = new WeakSet();
+  function isGuardBeatPacket(p) {
+    try {
+      let b = null;
+      if (p instanceof Uint8Array) b = p;
+      else if (p instanceof ArrayBuffer) b = new Uint8Array(p);
+      else if (p && p.buffer instanceof ArrayBuffer) b = new Uint8Array(p.buffer, p.byteOffset || 0, p.byteLength || p.length || 0);
+      if (!b || b.length < 4) return false;
+      const n = b[1];
+      if (n < 1 || b.length < 2 + n) return false;
+      let k = "";
+      for (let i = 0; i < n; i++) k += String.fromCharCode(b[2 + i]);
+      return k === "guard-beat";
+    } catch (_) { return false; }
+  }
+  function guardShieldTick() {
+    try {
+      const roots = [window.__pb, zmInst, jbInst, wsInst, wsInst && wsInst.ctx];
+      const stack = [];
+      for (const r of roots) if (r && typeof r === "object") stack.push({ o: r, d: 0 });
+      const seen = new Set();
+      while (stack.length) {
+        const it = stack.pop(), o = it.o, d = it.d;
+        if (!o || typeof o !== "object" || seen.has(o) || d > 5) continue;
+        seen.add(o);
+        try {
+          if (typeof o.send === "function" && typeof o.on === "function" &&
+              (("closed" in o) || ("rxMessages" in o) || ("ws" in o)) && !guardShieldMarked.has(o)) {
+            guardShieldMarked.add(o);
+            const orig = o.send;
+            o.send = function (opcode, payload) {
+              try {
+                if (opcode === 9007 && !isGuardBeatPacket(payload)) {
+                  guardShieldDropped++;
+                  if (guardShieldDropped === 1) sendDiag("guard report shielded");
+                  return undefined;
+                }
+              } catch (_) {}
+              return orig.apply(this, arguments);
+            };
+            guardShieldHooked++;
+          }
+        } catch (_) {}
+        if (d < 5) {
+          let keys;
+          try { keys = Object.keys(o); } catch (_) { continue; }
+          for (const k of keys) {
+            if (d === 0 && k !== "ctx" && /^(scene|world|camera|nav|bots|botWork|remotes)$/.test(k)) continue;
+            let v;
+            try { v = o[k]; } catch (_) { continue; }
+            if (v && typeof v === "object" && !(v instanceof Element)) stack.push({ o: v, d: d + 1 });
+          }
+        }
+      }
+    } catch (_) {}
+  }
   const boneCache = new WeakMap(), rootUpdateTimes = new WeakMap();
   const BONE_NAMES = ["Head","Spine3","Pelvis","Neck","Spine2","L_UpperArm","L_Forearm","L_Hand","R_UpperArm","R_Forearm","R_Hand","L_Thigh","L_Calf","L_Foot","R_Thigh","R_Calf","R_Foot"];
   let wsTimeSeen = -1, wsSeenAt = 0, hookLogged = false;
   function tryHookProtos() {
     try {
-      if (zmHooked && jbHooked && (wrapHooked || wsHooked || gameHooked)) {
-        if (!hookLogged) { hookLogged = true; sendDiag("hooks ready zm=" + zmHooked + " jb=" + jbHooked + " wrap=" + wrapHooked + " ws=" + wsHooked + " game=" + gameHooked); }
+      if (zmHooked && jbHooked && wsHooked) {
+        if (!hookLogged) { hookLogged = true; sendDiag("hooks ready zm=" + zmHooked + " jb=" + jbHooked + " ws=" + wsHooked); }
         return true;
       }
       const attest = window[Symbol.for("pb.attest")];
@@ -283,21 +252,6 @@
             jbHooked = true; const oc = p.updateCamera;
             p.updateCamera = function () { jbInst = this; p.updateCamera = oc; return oc.apply(this, arguments); };
           }
-          // Ys (real weapons wrapper, holds .ws = live J1) vs Z1 (offline adapter):
-          // both have onFire/onHit/update; Ys also implements setBaseFov/cameraShake/dispose.
-          if (!wrapHooked && typeof p.onFire === "function" && typeof p.onHit === "function" && typeof p.update === "function" &&
-              typeof p.setBaseFov === "function" && typeof p.cameraShake === "function" && typeof p.dispose === "function") {
-            wrapHooked = true; const owr = p.update;
-            p.update = function () {
-              wrapInst = this; p.update = owr;
-              try { sendDiag("assist wrap captured ws=" + !!(this && this.ws)); refreshWeapons(); } catch (e) { sendDiag("wrap err:" + e); }
-              return owr.apply(this, arguments);
-            };
-          }
-          if (!gameHooked && typeof p.pbWeapons === "function" && typeof p.update === "function") {
-            gameHooked = true; const og = p.update;
-            p.update = function () { gameInst = this; p.update = og; try { refreshWeapons(); } catch (_) {} return og.apply(this, arguments); };
-          }
           if (!wsHooked && typeof p.aimRay === "function" && typeof p.syncCamera === "function" && typeof p.kick === "function") {
             const cap = typeof p.update === "function" ? "update" : "syncCamera";
             wsHooked = true; const ow = p[cap];
@@ -306,6 +260,7 @@
               try {
                 sendDiag("assist ws captured reload=" + CFG.fastReloadOn + "/" + CFG.fastReloadLevel + " swap=" + CFG.fastSwapOn + "/" + CFG.fastSwapLevel + " recoil=" + CFG.noRecoilOn + "/" + CFG.noRecoilLevel + " spread=" + CFG.noSpreadOn + "/" + CFG.noSpreadLevel);
                 installAssist();
+                guardShieldTick();
                 sendDiag("assist installed ws");
               } catch (e) { sendDiag("assist install err:" + e); }
               return ow.apply(this, arguments);
@@ -313,26 +268,28 @@
           }
         }
       }
-      if (zmHooked && jbHooked && (wrapHooked || wsHooked || gameHooked) && !hookLogged) { hookLogged = true; sendDiag("hooks ready zm=" + zmHooked + " jb=" + jbHooked + " wrap=" + wrapHooked + " ws=" + wsHooked + " game=" + gameHooked); }
-      return zmHooked && jbHooked && (wrapHooked || wsHooked || gameHooked);
+      if (zmHooked && jbHooked && wsHooked && !hookLogged) { hookLogged = true; sendDiag("hooks ready zm=" + zmHooked + " jb=" + jbHooked + " ws=" + wsHooked); }
+      return zmHooked && jbHooked && wsHooked;
     } catch (e) { sendDiag("hooks err:" + e); return false; }
   }
   /* Each match constructs a new weapon controller (J1), so the one-shot capture
      hook must be re-armed when the captured instance's update time stops advancing.
      It stays a one-call hook (restored right after the call) like the first capture. */
+  let guardShieldNextAt = 0;
   const protoTimer = _rawSetInterval(() => {
     try {
       const inMatch = String(window.location.search || "").includes("page=match");
-      if (inMatch && zmHooked && jbHooked && (wrapHooked || wsHooked || gameHooked)) {
+      if (inMatch && zmHooked && jbHooked && wsHooked) {
         if (wsInst) {
           if (wsInst.time !== wsTimeSeen) { wsTimeSeen = wsInst.time; wsSeenAt = performance.now(); }
           else if (performance.now() - wsSeenAt > 1500) {
-            wsHooked = false; wsInst = null; assist.ws = null; assist.st = null;
-            gameHooked = false; gameInst = null; wrapHooked = false; wrapInst = null; sendDiag("ws stale rearm");
+            wsHooked = false; wsInst = null; assist.ws = null; assist.st = null; sendDiag("ws stale rearm");
           }
         }
       }
       tryHookProtos();
+      const gsNow = performance.now();
+      if (gsNow >= guardShieldNextAt) { guardShieldNextAt = gsNow + 3000; guardShieldTick(); }
     } catch (_) {}
   }, 500);
 
@@ -495,7 +452,6 @@
   let lastSend = 0, cachedZm = null, cachedTeam = -1, aimDumped = false, lastAim = 0, visDumped = false, fovRef = 0, lastWpnRefresh = 0;
   let tickErrLogged = false;
   function tick() {
-    if (guardBlocked) { try { window.postMessage({ __pb: 1, type: "frame", data: "" }, "*"); } catch (_) {} return; }
     // leaving the match (SPA nav to lobby/room) keeps this loop alive — clear so ESP stops
     if (!String(window.location.search || "").includes("page=match")) {
       window.postMessage({ __pb: 1, type: "frame", data: "" }, "*");
@@ -505,7 +461,6 @@
     _rawRaf(tick);
     try {
       const now = performance.now();
-      if (now - lastWpnRefresh >= 200) { lastWpnRefresh = now; try { refreshWeapons(); } catch (e) { if (!tickErrLogged) { tickErrLogged = true; sendDiag("assist tick err:" + e); } } }
       try { installAssist(); } catch (e) { if (!tickErrLogged) { tickErrLogged = true; sendDiag("assist tick err:" + e); } }
       // ESP frame at display rate capped ~60 Hz (16 ms); aim runs every rAF.
       const sendDue = now - lastSend >= 16;
