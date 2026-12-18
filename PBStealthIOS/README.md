@@ -9,13 +9,17 @@ top-left guard status badge + panel toggle, AES-encrypted webview asset.
 We only run our own WKWebView host + runtime page scripts; **game files are
 never modified**.
 
-## Current source (v1.2.1 / build 4)
+## Current source (v1.2.1 / build 6)
 
-- v1.2.1 follows Android v4.7: guard updates are advisory (badge/log/report,
-  no play block or reload), `ปลดแบน browser` rename, and the v4.7 page.js
-  (PB JN-like hooks, raw timers, heartbeat-preserving 9007 shield, tuning
-  `pb.res_tuned_v3`).
+- Restored the pre-PB-JN guard hot-pin path: guard updates are gated again
+  (verify policy/loaded guard, report mismatch, pause + dialog on mismatch).
+- Shared page.js now carries the heartbeat-preserving opcode 9007 guard-report
+  shield (drops non-`guard-beat` reports via chat connection capture, keeps
+  `guard-beat` heartbeats flowing); tuning/hook baseline is v4.6 again.
+- Android WebView UA appends `PBMBApp/2.2.1` (official app version list in
+  site bundle is 2.1.0/2.2.0/2.2.1); iOS keeps its Safari UA.
 - Source still carries the Android v4.6 guard hot-pin stack:
+  - `Sources/GuardPolicy.swift` — signed ECDSA P-256 `guard-policy.json` fetch Source still carries the Android v4.6 guard hot-pin stack:
   - `Sources/GuardPolicy.swift` — signed ECDSA P-256 `guard-policy.json` fetch
     (on activation + every 5 min), signature/file/sha/seq checks, re-verified
     UserDefaults cache, built-in fallback `pb-guard-D-Jsxe01.js`.
@@ -25,21 +29,20 @@ never modified**.
   - `Sources/License.swift` — activation now verifies the Ed25519 short token
     with CryptoKit (same public key as Android native core), captures the asset
     key, and adds `reportGuard()` → `POST /api/v1/guard-report`.
-  - `Sources/GameViewController.swift` — initial guard badge reads
-    `GuardPolicy.activeFile` (no stuck `Guard: checking...`), pushes `guardFile` in cfg, checks
+  - `Sources/GameViewController.swift` — pushes `guardFile` in cfg, checks
     loaded guard name via `guardok`/`guard`, fetches guard bytes and compares
-    SHA-256 with the policy as advisory only (badge/log/report; never blocks
-    play or reloads on guard change), 5-minute policy timer.
+    SHA-256 with the policy, pauses + reports mismatch (guard gate restored),
+    5-minute policy timer.
 - WKWebView has no `shouldInterceptRequest` equivalent: the loaded guard
   filename is checked by `page.js`, and the guard file bytes are fetched
   separately by the host with no-cache and SHA-256 verified against the signed
   policy (Android intercepts and serves the exact verified bytes; iOS cannot).
 - Artifact: `dist/PBStealthIOS-unsigned.ipa` (build output, gitignored).
-  Latest build: Codemagic build #10 (`6b25382b6ab779f54a4373d4`), commit `8be94de`,
-  v1.2.1 build 5, 252,063 bytes, SHA256
-  `a49859191277774c69aef7be9016a337244f80adfb7a95606aadf6c83fc26226`.
-  Previous verified build was commit `7c523a3` (v1.2.1 build 4, 251,788 bytes,
-  SHA256 `de00b630...38194`). v1.2.1 has not yet been device-tested.
+  Latest build: Codemagic build #11 (`6b2552f66ab779f54a438185`), commit `8b735ac`,
+  v1.2.1 build 6, 270,328 bytes, SHA256
+  `02e77a976ef7a2ece16926e49ca1d97db01049a10fa6007bdaa67fc37c3182be`.
+  Previous build was commit `8be94de` (v1.2.1 build 5 advisory guard).
+  v1.2.1 build 6 has not yet been device-tested.
   - Note: `obfuscate.mjs` randomizes its string-array transform every run, so
     `webview.bin` and the IPA bytes change on each build even with the same
     source; `sync-webview.mjs` repins `PBWebviewSHA256` automatically.
