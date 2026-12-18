@@ -51,7 +51,7 @@ public sealed class Overlay : Form
         _vs = SystemInformation.VirtualScreen;
         Bounds = _vs;
 
-        _timer = new System.Windows.Forms.Timer { Interval = 15 };
+        _timer = new System.Windows.Forms.Timer { Interval = 10 };
         _timer.Tick += (_, _) => Render();
         _timer.Start();
     }
@@ -134,33 +134,55 @@ public sealed class Overlay : Form
     {
         float x = s.X - ox, y = s.Y - oy;
         float x2 = s.X2 - ox, y2 = s.Y2 - oy;
-        using var pen = new Pen(s.Color, s.Width);
-        using var brush = new SolidBrush(s.Color);
         switch (s.Kind)
         {
             case ShapeKind.Line:
-                g.DrawLine(pen, x, y, x2, y2);
+                using (var pen = new Pen(s.Color, s.Width))
+                    g.DrawLine(pen, x, y, x2, y2);
                 break;
             case ShapeKind.Rect:
                 var r = new RectangleF(x, y, s.W, s.H);
-                if (s.Fill) g.FillRectangle(brush, r);
-                else g.DrawRectangle(pen, r.X, r.Y, r.Width, r.Height);
+                if (s.Fill)
+                {
+                    using var brush = new SolidBrush(s.Color);
+                    g.FillRectangle(brush, r);
+                }
+                else
+                {
+                    using var pen = new Pen(s.Color, s.Width);
+                    g.DrawRectangle(pen, r.X, r.Y, r.Width, r.Height);
+                }
                 break;
             case ShapeKind.Circle:
                 var e = new RectangleF(x - s.R, y - s.R, s.R * 2, s.R * 2);
-                if (s.Fill) g.FillEllipse(brush, e);
-                else g.DrawEllipse(pen, e);
+                if (s.Fill)
+                {
+                    using var brush = new SolidBrush(s.Color);
+                    g.FillEllipse(brush, e);
+                }
+                else
+                {
+                    using var pen = new Pen(s.Color, s.Width);
+                    g.DrawEllipse(pen, e);
+                }
                 break;
             case ShapeKind.Text:
                 if (!string.IsNullOrEmpty(s.Text))
+                {
+                    using var brush = new SolidBrush(s.Color);
                     g.DrawString(s.Text, FontFor(s.Size), brush, x, y);
+                }
                 break;
             case ShapeKind.Bar:
-                g.FillRectangle(new SolidBrush(Color.FromArgb(140, 0, 0, 0)), x, y, s.W, s.H);
-                var pct = Math.Clamp(s.Pct, 0f, 1f);
-                /* vertical HP bar: fill grows from the BOTTOM up so the top of
-                   the filled area tracks the actual hp ratio */
-                g.FillRectangle(brush, x, y + s.H * (1f - pct), s.W, s.H * pct);
+                using (var bg = new SolidBrush(Color.FromArgb(140, 0, 0, 0)))
+                    g.FillRectangle(bg, x, y, s.W, s.H);
+                using (var brush = new SolidBrush(s.Color))
+                {
+                    var pct = Math.Clamp(s.Pct, 0f, 1f);
+                    /* vertical HP bar: fill grows from the BOTTOM up so the top of
+                       the filled area tracks the actual hp ratio */
+                    g.FillRectangle(brush, x, y + s.H * (1f - pct), s.W, s.H * pct);
+                }
                 break;
         }
     }

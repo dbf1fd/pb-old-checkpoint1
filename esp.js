@@ -3712,6 +3712,24 @@
     return list.filter((c, i) => c && list.indexOf(c) === i);
   }
 
+  /* Keep guard-beat heartbeats so GM guard-silent/guard-stalled checks stay green;
+     drop only cheat-report opcode 9007 frames. Payload layout: u8 flag,
+     u8 kindLen, UTF-8 kind, ... (same as pb-guard cheatReportBody). */
+  function isGuardBeatPacket(p) {
+    try {
+      let b = null;
+      if (p instanceof Uint8Array) b = p;
+      else if (p instanceof ArrayBuffer) b = new Uint8Array(p);
+      else if (p && p.buffer instanceof ArrayBuffer) b = new Uint8Array(p.buffer, p.byteOffset || 0, p.byteLength || p.length || 0);
+      if (!b || b.length < 4) return false;
+      const n = b[1];
+      if (n < 1 || b.length < 2 + n) return false;
+      let k = "";
+      for (let i = 0; i < n; i++) k += String.fromCharCode(b[2 + i]);
+      return k === "guard-beat";
+    } catch (_) { return false; }
+  }
+
   function ensureAcShield(pb) {
     if (!pb) return;
     if (!window.__pbAcWarnHook) {
@@ -3753,9 +3771,12 @@
       catch (_) { try { conn.__pbAcShield = 1; } catch (_) { } }
       const orig = conn.send;
       conn.send = function (opcode, ...rest) {
-        if (CFG.acShield && opcode === 9007) {
+        if (CFG.acShield && opcode === 9007 && !isGuardBeatPacket(rest[0])) {
           try { window.__pbAcBlocked = (window.__pbAcBlocked || 0) + 1; } catch (_) { }
           return undefined;
+        }
+        if (CFG.acShield && opcode === 9007) {
+          try { window.__pbAcBeatPassed = (window.__pbAcBeatPassed || 0) + 1; } catch (_) { }
         }
         return orig.call(this, opcode, ...rest);
       };

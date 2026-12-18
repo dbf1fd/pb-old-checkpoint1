@@ -372,14 +372,8 @@ public sealed class LicenseForm : Form
 
     void FinishBrowserStep()
     {
-        if (string.IsNullOrEmpty(Program.BrowserPath)) PickManually();
-        if (string.IsNullOrEmpty(Program.BrowserPath))
-        {
-            SetStatus(I18n.L("กรุณาเลือกเบราว์เซอร์ก่อน", "Pick a browser first"), Color.FromArgb(255, 160, 60));
-            return;
-        }
         Program.SaveConfig();
-        Program.Log("license gate: browser = " + Program.BrowserPath);
+        Program.Log("license gate: starting embedded WebView2 host");
         SetStatus(I18n.L("✓ พร้อมใช้งาน  กำลังเข้าสู่โปรแกรม...", "✓ Ready — starting app..."), Color.FromArgb(80, 240, 140));
         _status.BringToFront();
         _status.Visible = true;
@@ -490,10 +484,7 @@ public sealed class LicenseForm : Form
             Program.Log("license gate: activated (" + Program.LicenseStatus + ")");
 
             SetStatus(I18n.L("✓ ยืนยันสำเร็จ", "✓ Key accepted"), Color.FromArgb(80, 240, 140));
-            FillBrowsers();
-            _stepKey.Visible = false;    // switch to the browser picker step
-            _stepBrowser.Visible = true;
-            _stepBrowser.BringToFront();
+            FinishBrowserStep();   // embedded WebView2 host, no browser picker
         }
         else
         {

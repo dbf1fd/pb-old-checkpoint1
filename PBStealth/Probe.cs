@@ -80,8 +80,13 @@ public static class Probe
       const r = a.visualRoot || (a.visual && a.visual.root);
       if (r) {
         try {
-          r.updateWorldMatrix(true, false);
-          const re = r.matrixWorld && r.matrixWorld.elements;
+          /* matrixWorld is refreshed by the renderer every frame; skip the
+             recursive updateWorldMatrix climb unless it is marked dirty. */
+          let re = (!r.matrixWorldNeedsUpdate && r.matrixWorld) ? r.matrixWorld.elements : null;
+          if (!re || !isFinite(re[12]) || !isFinite(re[13]) || !isFinite(re[14])) {
+            r.updateWorldMatrix(true, false);
+            re = r.matrixWorld && r.matrixWorld.elements;
+          }
           if (re && isFinite(re[12]) && isFinite(re[13]) && isFinite(re[14]))
             return [re[12], re[13], re[14]];
         } catch (e) {}

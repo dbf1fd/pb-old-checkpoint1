@@ -73,9 +73,33 @@ internal static class BrowserLocator
 
     public static bool FindBrowser(out string path)
     {
-        path = null;
-        foreach (var (_, p) in FindAll()) { path = p; return true; }
-        return false;
+        var best = PickBest();
+        path = best.Path;
+        return !string.IsNullOrEmpty(path);
+    }
+
+    /// <summary>
+    /// Best installed Chromium engine for maximum GPU/FPS: stable Chrome first,
+    /// then Edge, Brave, Chromium, then the rest. No user picker needed.
+    /// </summary>
+    public static (string Name, string Path) PickBest()
+    {
+        var all = FindAll();
+        if (all.Count == 0) return (null, null);
+        string[] order =
+        {
+            "chrome.exe", "msedge.exe", "brave.exe", "chromium.exe",
+            "vivaldi.exe", "opera.exe", "opera_gx.exe", "yandex.exe", "chrome_proxy.exe"
+        };
+        foreach (var exe in order)
+        {
+            foreach (var b in all)
+            {
+                if (string.Equals(Path.GetFileName(b.Path), exe, StringComparison.OrdinalIgnoreCase))
+                    return b;
+            }
+        }
+        return all[0];
     }
 
     /// <summary>Every Chromium-family browser found on this machine, one entry per executable.</summary>
@@ -232,13 +256,18 @@ internal static class BrowserLocator
             ? "Mozilla/5.0 (Linux; Android 14; SM-S918B) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Mobile Safari/537.36"
             : ua;
 
+        /* Dedicated chromeless game window (`--app`), start maximized and
+           request maximum GPU/FPS from Chromium. No tabs/address bar/picker. */
         string args =
-            $"--remote-debugging-port={port} --remote-allow-origins=* " +
+            $"--app=\"{url}\" --start-maximized --remote-debugging-port={port} --remote-allow-origins=* " +
             $"--user-data-dir=\"{profile}\" --no-first-run --no-default-browser-check " +
             "--disable-blink-features=AutomationControlled " +
             "--disable-session-crashed-bubble --hide-crash-restore-bubble --disable-restore-session-state " +
-            (mobile ? $"--touch-events=enabled --user-agent=\"{mobileUa}\" " : "") +
-            $"--new-window \"{url}\"";
+            "--ignore-gpu-blocklist --enable-gpu-rasterization --enable-zero-copy --enable-accelerated-2d-canvas " +
+            "--disable-features=CalculateNativeWinOcclusion --disable-background-timer-throttling " +
+            "--disable-renderer-backgrounding --disable-backgrounding-occluded-windows " +
+            "--disable-gpu-vsync --disable-frame-rate-limit " +
+            (mobile ? $"--touch-events=enabled --user-agent=\"{mobileUa}\" " : "");
 
         return Process.Start(new ProcessStartInfo
         {

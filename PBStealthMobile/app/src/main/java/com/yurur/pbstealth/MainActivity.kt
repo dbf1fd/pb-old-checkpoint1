@@ -117,7 +117,6 @@ class MainActivity : Activity() {
         super.onResume()
         if (!BuildConfig.DEBUG && !Integrity.ok(this)) { blockGame(); return }
         webView?.onResume()
-        UpdateManager.autoCheck(this)
     }
 
     // keybind capture + hold state (physical keyboard/mouse)
@@ -210,12 +209,12 @@ class MainActivity : Activity() {
         val status = TextView(this).apply { text = "ใส่คีย์เพื่อยืนยันสิทธิ์ใช้งาน"; textSize = 15f; setTextColor(Color.WHITE) }
         val key = EditText(this).apply { hint = "XXXX-XXXX-XXXX"; setTextColor(Color.WHITE); setSingleLine(true) }
         val go = Button(this).apply { text = "ยืนยัน" }
-        val clear = Button(this).apply { text = "ปลดแบน browser" }
+        val clear = Button(this).apply { text = "ล้างแคช / ข้อมูลทั้งหมด" }
         val upd = Button(this).apply { text = "ตรวจสอบอัปเดต" }
         clear.setOnClickListener {
-            AlertDialog.Builder(this).setTitle("ปลดแบน browser")
-                .setMessage("ล้างคุกกี้ ข้อมูลเว็บ (localStorage/IndexedDB) แคช และประวัติ เพื่อรีเซ็ตตัวตนเบราว์เซอร์ (ปลดแบน browser) ข้อมูลที่ล้างแล้วกู้คืนไม่ได้ และเกมจะกลับไปหน้าแรก")
-                .setPositiveButton("ตกลง") { _, _ -> wipeAllWebData(); Toast.makeText(this, "ปลดแบน browser แล้ว", Toast.LENGTH_SHORT).show() }
+            AlertDialog.Builder(this).setTitle("ล้างแคช / ข้อมูลทั้งหมด")
+                .setMessage("ล้างคุกกี้ ข้อมูลเว็บ (localStorage/IndexedDB) แคช และประวัติ ข้อมูลที่ล้างแล้วกู้คืนไม่ได้ และเกมจะกลับไปหน้าแรก")
+                .setPositiveButton("ตกลง") { _, _ -> wipeAllWebData(); Toast.makeText(this, "ล้างข้อมูลแล้ว", Toast.LENGTH_SHORT).show() }
                 .setNegativeButton("ปิด", null).show()
         }
         box.addView(brand); box.addView(status); box.addView(key); box.addView(go); box.addView(clear); box.addView(upd)
@@ -283,15 +282,26 @@ class MainActivity : Activity() {
                     Log.i("PBS", "blocked nav: " + request?.url)
                     return true
                 }
+                override fun shouldInterceptRequest(view: WebView?, request: android.webkit.WebResourceRequest?): WebResourceResponse? {
+                    val u = request?.url ?: return null
+                    val s = u.toString()
+                    if (!s.contains("/bundle/pb-guard-")) return null
+                    val name = u.path?.substringAfterLast('/') ?: return null
+                    if (!GuardPolicyClient.isApproved(name)) {
+                        Log.i("PBS_GUARD", "guard intercept blocked: " + name + " expected=" + GuardPolicyClient.activeFile)
+                        ui.post { blockGuardUpdate(name) }
+                        return blockedJsResponse()
+                    }
+                    return fetchAndVerifyGuard(s, name)
+                }
             }
         }
         webView = wv
         overlay = EspOverlay(this)
         root.addView(wv, FrameLayout.LayoutParams(-1, -1))
         root.addView(overlay, FrameLayout.LayoutParams(-1, -1))
-        val badgeShort = GuardPolicyClient.activeFile.removePrefix("pb-guard-").removeSuffix(".js")
         guardBadge = TextView(this).apply {
-            text = "Guard: $badgeShort"
+            text = "Guard: checking..."
             textSize = 11f
             setTextColor(Color.rgb(170, 210, 230))
             setPadding(16, 7, 16, 7)
@@ -315,22 +325,14 @@ class MainActivity : Activity() {
                 Toast.makeText(this, "WebView too old - update Android System WebView", Toast.LENGTH_LONG).show()
                 return
             }
-            // Test build: prefer plaintext assets/webview.js for easy inspection/testing.
-            // Release builds can drop the plaintext file and fall back to PBWV4 webview.bin.
-            val plainBytes = try { assets.open("webview.js").use { it.readBytes() } } catch (_: Throwable) { null }
-            val script = if (plainBytes != null) {
-                Log.i("PBS", "webview inject source: plaintext webview.js")
-                String(plainBytes, Charsets.UTF_8)
-            } else {
-                val encBytes = assets.open("webview.bin").use { it.readBytes() }
-                val scriptHash = MessageDigest.getInstance("SHA-256").digest(encBytes)
-                    .joinToString("") { "%02x".format(it) }
-                if (BuildConfig.WEBVIEW_JS_SHA256.isNotEmpty() && scriptHash != BuildConfig.WEBVIEW_JS_SHA256) {
-                    showBlocked()
-                    return
-                }
-                String(decryptWebview(encBytes), Charsets.UTF_8)
+            val encBytes = assets.open("webview.bin").use { it.readBytes() }
+            val scriptHash = MessageDigest.getInstance("SHA-256").digest(encBytes)
+                .joinToString("") { "%02x".format(it) }
+            if (BuildConfig.WEBVIEW_JS_SHA256.isNotEmpty() && scriptHash != BuildConfig.WEBVIEW_JS_SHA256) {
+                showBlocked()
+                return
             }
+            val script = String(decryptWebview(encBytes), Charsets.UTF_8)
             // PB_BRIDGE message listener must be installed before loadUrl; the JS object is
             // injected into the page at document start (same origin rule), before game scripts.
             WebViewCompat.addWebMessageListener(wv, "PB_BRIDGE", origin, object : WebViewCompat.WebMessageListener {
@@ -759,18 +761,20 @@ class MainActivity : Activity() {
     }
 
     private fun onGuardPolicyChanged() {
-        // Advisory only: update badge, never reload or block play when guard changes.
+        if (guardBlocked) return
+        val wv = webView ?: return
         try {
-            val short = GuardPolicyClient.activeFile.removePrefix("pb-guard-").removeSuffix(".js")
-            guardBadge?.text = "Guard: $short"
-            guardBadge?.setTextColor(Color.rgb(170, 210, 230))
-            refreshGuardBadge()
+            guardBadge?.text = "Guard: updating..."
+            overlay?.update("")
+            sendCfg()
+            wv.loadUrl("https://shootingpoint.xyz/")
         } catch (_: Throwable) {}
     }
 
     private fun blockGuardUpdate(actual: String, guardSha: String = "") {
-        // Advisory only: log + report for admin, but do not stop the game or block play.
-        Log.i("PBS_GUARD", "guard change noted (advisory): " + actual)
+        if (guardBlocked) return
+        guardBlocked = true
+        Log.i("PBS_GUARD", "guard changed: " + actual)
         val gf = actual.substringBefore(" ").substringAfterLast('/')
         val gs = guardSha.ifEmpty { if (actual.contains("sha=")) actual.substringAfter("sha=").take(64) else "" }
         val sk = sessionKey
@@ -778,10 +782,12 @@ class MainActivity : Activity() {
             try { License.reportGuard(applicationContext, sk, gf, gs, BuildConfig.VERSION_NAME) } catch (_: Throwable) {}
         }.start()
         ui.post {
-            try {
-                val short = actual.substringAfterLast("pb-guard-").removeSuffix(".js").ifBlank { "new" }
-                guardBadge?.text = "Guard: $short"
-            } catch (_: Throwable) {}
+            try { webView?.stopLoading() } catch (_: Throwable) {}
+            try { webView?.loadUrl("about:blank") } catch (_: Throwable) {}
+            try { overlay?.update(""); overlay?.visibility = View.GONE } catch (_: Throwable) {}
+            try { webView?.visibility = View.GONE } catch (_: Throwable) {}
+            setContentView(View(this).apply { setBackgroundColor(Color.BLACK) })
+            showGuardDialog(actual)
         }
     }
 
