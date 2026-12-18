@@ -430,6 +430,10 @@ client has nothing valuable to unlock on its own.
 
 ---
 
+> **อัปเดต 2026-12-18:** GM Panel recon + รายการตรวจจับ/แบนอัตโนมัติของเกม
+> ดู `docs/GM_PANEL_RECON.md`. v4.7-test (plaintext webview.js, guard gate ปิด)
+> อยู่ใน `PBStealthMobile/dist/YORUR5R5 PB-Mobile v4.7-test.apk`.
+
 ## 6. Current state: v4.5 and v4.6 (2026-12-18)
 
 ### 6.1 Builds
@@ -489,3 +493,31 @@ Current local artifact:
 - Needs rebuild only when game internals change, new anti-cheat detects injected page.js,
   or app/security/license/native changes. Guard-only file/sha changes are handled by
   signed hot-pin without a new APK (existing v4.5 customers must install v4.6 once).
+
+
+## 7. v4.7 — guard gate removed + auto-update + GM hardening
+
+Release build: `PBStealthMobile/dist/YORUR5R5 PB-Mobile v4.7.apk`
+(`versionCode 28`, `versionName 4.7`, signed cert
+`f1a65087...8b12`, size 3,908,324 bytes, SHA-256
+`31a41508026e809de064b60310f1551de30a5b32121466bd61c5f4436c6f3cde`).
+
+Changes from v4.6:
+- Removed guard `shouldInterceptRequest`, `fetchAndVerifyGuard`, fail-closed
+  `guardBlocked` gate, and page lobby `guardScan`; guard loads directly from
+  server so guard updates do not block play.
+- `GuardPolicyClient.refresh` stays advisory (badge/log/report only).
+- Removed v4.6 extra prototype hooks (`wrapInst/gameInst/pbWeapons/onFire/onHit/
+  setBaseFov/cameraShake/dispose`); keeps `zm/jb/ws` hooks, raw timer capture.
+- Added heartbeat-preserving 9007 shield: drops non-`guard-beat` guard report
+  frames (cheat reports) only; leaves guard-beat heartbeats intact.
+- Restored PBWV4 webview encryption/obfuscation; `assets/webview.bin` =
+  96,544 bytes, SHA-256
+  `08ef3caae2fce397f42e2494261daed6775df61229f02638b14f8c54a94c0879`;
+  plaintext `assets/webview.js` removed before release build.
+- Auto-update: `UpdateManager.autoCheck(this)` now called in `onCreate` and
+  `onResume`; signed manifest `/api/v1/apk-update/manifest` +
+  `apk-update.json` remain verified before PackageInstaller prompt.
+- GM Panel recon (see `docs/GM_PANEL_RECON.md`) notes detection kinds
+  `automation/foreign-code/guard-silent/guard-stalled/browser-evade`; release
+  keeps `WebView.setWebContentsDebuggingEnabled(BuildConfig.DEBUG)`.

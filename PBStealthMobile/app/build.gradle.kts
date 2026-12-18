@@ -21,8 +21,8 @@ android {
         applicationId = "com.yurur.pbstealth"
         minSdk = 24
         targetSdk = 35
-        versionCode = 27
-        versionName = "4.6"
+        versionCode = 28
+        versionName = "4.7"
         val wvAsset = file("src/main/assets/webview.bin")
         val wvHash = if (wvAsset.exists()) MessageDigest.getInstance("SHA-256")
             .digest(wvAsset.readBytes())

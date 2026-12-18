@@ -9,6 +9,10 @@
 > ณ วันที่เขียน: Release-old (`976f086`) เทสในแมตช์จริงแล้วยังไม่โดนแบน,
 > v0.5.5 (stealth path) ยังไม่ได้เทสกับบัญชีจริง.
 
+> **อัปเดต 2026-12-18:** GM Panel recon — รายการตรวจจับโปร/แบนอัตโนมัติของเกม
+> และ API ฝั่ง PB Admin อยู่ใน `docs/GM_PANEL_RECON.md` (ไม่มี IP-unban API;
+> มีแค่ account/browser-ban).
+
 ---
 
 ## 1. TL;DR

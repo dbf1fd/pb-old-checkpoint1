@@ -119,3 +119,26 @@ worker /api/v1/guard-policy  (GitHub latest release asset guard-policy.json)
   `Guard OK: Be9ADF2s` on lobby; final release APK rebuilt without test hooks.
 - Guard-report pipeline tested: `POST /api/v1/guard-report` → `{"ok":true}` and D1
   `guard_changed` row `app=4.6` (test key deleted from D1 afterwards).
+
+
+## Android v4.7 (2026-12-18) — guard gate removed, auto-update
+
+Android v4.7 (versionCode 28) switches away from fail-closed guard hot-pin:
+
+- WebView loads `/bundle/pb-guard-*.js` **directly from the server** (no
+  `shouldInterceptRequest`, no guard fetch/replace, no match/lobby guard block).
+  Guard updates therefore play through immediately like PB JN.
+- `GuardPolicyClient` + worker `/api/v1/guard-policy` remain as **advisory**
+  (signed policy verify/cache + badge/log only; no reload or play block).
+- `page.js` no longer runs `guardScan`/guard gate on lobby; hooks aligned to
+  the PB JN baseline (`zm/jb/ws`), with raw timer capture kept.
+- Added heartbeat-preserving guard report shield: instance `conn.send` drops
+  only non-`guard-beat` opcode 9007 frames (cheat reports), preserving
+  `guard-beat` heartbeats so the server guard watchdog stays alive.
+- PBWV4 encryption/obfuscation is restored for the release APK
+  (`assets/webview.bin` 96,544 bytes, hash
+  `08ef3caae2fce397f42e2494261daed6775df61229f02638b14f8c54a94c0879`).
+- Foreground auto-update check: `UpdateManager.autoCheck` runs in
+  `onCreate` and `onResume`; manifest + APK remain ECDSA/package/cert verified
+  (`apk-update.json` asset hosted by worker/release session).
+- Fly watcher + Discord reporting remain active for guard-change visibility.
