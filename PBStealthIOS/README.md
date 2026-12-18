@@ -9,9 +9,13 @@ top-left guard status badge + panel toggle, AES-encrypted webview asset.
 We only run our own WKWebView host + runtime page scripts; **game files are
 never modified**.
 
-## Current source (v1.2.0 / build 3)
+## Current source (v1.2.1 / build 4)
 
-- Source now ports the Android v4.6 guard hot-pin stack:
+- v1.2.1 follows Android v4.7: guard updates are advisory (badge/log/report,
+  no play block or reload), `ปลดแบน browser` rename, and the v4.7 page.js
+  (PB JN-like hooks, raw timers, heartbeat-preserving 9007 shield, tuning
+  `pb.res_tuned_v3`).
+- Source still carries the Android v4.6 guard hot-pin stack:
   - `Sources/GuardPolicy.swift` — signed ECDSA P-256 `guard-policy.json` fetch
     (on activation + every 5 min), signature/file/sha/seq checks, re-verified
     UserDefaults cache, built-in fallback `pb-guard-D-Jsxe01.js`.
@@ -23,18 +27,18 @@ never modified**.
     key, and adds `reportGuard()` → `POST /api/v1/guard-report`.
   - `Sources/GameViewController.swift` — pushes `guardFile` in cfg, checks
     loaded guard name via `guardok`/`guard`, fetches guard bytes and compares
-    SHA-256 with the policy, reloads WebView on policy change, blocks + reports
-    mismatch, 5-minute policy timer.
+    SHA-256 with the policy as advisory only (badge/log/report; never blocks
+    play or reloads on guard change), 5-minute policy timer.
 - WKWebView has no `shouldInterceptRequest` equivalent: the loaded guard
   filename is checked by `page.js`, and the guard file bytes are fetched
   separately by the host with no-cache and SHA-256 verified against the signed
   policy (Android intercepts and serves the exact verified bytes; iOS cannot).
 - Artifact: `dist/PBStealthIOS-unsigned.ipa` (build output, gitignored).
-  Latest build: Codemagic build #7 (`6b24ebf131fc09bae70f2de1`), commit `a7e306a`,
-  v1.2.0 build 3, 260,533 bytes, SHA256
-  `fbee049bb47e35fd61400510652c424f49e2796708c89ffebb601e7f10980327`.
-  Previous verified build was commit `63e3814` (v1.1.0 build 2, 203,842 bytes,
-  SHA256 `EB8A0168...9D7B3`). v1.2.0 has not yet been device-tested.
+  Latest build: Codemagic build #9 (`6b2537076ab779f54a437334`), commit `7c523a3`,
+  v1.2.1 build 4, 251,788 bytes, SHA256
+  `de00b6305af39501f33a94dbb75cce69b082728514c012c80b370d971a638194`.
+  Previous verified build was commit `a7e306a` (v1.2.0 build 3, 260,533 bytes,
+  SHA256 `fbee049b...80327`). v1.2.1 has not yet been device-tested.
   - Note: `obfuscate.mjs` randomizes its string-array transform every run, so
     `webview.bin` and the IPA bytes change on each build even with the same
     source; `sync-webview.mjs` repins `PBWebviewSHA256` automatically.
