@@ -29,6 +29,7 @@ object GuardPolicyClient {
     @Volatile var activeSha: String = DEFAULT_SHA; private set
     @Volatile var seq: Long = 0L; private set
 
+    @Synchronized
     fun loadCache(ctx: Context) {
         try {
             val text = ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString(KEY_POLICY, null) ?: return
@@ -36,6 +37,7 @@ object GuardPolicyClient {
         } catch (_: Throwable) {}
     }
 
+    @Synchronized
     fun refresh(ctx: Context, timeoutMs: Int = 4000): Boolean {
         loadCache(ctx)
         return try {

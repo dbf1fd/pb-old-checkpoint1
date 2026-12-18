@@ -85,6 +85,20 @@
     }
   } catch (e) {}
 
+  // Guard hot-pin config is needed on every page (lobby/login too), before the match-only early return.
+  try {
+    const guardCfgListener = (e) => {
+      if (e.source !== window || !e.data || !e.data.__pb_cfg) return;
+      const d = e.data.data || {};
+      if (typeof d.guardFile === "string" && /^pb-guard-[A-Za-z0-9_-]+\.js$/.test(d.guardFile)) guardFile = d.guardFile;
+      guardCfgSeen = true;
+      try { window.removeEventListener("message", guardCfgListener); } catch (_) {}
+      guardScan();
+    };
+    window.addEventListener("message", guardCfgListener);
+    window.postMessage({ __pb: 1, type: "ready" }, "*");
+  } catch (_) {}
+
   if (!String(window.location.search || "").includes("page=match")) {
     // fresh non-match load (e.g. match ended → room): tell the app to clear stale ESP
     window.postMessage({ __pb: 1, type: "frame", data: "" }, "*");

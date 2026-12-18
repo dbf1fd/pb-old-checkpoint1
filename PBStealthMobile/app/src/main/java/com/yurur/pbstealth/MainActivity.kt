@@ -49,6 +49,7 @@ import javax.crypto.spec.SecretKeySpec
 class MainActivity : Activity() {
     private var guardBlocked = false
     private var guardBadge: TextView? = null
+    @Volatile private var sessionKey = ""
     private var webView: WebView? = null
     @Volatile private var reply: JavaScriptReplyProxy? = null
     private var overlay: EspOverlay? = null
@@ -59,6 +60,19 @@ class MainActivity : Activity() {
         override fun run() {
             if (!Integrity.ok(this@MainActivity)) { blockGame(); return }
             ui.postDelayed(this, 8000L)
+        }
+    }
+    private val policyWatch = object : Runnable {
+        override fun run() {
+            Thread {
+                val prevFile = GuardPolicyClient.activeFile
+                val prevSha = GuardPolicyClient.activeSha
+                GuardPolicyClient.refresh(applicationContext, 4000)
+                if (!prevFile.equals(GuardPolicyClient.activeFile, true) || !prevSha.equals(GuardPolicyClient.activeSha, true)) {
+                    ui.post { onGuardPolicyChanged() }
+                }
+            }.start()
+            ui.postDelayed(this, 5 * 60 * 1000L)
         }
     }
 
@@ -75,6 +89,7 @@ class MainActivity : Activity() {
         gate()
         UpdateManager.autoCheck(this)
         ui.postDelayed(securityWatch, 8000L)
+        ui.postDelayed(policyWatch, 5 * 60 * 1000L)
     }
 
     private fun blockGame() {
@@ -219,6 +234,7 @@ class MainActivity : Activity() {
                 ui.post {
                     go.isEnabled = true
                     if (r.ok) {
+                        sessionKey = k.trim()
                         val raw = try { Base64.decode(r.assetKeyB64, Base64.DEFAULT) } catch (_: Throwable) { ByteArray(0) }
                         if (raw.size != 32 || !AssetKeyStore.store(this, raw)) {
                             status.text = "ไม่สามารถผูกคีย์กับเครื่องนี้ได้"
@@ -695,7 +711,7 @@ class MainActivity : Activity() {
                     val sha = GuardPolicyClient.sha256Hex(bytes)
                     if (!sha.equals(GuardPolicyClient.activeSha, ignoreCase = true)) {
                         Log.i("PBS_GUARD", "guard intercept sha mismatch: " + name + " " + sha)
-                        ui.post { blockGuardUpdate(name + " sha=" + sha.take(12)) }
+                        ui.post { blockGuardUpdate(name + " sha=" + sha.take(12), sha) }
                         return blockedJsResponse()
                     }
                     val headers = mapOf(
@@ -744,10 +760,27 @@ class MainActivity : Activity() {
         }
     }
 
-    private fun blockGuardUpdate(actual: String) {
+    private fun onGuardPolicyChanged() {
+        if (guardBlocked) return
+        val wv = webView ?: return
+        try {
+            guardBadge?.text = "Guard: updating..."
+            overlay?.update("")
+            sendCfg()
+            wv.loadUrl("https://shootingpoint.xyz/")
+        } catch (_: Throwable) {}
+    }
+
+    private fun blockGuardUpdate(actual: String, guardSha: String = "") {
         if (guardBlocked) return
         guardBlocked = true
         Log.i("PBS_GUARD", "guard changed: " + actual)
+        val gf = actual.substringBefore(" ").substringAfterLast('/')
+        val gs = guardSha.ifEmpty { if (actual.contains("sha=")) actual.substringAfter("sha=").take(64) else "" }
+        val sk = sessionKey
+        Thread {
+            try { License.reportGuard(applicationContext, sk, gf, gs, BuildConfig.VERSION_NAME) } catch (_: Throwable) {}
+        }.start()
         ui.post {
             try { webView?.stopLoading() } catch (_: Throwable) {}
             try { webView?.loadUrl("about:blank") } catch (_: Throwable) {}
@@ -869,6 +902,8 @@ class MainActivity : Activity() {
 
     override fun onDestroy() {
         ui.removeCallbacks(securityWatch)
+        ui.removeCallbacks(policyWatch)
+        sessionKey = ""
         webView?.destroy(); webView = null; reply = null
         super.onDestroy()
     }

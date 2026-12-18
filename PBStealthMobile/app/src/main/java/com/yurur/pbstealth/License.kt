@@ -135,6 +135,30 @@ object License {
         } catch (_: Exception) { false }
     }
 
+    /* report guard mismatch (APK) so worker logs guard_changed + Discord admin channel */
+    fun reportGuard(ctx: android.content.Context, key: String, guardFile: String, guardSha: String, appVersion: String) {
+        try {
+            val body = JSONObject()
+                .put("key", key)
+                .put("hwid", hwid(ctx))
+                .put("guard_file", guardFile)
+                .put("guard_sha256", guardSha)
+                .put("app_version", appVersion)
+                .put("game", "shootingpoint")
+            val c = (URL(SERVER + "/api/v1/guard-report").openConnection() as HttpURLConnection).apply {
+                requestMethod = "POST"
+                connectTimeout = 5000
+                readTimeout = 5000
+                doOutput = true
+                setRequestProperty("Content-Type", "application/json")
+                setRequestProperty("User-Agent", "PBStealth-Mobile/" + appVersion)
+                outputStream.use { it.write(body.toString().toByteArray(Charsets.UTF_8)) }
+            }
+            try { c.responseCode } catch (_: Throwable) {}
+            try { c.disconnect() } catch (_: Throwable) {}
+        } catch (_: Throwable) {}
+    }
+
     /* unix seconds -> "YYYY-MM-DD (N days)" ; 0 = unlimited */
     fun fmtExpiry(epochSec: Long): String {
         if (epochSec <= 0) return "unlimited"
