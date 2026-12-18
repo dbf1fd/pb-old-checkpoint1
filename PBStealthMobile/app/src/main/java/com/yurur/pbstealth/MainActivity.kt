@@ -215,7 +215,7 @@ class MainActivity : Activity() {
         clear.setOnClickListener {
             AlertDialog.Builder(this).setTitle("ล้างแคช / ข้อมูลทั้งหมด")
                 .setMessage("ล้างคุกกี้ ข้อมูลเว็บ (localStorage/IndexedDB) แคช และประวัติ ข้อมูลที่ล้างแล้วกู้คืนไม่ได้ และเกมจะกลับไปหน้าแรก")
-                .setPositiveButton("ตกลง") { _, _ -> wipeAllWebData(); Toast.makeText(this, "ล้างข้อมูลแล้ว", Toast.LENGTH_SHORT).show() }
+                .setPositiveButton("ตกลง") { _, _ -> wipeAllWebData() }
                 .setNegativeButton("ปิด", null).show()
         }
         box.addView(brand); box.addView(status); box.addView(key); box.addView(go); box.addView(clear); box.addView(upd)
@@ -361,7 +361,7 @@ class MainActivity : Activity() {
                             }
                             "runtime" -> {
                                 RuntimeDiagnostics.putJson("page_runtime", o.optString("data"))
-                                RuntimeDiagnostics.save(this@MainActivity)
+                                RuntimeDiagnostics.saveThrottled(this@MainActivity)
                             }
                             // page.js asks for cfg on every document load; without this a new
                             // match page kept CFG defaults (settings appeared to reset each round)
@@ -653,7 +653,10 @@ class MainActivity : Activity() {
     /* single manual wipe button on the key screen (never runs automatically):
        cookies, site storage (localStorage/IndexedDB), HTTP cache and history. */
     private fun wipeAllWebData() {
-        ProfileRuntime.wipe(this)
+        Thread {
+            ProfileRuntime.wipe(this)
+            ui.post { try { Toast.makeText(this, "ล้างข้อมูลแล้ว", Toast.LENGTH_SHORT).show() } catch (_: Throwable) {} }
+        }.start()
     }
 
     private fun recordHostRuntime(wv: WebView) {
@@ -792,7 +795,8 @@ class MainActivity : Activity() {
             } catch (e: Throwable) { lastErr = e }
         }
         Log.i("PBS_GUARD", "guard intercept fetch failed: " + lastErr?.message)
-        return null
+        ui.post { blockGuardUpdate(name + " fetch-failed") }
+        return blockedJsResponse()
     }
 
     private fun decryptWebview(enc: ByteArray): ByteArray {

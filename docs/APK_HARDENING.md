@@ -664,3 +664,33 @@ reader/aim/assist design onto the existing Android WebView/license shell.
     `1d4d287e0d37a0616332e9024121f4ab600a818865c1b453b830b6378fa17489`
   - Not device-tested yet.
   - GeckoView not added: PC uses Chromium; Android System WebView is Chromium.
+
+## 12. v4.8.3 (2026-12-19) — audit fixes
+
+- Android guard fetch failure now fails closed: after two attempts
+  `fetchAndVerifyGuard` calls `blockGuardUpdate(name + " fetch-failed")` and
+  returns `blockedJsResponse()` instead of `null` (no unverified direct load).
+- `GuardPolicyClient` rejects expired signed policies and policies whose
+  `min_app` is newer than `BuildConfig.VERSION_NAME`. PC `GuardPolicy` now
+  rejects expired policies; iOS `GuardPolicy` checks expiry + min_app.
+- PC `GuardFetchPatcher` catch blocks the gate and fulfills the block stub
+  instead of continuing the raw guard; PC `LicenseClient` always extracts the
+  embedded native DLL to a fresh random `FileMode.CreateNew` path (no reuse of
+  writable pre-existing file).
+- `page.js` only applies PC AssistJs/ItemBoostJs while the matching feature is
+  enabled (one neutral pass on disable).
+- PC `UpdateService` uses random temp filename, `CreateNew`, streamed SHA-256,
+  and escapes `%` in generated batch paths.
+- Guard watcher: GitHub workflow schedule disabled (Fly remains single
+  scheduler); failed upload restores previous `guard-policy.json` asset.
+- iOS userscript build includes `pc_engine.js`; smoke test stub updated.
+- Android data wipe runs on a background thread; runtime diagnostics file save
+  throttled to 30s.
+- Artifact:
+  - `PBStealthMobile/dist/YORUR5R5 PB-Mobile v4.8.3.apk`
+  - `versionCode 36`, `versionName 4.8.3`, label `YORUR5R5 Mobile v4.8.3`
+  - size 4,015,564 bytes; SHA-256
+    `da069ad614abc5d6177c53082aa4d32e04182d764e86173395a080cdc7bce6d9`
+  - `assets/webview.bin`: 203,493 bytes, SHA-256
+    `66f6dcf6211a4f773c18a7ce45bf2d8a7d578cce6902a6e770c2c08a58ef868e`
+  - Not device-tested yet.

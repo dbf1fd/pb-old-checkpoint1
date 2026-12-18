@@ -42,12 +42,11 @@ internal static class LicenseClient
             {
                 string dir = Path.Combine(Program.DataDir, "native");
                 Directory.CreateDirectory(dir);
-                string path = Path.Combine(dir, "pbstealth_license_core.dll");
-                if (!File.Exists(path) || new FileInfo(path).Length == 0)
+                string path = Path.Combine(dir, "pbstealth_license_core_" + Guid.NewGuid().ToString("N") + ".dll");
+                using (var rs = Assembly.GetExecutingAssembly().GetManifestResourceStream("PBStealth.Native.license_core.dll"))
                 {
-                    using var rs = Assembly.GetExecutingAssembly().GetManifestResourceStream("PBStealth.Native.license_core.dll");
                     if (rs == null) return false;
-                    using var fs = File.Create(path);
+                    using var fs = new FileStream(path, FileMode.CreateNew, FileAccess.Write, FileShare.None);
                     rs.CopyTo(fs);
                 }
                 _nativeHandle = NativeLibrary.Load(path);

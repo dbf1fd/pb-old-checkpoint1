@@ -265,11 +265,20 @@ async function uploadPolicy(jsonText, dry) {
   if (!relRes.ok) die("resolve latest release failed: HTTP " + relRes.status);
   const rel = await relRes.json();
   const old = (rel.assets || []).find((a) => a.name === ASSET_NAME);
+  let oldBody = null;
   if (old && old.url) {
+    try {
+      const g = await fetch(old.url, {
+        headers: { ...ghHeaders, "Accept": "application/octet-stream" },
+        signal: AbortSignal.timeout(15000),
+      });
+      if (g.ok) oldBody = Buffer.from(await g.arrayBuffer());
+    } catch {}
     const del = await fetch(old.url, { method: "DELETE", headers: ghHeaders, signal: AbortSignal.timeout(15000) });
     if (!del.ok && del.status !== 404) die("delete old guard-policy asset failed: HTTP " + del.status);
   }
-  const up = await fetch("https://uploads.github.com/repos/" + RELEASE_REPO + "/releases/" + rel.id + "/assets?name=" + encodeURIComponent(ASSET_NAME), {
+  const uploadUrl = "https://uploads.github.com/repos/" + RELEASE_REPO + "/releases/" + rel.id + "/assets?name=" + encodeURIComponent(ASSET_NAME);
+  const up = await fetch(uploadUrl, {
     method: "POST",
     headers: { ...ghHeaders, "Content-Type": "application/json" },
     body: jsonText,
@@ -277,6 +286,17 @@ async function uploadPolicy(jsonText, dry) {
   });
   if (!up.ok) {
     const t = await up.text().catch(() => "");
+    if (oldBody) {
+      try {
+        const restore = await fetch(uploadUrl, {
+          method: "POST",
+          headers: { ...ghHeaders, "Content-Type": "application/json" },
+          body: oldBody,
+          signal: AbortSignal.timeout(30000),
+        });
+        if (restore.ok) log("upload failed; restored previous guard-policy asset");
+      } catch {}
+    }
     die("release upload failed: HTTP " + up.status + " " + t.slice(0, 200));
   }
   log("uploaded", ASSET_NAME, "to", RELEASE_REPO + "@" + (rel.tag_name || "latest"));

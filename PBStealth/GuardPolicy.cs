@@ -187,6 +187,9 @@ internal static class GuardPolicy
             };
             string payload = BuildPayload(p);
             if (!UpdateService.VerifySignedPayload(payload, sig)) { error = "bad signature"; return false; }
+            if (!string.IsNullOrWhiteSpace(p.ExpiresAt) &&
+                DateTimeOffset.TryParse(p.ExpiresAt, CultureInfo.InvariantCulture, DateTimeStyles.AssumeUniversal, out var exp) &&
+                exp <= DateTimeOffset.UtcNow) { error = "expired"; return false; }
             info = p;
             return true;
         }

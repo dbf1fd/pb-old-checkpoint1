@@ -141,8 +141,15 @@ object RuntimeDiagnostics {
     @Synchronized
     fun snapshot(): String = data.toString(2)
 
+    @Volatile private var lastSaveAt = 0L
     fun save(context: Context) {
         try { File(context.filesDir, "runtime_diag.json").writeText(snapshot()) } catch (_: Throwable) {}
+    }
+    fun saveThrottled(context: Context) {
+        val now = System.currentTimeMillis()
+        if (now - lastSaveAt < 30_000L) return
+        lastSaveAt = now
+        save(context)
     }
 
     @Synchronized

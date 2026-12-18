@@ -120,7 +120,8 @@ internal sealed class GuardFetchPatcher
         catch (Exception e)
         {
             _log("guard patch failed: " + e.Message);
-            Continue(reqId);
+            GuardGate.Block("pb-guard (verify error)", "", _log);
+            Fulfill(reqId, BlockStub);
         }
     }
 

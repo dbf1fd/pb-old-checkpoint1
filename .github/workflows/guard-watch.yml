@@ -1,8 +1,7 @@
 name: guard-watch
 
 on:
-  schedule:
-    - cron: "*/5 * * * *"
+  # Fly.io watcher (fly.toml) is the single scheduler; run this workflow manually only.
   workflow_dispatch:
 
 permissions:

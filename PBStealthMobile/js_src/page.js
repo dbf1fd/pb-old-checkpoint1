@@ -333,21 +333,33 @@
     }
   }
 
-  /* Exact PC v0.8.26 assist/itemBoost payloads (Probe.AssistJs / ItemBoostJs). */
+  /* Exact PC v0.8.26 assist/itemBoost payloads (Probe.AssistJs / ItemBoostJs).
+     Apply only while the matching feature is enabled; when it turns off, run
+     one neutral pass so the instance shadows reset and stop mutating. */
+  let assistWasOn = false, boostWasOn = false;
   function applyPcEngine() {
-    try {
-      PC_ENGINE.assist({
-        recoilOn: !!CFG.noRecoilOn, recoilLevel: clampPct(CFG.noRecoilLevel) / 100,
-        spreadOn: !!CFG.noSpreadOn, spreadLevel: clampPct(CFG.noSpreadLevel) / 100
-      });
-    } catch (_) {}
-    try {
-      PC_ENGINE.itemBoost({
-        reload: CFG.fastReloadOn ? Math.min(0.9, clampPct(CFG.fastReloadLevel) / 100) : 0,
-        swap: CFG.fastSwapOn ? Math.min(0.9, clampPct(CFG.fastSwapLevel) / 100) : 0,
-        families: {}
-      });
-    } catch (_) {}
+    const recoilOn = !!CFG.noRecoilOn, spreadOn = !!CFG.noSpreadOn;
+    const assistOn = recoilOn || spreadOn;
+    if (assistOn || assistWasOn) {
+      try {
+        PC_ENGINE.assist({
+          recoilOn: recoilOn, recoilLevel: clampPct(CFG.noRecoilLevel) / 100,
+          spreadOn: spreadOn, spreadLevel: clampPct(CFG.noSpreadLevel) / 100
+        });
+      } catch (_) {}
+      assistWasOn = assistOn;
+    }
+    const boostOn = !!CFG.fastReloadOn || !!CFG.fastSwapOn;
+    if (boostOn || boostWasOn) {
+      try {
+        PC_ENGINE.itemBoost({
+          reload: CFG.fastReloadOn ? Math.min(0.9, clampPct(CFG.fastReloadLevel) / 100) : 0,
+          swap: CFG.fastSwapOn ? Math.min(0.9, clampPct(CFG.fastSwapLevel) / 100) : 0,
+          families: {}
+        });
+      } catch (_) {}
+      boostWasOn = boostOn;
+    }
   }
 
   function pcAimBone() {

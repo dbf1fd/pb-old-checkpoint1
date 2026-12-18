@@ -79,10 +79,45 @@ object GuardPolicyClient {
             sq.toString(), file, sha, minApp, issued, expires, notesHash
         ).joinToString("\n")
         if (!verifyEcdsa(payload, sig)) return false
+        if (isExpired(expires)) return false
+        if (appOlderThan(minApp)) return false
         activeFile = file
         activeSha = sha
         seq = sq
         return true
+    }
+
+    private fun isExpired(expires: String): Boolean {
+        if (expires.isBlank()) return false
+        val text = expires.trim()
+        val patterns = arrayOf("yyyy-MM-dd'T'HH:mm:ss.SSSXXX", "yyyy-MM-dd'T'HH:mm:ssXXX")
+        for (pat in patterns) {
+            try {
+                val f = java.text.SimpleDateFormat(pat, java.util.Locale.US)
+                f.timeZone = java.util.TimeZone.getTimeZone("UTC")
+                val d = f.parse(text) ?: continue
+                return d.time <= System.currentTimeMillis()
+            } catch (_: Throwable) {}
+        }
+        return true
+    }
+
+    private fun appOlderThan(minApp: String): Boolean {
+        if (minApp.isBlank()) return false
+        fun parts(v: String): IntArray? {
+            val s = v.trim().trimStart('v', 'V')
+            val arr = s.split('.').map { it.toIntOrNull() ?: return null }
+            return if (arr.isEmpty()) null else arr.toIntArray()
+        }
+        val min = parts(minApp) ?: return true
+        val cur = parts(BuildConfig.VERSION_NAME) ?: return true
+        val n = maxOf(min.size, cur.size)
+        for (i in 0 until n) {
+            val a = if (i < cur.size) cur[i] else 0
+            val b = if (i < min.size) min[i] else 0
+            if (a != b) return a < b
+        }
+        return false
     }
 
     private fun verifyEcdsa(payload: String, sigB64: String): Boolean {

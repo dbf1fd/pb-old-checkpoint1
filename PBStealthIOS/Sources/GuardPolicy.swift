@@ -63,6 +63,17 @@ enum GuardPolicy {
         return false
     }
 
+    private static func versionLess(_ a: String, _ b: String) -> Bool {
+        let pa = a.trimmingCharacters(in: CharacterSet(charactersIn: "vV")).split(separator: ".").map { Int($0) ?? 0 }
+        let pb = b.trimmingCharacters(in: CharacterSet(charactersIn: "vV")).split(separator: ".").map { Int($0) ?? 0 }
+        for i in 0..<max(pa.count, pb.count) {
+            let x = i < pa.count ? pa[i] : 0
+            let y = i < pb.count ? pb[i] : 0
+            if x != y { return x < y }
+        }
+        return false
+    }
+
     private static func parseAndAccept(_ text: String) -> Bool {
         guard let data = text.data(using: .utf8),
               let o = try? JSONSerialization.jsonObject(with: data) as? [String: Any] else { return false }
@@ -86,6 +97,14 @@ enum GuardPolicy {
         let notesHash = sha256Hex(Data(notes.utf8))
         let payload = ["pbstealth-guard-policy-v1", String(sq), file, sha, minApp, issued, expires, notesHash].joined(separator: "\n")
         guard verifyEcdsa(payload: payload, sigB64: sig) else { return false }
+        if !expires.isEmpty {
+            let iso = ISO8601DateFormatter()
+            if let d = iso.date(from: expires), d <= Date() { return false }
+        }
+        if !minApp.isEmpty {
+            let cur = (Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String) ?? "0"
+            if versionLess(cur, minApp) { return false }
+        }
         _activeFile = file
         _activeSha = sha
         _seq = sq

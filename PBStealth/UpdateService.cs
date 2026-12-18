@@ -134,7 +134,7 @@ internal static class UpdateService
         }
 
         Program.Log("update: found v" + version + " (current " + Program.Version + ")");
-        string tmp = Path.Combine(Path.GetTempPath(), "pbstealth-update-" + version.Replace('.', '_') + ".exe");
+        string tmp = Path.Combine(Path.GetTempPath(), "pbstealth-update-" + Guid.NewGuid().ToString("N") + ".exe");
         try
         {
             string dlUrl = (Program.LicenseServer ?? "https://pb-license-server.l41nzxgen1c3.workers.dev").TrimEnd('/') +
@@ -145,10 +145,10 @@ internal static class UpdateService
                 req.Headers.UserAgent.ParseAdd("PBStealth-Updater/1.0");
                 using var resp = await Http.SendAsync(req, HttpCompletionOption.ResponseHeadersRead, cts.Token).ConfigureAwait(false);
                 resp.EnsureSuccessStatusCode();
-                using var fs = File.Create(tmp);
+                using var fs = new FileStream(tmp, FileMode.CreateNew, FileAccess.Write, FileShare.None);
                 await resp.Content.CopyToAsync(fs, cts.Token).ConfigureAwait(false);
             }
-            string actual = Convert.ToHexString(SHA256.HashData(File.ReadAllBytes(tmp))).ToLowerInvariant();
+            string actual = Sha256File(tmp);
             if (actual != sha)
             {
                 TryDelete(tmp);
@@ -234,18 +234,20 @@ internal static class UpdateService
             /* Overwrite the same exe in place after the current process exits.
                No .old file is left next to the customer exe. */
             string bat = Path.Combine(Path.GetTempPath(), "pbstealth-update-" + Guid.NewGuid().ToString("N") + ".cmd");
+            string btmp = tmp.Replace("%", "%%");
+            string bexe = exe.Replace("%", "%%");
             string script =
                 "@echo off\r\nchcp 65001 >nul\r\n" +
                 "set /a n=0\r\n" +
                 ":wait\r\n" +
-                "move /y \"" + tmp + "\" \"" + exe + "\" >nul 2>&1\r\n" +
-                "if not exist \"" + tmp + "\" goto done\r\n" +
+                "move /y \"" + btmp + "\" \"" + bexe + "\" >nul 2>&1\r\n" +
+                "if not exist \"" + btmp + "\" goto done\r\n" +
                 "set /a n+=1\r\n" +
                 "if %n% GEQ 120 exit /b 1\r\n" +
                 "ping -n 1 127.0.0.1 >nul\r\n" +
                 "goto wait\r\n" +
                 ":done\r\n" +
-                "start \"\" \"" + exe + "\"\r\n" +
+                "start \"\" \"" + bexe + "\"\r\n" +
                 "del \"%~f0\" >nul 2>&1\r\n";
             File.WriteAllText(bat, script, new UTF8Encoding(false));
             Program.Log("update: applying v" + version + " in-place via " + bat);
@@ -266,6 +268,13 @@ internal static class UpdateService
                 "PBStealth Update", MessageBoxButtons.OK, MessageBoxIcon.Warning);
             return false;
         }
+    }
+
+    static string Sha256File(string path)
+    {
+        using var fs = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read);
+        using var sha = SHA256.Create();
+        return Convert.ToHexString(sha.ComputeHash(fs)).ToLowerInvariant();
     }
 
     static void TryDelete(string p)
