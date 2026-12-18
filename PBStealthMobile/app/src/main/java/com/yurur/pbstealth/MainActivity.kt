@@ -117,6 +117,7 @@ class MainActivity : Activity() {
         super.onResume()
         if (!BuildConfig.DEBUG && !Integrity.ok(this)) { blockGame(); return }
         webView?.onResume()
+        UpdateManager.autoCheck(this)
     }
 
     // keybind capture + hold state (physical keyboard/mouse)
@@ -272,6 +273,12 @@ class MainActivity : Activity() {
             settings.setGeolocationEnabled(false)
             if (android.os.Build.VERSION.SDK_INT >= 26) settings.safeBrowsingEnabled = true
             settings.textZoom = 100
+            // Match the official Android app fingerprint used by the site (PBMBApp/2.2.x);
+            // append to the stock WebView UA so Cloudflare still sees Chrome/WebView tokens.
+            try {
+                val baseUa = settings.userAgentString ?: ""
+                if (!baseUa.contains("PBMBApp/")) settings.userAgentString = baseUa + " PBMBApp/2.2.1"
+            } catch (_: Throwable) {}
             webChromeClient = WebChromeClient()
             webViewClient = object : WebViewClient() {
                 override fun shouldOverrideUrlLoading(view: WebView?, request: android.webkit.WebResourceRequest?): Boolean {

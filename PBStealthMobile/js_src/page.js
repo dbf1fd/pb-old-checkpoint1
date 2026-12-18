@@ -64,6 +64,114 @@
     }, 30000);
   }
 
+  /* 9007 guard-report shield (GM Panel detection hardening) — active on lobby/login
+     too because guard runs before match. Hooks the chat connection (guard self-report
+     transport) via pb.attest ChatClient.attach, then drops only non-heartbeat 9007
+     frames so guard-beat heartbeats keep the server guard-silent/stalled checks green. */
+  let guardShieldHooked = 0, guardShieldDropped = 0;
+  let chatClientHooked = false, chatConn = null, guardShieldRoots = null, guardShieldNextAt = 0;
+  const guardShieldMarked = new WeakSet();
+  function isGuardBeatPacket(p) {
+    try {
+      let b = null;
+      if (p instanceof Uint8Array) b = p;
+      else if (p instanceof ArrayBuffer) b = new Uint8Array(p);
+      else if (p && p.buffer instanceof ArrayBuffer) b = new Uint8Array(p.buffer, p.byteOffset || 0, p.byteLength || p.length || 0);
+      if (!b || b.length < 4) return false;
+      const n = b[1];
+      if (n < 1 || b.length < 2 + n) return false;
+      let k = "";
+      for (let i = 0; i < n; i++) k += String.fromCharCode(b[2 + i]);
+      return k === "guard-beat";
+    } catch (_) { return false; }
+  }
+  function hookGuardConn(o, known) {
+    try {
+      if (!o || typeof o !== "object" || guardShieldMarked.has(o)) return false;
+      if (typeof o.send !== "function") return false;
+      if (!known && (typeof o.on !== "function" ||
+          !(("closed" in o) || ("rxMessages" in o) || ("ws" in o)))) return false;
+      guardShieldMarked.add(o);
+      const orig = o.send;
+      o.send = function (opcode, payload) {
+        try {
+          if (opcode === 9007 && !isGuardBeatPacket(payload)) {
+            guardShieldDropped++;
+            if (guardShieldDropped === 1) sendDiag("guard report shielded");
+            return undefined;
+          }
+        } catch (_) {}
+        return orig.apply(this, arguments);
+      };
+      guardShieldHooked++;
+      if (guardShieldHooked === 1) sendDiag("guard shield conn hooked");
+      return true;
+    } catch (_) { return false; }
+  }
+  function tryHookGuardChat() {
+    if (chatClientHooked) return;
+    try {
+      const a = window[Symbol.for("pb.attest")];
+      if (!a || typeof a.entries !== "function") return;
+      for (const [k, mod] of a.entries()) {
+        if (!/pb-base/i.test(String(k)) || !mod) continue;
+        for (const val of Object.values(mod)) {
+          if (!val || typeof val !== "function" || !val.prototype) continue;
+          const pr = val.prototype;
+          if (typeof pr.attach === "function" && typeof pr.detach === "function" &&
+              typeof pr.onLine === "function" && Object.getOwnPropertyDescriptor(pr, "connection")) {
+            chatClientHooked = true;
+            const oa = pr.attach;
+            pr.attach = function (conn) {
+              try { chatConn = conn || this.conn || null; if (chatConn) hookGuardConn(chatConn, true); } catch (_) {}
+              const r = oa.apply(this, arguments);
+              try { if (this && this.conn) { chatConn = this.conn; hookGuardConn(chatConn, true); } } catch (_) {}
+              return r;
+            };
+            sendDiag("guard shield chat hook armed");
+            return;
+          }
+        }
+      }
+    } catch (_) {}
+  }
+  function guardShieldTick() {
+    try {
+      if (chatConn) hookGuardConn(chatConn, true);
+      const roots = [window.__pb, chatConn];
+      if (guardShieldRoots) {
+        try { for (const r of guardShieldRoots()) roots.push(r); } catch (_) {}
+      }
+      const stack = [];
+      for (const r of roots) if (r && typeof r === "object") stack.push({ o: r, d: 0 });
+      const seen = new Set();
+      while (stack.length) {
+        const it = stack.pop(), o = it.o, d = it.d;
+        if (!o || typeof o !== "object" || seen.has(o) || d > 5) continue;
+        seen.add(o);
+        hookGuardConn(o, false);
+        if (d < 5) {
+          let keys;
+          try { keys = Object.keys(o); } catch (_) { continue; }
+          for (const k of keys) {
+            if (d === 0 && k !== "ctx" && /^(scene|world|camera|nav|bots|botWork|remotes)$/.test(k)) continue;
+            let v;
+            try { v = o[k]; } catch (_) { continue; }
+            if (v && typeof v === "object" && !(v instanceof Element)) stack.push({ o: v, d: d + 1 });
+          }
+        }
+      }
+    } catch (_) {}
+  }
+  const guardChatTimer = _rawSetInterval(() => {
+    try { tryHookGuardChat(); guardShieldTick(); } catch (_) {}
+    if (chatClientHooked && guardShieldHooked > 0) {
+      try { _rawClearInterval(guardChatTimer); } catch (_) {}
+    }
+  }, 100);
+  tryHookGuardChat();
+  guardShieldTick();
+
   // 1. crisp/low res before the game reads localStorage (perf + stable canvas buffer)
   try {
     const ls = window.localStorage; if (ls) {
@@ -152,6 +260,7 @@
   let wsInst = null, wsHooked = false;
   let gameInst = null, gameHooked = false;
   let wrapInst = null, wrapHooked = false;
+  guardShieldRoots = () => [zmInst, jbInst, wsInst, wsInst && wsInst.ctx];
   const assist = { ws: null, st: null, jb: null };
   const clampPct = (v) => { const n = Number(v); return isFinite(n) ? Math.max(0, Math.min(100, n)) : 0; };
   const recoilKeep = () => CFG.noRecoilOn ? 1 - clampPct(CFG.noRecoilLevel) / 100 : 1;
@@ -306,6 +415,7 @@
               try {
                 sendDiag("assist ws captured reload=" + CFG.fastReloadOn + "/" + CFG.fastReloadLevel + " swap=" + CFG.fastSwapOn + "/" + CFG.fastSwapLevel + " recoil=" + CFG.noRecoilOn + "/" + CFG.noRecoilLevel + " spread=" + CFG.noSpreadOn + "/" + CFG.noSpreadLevel);
                 installAssist();
+                guardShieldTick();
                 sendDiag("assist installed ws");
               } catch (e) { sendDiag("assist install err:" + e); }
               return ow.apply(this, arguments);
@@ -333,6 +443,8 @@
         }
       }
       tryHookProtos();
+      const gsNow = performance.now();
+      if (gsNow >= guardShieldNextAt) { guardShieldNextAt = gsNow + 3000; guardShieldTick(); }
     } catch (_) {}
   }, 500);
 
