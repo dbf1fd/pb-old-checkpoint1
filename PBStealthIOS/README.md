@@ -9,17 +9,37 @@ top-left guard status badge + panel toggle, AES-encrypted webview asset.
 We only run our own WKWebView host + runtime page scripts; **game files are
 never modified**.
 
-## Current build
+## Current source (v1.2.0 / build 3)
 
-- Artifact: `dist/PBStealthIOS-unsigned.ipa` (build output, gitignored)
-- Latest verified build: commit `63e3814`, Codemagic build #4, 203,842 bytes
-  - SHA256: `EB8A016861C64B38E48ABFA45DECBB3ECD4A4D7915A610F4C3F148041EB9D7B3`
+- Source now ports the Android v4.6 guard hot-pin stack:
+  - `Sources/GuardPolicy.swift` — signed ECDSA P-256 `guard-policy.json` fetch
+    (on activation + every 5 min), signature/file/sha/seq checks, re-verified
+    UserDefaults cache, built-in fallback `pb-guard-D-Jsxe01.js`.
+  - `Sources/AssetKeyStore.swift` + `Sources/WebviewCrypto.swift` — PBWV4
+    webview asset (AES-256-GCM, key delivered by worker `asset_key_b64` and
+    stored in device-only Keychain); legacy PBWV2 still readable.
+  - `Sources/License.swift` — activation now verifies the Ed25519 short token
+    with CryptoKit (same public key as Android native core), captures the asset
+    key, and adds `reportGuard()` → `POST /api/v1/guard-report`.
+  - `Sources/GameViewController.swift` — pushes `guardFile` in cfg, checks
+    loaded guard name via `guardok`/`guard`, fetches guard bytes and compares
+    SHA-256 with the policy, reloads WebView on policy change, blocks + reports
+    mismatch, 5-minute policy timer.
+- WKWebView has no `shouldInterceptRequest` equivalent: the loaded guard
+  filename is checked by `page.js`, and the guard file bytes are fetched
+  separately by the host with no-cache and SHA-256 verified against the signed
+  policy (Android intercepts and serves the exact verified bytes; iOS cannot).
+- Artifact: `dist/PBStealthIOS-unsigned.ipa` (build output, gitignored).
+  Previous verified build was commit `63e3814` (v1.1.0 build 2, 203,842 bytes,
+  SHA256 `EB8A0168...9D7B3`). v1.2.0 needs a new Codemagic build; no IPA for
+  this source has been compiled on this Windows machine.
   - Note: `obfuscate.mjs` randomizes its string-array transform every run, so
     `webview.bin` and the IPA bytes change on each build even with the same
     source; `sync-webview.mjs` repins `PBWebviewSHA256` automatically.
-- Verified on device: iPhone `YoruDekD` iOS 27.2.1 via Sideloadly + free Apple
-  ID: app launches (UIScene lifecycle), passes Cloudflare Turnstile, loads the
-  game. In-game feature checks (ESP/aim/TURBO/guard badge) are still manual.
+- Verified on device (v1.1.0): iPhone `YoruDekD` iOS 27.2.1 via Sideloadly +
+  free Apple ID: app launches (UIScene lifecycle), passes Cloudflare Turnstile,
+  loads the game. In-game feature checks (ESP/aim/TURBO/guard badge) are still
+  manual.
 
 ## Files
 
@@ -32,8 +52,10 @@ never modified**.
 | `Sources/PanelView.swift` | settings panel (ESP / Appearance / Aim / TURBO / License+Language), same pref keys as Android |
 | `Sources/ColorPickerVC.swift` | RGB picker |
 | `Sources/Integrity.swift` | release-only jailbreak / debugger / Frida / dyld-env / sandbox-escape checks |
-| `Sources/License.swift` | license server `/api/v1/activate`, hwid = SHA-256(identifierForVendor) |
-| `Sources/WebviewCrypto.swift` | AES-256-CBC decrypt (CommonCrypto) with the same KEY/IV as Android |
+| `Sources/GuardPolicy.swift` | signed guard-policy fetch/verify/cache + 5-min refresh |
+| `Sources/AssetKeyStore.swift` | device-only Keychain storage for the 32-byte PBWV4 asset key |
+| `Sources/License.swift` | `/api/v1/activate` + Ed25519 token verify, hwid = SHA-256(identifierForVendor), `reportGuard` → `/api/v1/guard-report` |
+| `Sources/WebviewCrypto.swift` | PBWV4 AES-256-GCM decrypt (Keychain asset key), legacy PBWV2 fallback |
 | `Sources/Prefs.swift`, `I18n.swift` | UserDefaults helpers, th/en strings |
 | `Resources/webview.bin` | obfuscated + encrypted JS produced by `PBStealthMobile/scripts/obfuscate.mjs` |
 | `Info.plist` | bundle plist, `UIApplicationSceneManifest`, `PBWebviewSHA256` pinned asset hash, landscape only |
@@ -163,14 +185,19 @@ internal builds only (90-day expiry).
 
 ## Security / anti-crack
 
-- `webview.bin` AES-256-CBC encrypted (same key/iv as Android) + SHA-256 pinned
-  in Info.plist; no plaintext JS in the app bundle.
+- `webview.bin` PBWV4 AES-256-GCM encrypted (key derived from license secret,
+  delivered by worker after activation, wrapped in device-only Keychain) +
+  SHA-256 pinned in Info.plist; no plaintext JS in the app bundle.
+- Guard hot-pin from signed remote policy: ECDSA P-256 verify, guard filename
+  checked via page.js, guard bytes SHA-256 checked by host, mismatch blocks play
+  and reports to `/api/v1/guard-report` (worker logs `guard_changed` + Discord).
 - Release builds are optimised + stripped (Xcode default); no debug symbols ship.
 - Jailbreak / debugger / Frida / dyld injection / sandbox-escape checks run every
   15 s in release builds (skipped in DEBUG and Simulator).
-- Not included: certificate pinning, DeviceCheck/App Attest, native packer. Key
-  is embedded in the binary, so a determined reverse engineer can still recover
-  the JS — same tradeoff as Android.
+- Not included: certificate pinning, DeviceCheck/App Attest, native Rust core
+  / native packer. The token public key is in Swift, so a determined reverse
+  engineer can still patch checks — same tradeoff as Android, but without the
+  separate stripped .so layer.
 
 ## Known iOS differences vs Android
 

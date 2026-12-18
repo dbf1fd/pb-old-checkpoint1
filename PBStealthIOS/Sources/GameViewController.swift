@@ -40,6 +40,8 @@ final class GameViewController: UIViewController, WKScriptMessageHandler, WKNavi
     private var scrim: UIControl?
     private var replyReady = false
     private var securityTimer: Timer?
+    private var policyTimer: Timer?
+    private var sessionKey = ""
 
     private var keyField: UITextField?
     private var statusLabel: UILabel?
@@ -57,11 +59,15 @@ final class GameViewController: UIViewController, WKScriptMessageHandler, WKNavi
     override func viewDidLoad() {
         super.viewDidLoad()
         view.backgroundColor = .black
+        GuardPolicy.loadCache()
         if !Integrity.ok() { showBlocked(); return }
         gate()
         securityTimer = Timer.scheduledTimer(withTimeInterval: 15.0, repeats: true) { [weak self] _ in
             guard let self = self, !self.guardBlocked, self.webView != nil else { return }
             if !Integrity.ok() { self.blockGame() }
+        }
+        policyTimer = Timer.scheduledTimer(withTimeInterval: 5 * 60, repeats: true) { [weak self] _ in
+            self?.pollPolicy()
         }
     }
 
@@ -70,7 +76,10 @@ final class GameViewController: UIViewController, WKScriptMessageHandler, WKNavi
         becomeFirstResponder()
     }
 
-    deinit { securityTimer?.invalidate() }
+    deinit {
+        securityTimer?.invalidate()
+        policyTimer?.invalidate()
+    }
 
     private func blockGame() {
         webView?.stopLoading()
@@ -171,12 +180,24 @@ final class GameViewController: UIViewController, WKScriptMessageHandler, WKNavi
         statusLabel?.text = "กำลังตรวจสอบ..."
         License.activate(key: k) { [weak self] r in
             guard let self = self else { return }
-            self.goButton?.isEnabled = true
             if r.ok {
+                guard let raw = Data(base64Encoded: r.assetKeyB64), AssetKeyStore.store(raw) else {
+                    self.goButton?.isEnabled = true
+                    self.statusLabel?.text = "บันทึกคีย์ข้อมูลไม่สำเร็จ กรุณาลองใหม่"
+                    return
+                }
+                self.sessionKey = k
                 Prefs.set("expires", r.expires)
                 Prefs.set("plan", r.plan)
-                self.buildGame()
+                DispatchQueue.global().async {
+                    GuardPolicy.refreshSync(timeout: 4)
+                    DispatchQueue.main.async {
+                        self.goButton?.isEnabled = true
+                        self.buildGame()
+                    }
+                }
             } else {
+                self.goButton?.isEnabled = true
                 self.statusLabel?.text = r.message
             }
         }
@@ -249,9 +270,7 @@ final class GameViewController: UIViewController, WKScriptMessageHandler, WKNavi
         wv.scrollView.pinchGestureRecognizer?.isEnabled = false
         if #available(iOS 16.4, *) { wv.isInspectable = false }
         // Cloudflare Turnstile rejects the bare WKWebView UA (no Version/Safari token)
-        let osVer = UIDevice.current.systemVersion.replacingOccurrences(of: ".", with: "_")
-        let major = UIDevice.current.systemVersion.split(separator: ".").first.map(String.init) ?? "18"
-        wv.customUserAgent = "Mozilla/5.0 (iPhone; CPU iPhone OS \(osVer) like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/\(major).0 Mobile/15E148 Safari/604.1"
+        wv.customUserAgent = safariUA()
         webView = wv
         root.addSubview(wv)
 
@@ -281,6 +300,12 @@ final class GameViewController: UIViewController, WKScriptMessageHandler, WKNavi
 
         NSLog("PBS webview inject ok (%ld chars)", script.count)
         wv.load(URLRequest(url: URL(string: "https://shootingpoint.xyz/")!))
+    }
+
+    private func safariUA() -> String {
+        let osVer = UIDevice.current.systemVersion.replacingOccurrences(of: ".", with: "_")
+        let major = UIDevice.current.systemVersion.split(separator: ".").first.map(String.init) ?? "18"
+        return "Mozilla/5.0 (iPhone; CPU iPhone OS \(osVer) like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/\(major).0 Mobile/15E148 Safari/604.1"
     }
 
     private func isAllowedHost(_ h: String) -> Bool {
@@ -449,9 +474,15 @@ final class GameViewController: UIViewController, WKScriptMessageHandler, WKNavi
         case "ready", "getcfg":
             sendCfg()
         case "guard":
-            blockGuardUpdate(o["msg"] as? String ?? "")
+            blockGuardUpdate(o["msg"] as? String ?? "", "")
         case "guardok":
-            updateGuardStatus(o["msg"] as? String ?? "")
+            let name = o["msg"] as? String ?? ""
+            if GuardPolicy.isApproved(name) {
+                updateGuardStatus(name)
+                verifyGuardContent(name)
+            } else {
+                blockGuardUpdate(name, "")
+            }
         default:
             break
         }
@@ -476,6 +507,7 @@ final class GameViewController: UIViewController, WKScriptMessageHandler, WKNavi
         m["aimKey"] = Prefs.string("aimKey", "")
         m["aimHeld"] = physKeyHeld
         m["aimExclude"] = Prefs.strings("aimExclude").compactMap { Int($0) }.sorted()
+        m["guardFile"] = GuardPolicy.activeFile
         guard let d = try? JSONSerialization.data(withJSONObject: m),
               let js = String(data: d, encoding: .utf8) else { return }
         let call = "window.PB_BRIDGE && window.PB_BRIDGE.onmessage && window.PB_BRIDGE.onmessage({data: \(jsQuote(js))})"
@@ -502,10 +534,65 @@ final class GameViewController: UIViewController, WKScriptMessageHandler, WKNavi
         }
     }
 
-    private func blockGuardUpdate(_ actual: String) {
+    private func pollPolicy() {
+        guard !guardBlocked, webView != nil else { return }
+        DispatchQueue.global().async { [weak self] in
+            let prev = GuardPolicy.snapshot
+            GuardPolicy.refreshSync(timeout: 4)
+            let cur = GuardPolicy.snapshot
+            if prev.file.caseInsensitiveCompare(cur.file) != .orderedSame ||
+                prev.sha.caseInsensitiveCompare(cur.sha) != .orderedSame {
+                DispatchQueue.main.async { self?.onGuardPolicyChanged() }
+            }
+        }
+    }
+
+    private func onGuardPolicyChanged() {
+        if guardBlocked { return }
+        DispatchQueue.main.async { [weak self] in
+            guard let self = self else { return }
+            self.guardBadge?.text = "Guard: updating..."
+            self.overlay?.update("")
+            self.sendCfg()
+            self.webView?.load(URLRequest(url: URL(string: "https://shootingpoint.xyz/")!))
+        }
+    }
+
+    /* WKWebView cannot intercept subresource bodies like Android shouldInterceptRequest,
+       so fetch the guard ourselves and compare SHA-256 with the signed policy. The loaded
+       guard filename is checked by page.js (guardok/guard messages). */
+    private func verifyGuardContent(_ name: String) {
+        guard !name.isEmpty, GuardPolicy.isApproved(name) else { return }
+        guard let url = URL(string: "https://shootingpoint.xyz/bundle/\(name)") else { return }
+        var req = URLRequest(url: url, cachePolicy: .reloadIgnoringLocalAndRemoteCacheData, timeoutInterval: 8)
+        req.setValue(safariUA(), forHTTPHeaderField: "User-Agent")
+        req.setValue("*/*", forHTTPHeaderField: "Accept")
+        req.setValue("no-cache", forHTTPHeaderField: "Cache-Control")
+        URLSession.shared.dataTask(with: req) { [weak self] data, resp, _ in
+            guard let self = self, let data = data,
+                  let http = resp as? HTTPURLResponse, (200...299).contains(http.statusCode) else { return }
+            let sha = GuardPolicy.sha256Hex(data)
+            DispatchQueue.main.async {
+                guard !self.guardBlocked, GuardPolicy.isApproved(name) else { return }
+                if sha.caseInsensitiveCompare(GuardPolicy.activeSha) != .orderedSame {
+                    NSLog("PBS_GUARD guard sha mismatch: %@ %@", name, sha)
+                    self.blockGuardUpdate(name + " sha=" + String(sha.prefix(12)), sha)
+                }
+            }
+        }.resume()
+    }
+
+    private func blockGuardUpdate(_ actual: String, _ guardSha: String) {
         if guardBlocked { return }
         guardBlocked = true
         NSLog("PBS_GUARD guard changed: %@", actual)
+        let gf = actual.split(separator: " ").first.map(String.init)?.components(separatedBy: "/").last ?? actual
+        let gs = guardSha.isEmpty ? (actual.contains("sha=") ? String(actual.components(separatedBy: "sha=").last!.prefix(64)) : "") : guardSha
+        let sk = sessionKey
+        let ver = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? ""
+        DispatchQueue.global().async {
+            License.reportGuard(key: sk, guardFile: gf, guardSha: gs, appVersion: ver)
+        }
         DispatchQueue.main.async { [weak self] in
             guard let self = self else { return }
             self.webView?.stopLoading()

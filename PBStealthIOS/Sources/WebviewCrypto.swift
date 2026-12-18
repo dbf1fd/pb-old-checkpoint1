@@ -20,6 +20,23 @@ enum WebviewCrypto {
     }
 
     static func decrypt(_ data: Data) -> Data? {
+        if data.count > 5 + 12 + 16 && data.prefix(5) == Data("PBWV4".utf8) {
+            guard let key = AssetKeyStore.load() else { return nil }
+            let iv = data.subdata(in: 5..<17)
+            let header = data.subdata(in: 0..<17)
+            let body = data.subdata(in: 17..<data.count)
+            let ct = body.prefix(body.count - 16)
+            let tag = body.suffix(16)
+            do {
+                let box = try AES.GCM.SealedBox(nonce: AES.GCM.Nonce(data: iv),
+                                                ciphertext: ct,
+                                                tag: tag)
+                return try AES.GCM.open(box, using: SymmetricKey(data: key), authenticating: header)
+            } catch {
+                return nil
+            }
+        }
+        // Legacy PBWV2 (pre-v4.5 asset) kept for old builds.
         guard data.count > 5 + 16 + 12 + 16 else { return nil }
         guard data.prefix(5) == Data("PBWV2".utf8) else { return nil }
         let salt = data.subdata(in: 5..<21)

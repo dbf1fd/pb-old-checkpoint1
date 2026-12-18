@@ -78,6 +78,20 @@ worker /api/v1/guard-policy  (GitHub latest release asset guard-policy.json)
     `License.reportGuard()` → `/api/v1/guard-report` (guard_changed, app=4.6).
   - Existing hardening kept: PBWV4 asset (Keystore-wrapped server key), Rust JNI Ed25519 +
     integrity, cert pin, root/Frida checks, R8, FLAG_SECURE.
+- **iOS v1.2.0 (build 3, source ported 2026-12-18)**:
+  - `GuardPolicy.swift`: same signed ECDSA P-256 policy fetch/verify/cache/5-min
+    refresh, fallback `pb-guard-D-Jsxe01.js`.
+  - `GameViewController`: cfg carries `guardFile`; `guardok`/`guard` checks loaded
+    guard name; host separately fetches guard bytes (no-cache) and compares
+    SHA-256 with active policy; mismatch blocks + calls `License.reportGuard()`
+    → `/api/v1/guard-report`; policy change reloads WebView.
+  - `License.swift`: activation verifies Ed25519 token with CryptoKit (same key as
+    Android native core), captures `asset_key_b64`; `WebviewCrypto.swift` now
+    decrypts PBWV4 AES-256-GCM using the Keychain-stored key (`AssetKeyStore.swift`),
+    legacy PBWV2 fallback kept.
+  - Limitation: WKWebView cannot intercept subresource bodies like Android
+    `shouldInterceptRequest`; filename is checked by page.js and bytes are
+    verified by a separate host fetch (small TOCTOU window).
 
 ## Operational notes / failure rules
 
