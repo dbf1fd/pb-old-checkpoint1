@@ -281,7 +281,9 @@ final class GameViewController: UIViewController, WKScriptMessageHandler, WKNavi
 
         // guard status badge (top-left) — same as Android
         let gb = PaddedLabel()
-        gb.text = "Guard: checking..."
+        // page.js v4.7 no longer sends guardok; show the active policy guard directly.
+        let guardShort = GuardPolicy.activeFile.replacingOccurrences(of: "pb-guard-", with: "").replacingOccurrences(of: ".js", with: "")
+        gb.text = "Guard: \(guardShort)"
         gb.font = .systemFont(ofSize: 11)
         gb.textColor = rgb(170, 210, 230)
         gb.backgroundColor = UIColor(red: 10.0 / 255.0, green: 14.0 / 255.0, blue: 20.0 / 255.0, alpha: 0.67)
