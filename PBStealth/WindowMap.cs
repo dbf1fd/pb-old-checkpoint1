@@ -29,16 +29,12 @@ public static class WindowMap
     [DllImport("user32.dll")] static extern bool ClientToScreen(IntPtr h, ref POINT p);
     [DllImport("user32.dll")] static extern uint GetWindowThreadProcessId(IntPtr h, out uint pid);
     [DllImport("user32.dll")] static extern IntPtr GetForegroundWindow();
-    [DllImport("user32.dll")] static extern bool IsWindow(IntPtr hWnd);
 
     static DateTime _at = DateTime.MinValue;
     static int _cw, _ch;
     static bool _ok;
     static float _ox, _oy, _sx = 1, _sy = 1;
     static IntPtr _topHwnd;
-
-    /// <summary>Top-level WinForms WebView2 host handle when the game runs embedded.</summary>
-    public static IntPtr EmbeddedHost;
 
     public static string Debug => _ok ? $"{_ox:0.#},{_oy:0.#} scale {_sx:0.###}/{_sy:0.###}" : "no-window";
     public static bool Ok => _ok;
@@ -49,25 +45,6 @@ public static class WindowMap
     {
         ox = _ox; oy = _oy; sx = _sx > 0 ? _sx : 1; sy = _sy > 0 ? _sy : 1;
         if (cssW <= 0 || cssH <= 0) return false;
-
-        /* Embedded WebView2 host (GameHost): the game fills our own borderless
-           form client rect, so no Chrome_RenderWidgetHostHWND lookup is needed. */
-        IntPtr embedded = EmbeddedHost;
-        if (embedded != IntPtr.Zero && IsWindow(embedded))
-        {
-            if (GetClientRect(embedded, out var er) && er.r > er.l && er.b > er.t)
-            {
-                var ep = new POINT { x = 0, y = 0 };
-                ClientToScreen(embedded, ref ep);
-                _topHwnd = embedded;
-                _cw = cssW; _ch = cssH; _at = DateTime.UtcNow;
-                _sx = (float)(er.r - er.l) / cssW;
-                _sy = (float)(er.b - er.t) / cssH;
-                _ox = ep.x; _oy = ep.y; _ok = true;
-                ox = _ox; oy = _oy; sx = _sx > 0 ? _sx : 1; sy = _sy > 0 ? _sy : 1;
-                return true;
-            }
-        }
 
         if (_ok && _cw == cssW && _ch == cssH && (DateTime.UtcNow - _at).TotalMilliseconds < 400)
             return true;

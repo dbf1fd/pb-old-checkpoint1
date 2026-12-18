@@ -25,7 +25,6 @@ public static class Program
     static CdpClient _cdp;
     static readonly CancellationTokenSource _cts = new();
     static Overlay _overlay;
-    static GameHost _gameHost;
     static PluginManager _plugins;
     static NativeInput _input;
     static Dictionary<string, string> _config = new();
@@ -45,7 +44,7 @@ public static class Program
     static long _trigNextTap;
 
     public static string Status { get; private set; } = "starting";
-    public const string Version = "0.8.25";
+    public const string Version = "0.8.26";
     public static string ProfileDir { get; private set; } = "";
     public static string LogPath => _logPath;
     /// <summary>Evaluate a JS snippet in the game page (read-only callers only). Null until CDP attaches.</summary>
@@ -726,22 +725,10 @@ public static class Program
         return msg;
     }
 
-    /// <summary>Close the embedded WebView2 host (or attached browser over CDP).</summary>
+    /// <summary>Ask the attached browser to close over CDP, then give it a moment.</summary>
     static void CloseGameBrowser()
     {
         if (Interlocked.Exchange(ref _browserCloseSent, 1) == 1) return;
-        var host = _gameHost;
-        if (host != null && !host.IsDisposed)
-        {
-            try
-            {
-                if (host.InvokeRequired) host.BeginInvoke(new Action(() => { try { host.Close(); } catch { } }));
-                else host.Close();
-                Log("game host: close sent");
-            }
-            catch { try { host.Close(); } catch { } }
-            return;
-        }
         try
         {
             if (_cdp != null && _cdp.Connected)
@@ -958,7 +945,7 @@ public static class Program
         int port = 9222;
         bool portExplicit = false;
         string browser = !string.IsNullOrWhiteSpace(BrowserPath) && File.Exists(BrowserPath) ? BrowserPath : null;
-        string profile = Path.Combine(Path.GetTempPath(), "pbstealth-webview2");
+        string profile = Path.Combine(Path.GetTempPath(), "pbstealth-profile");
         bool attach = false, noFetch = false, mobile = MobileBypass, openSettings = false, noNav = false;
         string ua = null;
         string cleanAction = null;
@@ -1014,59 +1001,23 @@ public static class Program
             }
         };
 
-        _plugins.LoadAll(pluginsDir);
-
-        if (!attach)
-        {
-            /* another app (LDPlayer adb, a debug browser) may occupy 9222;
-               pick a free loopback port instead of silently failing CDP */
-            if (!portExplicit)
-            {
-                int freePort = PickFreePort(port);
-                if (freePort > 0 && freePort != port)
-                {
-                    Log("port " + port + " busy, using " + freePort);
-                    port = freePort;
-                }
-            }
-            _gameHost = new GameHost(port, profile);
-        }
-
-        var prober = Task.Run(ProbeLoop);
-        var assist = Task.Run(AssistLoop);
-        var cdpTask = Task.Run(() => StartCdp(port, attach, noFetch, mobile, url, noNav));
-
-        CreateTray();
-        if (openSettings) OpenSettings();
-        _overlay.Shown += (_, _) => UpdateService.Start();
-
-        Form mainForm = _overlay;
-        if (_gameHost != null)
-        {
-            try { _overlay.Show(); } catch { }
-            mainForm = _gameHost;
-        }
-        Application.Run(mainForm);
-
-        _cts.Cancel();
-        try { if (_overlay != null && !_overlay.IsDisposed) _overlay.Close(); } catch { }
-        try { if (_tray != null) { _tray.Visible = false; _tray.Dispose(); } } catch { }
-        try { _plugins.Dispose(); } catch { }
-        try { _cdp?.Dispose(); } catch { }
-    }
-
-    /// <summary>Runs on a background thread once the WinForms message loop is alive:
-    /// WebView2 CDP Page.navigate needs the UI pump, otherwise it deadlocks.</summary>
-    static void StartCdp(int port, bool attach, bool noFetch, bool mobile, string url, bool noNav)
-    {
         try
         {
             if (FeaturesLocked) throw new InvalidOperationException("license required");
-            if (_gameHost != null)
+            if (!attach)
             {
-                if (!_gameHost.ReadySignal.Wait(20000) || !_gameHost.Ready ||
-                    !string.IsNullOrEmpty(_gameHost.InitError) || _gameHost.IsDisposed)
-                    throw new Exception("WebView2 init failed: " + (_gameHost?.InitError ?? "timeout"));
+                /* another app (LDPlayer adb, a debug browser) may occupy 9222;
+                   pick a free loopback port instead of silently failing CDP */
+                if (!portExplicit)
+                {
+                    int freePort = PickFreePort(port);
+                    if (freePort > 0 && freePort != port)
+                    {
+                        Log("port " + port + " busy, using " + freePort);
+                        port = freePort;
+                    }
+                }
+                LaunchBrowser(browser, port, profile, false, ua);
                 WaitForPort(port, 25000);
             }
 
@@ -1111,7 +1062,7 @@ public static class Program
 
             if (!noNav && !string.IsNullOrEmpty(url))
             {
-                _cdp.CommandAsync("Page.navigate", new { url }).GetAwaiter().GetResult();
+                var msg = _cdp.CommandAsync("Page.navigate", new { url }).GetAwaiter().GetResult();
                 Log("navigate -> " + url);
                 try { _cdp.CommandAsync("Page.bringToFront", null, 1500).GetAwaiter().GetResult(); } catch { }
             }
@@ -1119,18 +1070,23 @@ public static class Program
         catch (Exception e)
         {
             Log("startup failed: " + e.Message);
-            var host = _gameHost;
-            if (host == null) return;
-            try
-            {
-                host.BeginInvoke(new Action(() =>
-                {
-                    try { MessageBox.Show("Game window failed: " + e.Message, I18n.Brand, MessageBoxButtons.OK, MessageBoxIcon.Error); } catch { }
-                    RequestExit();
-                }));
-            }
-            catch { }
         }
+
+        _plugins.LoadAll(pluginsDir);
+
+        var prober = Task.Run(ProbeLoop);
+        var assist = Task.Run(AssistLoop);
+
+        CreateTray();
+        if (openSettings) OpenSettings();
+        _overlay.Shown += (_, _) => UpdateService.Start();
+
+        Application.Run(_overlay);
+
+        _cts.Cancel();
+        try { if (_tray != null) { _tray.Visible = false; _tray.Dispose(); } } catch { }
+        try { _plugins.Dispose(); } catch { }
+        try { _cdp?.Dispose(); } catch { }
     }
 
     static string EvalCdp(string js)
@@ -1386,17 +1342,13 @@ public static class Program
         string mob = "--user-agent=\"Mozilla/5.0 (Linux; Android 14; SM-S918B) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Mobile Safari/537.36\"";
         if (!string.IsNullOrEmpty(ua)) mob = "--user-agent=\"" + ua + "\"";
 
-        /* Dedicated chromeless game window (`--app`), max FPS flags. */
         string arguments =
-            $"--app=about:blank --start-maximized --remote-debugging-port={port} --remote-allow-origins=* " +
+            $"--remote-debugging-port={port} --remote-allow-origins=* " +
             $"--user-data-dir=\"{profile}\" --no-first-run --no-default-browser-check " +
             "--disable-blink-features=AutomationControlled " +
             "--disable-session-crashed-bubble --hide-crash-restore-bubble --disable-restore-session-state " +
-            "--ignore-gpu-blocklist --enable-gpu-rasterization --enable-zero-copy --enable-accelerated-2d-canvas " +
-            "--disable-features=CalculateNativeWinOcclusion --disable-background-timer-throttling " +
-            "--disable-renderer-backgrounding --disable-backgrounding-occluded-windows " +
-            "--disable-gpu-vsync --disable-frame-rate-limit " +
-            (mobile ? mob + " --touch-events=enabled " : "");
+            (mobile ? mob + " --touch-events=enabled " : "") +
+            "--new-window about:blank";
 
         Log("launch: " + exe);
         Process.Start(new ProcessStartInfo
@@ -1415,7 +1367,15 @@ public static class Program
             var named = File.Exists(pref + ".exe") ? pref + ".exe" : null;
             if (named != null) return named;
         }
-        return BrowserLocator.PickBest().Path;
+        string[] candidates =
+        {
+            @"C:\Program Files\Google\Chrome\Application\chrome.exe",
+            @"C:\Program Files (x86)\Google\Chrome\Application\chrome.exe",
+            @"C:\Program Files\BraveSoftware\Brave-Browser\Application\brave.exe",
+            @"C:\Program Files (x86)\Microsoft\Edge\Application\msedge.exe",
+            @"C:\Program Files\Microsoft\Edge\Application\msedge.exe",
+        };
+        return candidates.FirstOrDefault(File.Exists);
     }
 
     static int PickFreePort(int start)
