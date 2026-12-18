@@ -166,3 +166,14 @@ Android v4.7 (versionCode 28) switches away from fail-closed guard hot-pin:
 - Artifact: `PBStealthMobile/dist/YORUR5R5 PB-Mobile v4.7.4.apk`, size 3,928,444,
   SHA-256 `37a463a3a281de201b802f159f33ab1159bb3df80f8f8c1937b7b69b84881832`,
   webview.bin `48212dfb28ae27510c8b4347daf656bafe82974fc62aa4f2212808978cf1897b`.
+
+## Android v4.8.0 (2026-12-19) — fresh PC v0.8.26 port
+
+- Full PC GuardPatcher applied after policy SHA verify on Script responses:
+  allowlist + host flag `!0` + debugger strip + ForeignWatch disable
+  (Script-only via `Sec-Fetch-Dest: script`; fetch/XHR get verified original).
+- New page.js reads `window.__pb` debug handles; removed pb.attest map/prototype
+  hooks and 9007 shield; UA normalizes Chrome Android by stripping `; wv)`.
+- Artifact: v4.8.0/vc33, SHA-256
+  `ad0e948211a29f0ddb2446fa9dd721fc9b70c46d7456ccc0f889ab74faa7de29`,
+  webview.bin `d3ee8e95a30490feb82a281c067ae2be637f4549be85a0ae51e16697df37a254`.

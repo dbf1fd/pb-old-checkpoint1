@@ -273,6 +273,11 @@ class MainActivity : Activity() {
             settings.setGeolocationEnabled(false)
             if (android.os.Build.VERSION.SDK_INT >= 26) settings.safeBrowsingEnabled = true
             settings.textZoom = 100
+            // Present a normal Chrome Android UA to the game/guard (hide the "; wv)" WebView token).
+            try {
+                val rawUa = WebSettings.getDefaultUserAgent(context)
+                settings.userAgentString = rawUa.replace("; wv)", ")").replace(" Version/4.0", "")
+            } catch (_: Throwable) {}
             webChromeClient = WebChromeClient()
             webViewClient = object : WebViewClient() {
                 override fun shouldOverrideUrlLoading(view: WebView?, request: android.webkit.WebResourceRequest?): Boolean {
@@ -703,13 +708,44 @@ class MainActivity : Activity() {
         return WebResourceResponse("text/javascript", "utf-8", 200, "OK", emptyMap(), ByteArrayInputStream(js.toByteArray(Charsets.UTF_8)))
     }
 
-    /* PC GuardPatcher parity (digest-neutral): strip the devtools debugger probe and
-       disable the top-level ForeignWatch timer/rAF/canvas stack watcher. Keep the
-       original SHA verification above on raw bytes; no host flag / __pb patch on Android. */
+    /* PC GuardPatcher parity: add __pb.* to the guard allowlist, force the host
+       flag to !0 (exposes window.__pb debug handles), strip the devtools debugger
+       probe, and disable the top-level ForeignWatch timer/rAF/canvas watcher.
+       All edits are digest-neutral (not inside any pb.attest function) on the live
+       guard; the raw response SHA is verified before this runs, and guard fetch/XHR
+       integrity requests receive the untouched original bytes. */
     private fun patchGuardBody(bytes: ByteArray): ByteArray {
         return try {
             var s = String(bytes, Charsets.UTF_8)
             val origLen = s.length
+            var allow = false
+            val allowNeedle = "(?:\\d+|__cf.*|"
+            if (s.contains(allowNeedle)) {
+                s = s.replace(allowNeedle, "(?:__pb.*|\\d+|__cf.*|")
+                allow = true
+            }
+            val flagPatterns = listOf(
+                Regex("""const\s+([A-Za-z_$][\w$]*)\s*=\s*typeof\s+location\s*!==[^;,]{0,160}?location\s*\[\s*[^\]]*\+\s*["']me["']\s*\]"""),
+                Regex("""const\s+([A-Za-z_$][\w$]*)\s*=\s*typeof\s+location\s*!==[^;,]{0,160}?location\s*\.\s*hostname"""),
+                Regex("""const\s+([A-Za-z_$][\w$]*)\s*=\s*typeof\s+location\s*!==\s*[A-Za-z_$][\w$]*\(\d+\)\s*&&\s*[A-Za-z_$][\w$]*\(location\[[A-Za-z_$][\w$]*\(\d+\)\]\)""")
+            )
+            var flagPatched = false
+            for (re in flagPatterns) {
+                val m = re.find(s) ?: continue
+                val eq = s.indexOf('=', m.range.first)
+                if (eq < 0) continue
+                val end = exprEnd(s, eq)
+                if (end <= eq) continue
+                val candidate = s.substring(0, eq + 1) + "!0" + s.substring(end)
+                if (candidate.length == s.length) continue
+                s = candidate
+                flagPatched = true
+                break
+            }
+            if (!flagPatched) {
+                Log.i("PBS_GUARD", "guard patch: host flag not found, serving original")
+                return bytes
+            }
             var dbgHits = 0
             val dbgRe = Regex("""(?<![\w$.])debugger\s*;?""")
             s = dbgRe.replace(s) { dbgHits++; "" }
@@ -719,18 +755,34 @@ class MainActivity : Activity() {
                 fwHit = true
                 m.groupValues[1] + "void 0" + m.groupValues[3]
             }
-            if (dbgHits == 0 && !fwHit) {
-                Log.i("PBS_GUARD", "guard patch: probes not found, serving original")
-                bytes
-            } else {
-                val out = s.toByteArray(Charsets.UTF_8)
-                Log.i("PBS_GUARD", "guard patched: debugger=$dbgHits foreignWatch=$fwHit bytes=$origLen->" + out.size)
-                out
-            }
+            val out = s.toByteArray(Charsets.UTF_8)
+            Log.i("PBS_GUARD", "guard patched: allow=$allow hostFlag=true debugger=$dbgHits foreignWatch=$fwHit bytes=$origLen->" + out.size)
+            out
         } catch (e: Throwable) {
             Log.i("PBS_GUARD", "guard patch failed: " + e.message)
             bytes
         }
+    }
+
+    private fun exprEnd(s: String, eq: Int): Int {
+        var depth = 0
+        var quote = '\u0000'
+        var i = eq + 1
+        while (i < s.length) {
+            val ch = s[i]
+            if (quote != '\u0000') {
+                if (ch == '\\') i++
+                else if (ch == quote) quote = '\u0000'
+                i++
+                continue
+            }
+            if (ch == '"' || ch == '\'' || ch == '`') { quote = ch; i++; continue }
+            if (ch == '(' || ch == '[' || ch == '{') depth++
+            else if (ch == ')' || ch == ']' || ch == '}') depth--
+            else if (depth == 0 && (ch == ',' || ch == ';')) return i
+            i++
+        }
+        return s.length
     }
 
     private fun fetchAndVerifyGuard(url: String, name: String, patchScript: Boolean): WebResourceResponse? {

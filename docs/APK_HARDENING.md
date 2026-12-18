@@ -526,6 +526,8 @@ Changes from v4.6:
 
 ## 8. v4.7.1–v4.7.4 (2026-12-19) — guard gate restored + GuardPatcher parity + quota fix
 
+> **Historical for v4.7.4:** v4.8.0 supersedes the Android-specific pb.attest hook page and applies the full PC GuardPatcher (host flag + allowlist + debugger + ForeignWatch). See §9.
+
 v4.7 (§7) is historical. Commit `8b735ac` restored the v4.6 guard-gate baseline;
 v4.7.1 `21f243d` finalized it with raw timer/rAF capture and the 9007 shield.
 
@@ -566,3 +568,46 @@ Current artifact:
   100 attested fns, 4 edits (global-allow @28533, host-flag:g0 @12824,
   debugger @22063, foreign-watch @17397) — all `inside attested fn: none`.
 - Not device-tested on Android/LDPlayer yet (no adb device available).
+
+## 9. v4.8.0 (2026-12-19) — fresh port of PC v0.8.26 to Android
+
+Replaced the legacy mobile hook layer with a fresh port of the PC v0.8.26
+reader/aim/assist design onto the existing Android WebView/license shell.
+
+- **GuardPatcher = full PC parity** in `MainActivity.patchGuardBody()`:
+  after the raw guard SHA-256 matches the signed policy, the Script response is
+  patched with all four PC edits:
+  1. allowlist `(?:\d+|__cf.*|` -> `(?:__pb.*|\d+|__cf.*|`
+  2. host-flag const -> `!0` (exposes `window.__pb` debug handles)
+  3. strip `debugger;`
+  4. top-level ForeignWatch `)try{Xt(window)}catch` -> `)try{void 0}catch`
+  Host flag missing -> original bytes served. Patch still applies only to
+  `Sec-Fetch-Dest: script` requests; guard integrity `fetch()`/`XHR` (opcodes
+  9094/9095) receive verified original bytes.
+- **New `js_src/page.js`** (fresh port):
+  - reads `window.__pb` (`pb.actors()`, `pb.me`, `pb.player`, `pb.camera`,
+    `pb.player.addLook`, `pb.pbWeapons()`) like PC `Probe.cs`/`AimJs`/`AssistJs`;
+  - no `Symbol.for("pb.attest")` map mutation, no prototype hooks, no
+    9007 report shield — the PC-clean stack has no findings to suppress;
+  - ESP frame stream to `EspOverlay` keeps the existing bone/skeleton frame
+    protocol; aim uses PC `addLook`/visible-raycast logic; recoil/spread/fast
+    reload/swap stay instance-level shadows;
+  - keeps the instance-only `navigator.storage.estimate` quota fix for Android
+    WebView/LDPlayer; no new storage keys.
+- **UA**: Android WebView default UA with `; wv)` and `Version/4.0` stripped
+  in `MainActivity.buildGame()` so navigator/header look like normal Chrome
+  Android (matches iOS's custom Safari UA approach; removes WebView marker
+  that game `touchControls` detects).
+- Artifact:
+  - `PBStealthMobile/dist/YORUR5R5 PB-Mobile v4.8.0.apk` (upload:
+    `YORUR5R5-PB-Mobile-v4.8.0.apk`)
+  - `versionCode 33`, `versionName 4.8.0`, label `YORUR5R5 Mobile v4.8.0`
+  - size 3,895,540 bytes; SHA-256
+    `ad0e948211a29f0ddb2446fa9dd721fc9b70c46d7456ccc0f889ab74faa7de29`
+  - cert `f1a65087...8b12`
+  - `assets/webview.bin`: 83,754 bytes, SHA-256
+    `d3ee8e95a30490feb82a281c067ae2be637f4549be85a0ae51e16697df37a254`
+  - live guard patch test `pb-guard-Be9ADF2s.js`: 56,282 -> 56,233 bytes,
+    `node --check` pass; `check-patch-digest.mjs` reports 4 edits, all
+    `inside attested fn: none`.
+  - Not device-tested yet.
