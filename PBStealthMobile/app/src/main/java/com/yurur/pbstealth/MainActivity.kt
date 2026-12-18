@@ -694,6 +694,36 @@ class MainActivity : Activity() {
         return WebResourceResponse("text/javascript", "utf-8", 200, "OK", emptyMap(), ByteArrayInputStream(js.toByteArray(Charsets.UTF_8)))
     }
 
+    /* PC GuardPatcher parity (digest-neutral): strip the devtools debugger probe and
+       disable the top-level ForeignWatch timer/rAF/canvas stack watcher. Keep the
+       original SHA verification above on raw bytes; no host flag / __pb patch on Android. */
+    private fun patchGuardBody(bytes: ByteArray): ByteArray {
+        return try {
+            var s = String(bytes, Charsets.UTF_8)
+            val origLen = s.length
+            var dbgHits = 0
+            val dbgRe = Regex("""(?<![\w$.])debugger\s*;?""")
+            s = dbgRe.replace(s) { dbgHits++; "" }
+            var fwHit = false
+            val fwRe = Regex("""(\)try\{)([A-Za-z_$][\w$]*)\(window\)(\}catch)""")
+            s = fwRe.replace(s) { m ->
+                fwHit = true
+                m.groupValues[1] + "void 0" + m.groupValues[3]
+            }
+            if (dbgHits == 0 && !fwHit) {
+                Log.i("PBS_GUARD", "guard patch: probes not found, serving original")
+                bytes
+            } else {
+                val out = s.toByteArray(Charsets.UTF_8)
+                Log.i("PBS_GUARD", "guard patched: debugger=$dbgHits foreignWatch=$fwHit bytes=$origLen->" + out.size)
+                out
+            }
+        } catch (e: Throwable) {
+            Log.i("PBS_GUARD", "guard patch failed: " + e.message)
+            bytes
+        }
+    }
+
     private fun fetchAndVerifyGuard(url: String, name: String): WebResourceResponse? {
         var lastErr: Throwable? = null
         for (attempt in 0 until 2) {
@@ -715,12 +745,13 @@ class MainActivity : Activity() {
                         ui.post { blockGuardUpdate(name + " sha=" + sha.take(12), sha) }
                         return blockedJsResponse()
                     }
+                    val patched = patchGuardBody(bytes)
                     val headers = mapOf(
                         "Content-Type" to "text/javascript; charset=utf-8",
                         "Cache-Control" to "no-store",
                         "Access-Control-Allow-Origin" to "*"
                     )
-                    return WebResourceResponse("text/javascript", "utf-8", 200, "OK", headers, ByteArrayInputStream(bytes))
+                    return WebResourceResponse("text/javascript", "utf-8", 200, "OK", headers, ByteArrayInputStream(patched))
                 } finally {
                     try { c.disconnect() } catch (_: Throwable) {}
                 }
