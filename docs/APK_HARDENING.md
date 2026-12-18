@@ -497,6 +497,8 @@ Current local artifact:
 
 ## 7. v4.7 — guard gate removed + auto-update + GM hardening
 
+> **Historical (superseded by §8):** v4.7.1 reverted the v4.7 guard-gate removal and restored the fail-closed intercept/gate baseline. Use §8 for the current Android behavior and artifact.
+
 Release build: `PBStealthMobile/dist/YORUR5R5 PB-Mobile v4.7.apk`
 (`versionCode 28`, `versionName 4.7`, signed cert
 `f1a65087...8b12`, size 3,908,324 bytes, SHA-256
@@ -521,3 +523,46 @@ Changes from v4.6:
 - GM Panel recon (see `docs/GM_PANEL_RECON.md`) notes detection kinds
   `automation/foreign-code/guard-silent/guard-stalled/browser-evade`; release
   keeps `WebView.setWebContentsDebuggingEnabled(BuildConfig.DEBUG)`.
+
+## 8. v4.7.1–v4.7.4 (2026-12-19) — guard gate restored + GuardPatcher parity + quota fix
+
+v4.7 (§7) is historical. Commit `8b735ac` restored the v4.6 guard-gate baseline;
+v4.7.1 `21f243d` finalized it with raw timer/rAF capture and the 9007 shield.
+
+- **v4.7.1 (`21f243d`, versionCode 29):** restored `shouldInterceptRequest`,
+  signed-policy filename/SHA-256 verify, `blockGuardUpdate` block/reload/report and
+  `page.js` guard gate. `page.js` hooks `Symbol.for("pb.attest")` ChatClient to arm the
+  heartbeat-preserving 9007 shield (drops non-`guard-beat` frames only; keeps
+  `guard-beat`). Removed PBMBApp/2.2.1 UA spoof.
+- **v4.7.2 (`fa2c217`, versionCode 30):** after raw guard bytes match the active signed
+  policy SHA, `MainActivity.patchGuardBody()` applies the digest-neutral PC GuardPatcher
+  edits to the Script response: strip `debugger;` (`(?<![\w$.])debugger\s*;?`) and
+  rewrite top-level ForeignWatch call `\)try{Xt(window)}catch` to `\)try{void 0}catch`.
+  Host-flag / `__pb` allowlist patches are not applied on Android (no `window.__pb`).
+  If neither anchor matches, original verified bytes are served.
+- **v4.7.3 (`723bcea`, versionCode 31):** `page.js` overrides
+  `navigator.storage.estimate()` to report quota `>= 4 * performance.memory.jsHeapSizeLimit`
+  (fallback heap limit 2^30 => 4 GB), fixing the guard Incognito/Private false positive
+  on Android WebView/LDPlayer. Own-property instance override only; no new globals,
+  prototypes, or storage keys.
+- **v4.7.4 (versionCode 32):** guard body patch is limited to script loads using
+  `Sec-Fetch-Dest: script`. Guard integrity `fetch()`/`XHR` requests (live guard
+  `Sn`/`ln` hash all `bundle/*.js`, including the guard itself, via opcodes
+  9094/9095) receive verified **original** bytes, matching PC GuardPatcher's
+  `resourceType=="Script"` rule (`docs/BYPASS_PRINCIPLES.md` §4.4). Non-script
+  requests still go through filename/SHA verification and block/report on mismatch.
+
+Current artifact:
+- `PBStealthMobile/dist/YORUR5R5 PB-Mobile v4.7.4.apk` (upload copy:
+  `PBStealthMobile/dist/YORUR5R5-PB-Mobile-v4.7.4.apk`)
+- `versionCode 32`, `versionName 4.7.4`, label `YORUR5R5 Mobile v4.7.4`
+- size 3,928,444 bytes; SHA-256
+  `37a463a3a281de201b802f159f33ab1159bb3df80f8f8c1937b7b69b84881832`
+- signer cert SHA-256 `f1a65087f68ca03ef376a336fca9afb59602cad57bc3b0b48a5df45b58fc8b12`
+- `assets/webview.bin`: 116,647 bytes, SHA-256
+  `48212dfb28ae27510c8b4347daf656bafe82974fc62aa4f2212808978cf1897b`
+- Guard digest check on live `pb-guard-Be9ADF2s.js`:
+  `node scripts/check-patch-digest.mjs pbrecon/live/pb-guard-Be9ADF2s.js` reports
+  100 attested fns, 4 edits (global-allow @28533, host-flag:g0 @12824,
+  debugger @22063, foreign-watch @17397) — all `inside attested fn: none`.
+- Not device-tested on Android/LDPlayer yet (no adb device available).

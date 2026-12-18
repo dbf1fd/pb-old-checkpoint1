@@ -101,8 +101,10 @@ Runtime host (C#/etc.)
 - Guard ที่ตรวจ `toolTraces` มองชื่อ global/DOM id/storage key ที่รู้จัก.
   ใช้ชื่อสุ่ม/ไม่ผูกกับ cheat tool, อย่าสร้าง DOM node.
 - Guard ที่ตรวจ attestation จะ hash source ของฟังก์ชันใน `Symbol.for("pb.attest")`
-  — อย่าแก้ body ฟังก์ชันที่อยู่ใน manifest; patch ได้เฉพาะ const/initializer
-  ที่ digest-neutral หรือทำ detection surface clean ก่อน.
+  — อย่าแก้ body ฟังก์ชันที่อยู่ใน manifest; patch ได้เฉพาะ edit ที่ digest-neutral
+  (const/initializer/allowlist หรือ anchor อยู่นอกฟังก์ชันที่ระบุใน manifest เช่น
+  debugger strip / ForeignWatch top-level call) และต้องรัน
+  `scripts/check-patch-digest.mjs` ยืนยัน `inside attested fn: none` ทุกครั้งที่ guard เปลี่ยน
 
 ---
 
@@ -195,6 +197,9 @@ window.addEventListener("keydown", function (e) {
   (`Symbol.for("pb.attest")`).
 - ถ้าจำเป็นต้อง patch response: จำกัดเฉพาะ `resourceType=="Script"` และ URL
   ของ bundle นั้น; request อื่น (`fetch()` integrity check, XHR) ต้องไม่ถูกแตะ.
+  Android WebView ไม่มี `resourceType`: กรองด้วย `Sec-Fetch-Dest: script` ก่อน patch
+  (v4.7.4+); request อื่นได้ verified original bytes. Guard live `Sn`/`ln` hash
+  `bundle/*.js` รวม guard เองผ่าน original fetch (opcodes 9094/9095).
 - ตรวจ결과ด้วย live probe (`navigator.webdriver`, `Object.keys(window)`,
   storage keys, native `[native code]`, attest store count) ก่อนถือว่า безопасно.
 - หลีกเลี่ยงการเปิด CDP `Runtime.enable`, `Debugger.enable`, `Target.*` ใน

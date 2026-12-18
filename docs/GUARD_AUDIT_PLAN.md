@@ -161,6 +161,7 @@ device/behavior channels.
 ## 3. Detection gaps to close (ranked by risk reduction per line)
 
 1. **Stop mutating attested functions. Drop `KillSelfReport` and `DebuggerRe`.**
+   > **Update (2026-12-19):** `KillSelfReport` is gone; `DebuggerRe` remains and is digest-neutral on the current live guard because the `debugger;` anchor is inside `Be`, which is **not** listed in `pb.attest` (foreign-watch call is module top-level; `Xt` body untouched). Verified live `Be9ADF2s`: 100 listed fns, debugger @22063 and foreign-watch @17397 -> `inside attested fn: none`. The advice below applies to `_x` only.
    `GuardPatcher.cs:160-161` (and `guard-patch-core.mjs` for the loader path) change
    `_x`'s body and strip `debugger;`; both are functions whose `toString()` is hashed
    by the 9098 proof. Keep only the host-flag const edit (`GuardPatcher.cs:142-158`),
@@ -205,11 +206,11 @@ device/behavior channels.
    Do **not** move it to `EventTarget.prototype` — that is an instant `patchedNatives`
    hit and would also change the prototype for the guard's own listeners.
 
-7. **Fix the digest checker before the next build** (`scripts/check-patch-digest.mjs`).
-   It models only the allowlist and host-flag edits; it does not model
-   `KillSelfReport`/`DebuggerRe`, so it currently reports "inside attested fn: none"
-   while `_x` is demonstrably attested (`,_x,` @50112). Add the body-edit simulation
-   and fail if an edit lands inside a listed function.
+7. **Digest checker updated (2026-12-19)** (`scripts/check-patch-digest.mjs`).
+   It now models all four current edits: allowlist, host-flag, debugger strip, and
+   foreign-watch rewrite, reporting each anchor against the live `pb.attest` list.
+   Live `Be9ADF2s`: 100 listed fns, 4 edits, all `inside attested fn: none`.
+   `KillSelfReport` is no longer part of GuardPatcher.
 
 **High-risk / do not do:** patching `Function.prototype.toString` to make `_x` look
 canonical (that itself is `patchedNatives` #1 and `Ex` symbol/automation bait); patching

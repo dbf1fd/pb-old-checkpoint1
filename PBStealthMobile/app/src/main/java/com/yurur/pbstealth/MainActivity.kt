@@ -293,7 +293,7 @@ class MainActivity : Activity() {
                         ui.post { blockGuardUpdate(name) }
                         return blockedJsResponse()
                     }
-                    return fetchAndVerifyGuard(s, name)
+                    return fetchAndVerifyGuard(s, name, isScriptLoad(request))
                 }
             }
         }
@@ -689,6 +689,15 @@ class MainActivity : Activity() {
             .setNegativeButton(tr("close"), null).show()
     }
 
+    /* Guard integrity fetch (Sn/ln) reads bundle JS files via fetch/XHR; only the
+       actual module script load should receive the patched body (PC GuardPatcher
+       patches resourceType=="Script" only). Other requests get verified original. */
+    private fun isScriptLoad(request: android.webkit.WebResourceRequest?): Boolean {
+        val h = request?.requestHeaders ?: return false
+        val dest = h.entries.firstOrNull { it.key.equals("Sec-Fetch-Dest", ignoreCase = true) }?.value
+        return dest != null && dest.equals("script", ignoreCase = true)
+    }
+
     private fun blockedJsResponse(): WebResourceResponse {
         val js = "throw new Error('pb-guard: blocked by client gate');"
         return WebResourceResponse("text/javascript", "utf-8", 200, "OK", emptyMap(), ByteArrayInputStream(js.toByteArray(Charsets.UTF_8)))
@@ -724,7 +733,7 @@ class MainActivity : Activity() {
         }
     }
 
-    private fun fetchAndVerifyGuard(url: String, name: String): WebResourceResponse? {
+    private fun fetchAndVerifyGuard(url: String, name: String, patchScript: Boolean): WebResourceResponse? {
         var lastErr: Throwable? = null
         for (attempt in 0 until 2) {
             try {
@@ -745,13 +754,13 @@ class MainActivity : Activity() {
                         ui.post { blockGuardUpdate(name + " sha=" + sha.take(12), sha) }
                         return blockedJsResponse()
                     }
-                    val patched = patchGuardBody(bytes)
+                    val body = if (patchScript) patchGuardBody(bytes) else bytes
                     val headers = mapOf(
                         "Content-Type" to "text/javascript; charset=utf-8",
                         "Cache-Control" to "no-store",
                         "Access-Control-Allow-Origin" to "*"
                     )
-                    return WebResourceResponse("text/javascript", "utf-8", 200, "OK", headers, ByteArrayInputStream(patched))
+                    return WebResourceResponse("text/javascript", "utf-8", 200, "OK", headers, ByteArrayInputStream(body))
                 } finally {
                     try { c.disconnect() } catch (_: Throwable) {}
                 }

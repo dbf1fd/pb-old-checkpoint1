@@ -123,6 +123,8 @@ worker /api/v1/guard-policy  (GitHub latest release asset guard-policy.json)
 
 ## Android v4.7 (2026-12-18) — guard gate removed, auto-update
 
+> **Historical (superseded by the section below):** v4.7's gate removal was reverted in v4.7.1. The compatibility gate above remains the signing gate; current Android Apply behavior is documented at the end of this file.
+
 Android v4.7 (versionCode 28) switches away from fail-closed guard hot-pin:
 
 - WebView loads `/bundle/pb-guard-*.js` **directly from the server** (no
@@ -142,3 +144,25 @@ Android v4.7 (versionCode 28) switches away from fail-closed guard hot-pin:
   `onCreate` and `onResume`; manifest + APK remain ECDSA/package/cert verified
   (`apk-update.json` asset hosted by worker/release session).
 - Fly watcher + Discord reporting remain active for guard-change visibility.
+
+## Android v4.7.1–v4.7.4 (2026-12-19) — gate restored + Script-only patch
+
+- **v4.7.1 (`21f243d`, vc29):** v4.7 gate removal reverted; restored
+  `shouldInterceptRequest` filename/SHA-256 verify, `blockGuardUpdate` block/reload/report,
+  and page lobby/match guard gate. Kept raw timer/rAF capture and heartbeat-preserving
+  9007 shield (drops non-`guard-beat` only).
+- **v4.7.2 (`fa2c217`, vc30):** after raw SHA matches signed policy, applies PC
+  GuardPatcher digest-neutral edits to the Script response: strip `debugger;`, rewrite
+  top-level ForeignWatch `)try{Xt(window)}catch` -> `)try{void 0}catch`. No host-flag /
+  allowlist / `__pb` patch on Android.
+- **v4.7.3 (`723bcea`, vc31):** page.js storage-quota override avoids guard
+  Incognito/Private false positive in WebView/LDPlayer.
+- **v4.7.4 (vc32):** patch only when `Sec-Fetch-Dest: script`; guard `fetch()`/`XHR`
+  requests (guard integrity `Sn`/`ln`, opcodes 9094/9095) receive verified original
+  bytes, matching PC `resourceType=="Script"` rule. Non-script requests still enforce
+  filename/SHA gate.
+- Watcher gate unchanged: only guards passing allowlist + host-flag + debugger +
+  ForeignWatch + attest-outside + export-count + `node --check` get signed policy.
+- Artifact: `PBStealthMobile/dist/YORUR5R5 PB-Mobile v4.7.4.apk`, size 3,928,444,
+  SHA-256 `37a463a3a281de201b802f159f33ab1159bb3df80f8f8c1937b7b69b84881832`,
+  webview.bin `48212dfb28ae27510c8b4347daf656bafe82974fc62aa4f2212808978cf1897b`.

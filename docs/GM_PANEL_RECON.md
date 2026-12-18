@@ -95,6 +95,7 @@ that the panel can unban.
 ## PBStealth v4.7 hardening applied (2026-12-18)
 
 - Direct server guard load (no intercept/hot-pin block) + advisory signed policy.
+  _(v4.7 only — superseded: v4.7.1 restored the signed-policy intercept/gate with SHA verify + block/reload/report; v4.7.2+ patches only Script guard responses for debugger/ForeignWatch; v4.7.4 serves original bytes to guard fetch/XHR and filters with `Sec-Fetch-Dest: script`. See `docs/APK_HARDENING.md` §8.)_
 - Removed extra v4.6 prototype hooks to match PB JN baseline.
 - Heartbeat-preserving 9007 shield in `page.js` (drops cheat reports, keeps
   `guard-beat`).

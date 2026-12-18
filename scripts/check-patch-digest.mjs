@@ -20,6 +20,7 @@ if (patched.includes(allowNeedle)) {
 const flagPatterns = [
   /const\s+([A-Za-z_$][\w$]*)\s*=\s*typeof\s+location\s*!==[^;,]{0,160}?location\s*\[\s*[^\]]*\+\s*["']me["']\s*\]/,
   /const\s+([A-Za-z_$][\w$]*)\s*=\s*typeof\s+location\s*!==[^;,]{0,160}?location\s*\.\s*hostname/,
+  /const\s+([A-Za-z_$][\w$]*)\s*=\s*typeof\s+location\s*!==\s*[A-Za-z_$][\w$]*\(\d+\)\s*&&\s*[A-Za-z_$][\w$]*\(location\[[A-Za-z_$][\w$]*\(\d+\)\]\)/,
 ];
 for (const re of flagPatterns) {
   const m = re.exec(src);
@@ -30,6 +31,14 @@ for (const re of flagPatterns) {
   patched = src.slice(0, eq + 1) + "!0" + src.slice(end);
   break;
 }
+
+// Same debugger / foreign-watch edits as GuardPatcher.PatchGuard and the APK guard intercept.
+const dbgEdits = [...src.matchAll(/(?<![\w$.])debugger\s*;?/g)].map((m) => m.index);
+for (const at of dbgEdits) edits.push({ name: "debugger", at });
+const fwEdits = [...src.matchAll(/(\)try\{)([A-Za-z_$][\w$]*)\(window\)(\}catch)/g)].map((m) => m.index);
+for (const at of fwEdits) edits.push({ name: "foreign-watch", at });
+if (dbgEdits.length === 0) console.log("WARN: debugger probe not found");
+if (fwEdits.length === 0) console.log("WARN: foreign-watch call not found");
 
 // Attestation list at the tail.
 const setRe = /Symbol\.for\("pb\.attest"\)[\s\S]*?\.set\(\s*"bundle\/[^"]+"\s*,\s*\[([\s\S]*?)\]\s*\)/;
