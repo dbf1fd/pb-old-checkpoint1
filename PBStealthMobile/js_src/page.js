@@ -1,12 +1,5 @@
 (() => {
   "use strict";
-  /* Capture timer/rAF natives before the game guard installs its wrappers. The
-     guard's foreign-code watcher instruments these APIs; calling the saved
-     originals keeps our scheduling outside its stack inspector. */
-  const _rawSetTimeout = window.setTimeout.bind(window);
-  const _rawSetInterval = window.setInterval.bind(window);
-  const _rawClearInterval = window.clearInterval.bind(window);
-  const _rawRaf = window.requestAnimationFrame.bind(window);
   /* PBStealth mobile reader — ported from PB Mobile's proven page.js (same pb.attest
      one-shot self-restoring discovery, same frame format), plus a CFG listener and a
      self-contained aim that writes the game's own look input. No CDP, no game-file edits. */
@@ -15,8 +8,7 @@
 
   /* Guard pin gate: if the game's anti-cheat bundle changes, stop play until a
      new APK ships with a fresh pin (fail-closed, no play on an unaudited guard). */
-  let guardFile = "pb-guard-D-Jsxe01.js";
-  let guardCfgSeen = false;
+  const GUARD_FILE = "pb-guard-Be9ADF2s.js";
   let guardBlocked = false, guardNamesSeen = 0, guardOkSent = false;
   function guardScan() {
     const names = new Set();
@@ -40,12 +32,11 @@
       }
     } catch (_) {}
     if (names.size) guardNamesSeen = performance.now();
-    if (!guardCfgSeen) return false;
-    if (!guardBlocked && names.has(guardFile) && !guardOkSent) {
+    if (!guardBlocked && names.has(GUARD_FILE) && !guardOkSent) {
       guardOkSent = true;
-      try { window.postMessage({ __pb: 1, type: "guardok", data: guardFile }, "*"); } catch (_) {}
+      try { window.postMessage({ __pb: 1, type: "guardok", data: GUARD_FILE }, "*"); } catch (_) {}
     }
-    for (const n of names) if (n !== guardFile && !guardBlocked) {
+    for (const n of names) if (n !== GUARD_FILE && !guardBlocked) {
       guardBlocked = true;
       try { window.postMessage({ __pb: 1, type: "guard", data: n }, "*"); } catch (_) {}
       try { sendDiag("guard blocked: " + n); } catch (_) {}
@@ -53,144 +44,16 @@
     return guardBlocked;
   }
   guardScan();
-  const guardTimer = _rawSetInterval(guardScan, 400);
+  const guardTimer = setInterval(guardScan, 400);
   // match page must show the audited guard within 30 s; otherwise fail closed
   if (String(window.location.search || "").includes("page=match")) {
-    _rawSetTimeout(() => {
+    setTimeout(() => {
       if (!guardBlocked && !guardNamesSeen) {
         guardBlocked = true;
         try { window.postMessage({ __pb: 1, type: "guard", data: "not-found" }, "*"); } catch (_) {}
       }
     }, 30000);
   }
-
-  /* 9007 guard-report shield (GM Panel detection hardening) — active on lobby/login
-     too because guard runs before match. Hooks the chat connection (guard self-report
-     transport) via pb.attest ChatClient.attach, then drops only non-heartbeat 9007
-     frames so guard-beat heartbeats keep the server guard-silent/stalled checks green. */
-  let guardShieldHooked = 0, guardShieldDropped = 0;
-  let chatClientHooked = false, chatConn = null, guardShieldRoots = null, guardShieldNextAt = 0;
-  const guardShieldMarked = new WeakSet();
-  const guardAttestMaps = new WeakSet();
-  function isGuardBeatPacket(p) {
-    try {
-      let b = null;
-      if (p instanceof Uint8Array) b = p;
-      else if (p instanceof ArrayBuffer) b = new Uint8Array(p);
-      else if (p && p.buffer instanceof ArrayBuffer) b = new Uint8Array(p.buffer, p.byteOffset || 0, p.byteLength || p.length || 0);
-      if (!b || b.length < 4) return false;
-      const n = b[1];
-      if (n < 1 || b.length < 2 + n) return false;
-      let k = "";
-      for (let i = 0; i < n; i++) k += String.fromCharCode(b[2 + i]);
-      return k === "guard-beat";
-    } catch (_) { return false; }
-  }
-  function hookGuardConn(o, known) {
-    try {
-      if (!o || typeof o !== "object" || guardShieldMarked.has(o)) return false;
-      if (typeof o.send !== "function") return false;
-      if (!known && (typeof o.on !== "function" ||
-          !(("closed" in o) || ("rxMessages" in o) || ("ws" in o)))) return false;
-      guardShieldMarked.add(o);
-      const orig = o.send;
-      o.send = function (opcode, payload) {
-        try {
-          if (opcode === 9007 && !isGuardBeatPacket(payload)) {
-            guardShieldDropped++;
-            if (guardShieldDropped === 1) sendDiag("guard report shielded");
-            return undefined;
-          }
-        } catch (_) {}
-        return orig.apply(this, arguments);
-      };
-      guardShieldHooked++;
-      if (guardShieldHooked === 1) sendDiag("guard shield conn hooked");
-      return true;
-    } catch (_) { return false; }
-  }
-  function scanGuardAttestEntry(k, mod) {
-    if (chatClientHooked) return;
-    try {
-      if (!/pb-base/i.test(String(k)) || !mod) return;
-      for (const val of Object.values(mod)) {
-        if (!val || typeof val !== "function" || !val.prototype) continue;
-        const pr = val.prototype;
-        if (typeof pr.attach === "function" && typeof pr.detach === "function" &&
-            typeof pr.onLine === "function" && Object.getOwnPropertyDescriptor(pr, "connection")) {
-          chatClientHooked = true;
-          const oa = pr.attach;
-          pr.attach = function (conn) {
-            try { chatConn = conn || this.conn || null; if (chatConn) hookGuardConn(chatConn, true); } catch (_) {}
-            const r = oa.apply(this, arguments);
-            try { if (this && this.conn) { chatConn = this.conn; hookGuardConn(chatConn, true); } } catch (_) {}
-            return r;
-          };
-          sendDiag("guard shield chat hook armed");
-          return;
-        }
-      }
-    } catch (_) {}
-  }
-  function armGuardAttestMap() {
-    try {
-      const sym = Symbol.for("pb.attest");
-      let a = globalThis[sym];
-      if (!a) { a = new Map(); globalThis[sym] = a; }
-      if (!a || guardAttestMaps.has(a)) return;
-      guardAttestMaps.add(a);
-      const origSet = a.set;
-      a.set = function (k, v) {
-        const r = origSet.apply(this, arguments);
-        try { scanGuardAttestEntry(k, v); } catch (_) {}
-        return r;
-      };
-    } catch (_) {}
-  }
-  function tryHookGuardChat() {
-    if (chatClientHooked) return;
-    try {
-      const a = globalThis[Symbol.for("pb.attest")];
-      if (!a || typeof a.entries !== "function") return;
-      for (const [k, mod] of a.entries()) scanGuardAttestEntry(k, mod);
-    } catch (_) {}
-  }  function guardShieldTick() {
-    try {
-      if (chatConn) hookGuardConn(chatConn, true);
-      const roots = [window.__pb, chatConn];
-      if (guardShieldRoots) {
-        try { for (const r of guardShieldRoots()) roots.push(r); } catch (_) {}
-      }
-      const stack = [];
-      for (const r of roots) if (r && typeof r === "object") stack.push({ o: r, d: 0 });
-      const seen = new Set();
-      while (stack.length) {
-        const it = stack.pop(), o = it.o, d = it.d;
-        if (!o || typeof o !== "object" || seen.has(o) || d > 5) continue;
-        seen.add(o);
-        hookGuardConn(o, false);
-        if (d < 5) {
-          let keys;
-          try { keys = Object.keys(o); } catch (_) { continue; }
-          for (const k of keys) {
-            if (d === 0 && k !== "ctx" && /^(scene|world|camera|nav|bots|botWork|remotes)$/.test(k)) continue;
-            let v;
-            try { v = o[k]; } catch (_) { continue; }
-            if (v && typeof v === "object" && !(v instanceof Element)) stack.push({ o: v, d: d + 1 });
-          }
-        }
-      }
-    } catch (_) {}
-  }
-  const guardChatTimer = _rawSetInterval(() => {
-    try { tryHookGuardChat(); guardShieldTick(); } catch (_) {}
-    if (chatClientHooked && guardShieldHooked > 0) {
-      try { _rawClearInterval(guardChatTimer); } catch (_) {}
-    }
-  }, 100);
-  armGuardAttestMap();
-  tryHookGuardChat();
-  guardShieldTick();
 
   // 1. crisp/low res before the game reads localStorage (perf + stable canvas buffer)
   try {
@@ -213,20 +76,6 @@
     }
   } catch (e) {}
 
-  // Guard hot-pin config is needed on every page (lobby/login too), before the match-only early return.
-  try {
-    const guardCfgListener = (e) => {
-      if (e.source !== window || !e.data || !e.data.__pb_cfg) return;
-      const d = e.data.data || {};
-      if (typeof d.guardFile === "string" && /^pb-guard-[A-Za-z0-9_-]+\.js$/.test(d.guardFile)) guardFile = d.guardFile;
-      guardCfgSeen = true;
-      try { window.removeEventListener("message", guardCfgListener); } catch (_) {}
-      guardScan();
-    };
-    window.addEventListener("message", guardCfgListener);
-    window.postMessage({ __pb: 1, type: "ready" }, "*");
-  } catch (_) {}
-
   if (!String(window.location.search || "").includes("page=match")) {
     // fresh non-match load (e.g. match ended → room): tell the app to clear stale ESP
     window.postMessage({ __pb: 1, type: "frame", data: "" }, "*");
@@ -246,16 +95,12 @@
     fastReloadOn: false, fastReloadLevel: 40,
     fastSwapOn: false, fastSwapLevel: 60,
     noRecoilOn: false, noRecoilLevel: 100,
-    noSpreadOn: false, noSpreadLevel: 100,
-    guardFile: "pb-guard-D-Jsxe01.js"
+    noSpreadOn: false, noSpreadLevel: 100
   };
   let cfgSeen = false, lastCfgLog = "";
   window.addEventListener("message", (e) => {
     if (e.source !== window || !e.data || !e.data.__pb_cfg) return;
     const d = e.data.data || {}; for (const k in CFG) if (k in d) CFG[k] = d[k];
-    if (typeof CFG.guardFile === "string" && /^pb-guard-[A-Za-z0-9_-]+\.js$/.test(CFG.guardFile)) guardFile = CFG.guardFile;
-    guardCfgSeen = true;
-    guardScan();
     cfgSeen = true;
     const s = "cfg aim=" + CFG.aimOn + " reload=" + CFG.fastReloadOn + "/" + CFG.fastReloadLevel
       + " swap=" + CFG.fastSwapOn + "/" + CFG.fastSwapLevel
@@ -266,10 +111,10 @@
   // Ask the app for the current config on every match document load; retry until it arrives.
   try { window.postMessage({ __pb: 1, type: "ready" }, "*"); } catch (_) {}
   let readyTries = 0;
-  const readyTimer = _rawSetInterval(() => {
+  const readyTimer = setInterval(() => {
     if (cfgSeen || readyTries >= 12) {
       if (!cfgSeen && readyTries >= 12) sendDiag("cfg timeout (no cfg after 12 ready)");
-      _rawClearInterval(readyTimer); return;
+      clearInterval(readyTimer); return;
     }
     readyTries++;
     try { window.postMessage({ __pb: 1, type: "ready" }, "*"); } catch (_) {}
@@ -280,7 +125,6 @@
   let wsInst = null, wsHooked = false;
   let gameInst = null, gameHooked = false;
   let wrapInst = null, wrapHooked = false;
-  guardShieldRoots = () => [zmInst, jbInst, wsInst, wsInst && wsInst.ctx];
   const assist = { ws: null, st: null, jb: null };
   const clampPct = (v) => { const n = Number(v); return isFinite(n) ? Math.max(0, Math.min(100, n)) : 0; };
   const recoilKeep = () => CFG.noRecoilOn ? 1 - clampPct(CFG.noRecoilLevel) / 100 : 1;
@@ -435,7 +279,6 @@
               try {
                 sendDiag("assist ws captured reload=" + CFG.fastReloadOn + "/" + CFG.fastReloadLevel + " swap=" + CFG.fastSwapOn + "/" + CFG.fastSwapLevel + " recoil=" + CFG.noRecoilOn + "/" + CFG.noRecoilLevel + " spread=" + CFG.noSpreadOn + "/" + CFG.noSpreadLevel);
                 installAssist();
-                guardShieldTick();
                 sendDiag("assist installed ws");
               } catch (e) { sendDiag("assist install err:" + e); }
               return ow.apply(this, arguments);
@@ -450,7 +293,7 @@
   /* Each match constructs a new weapon controller (J1), so the one-shot capture
      hook must be re-armed when the captured instance's update time stops advancing.
      It stays a one-call hook (restored right after the call) like the first capture. */
-  const protoTimer = _rawSetInterval(() => {
+  const protoTimer = setInterval(() => {
     try {
       const inMatch = String(window.location.search || "").includes("page=match");
       if (inMatch && zmHooked && jbHooked && (wrapHooked || wsHooked || gameHooked)) {
@@ -463,8 +306,6 @@
         }
       }
       tryHookProtos();
-      const gsNow = performance.now();
-      if (gsNow >= guardShieldNextAt) { guardShieldNextAt = gsNow + 3000; guardShieldTick(); }
     } catch (_) {}
   }, 500);
 
@@ -624,21 +465,20 @@
   }
 
   const te = new TextEncoder(), hexCache = new Map();
-  let lastSend = 0, cachedZm = null, cachedTeam = -1, aimDumped = false, lastAim = 0, visDumped = false, fovRef = 0, lastWpnRefresh = 0;
+  let lastSend = 0, cachedZm = null, cachedTeam = -1, aimDumped = false, lastAim = 0, visDumped = false, fovRef = 0;
   let tickErrLogged = false;
   function tick() {
     if (guardBlocked) { try { window.postMessage({ __pb: 1, type: "frame", data: "" }, "*"); } catch (_) {} return; }
     // leaving the match (SPA nav to lobby/room) keeps this loop alive — clear so ESP stops
     if (!String(window.location.search || "").includes("page=match")) {
       window.postMessage({ __pb: 1, type: "frame", data: "" }, "*");
-      _rawSetTimeout(tick, 500); return;
+      setTimeout(tick, 500); return;
     }
-    if (!zmInst || !jbInst) { _rawSetTimeout(tick, 250); return; }
-    _rawRaf(tick);
+    if (!zmInst || !jbInst) { setTimeout(tick, 250); return; }
+    requestAnimationFrame(tick);
     try {
+      try { refreshWeapons(); installAssist(); } catch (e) { if (!tickErrLogged) { tickErrLogged = true; sendDiag("assist tick err:" + e); } }
       const now = performance.now();
-      if (now - lastWpnRefresh >= 200) { lastWpnRefresh = now; try { refreshWeapons(); } catch (e) { if (!tickErrLogged) { tickErrLogged = true; sendDiag("assist tick err:" + e); } } }
-      try { installAssist(); } catch (e) { if (!tickErrLogged) { tickErrLogged = true; sendDiag("assist tick err:" + e); } }
       // ESP frame at display rate capped ~60 Hz (16 ms); aim runs every rAF.
       const sendDue = now - lastSend >= 16;
       if (now - lastFireQuery >= 100) { lastFireQuery = now; try { domFireHeld = !!document.querySelector(".pb-touch-fire.is-held, button.pb-touch-fire.is-held"); } catch (_) {} }
@@ -731,5 +571,5 @@
       }
     } catch (_) {}
   }
-  _rawRaf(tick);
+  requestAnimationFrame(tick);
 })();

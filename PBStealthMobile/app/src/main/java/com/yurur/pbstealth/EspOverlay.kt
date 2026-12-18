@@ -142,7 +142,7 @@ class EspOverlay(context: Context) : View(context), SharedPreferences.OnSharedPr
     @Volatile private var snap: Snap? = null
 
     private val pBoxPaint = Paint().apply { style = Paint.Style.STROKE; strokeWidth = 2f }
-    private val pBonePaint = Paint().apply { style = Paint.Style.STROKE; strokeWidth = 1.4f }
+    private val pBonePaint = Paint().apply { style = Paint.Style.STROKE; strokeWidth = 3f }
     private val pNamePaint = Paint().apply { textAlign = Paint.Align.CENTER }
     private val pHpBg = Paint().apply { color = Color.argb(160, 0, 0, 0) }
     private val pHpFg = Paint().apply { color = Color.rgb(60, 220, 90) }
