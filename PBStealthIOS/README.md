@@ -25,7 +25,8 @@ never modified**.
   - `Sources/License.swift` — activation now verifies the Ed25519 short token
     with CryptoKit (same public key as Android native core), captures the asset
     key, and adds `reportGuard()` → `POST /api/v1/guard-report`.
-  - `Sources/GameViewController.swift` — pushes `guardFile` in cfg, checks
+  - `Sources/GameViewController.swift` — initial guard badge reads
+    `GuardPolicy.activeFile` (no stuck `Guard: checking...`), pushes `guardFile` in cfg, checks
     loaded guard name via `guardok`/`guard`, fetches guard bytes and compares
     SHA-256 with the policy as advisory only (badge/log/report; never blocks
     play or reloads on guard change), 5-minute policy timer.
@@ -34,11 +35,11 @@ never modified**.
   separately by the host with no-cache and SHA-256 verified against the signed
   policy (Android intercepts and serves the exact verified bytes; iOS cannot).
 - Artifact: `dist/PBStealthIOS-unsigned.ipa` (build output, gitignored).
-  Latest build: Codemagic build #9 (`6b2537076ab779f54a437334`), commit `7c523a3`,
-  v1.2.1 build 4, 251,788 bytes, SHA256
-  `de00b6305af39501f33a94dbb75cce69b082728514c012c80b370d971a638194`.
-  Previous verified build was commit `a7e306a` (v1.2.0 build 3, 260,533 bytes,
-  SHA256 `fbee049b...80327`). v1.2.1 has not yet been device-tested.
+  Latest build: Codemagic build #10 (`6b25382b6ab779f54a4373d4`), commit `8be94de`,
+  v1.2.1 build 5, 252,063 bytes, SHA256
+  `a49859191277774c69aef7be9016a337244f80adfb7a95606aadf6c83fc26226`.
+  Previous verified build was commit `7c523a3` (v1.2.1 build 4, 251,788 bytes,
+  SHA256 `de00b630...38194`). v1.2.1 has not yet been device-tested.
   - Note: `obfuscate.mjs` randomizes its string-array transform every run, so
     `webview.bin` and the IPA bytes change on each build even with the same
     source; `sync-webview.mjs` repins `PBWebviewSHA256` automatically.
