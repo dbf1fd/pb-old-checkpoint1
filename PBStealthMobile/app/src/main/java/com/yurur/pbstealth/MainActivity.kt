@@ -20,11 +20,16 @@ import android.widget.TextView
 import android.widget.Toast
 import android.annotation.SuppressLint
 import android.net.Uri
+import android.util.Base64
 import android.webkit.CookieManager
 import android.webkit.WebChromeClient
+import android.webkit.WebResourceResponse
 import android.webkit.WebSettings
 import android.webkit.WebView
 import android.webkit.WebViewClient
+import java.io.ByteArrayInputStream
+import java.net.HttpURLConnection
+import java.net.URL
 import android.webkit.WebStorage
 import androidx.webkit.JavaScriptReplyProxy
 import androidx.webkit.WebMessageCompat
@@ -44,6 +49,7 @@ import javax.crypto.spec.SecretKeySpec
 class MainActivity : Activity() {
     private var guardBlocked = false
     private var guardBadge: TextView? = null
+    @Volatile private var sessionKey = ""
     private var webView: WebView? = null
     @Volatile private var reply: JavaScriptReplyProxy? = null
     private var overlay: EspOverlay? = null
@@ -53,21 +59,37 @@ class MainActivity : Activity() {
     private val securityWatch = object : Runnable {
         override fun run() {
             if (!Integrity.ok(this@MainActivity)) { blockGame(); return }
-            ui.postDelayed(this, 15000L)
+            ui.postDelayed(this, 8000L)
+        }
+    }
+    private val policyWatch = object : Runnable {
+        override fun run() {
+            Thread {
+                val prevFile = GuardPolicyClient.activeFile
+                val prevSha = GuardPolicyClient.activeSha
+                GuardPolicyClient.refresh(applicationContext, 4000)
+                if (!prevFile.equals(GuardPolicyClient.activeFile, true) || !prevSha.equals(GuardPolicyClient.activeSha, true)) {
+                    ui.post { onGuardPolicyChanged() }
+                }
+            }.start()
+            ui.postDelayed(this, 5 * 60 * 1000L)
         }
     }
 
     override fun onCreate(b: Bundle?) {
         super.onCreate(b)
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+        window.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
         // hide the status bar via the window flag only.
         window.addFlags(WindowManager.LayoutParams.FLAG_FULLSCREEN)
         // WebView CDP remote debugging: only in debug builds, never in customer APKs.
         WebView.setWebContentsDebuggingEnabled(BuildConfig.DEBUG)
         if (!Integrity.ok(this)) { showBlocked(); return }
+        GuardPolicyClient.loadCache(this)
         gate()
         UpdateManager.autoCheck(this)
-        ui.postDelayed(securityWatch, 15000L)
+        ui.postDelayed(securityWatch, 8000L)
+        ui.postDelayed(policyWatch, 5 * 60 * 1000L)
     }
 
     private fun blockGame() {
@@ -91,7 +113,12 @@ class MainActivity : Activity() {
     private fun goImmersive() { /* intentionally empty: FLAG_FULLSCREEN above is enough */ }
     override fun onWindowFocusChanged(hasFocus: Boolean) { super.onWindowFocusChanged(hasFocus) }
     override fun onPause() { super.onPause(); webView?.onPause() }
-    override fun onResume() { super.onResume(); webView?.onResume() }
+    override fun onResume() {
+        super.onResume()
+        if (!BuildConfig.DEBUG && !Integrity.ok(this)) { blockGame(); return }
+        webView?.onResume()
+        UpdateManager.autoCheck(this)
+    }
 
     // keybind capture + hold state (physical keyboard/mouse)
     @Volatile private var capturing = false
@@ -204,10 +231,19 @@ class MainActivity : Activity() {
             go.isEnabled = false; status.text = "กำลังตรวจสอบ..."
             Thread {
                 val r = License.activate(this, k)
+                if (r.ok) GuardPolicyClient.refresh(this, 4000)
                 ui.post {
                     go.isEnabled = true
-                    if (r.ok) { getSharedPreferences("pbs", MODE_PRIVATE).edit().putString("expires", r.expires).putString("plan", r.plan).apply(); buildGame() }
-                    else status.text = r.message
+                    if (r.ok) {
+                        sessionKey = k.trim()
+                        val raw = try { Base64.decode(r.assetKeyB64, Base64.DEFAULT) } catch (_: Throwable) { ByteArray(0) }
+                        if (raw.size != 32 || !AssetKeyStore.store(this, raw)) {
+                            status.text = "ไม่สามารถผูกคีย์กับเครื่องนี้ได้"
+                            return@post
+                        }
+                        getSharedPreferences("pbs", MODE_PRIVATE).edit().putString("expires", r.expires).putString("plan", r.plan).apply()
+                        buildGame()
+                    } else status.text = r.message
                 }
             }.start()
         }
@@ -228,6 +264,14 @@ class MainActivity : Activity() {
             settings.setSupportMultipleWindows(false)
             settings.allowFileAccess = false
             settings.allowContentAccess = false
+            @Suppress("DEPRECATION")
+            settings.allowFileAccessFromFileURLs = false
+            @Suppress("DEPRECATION")
+            settings.allowUniversalAccessFromFileURLs = false
+            settings.mixedContentMode = WebSettings.MIXED_CONTENT_NEVER_ALLOW
+            settings.javaScriptCanOpenWindowsAutomatically = false
+            settings.setGeolocationEnabled(false)
+            if (android.os.Build.VERSION.SDK_INT >= 26) settings.safeBrowsingEnabled = true
             settings.textZoom = 100
             webChromeClient = WebChromeClient()
             webViewClient = object : WebViewClient() {
@@ -238,6 +282,18 @@ class MainActivity : Activity() {
                     if (isAllowedHost(h)) return false
                     Log.i("PBS", "blocked nav: " + request?.url)
                     return true
+                }
+                override fun shouldInterceptRequest(view: WebView?, request: android.webkit.WebResourceRequest?): WebResourceResponse? {
+                    val u = request?.url ?: return null
+                    val s = u.toString()
+                    if (!s.contains("/bundle/pb-guard-")) return null
+                    val name = u.path?.substringAfterLast('/') ?: return null
+                    if (!GuardPolicyClient.isApproved(name)) {
+                        Log.i("PBS_GUARD", "guard intercept blocked: " + name + " expected=" + GuardPolicyClient.activeFile)
+                        ui.post { blockGuardUpdate(name) }
+                        return blockedJsResponse()
+                    }
+                    return fetchAndVerifyGuard(s, name)
                 }
             }
         }
@@ -633,24 +689,57 @@ class MainActivity : Activity() {
             .setNegativeButton(tr("close"), null).show()
     }
 
+    private fun blockedJsResponse(): WebResourceResponse {
+        val js = "throw new Error('pb-guard: blocked by client gate');"
+        return WebResourceResponse("text/javascript", "utf-8", 200, "OK", emptyMap(), ByteArrayInputStream(js.toByteArray(Charsets.UTF_8)))
+    }
+
+    private fun fetchAndVerifyGuard(url: String, name: String): WebResourceResponse? {
+        var lastErr: Throwable? = null
+        for (attempt in 0 until 2) {
+            try {
+                val c = (URL(url).openConnection() as HttpURLConnection).apply {
+                    requestMethod = "GET"
+                    connectTimeout = 8000
+                    readTimeout = 8000
+                    setRequestProperty("User-Agent", "Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36 Chrome/131 Safari/537.36")
+                    setRequestProperty("Accept", "*/*")
+                    useCaches = false
+                }
+                try {
+                    if (c.responseCode !in 200..299) throw IllegalStateException("HTTP " + c.responseCode)
+                    val bytes = c.inputStream.use { it.readBytes() }
+                    val sha = GuardPolicyClient.sha256Hex(bytes)
+                    if (!sha.equals(GuardPolicyClient.activeSha, ignoreCase = true)) {
+                        Log.i("PBS_GUARD", "guard intercept sha mismatch: " + name + " " + sha)
+                        ui.post { blockGuardUpdate(name + " sha=" + sha.take(12), sha) }
+                        return blockedJsResponse()
+                    }
+                    val headers = mapOf(
+                        "Content-Type" to "text/javascript; charset=utf-8",
+                        "Cache-Control" to "no-store",
+                        "Access-Control-Allow-Origin" to "*"
+                    )
+                    return WebResourceResponse("text/javascript", "utf-8", 200, "OK", headers, ByteArrayInputStream(bytes))
+                } finally {
+                    try { c.disconnect() } catch (_: Throwable) {}
+                }
+            } catch (e: Throwable) { lastErr = e }
+        }
+        Log.i("PBS_GUARD", "guard intercept fetch failed: " + lastErr?.message)
+        return null
+    }
+
     private fun decryptWebview(enc: ByteArray): ByteArray {
-        // PBWV2 | salt(16) | iv(12) | ciphertext+tag - AES-256-GCM, key bound to APK signing cert
-        if (enc.size < 5 + 16 + 12 + 16) throw IllegalStateException("bad asset")
-        if (String(enc, 0, 5, Charsets.US_ASCII) != "PBWV2") throw IllegalStateException("bad magic")
-        val certDigest = Integrity.certDigestBytes(this) ?: throw IllegalStateException("bad signer")
-        val salt = enc.copyOfRange(5, 21)
-        val iv = enc.copyOfRange(21, 33)
-        val header = enc.copyOfRange(0, 33)
-        val payload = enc.copyOfRange(33, enc.size)
-        val pepper = byteArrayOf(
-            0xcb.toByte(), 0x8c.toByte(), 0x31.toByte(), 0x47.toByte(), 0x79.toByte(), 0x60.toByte(), 0x47.toByte(), 0xeb.toByte(),
-            0x6b.toByte(), 0x70.toByte(), 0x05.toByte(), 0xfa.toByte(), 0x91.toByte(), 0xc6.toByte(), 0x0a.toByte(), 0xad.toByte(),
-            0x2f.toByte(), 0xac.toByte(), 0x81.toByte(), 0xc4.toByte(), 0x91.toByte(), 0x38.toByte(), 0x1d.toByte(), 0xda.toByte(),
-            0x4b.toByte(), 0x3f.toByte(), 0x1d.toByte(), 0xe8.toByte(), 0x2b.toByte(), 0xce.toByte(), 0xa8.toByte(), 0x6c.toByte()
-        )
-        val md = MessageDigest.getInstance("SHA-256")
-        md.update(certDigest); md.update(salt); md.update(pepper); md.update("PBStealth.WebView.v2".toByteArray(Charsets.UTF_8))
-        val key = md.digest()
+        // PBWV4 | iv(12) | ciphertext+tag - AES-256-GCM with server-issued asset key
+        // wrapped by AndroidKeyStore (AssetKeyStore). No static key/IV in DEX.
+        if (enc.size < 5 + 12 + 16) throw IllegalStateException("bad asset")
+        if (String(enc, 0, 5, Charsets.US_ASCII) != "PBWV4") throw IllegalStateException("bad magic")
+        val iv = enc.copyOfRange(5, 17)
+        val header = enc.copyOfRange(0, 17)
+        val payload = enc.copyOfRange(17, enc.size)
+        val key = AssetKeyStore.load(this) ?: throw IllegalStateException("no asset key")
+        if (key.size != 32) throw IllegalStateException("bad key")
         val c = Cipher.getInstance("AES/GCM/NoPadding")
         c.init(Cipher.DECRYPT_MODE, SecretKeySpec(key, "AES"), GCMParameterSpec(128, iv))
         c.updateAAD(header)
@@ -672,10 +761,27 @@ class MainActivity : Activity() {
         }
     }
 
-    private fun blockGuardUpdate(actual: String) {
+    private fun onGuardPolicyChanged() {
+        if (guardBlocked) return
+        val wv = webView ?: return
+        try {
+            guardBadge?.text = "Guard: updating..."
+            overlay?.update("")
+            sendCfg()
+            wv.loadUrl("https://shootingpoint.xyz/")
+        } catch (_: Throwable) {}
+    }
+
+    private fun blockGuardUpdate(actual: String, guardSha: String = "") {
         if (guardBlocked) return
         guardBlocked = true
         Log.i("PBS_GUARD", "guard changed: " + actual)
+        val gf = actual.substringBefore(" ").substringAfterLast('/')
+        val gs = guardSha.ifEmpty { if (actual.contains("sha=")) actual.substringAfter("sha=").take(64) else "" }
+        val sk = sessionKey
+        Thread {
+            try { License.reportGuard(applicationContext, sk, gf, gs, BuildConfig.VERSION_NAME) } catch (_: Throwable) {}
+        }.start()
         ui.post {
             try { webView?.stopLoading() } catch (_: Throwable) {}
             try { webView?.loadUrl("about:blank") } catch (_: Throwable) {}
@@ -773,6 +879,7 @@ class MainActivity : Activity() {
         cfg.put("aimVisibleOnly", prefs.getBoolean("aimVisibleOnly", true))
         cfg.put("aimKey", prefs.getString("aimKey", ""))
         cfg.put("aimHeld", physKeyHeld || aimMouseHeld)
+        cfg.put("guardFile", GuardPolicyClient.activeFile)
         val excl = JSONArray()
         val ex = prefs.getStringSet("aimExclude", emptySet()) ?: emptySet()
         for (s in ex) excl.put(s.toInt())
@@ -796,6 +903,8 @@ class MainActivity : Activity() {
 
     override fun onDestroy() {
         ui.removeCallbacks(securityWatch)
+        ui.removeCallbacks(policyWatch)
+        sessionKey = ""
         webView?.destroy(); webView = null; reply = null
         super.onDestroy()
     }
