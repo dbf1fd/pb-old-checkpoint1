@@ -60,12 +60,16 @@ writeFileSync(join(ASSETS, "webview.bin"), enc);
 console.log(`webview.bin: ${wvSrc.length} -> ${wvOut.length} (js) -> ${enc.length} (PBWV4 gcm)`);
 
 // ---- GeckoView WebExtension (assets/pb_ext) ----
+// page.js is embedded inline inside content.js (injected at document_start before
+// the guard installs its DOM observer; no moz-extension <script src> in the DOM).
 const EXT = join(ASSETS, "pb_ext");
 mkdirSync(EXT, { recursive: true });
-writeFileSync(join(EXT, "page.js"), JavaScriptObfuscator.obfuscate(
-  readFileSync(join(root, "js_src", "page.js"), "utf8"), opts).getObfuscatedCode());
-writeFileSync(join(EXT, "content.js"), JavaScriptObfuscator.obfuscate(
-  readFileSync(join(root, "js_src", "content.js"), "utf8"), opts).getObfuscatedCode());
+const pageOut = JavaScriptObfuscator.obfuscate(
+  readFileSync(join(root, "js_src", "page.js"), "utf8"), opts).getObfuscatedCode();
+writeFileSync(join(EXT, "page.js"), pageOut);
+const contentTpl = readFileSync(join(root, "js_src", "content.js"), "utf8");
+if (!contentTpl.includes('"__PB_PAGE_SRC_JSON__"')) throw new Error("page placeholder missing in content.js");
+writeFileSync(join(EXT, "content.js"), contentTpl.replace('"__PB_PAGE_SRC_JSON__"', JSON.stringify(pageOut)));
 writeFileSync(join(EXT, "manifest.json"), readFileSync(join(root, "js_src", "pb_manifest.json"), "utf8"));
 try { unlinkSync(join(EXT, "background.js")); } catch (_) {}
-console.log("pb_ext: page.js/content.js/manifest.json -> " + EXT);
+console.log("pb_ext: page.js embedded in content.js + manifest.json -> " + EXT);

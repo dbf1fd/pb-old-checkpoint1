@@ -1,11 +1,13 @@
 (() => {
   "use strict";
   /* PBStealth GeckoView content bridge (isolated world, document_start).
-     Injects page.js into the page MAIN world via <script src=runtime.getURL> and
-     relays window messages to the Kotlin host over the nativeMessaging port
-     "pb_bridge"; cfg is pushed back down as window __pb_cfg. No guard
+     Runs page.js inline in the page MAIN world at document_start (no <script src>
+     DOM injection, no DOMContentLoaded delay) so the page engine executes before
+     the game guard installs its wrappers, timers and MutationObserver — same
+     effective order as the official client / iOS WKUserScript. No guard
      interception: page.js checks the guard filename against the signed policy. */
 
+  const PAGE_SRC = "__PB_PAGE_SRC_JSON__";
   let pageInjected = false;
   let port = null;
 
@@ -30,34 +32,27 @@
   function injectPerfCss() {
     try {
       const host = document.head || document.documentElement;
-      if (!host) { setTimeout(injectPerfCss, 0); return; }
+      if (!host) return;
       const s = document.createElement("style");
       s.textContent = "canvas{touch-action:none!important}html,body{overscroll-behavior:none;touch-action:none;-webkit-user-select:none;-webkit-touch-callout:none}*{-webkit-tap-highlight-color:transparent}";
       host.appendChild(s);
     } catch (_) {}
   }
-  injectPerfCss();
 
   function injectPage() {
     if (pageInjected) return;
-    pageInjected = true;
     try {
+      const host = document.head || document.documentElement;
+      if (!host) return;
       const s = document.createElement("script");
-      s.src = browser.runtime.getURL("page.js");
-      s.onload = () => { try { s.remove(); } catch (_) {} };
-      (document.head || document.documentElement).appendChild(s);
+      s.textContent = PAGE_SRC;
+      host.appendChild(s);
+      try { s.remove(); } catch (_) {}
+      pageInjected = true;
     } catch (_) {}
   }
 
-  const isMatch = String(window.location.search || "").includes("page=match");
-  if (!isMatch) {
-    injectPage();
-  } else {
-    const start = () => { if (!pageInjected && document.readyState !== "loading") injectPage(); };
-    if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", start, { once: true });
-    else start();
-  }
-
+  injectPerfCss();
   window.addEventListener("message", (e) => {
     if (e.source !== window || !e.data || e.data.__pb !== 1) return;
     if (e.data.type === "frame") sendUp({ type: "frame", data: e.data.data });
@@ -69,4 +64,5 @@
     else if (e.data.type === "runtime") sendUp({ type: "runtime", data: String(e.data.data) });
   });
   getPort();
+  injectPage();
 })();
