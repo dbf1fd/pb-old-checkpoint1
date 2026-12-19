@@ -21,6 +21,8 @@ import android.widget.Toast
 import android.annotation.SuppressLint
 import android.net.Uri
 import android.util.Base64
+import java.net.HttpURLConnection
+import java.net.URL
 import org.mozilla.geckoview.AllowOrDeny
 import org.mozilla.geckoview.GeckoPreferenceController
 import org.mozilla.geckoview.GeckoResult
@@ -262,6 +264,59 @@ class MainActivity : Activity() {
         } catch (e: Throwable) { Log.e("PBS_EXT", "delegate attach: ${e.message}") }
     }
 
+    @Volatile private var preflightBusy = false
+
+    /* Pre-loader guard gate: fetch the live index HTML, read the guard bundle
+       filename and compare with the signed policy BEFORE loading the game page.
+       Avoids running page.js/guard against an unapproved new guard build. */
+    private fun preflightAndLoad(sess: GeckoSession) {
+        if (guardBlocked || preflightBusy) return
+        preflightBusy = true
+        ui.post {
+            guardBadge?.text = "Guard: checking..."
+            overlay?.update("GeckoView: checking guard...")
+        }
+        Thread {
+            var liveGuard: String? = null
+            try {
+                val c = (URL("https://shootingpoint.xyz/").openConnection() as HttpURLConnection).apply {
+                    requestMethod = "GET"
+                    connectTimeout = 6000
+                    readTimeout = 6000
+                    setRequestProperty("User-Agent", "Mozilla/5.0 (Android 14; Mobile; rv:162.0) Gecko/162.0 Firefox/162.0")
+                    setRequestProperty("Accept", "*/*")
+                    setRequestProperty("Cache-Control", "no-cache")
+                    useCaches = false
+                }
+                try {
+                    if (c.responseCode in 200..299) {
+                        val html = c.inputStream.bufferedReader().use { it.readText() }
+                        val m = Regex("/bundle/(pb-guard-[A-Za-z0-9_-]+\\.js)").find(html)
+                        liveGuard = m?.groupValues?.get(1)
+                    }
+                } finally { try { c.disconnect() } catch (_: Throwable) {} }
+            } catch (_: Throwable) {}
+            val lg = liveGuard
+            if (lg != null && !GuardPolicyClient.isApproved(lg)) {
+                GuardPolicyClient.refresh(applicationContext, 4000)
+            }
+            val ok = lg == null || GuardPolicyClient.isApproved(lg)
+            ui.post {
+                preflightBusy = false
+                if (guardBlocked) return@post
+                if (!ok) {
+                    guardBadge?.text = "Guard: update required"
+                    blockGuardHard("live=" + lg)
+                    return@post
+                }
+                if (lg != null) RuntimeDiagnostics.put("guard_live_preflight", lg)
+                recordHostRuntime()
+                overlay?.update("GeckoView: loading...")
+                try { sess.loadUri("https://shootingpoint.xyz/") } catch (_: Throwable) {}
+            }
+        }.start()
+    }
+
     private fun buildGame() {
         val root = FrameLayout(this).apply { setBackgroundColor(Color.BLACK) }
         val rt = try {
@@ -339,8 +394,9 @@ class MainActivity : Activity() {
                     val cur = session
                     if (cur != null && ext != null) attachExtension(cur, ext)
                     Log.i("PBS_EXT", "extension ready: " + (ext?.id ?: "?"))
+                    ui.post { cur?.let { preflightAndLoad(it) } }
                 },
-                GeckoResult.Consumer<Throwable> { e -> Log.e("PBS_EXT", "ensureBuiltIn: ${e?.message}") })
+                GeckoResult.Consumer<Throwable> { e -> Log.e("PBS_EXT", "ensureBuiltIn: ${e?.message}"); ui.post { session?.let { preflightAndLoad(it) } } })
         } catch (e: Throwable) { Log.e("PBS_EXT", "ext: ${e.message}") }
 
         sess.open(rt)
@@ -348,8 +404,8 @@ class MainActivity : Activity() {
         val ext = extension
         if (ext != null) attachExtension(sess, ext)
         recordHostRuntime()
-        overlay?.update("GeckoView: loading...")
-        sess.loadUri("https://shootingpoint.xyz/")
+        overlay?.update("GeckoView: checking guard...")
+        // page load is started by preflightAndLoad() once the extension is ready
         Toast.makeText(this, "GeckoView 162 + Firefox UA", Toast.LENGTH_SHORT).show()
     }
 
@@ -697,8 +753,8 @@ class MainActivity : Activity() {
         val sess = newSession(rt)
         session = sess
         geckoView?.setSession(sess)
-        overlay?.update("GeckoView: loading...")
-        sess.loadUri("https://shootingpoint.xyz/")
+        overlay?.update("GeckoView: checking guard...")
+        preflightAndLoad(sess)
     }
 
     /* PC CLEANUP parity: wipe cache/cookies/storage in the Gecko profile, then
@@ -731,7 +787,7 @@ class MainActivity : Activity() {
             overlay?.update("")
             sendCfg()
             msgPort = null
-            session?.loadUri("https://shootingpoint.xyz/")
+            session?.let { preflightAndLoad(it) }
         } catch (_: Throwable) {}
     }
 
@@ -868,7 +924,7 @@ class MainActivity : Activity() {
                         overlay?.update("")
                         sendCfg()
                         msgPort = null
-                        session?.loadUri("https://shootingpoint.xyz/")
+                        session?.let { preflightAndLoad(it) }
                     } else {
                         blockGuardHard(actual)
                     }

@@ -11,7 +11,20 @@
      one-shot self-restoring discovery, same frame format), plus a CFG listener and a
      self-contained aim that writes the game's own look input. No CDP, no game-file edits. */
 
-  function sendDiag(msg) { try { window.postMessage({ __pb: 1, type: "diag", data: String(msg) }, "*"); } catch (_) {} }
+  /* Private transport: GeckoView uses document CustomEvents handled by the
+     isolated content script; iOS uses the direct window.PB_BRIDGE object
+     injected by webview_bridge.js. No window message events are used. */
+  const PB_UP_EVT = "__pbe_up_7f3a9c", PB_DN_EVT = "__pbe_dn_7f3a9c";
+  function sendRaw(obj) {
+    try {
+      if (window.PB_BRIDGE && typeof window.PB_BRIDGE.postMessage === "function") {
+        window.PB_BRIDGE.postMessage(JSON.stringify(obj));
+      } else {
+        document.dispatchEvent(new CustomEvent(PB_UP_EVT, { detail: JSON.stringify(obj) }));
+      }
+    } catch (_) {}
+  }
+  function sendDiag(msg) { sendRaw({ type: "diag", msg: String(msg) }); }
 
   /* Dynamic guard pin from the signed host policy (GuardPolicyClient.activeFile).
      No guard patching: page.js only checks the guard filename and fails closed. */
@@ -52,18 +65,18 @@
     if (!guardCfgSeen) return false;
     if (!guardBlocked && names.has(CFG.guardFile) && !guardOkSent) {
       guardOkSent = true;
-      try { window.postMessage({ __pb: 1, type: "guardok", data: CFG.guardFile }, "*"); } catch (_) {}
+      try { sendRaw({ type: "guardok", msg: CFG.guardFile }); } catch (_) {}
     }
     for (const n of names) if (n !== CFG.guardFile && !guardBlocked) {
       guardBlocked = true;
-      try { window.postMessage({ __pb: 1, type: "guard", data: n }, "*"); } catch (_) {}
+      try { sendRaw({ type: "guard", msg: n }); } catch (_) {}
       try { sendDiag("guard blocked: " + n); } catch (_) {}
     }
     return guardBlocked;
   }
-  window.addEventListener("message", (e) => {
-    if (e.source !== window || !e.data || !e.data.__pb_cfg) return;
-    const d = e.data.data || {};
+  function applyDown(msg) {
+    if (!msg || typeof msg !== "object") return;
+    const d = msg;
     for (const k in CFG) if (k in d) CFG[k] = d[k];
     if (typeof d.guardFile === "string" && /^pb-guard-[A-Za-z0-9_-]+\.js$/.test(d.guardFile)) {
       if (d.guardFile !== CFG.guardFile) guardOkSent = false;
@@ -72,15 +85,21 @@
     cfgSeen = true;
     guardCfgSeen = true;
     guardScan();
-    const s = "cfg aim=" + CFG.aimOn + " reload=" + CFG.fastReloadOn + "/" + CFG.fastReloadLevel +
-      " swap=" + CFG.fastSwapOn + "/" + CFG.fastSwapLevel +
-      " recoil=" + CFG.noRecoilOn + "/" + CFG.noRecoilLevel +
-      " spread=" + CFG.noSpreadOn + "/" + CFG.noSpreadLevel + " guard=" + CFG.guardFile;
+    const s = "cfg aim=" + CFG.aimOn + " rcs=" + CFG.noRecoilOn + "/" + CFG.noRecoilLevel +
+      " guard=" + CFG.guardFile;
     if (s !== lastCfgLog) { lastCfgLog = s; sendDiag(s); }
+  }
+  document.addEventListener(PB_DN_EVT, (e) => {
+    try { applyDown(JSON.parse(e.detail)); } catch (_) {}
   });
+  try {
+    if (window.PB_BRIDGE) window.PB_BRIDGE.onmessage = (ev) => {
+      try { applyDown(typeof ev.data === "string" ? JSON.parse(ev.data) : ev.data); } catch (_) {}
+    };
+  } catch (_) {}
   guardScan();
   const guardTimer = _rawSetInterval(guardScan, 400);
-  try { window.postMessage({ __pb: 1, type: "ready" }, "*"); } catch (_) {}
+  try { sendRaw({ type: "ready" }); } catch (_) {}
   let readyTries = 0;
   const readyTimer = _rawSetInterval(() => {
     if (cfgSeen || readyTries >= 12) {
@@ -88,13 +107,13 @@
       _rawClearInterval(readyTimer); return;
     }
     readyTries++;
-    try { window.postMessage({ __pb: 1, type: "ready" }, "*"); } catch (_) {}
+    try { sendRaw({ type: "ready" }); } catch (_) {}
   }, 600);
   if (String(window.location.search || "").includes("page=match")) {
     _rawSetTimeout(() => {
       if (!guardBlocked && !guardNamesSeen) {
         guardBlocked = true;
-        try { window.postMessage({ __pb: 1, type: "guard", data: "not-found" }, "*"); } catch (_) {}
+        try { sendRaw({ type: "guard", msg: "not-found" }); } catch (_) {}
       }
     }, 30000);
   }
@@ -122,7 +141,7 @@
 
   if (!String(window.location.search || "").includes("page=match")) {
     // fresh non-match load (e.g. match ended → room): tell the app to clear stale ESP
-    window.postMessage({ __pb: 1, type: "frame", data: "" }, "*");
+    sendRaw({ type: "frame", data: "" });
     return;
   }
 
@@ -447,10 +466,10 @@
   let lastSend = 0, cachedZm = null, cachedTeam = -1, aimDumped = false, lastAim = 0, visDumped = false, fovRef = 0;
   let tickErrLogged = false;
   function tick() {
-    if (guardBlocked) { try { window.postMessage({ __pb: 1, type: "frame", data: "" }, "*"); } catch (_) {} return; }
+    if (guardBlocked) { try { sendRaw({ type: "frame", data: "" }); } catch (_) {} return; }
     // leaving the match (SPA nav to lobby/room) keeps this loop alive — clear so ESP stops
     if (!String(window.location.search || "").includes("page=match")) {
-      window.postMessage({ __pb: 1, type: "frame", data: "" }, "*");
+      sendRaw({ type: "frame", data: "" });
       _rawSetTimeout(tick, 500); return;
     }
     if (!zmInst || !jbInst) { _rawSetTimeout(tick, 250); return; }
@@ -547,7 +566,7 @@
         const vpParts = new Array(16);
         for (let i = 0; i < 16; i++) vpParts[i] = vp[i].toFixed(5);
         const line = `0|${vpParts.join(",")}|${pos.x.toFixed(3)},${pos.y.toFixed(3)},${pos.z.toFixed(3)},${cap},${locked},0,0,0,0,0,|${pParts.join("")}`;
-        window.postMessage({ __pb: 1, type: "frame", data: line }, "*");
+        sendRaw({ type: "frame", data: line });
       }
     } catch (_) {}
   }

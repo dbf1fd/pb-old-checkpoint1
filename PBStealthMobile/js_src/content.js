@@ -1,23 +1,28 @@
 (() => {
   "use strict";
   /* PBStealth GeckoView content bridge (isolated world, document_start).
-     Runs page.js inline in the page MAIN world at document_start (no <script src>
-     DOM injection, no DOMContentLoaded delay) so the page engine executes before
-     the game guard installs its wrappers, timers and MutationObserver — same
-     effective order as the official client / iOS WKUserScript. No guard
-     interception: page.js checks the guard filename against the signed policy. */
+     Runs page.js inline in the page MAIN world at document_start before the
+     game guard installs its observers/timers. Page <-> content uses private
+     document CustomEvents (no window.postMessage traffic); content <-> host
+     uses the nativeMessaging port. No guard interception. */
 
   const PAGE_SRC = "__PB_PAGE_SRC_JSON__";
+  const UP_EVT = "__pbe_up_7f3a9c", DN_EVT = "__pbe_dn_7f3a9c";
   let pageInjected = false;
   let port = null;
+  let pendingCfg = null;
 
+  function pushCfg(msg) {
+    if (!pageInjected) { pendingCfg = msg; return; }
+    try { document.dispatchEvent(new CustomEvent(DN_EVT, { detail: JSON.stringify(msg) })); } catch (_) {}
+  }
   function getPort() {
     if (port) return port;
     try {
       port = browser.runtime.connectNative("pb_bridge");
       port.onMessage.addListener((msg) => {
         if (!msg) return;
-        if (msg.type === "cfg") { try { window.postMessage({ __pb_cfg: 1, data: msg }, "*"); } catch (_) {} }
+        if (msg.type === "cfg") pushCfg(msg);
       });
       port.onDisconnect.addListener(() => { port = null; });
       return port;
@@ -49,20 +54,18 @@
       host.appendChild(s);
       try { s.remove(); } catch (_) {}
       pageInjected = true;
+      if (pendingCfg) { const m = pendingCfg; pendingCfg = null; pushCfg(m); }
     } catch (_) {}
   }
 
-  injectPerfCss();
-  window.addEventListener("message", (e) => {
-    if (e.source !== window || !e.data || e.data.__pb !== 1) return;
-    if (e.data.type === "frame") sendUp({ type: "frame", data: e.data.data });
-    else if (e.data.type === "diag") sendUp({ type: "diag", msg: String(e.data.data) });
-    else if (e.data.type === "ready") sendUp({ type: "ready" });
-    else if (e.data.type === "getcfg") sendUp({ type: "getcfg" });
-    else if (e.data.type === "guard") sendUp({ type: "guard", msg: String(e.data.data) });
-    else if (e.data.type === "guardok") sendUp({ type: "guardok", msg: String(e.data.data) });
-    else if (e.data.type === "runtime") sendUp({ type: "runtime", data: String(e.data.data) });
+  document.addEventListener(UP_EVT, (ev) => {
+    try {
+      const p = JSON.parse(ev.detail);
+      if (p && typeof p === "object") sendUp(p);
+    } catch (_) {}
   });
+
+  injectPerfCss();
   getPort();
   injectPage();
 })();
