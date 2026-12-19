@@ -95,28 +95,58 @@ object ProfileRuntime {
         } catch (_: Throwable) { "" }
     }
 
-    fun wipe(context: Context) {
-        try {
-            val latch = CountDownLatch(1)
-            CookieManager.getInstance().removeAllCookies { latch.countDown() }
-            latch.await(2, TimeUnit.SECONDS)
-            try { CookieManager.getInstance().removeSessionCookies(null) } catch (_: Throwable) {}
-            CookieManager.getInstance().flush()
-        } catch (_: Throwable) {
-            try { CookieManager.getInstance().removeAllCookies(null); CookieManager.getInstance().flush() } catch (_: Throwable) {}
+    fun wipe(context: Context, onDone: () -> Unit = {}) {
+        val main = android.os.Handler(android.os.Looper.getMainLooper())
+        main.post {
+            var finished = false
+            fun finish() {
+                if (finished) return
+                finished = true
+                try {
+                    val cm = CookieManager.getInstance()
+                    cm.removeSessionCookies(null)
+                    cm.flush()
+                } catch (_: Throwable) {}
+                try { WebStorage.getInstance().deleteAllData() } catch (_: Throwable) {}
+                try {
+                    WebViewDatabase.getInstance(context).clearFormData()
+                    WebViewDatabase.getInstance(context).clearHttpAuthUsernamePassword()
+                    @Suppress("DEPRECATION")
+                    WebViewDatabase.getInstance(context).clearUsernamePassword()
+                } catch (_: Throwable) {}
+                try {
+                    val tmp = WebView(context)
+                    tmp.clearCache(true)
+                    tmp.clearHistory()
+                    tmp.destroy()
+                } catch (_: Throwable) {}
+                clearWebViewStorageDirs(context)
+                try { onDone() } catch (_: Throwable) {}
+            }
+            try {
+                CookieManager.getInstance().removeAllCookies { main.post { finish() } }
+            } catch (_: Throwable) { main.post { finish() } }
+            main.postDelayed({ finish() }, 2000)
         }
-        try { WebStorage.getInstance().deleteAllData() } catch (_: Throwable) {}
+    }
+
+    /* WebStorage.deleteAllData covers localStorage/IndexedDB/CacheStorage on most
+       WebView builds; also remove on-disk WebView profile dirs so Service Worker
+       caches and legacy store files cannot survive the wipe. Runs only when the
+       key screen is active (no live WebView page). */
+    private fun clearWebViewStorageDirs(context: Context) {
         try {
-            WebViewDatabase.getInstance(context).clearFormData()
-            WebViewDatabase.getInstance(context).clearHttpAuthUsernamePassword()
-            @Suppress("DEPRECATION")
-            WebViewDatabase.getInstance(context).clearUsernamePassword()
-        } catch (_: Throwable) {}
-        try {
-            val tmp = WebView(context)
-            tmp.clearCache(true)
-            tmp.clearHistory()
-            tmp.destroy()
+            val root = java.io.File(context.applicationInfo.dataDir, "app_webview")
+            if (!root.exists()) return
+            val names = arrayOf("Service Worker", "CacheStorage", "IndexedDB", "Local Storage", "Session Storage",
+                "databases", "blob_storage", "shared_proto_db", "Cache", "Code Cache", "GPUCache")
+            val bases = arrayOf(root, java.io.File(root, "Default"))
+            for (b in bases) for (n in names) {
+                try {
+                    val f = java.io.File(b, n)
+                    if (f.exists()) f.deleteRecursively()
+                } catch (_: Throwable) {}
+            }
         } catch (_: Throwable) {}
     }
 }

@@ -694,3 +694,24 @@ reader/aim/assist design onto the existing Android WebView/license shell.
   - `assets/webview.bin`: 203,493 bytes, SHA-256
     `66f6dcf6211a4f773c18a7ce45bf2d8a7d578cce6902a6e770c2c08a58ef868e`
   - Not device-tested yet.
+
+## 13. v4.8.4 (2026-12-19) — browser wipe cleanup
+
+- Android `ProfileRuntime.wipe(context, onDone)` now runs all WebView APIs on
+  the main thread with a non-blocking cookie callback (plus 2s fallback):
+  `CookieManager.removeAllCookies` -> `removeSessionCookies` + `flush` ->
+  `WebStorage.deleteAllData` -> `WebViewDatabase` form/auth -> temp
+  `WebView.clearCache(true)`/`clearHistory` -> deletes
+  `app_webview[/Default]/{Service Worker,CacheStorage,IndexedDB,Local Storage,
+  Session Storage,databases,blob_storage,shared_proto_db,Cache,Code Cache,GPUCache}`.
+  The v4.8.3 background `WebView(context)` creation failed silently with no
+  Looper, skipping cache/history clear.
+- Key screen button clears `pbweb.mac` (localStorage) and `pbweb_bid` (cookie)
+  via full storage/cookie wipe; completion toast runs after finish.
+- Artifact:
+  - `PBStealthMobile/dist/YORUR5R5 PB-Mobile v4.8.4.apk`
+  - `versionCode 37`, `versionName 4.8.4`, label `YORUR5R5 Mobile v4.8.4`
+  - size 4,015,564 bytes; SHA-256
+    `5728e69dcec5f0da9a049cc98bc4893352b4a7155b9a83deb2c407bbe20e23c8`
+  - `assets/webview.bin`: 203,493 bytes, SHA-256
+    `66f6dcf6211a4f773c18a7ce45bf2d8a7d578cce6902a6e770c2c08a58ef868e`

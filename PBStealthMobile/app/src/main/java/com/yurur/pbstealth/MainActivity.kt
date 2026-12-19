@@ -653,10 +653,9 @@ class MainActivity : Activity() {
     /* single manual wipe button on the key screen (never runs automatically):
        cookies, site storage (localStorage/IndexedDB), HTTP cache and history. */
     private fun wipeAllWebData() {
-        Thread {
-            ProfileRuntime.wipe(this)
+        ProfileRuntime.wipe(this) {
             ui.post { try { Toast.makeText(this, "ล้างข้อมูลแล้ว", Toast.LENGTH_SHORT).show() } catch (_: Throwable) {} }
-        }.start()
+        }
     }
 
     private fun recordHostRuntime(wv: WebView) {
