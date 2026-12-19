@@ -1,6 +1,6 @@
 ﻿# PBStealth â€” YORUR5R5 Pc
 
-Current version: **0.8.11** (`Program.Version`, `PBStealth.csproj <Version>`)
+Current version: **0.8.26** (`Program.Version`, `PBStealth.csproj <Version>`)
 Brand: **YORUR5R5 Pc**
 
 Windows Chromium/CDP game companion. We only run our own host application and
@@ -42,33 +42,37 @@ powershell -ExecutionPolicy Bypass -File .\scripts\release.ps1
 
 `release.ps1` performs:
 
-1. `build-old.ps1` â€” fresh legacy build.
-2. Sanity check dev DLL contains `GuardGate`.
-3. `protect.ps1` â€” Obfuscar obfuscation (`RenameFields=true`,
+1. Verify/build native Rust license core (`native\license_core` ->
+   `pbstealth_license_core.dll`, embedded as `PBStealth.Native.license_core.dll`).
+2. `build-old.ps1` - fresh legacy build.
+3. Sanity check dev DLL contains `GuardGate`.
+4. `protect.ps1` - Obfuscar obfuscation (`RenameFields=true`,
    `KeepPublicApi=true`, `RenameProperties/Events=false`, `HideStrings=true`)
-   â†’ `bin\Release-old-protected\`.
-4. Sanity check protected DLL differs from dev DLL.
-5. Self-contained RID build + `protect-single.ps1` (Obfuscar on
+   -> `bin\Release-old-protected\`.
+5. Sanity check protected DLL differs from dev DLL.
+6. Self-contained RID build + `protect-single.ps1` (Obfuscar on
    `bin\Release\net8.0-windows\win-x64`) + single-file compressed publish
    (`PublishSingleFile`, `EnableCompressionInSingleFile`,
    `IncludeNativeLibrariesForSelfExtract`, `DebugType=none`)
-   â†’ `bin\Release-single\PBStealth.exe`.
-6. Sanity check symbol `BrowserLocator` is absent from the single-file exe.
+   -> `bin\Release-single\PBStealth.exe`.
+7. Sanity check symbol `BrowserLocator` is absent from the single-file exe.
 
 Customer deliverable (single file, no .NET install needed):
 
-`dist\YORUR5R5 Pc v0.8.11.exe`
+`dist\YORUR5R5 Pc v0.8.26.exe`
 
 Copy it from `bin\Release-single\PBStealth.exe` after a release build. Current
 build metadata:
 
-- Size: 64.7 MB
-- SHA256: `2FDDA1BD34CFC9D0654CC759ADD3E2E6BE0A442D3E02110866B647B164767808`
+- Size: 68,250,089 bytes (65.1 MB)
+- SHA256: `D2DE3905F2EAC10328B26EA472561BDE75FCE6C6ED4F7D5D895C140E7CEAF111`
 - Not code-signed (SmartScreen/AV may warn on first run)
 
 The folder build `bin\Release-old-protected\PBStealth.exe` (+ dll, deps,
 runtimeconfig, config, `pbs_overlay.dll`) is an internal alternative; the
-single-file exe uses the managed GDI overlay and needs no external DLL.
+single-file exe uses the managed GDI overlay and ships no extra DLL file (the
+embedded native license core is extracted under
+`%LOCALAPPDATA%\PBStealth\native` at runtime).
 
 Obfuscation raises reverse-engineering effort (symbol rename + string hiding +
 single-file compression); it is **not** a native packer/encryption. Real gating
@@ -109,6 +113,12 @@ Browser launch uses an isolated temp profile with
 --no-first-run --no-default-browser-check --disable-blink-features=AutomationControlled
 --new-window about:blank`; after CDP attaches the host enables guard fetch
 interception and navigates to the game URL.
+
+Startup gates (legacy, in order): single-instance mutex -> cleanup old
+`*.exe.old` -> mandatory signed update check (if a newer valid update cannot be
+applied, startup aborts) -> `LicenseForm` key activation + browser picker ->
+`LicenseClient.MinVersion` rollout gate -> signed guard policy (`min_app`) ->
+browser launch. The license key is never written to config.
 
 ### Ports
 
@@ -188,6 +198,22 @@ weapon system (`__pbs` state):
 - State is stored in non-enumerable `__pbs` own properties on the weapon/player
   objects, not on `window`.
 
+### Triggerbot
+
+On the TURBO page:
+
+| control | config key | notes |
+|---|---|---|
+| Enable triggerbot | `triggerOn` | fires while crosshair is on an allowed visible bone |
+| Hold to fire | `triggerHold` + `triggerHoldKey` | optional hold key / mouse button |
+
+`Probe.TriggerJs(AimBlock)` checks every allowed bone part with per-part screen
+radius and visibility raycast, honouring the same NEVER LOCK list as aim assist.
+Auto weapons hold `SendInput` left-down while aligned; semi/burst/bolt/pump
+weapons pulse-click (18 ms down / 22 ms gap) so the game's trigger latch resets.
+Released on target loss, hold-key release, browser focus loss, panic (`F10`),
+license lock, or exit. Gated to the foreground game browser window.
+
 ### Mobile bypass (PC â†’ device=mobile / touch)
 
 Toggle on **DISPLAY â†’ MOBILE BYPASS** (`mobileBypass` in config) â€” the host arms
@@ -263,18 +289,36 @@ untouched; the script runs only in page memory at document-start.
 
 ## Guard / anti-cheat notes (legacy pipeline)
 
-- **GuardGate** pins the served guard bundle (enforced by `GuardPatcher` in the legacy `LegacyMain` path and by `GuardFetchPatcher` in the bootstrap path):
-  `ExpectedFile = pb-guard-BcmuzLal.js`,
-  `ExpectedSha256 = b22be3df3262ef337c5f10d740a6aceb4aa3669a43f840d49ffd9707b3efd864`.
-  On launch, every served guard response is hashed; mismatch logs, notifies,
-  reports via license server `/api/v1/guard-report`, closes the game browser and
-  exits the app. Update the pin with `node scripts/pin-guard.mjs` after auditing a
-  new guard build.
+- **GuardGate** compares every served guard bundle against the active pin
+  (enforced by `GuardPatcher` in the legacy `LegacyMain` path and by
+  `GuardFetchPatcher` in the bootstrap path). Built-in fallback pin:
+  `ExpectedFile = pb-guard-D-Jsxe01.js`,
+  `ExpectedSha256 = 8123d743ed5a9f0dbadddb68976ef019f51c03e6829e4d086bd329e7e14a0db6`.
+- **Signed hot-pin policy (`GuardPolicy`)**: optional server policy at
+  `/api/v1/guard-policy` is ECDSA P-256 signed with the same key as the update
+  manifest. Fields: `seq`, `file`, `sha256`, `min_app`, `issued_at`,
+  `expires_at`, `notes`, `sig`. A policy is accepted only when the signature
+  verifies, it is not expired, and its `seq` does not go backwards or conflict
+  with the active policy. Accepted policies are cached at
+  `%LOCALAPPDATA%\PBStealth\guard-policy.json`; refresh runs at startup, every
+  5 minutes, and when a match starts. Network failure falls back to cache or
+  the built-in pin and never blocks play. `min_app` blocks play when the running
+  app is older than required.
+- **On mismatch**: every served guard response is hashed; mismatch triggers an
+  immediate policy refresh, and if it still does not match, the gate logs,
+  notifies the user, reports via `/api/v1/guard-report`, closes the game browser
+  and exits the app. If the guard bundle never arrives within 60 seconds the
+  gate fails closed. While playing, `GuardGate.MonitorLoaded` checks once per
+  second and stops play if the active policy moves to a newer guard. Update the
+  built-in pin with `node scripts/pin-guard.mjs` after auditing a new guard
+  build.
 - **GuardPatcher** intercepts `*pb-guard-*.js*` at CDP `Fetch` Response stage,
   serves a rewritten JS only for `resourceType=="Script"`:
-  - host-flag const â†’ `!0` so the game publishes `window.__pb` (debug world).
+  - host-flag const -> `!0` so the game publishes `window.__pb` (debug world).
   - allowlist regex adds `__pb.*`.
   - strips `debugger;` probe (devtools pause measurement; not in `pb.attest`).
+  - disables the top-level foreign-code watcher call (`Xt(window)`) while
+    leaving the watcher function body intact.
   No function bodies that are in the bundle's `pb.attest` manifest are modified;
   9097/9098 attestation remains intact. `sendCheatSelfReport` is deliberately not
   touched (the reporter sentinel class is dormant in the current audited build;
@@ -283,10 +327,15 @@ untouched; the script runs only in page memory at document-start.
   path; no page globals or DOM overlay (overlay is an OS layered window,
   `WDA_EXCLUDEFROMCAPTURE`). Aim uses game `addLook`; input uses OS-level
   `SendInput`/game APIs.
-- `recoil-tamper` in the audited guard checks classes `{3,4,10,18}`, â‰¥12 shots
-  and â‰¥60% vertical recoil `<0.8Â°`. Current pinned build has no active sentinel
-  import wiring the check, but `AssistJs` still leaves `recV`/`onRecoil` natural
-  so the feed stays clean if wired later.
+- `recoil-tamper` in the audited guard checks classes `{3,4,10,18}`, >=12 shots
+  and >=60% vertical recoil `<0.8 deg`. Current pinned build has no active
+  sentinel import wiring the check, but `AssistJs` still leaves `recV`/`onRecoil`
+  natural so the feed stays clean if wired later.
+- **AntiTamper** (release builds only): watches for attached/remote debuggers,
+  debugger env vars (`CORECLR_ENABLE_PROFILING`, `DOTNET_STARTUP_HOOKS`, etc.)
+  and known RE/debug tool processes (dnSpy, x64dbg, IDA, Frida, Cheat Engine,
+  Process Hacker, dotPeek, ILSpy) every 7 seconds; on detection logs, closes
+  the game and exits. It is a speed bump, not a security boundary.
 - Logs: `%LOCALAPPDATA%\PBStealth\PBStealth.log`. R8/obfuscar mapping is not
   shipped to customers.
 
@@ -297,8 +346,17 @@ untouched; the script runs only in page memory at document-start.
 - Server: `https://pb-license-server.l41nzxgen1c3.workers.dev` (loaded from
   config `licenseServer`; can be overridden by `--license-server` in bootstrap).
 - Legacy startup: `LicenseForm` always asks for the license key (key is never
-  persisted to config) â†’ `LicenseClient.Activate(server, key)` â†’ browser picker â†’
-  launch. Heartbeat/activate revalidation every 5 minutes; failure locks features.
+  persisted to config) -> browser picker -> `LicenseClient.Activate(server, key)`
+  POSTs `{"key","hwid"}` to `/api/v1/activate`. The server returns an
+  Ed25519-signed token (`token_payload_b64`, `token_sig_b64`) plus plan and
+  expiry. The token is verified through the embedded native Rust core
+  (`pbstealth_license_core.dll`, export `pb_verify_ed25519`, extracted under
+  `%LOCALAPPDATA%\PBStealth\native`) and must bind the entered key, machine
+  HWID, plan, expiry, and a token lifetime of at most 72 hours.
+- Heartbeat: `LicenseClient.Heartbeat` calls `/api/v1/heartbeat` about once per
+  minute (`Program.RevalidateIfDue`); failure locks features (ESP/aim/trigger
+  off) and marks revalidation as failed. Heartbeat responses are validated with
+  the same token checks.
 - `LicenseClient.MinVersion(server, 4000)` rollout gate: if server reports a
   required version newer than `Program.Version`, shows NoticeForm and blocks play;
   offline/worker error fails open. Bump `Program.Version` and
@@ -306,9 +364,25 @@ untouched; the script runs only in page memory at document-start.
 - `--allow-trial`, `--license`, `--mint-license`, `--strict-license`,
   `--license-server`, `--key` are bootstrap-pipeline flags (not legacy).
 
-Browser selection: DISPLAY â†’ *Play through* combo lists browsers detected by
+Browser selection: DISPLAY -> *Play through* combo lists browsers detected by
 `BrowserLocator` (registry App Paths, known install layouts, DevTools ports);
 Rescan refreshes. The activation picker is the primary chooser on normal launch.
+
+## Auto-update
+
+- Manifest: `GET /api/v1/pc-update/manifest` on the license worker (GitHub
+  release assets are proxied by the worker). Manifest fields: `version`, `file`,
+  `sha256`, `url`, `github_url`, `sig`. Signature is ECDSA P-256 over
+  `pbstealth-update-v1\n<version>\n<file>\n<sha256>\n<url>` using the embedded
+  update/guard-policy public key.
+- Startup is a blocking gate (`UpdateService.StartupForceCheck`, before the
+  license window): if a newer valid signed update exists, the exe downloads from
+  `/api/v1/pc-update/file/<version>/<file>`, verifies SHA-256, then applies
+  in place through a temporary `.cmd` (wait for exit, `move /y`, restart) with
+  no `*.exe.old` left behind. If an available update cannot be applied, startup
+  aborts; an unreachable manifest fails open and lets play continue.
+- Background check runs every 6 hours; a manual **Check for updates** button is
+  on the activation window, tray menu, and settings.
 
 ---
 

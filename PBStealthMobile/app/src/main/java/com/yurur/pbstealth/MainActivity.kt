@@ -23,13 +23,9 @@ import android.net.Uri
 import android.util.Base64
 import android.webkit.CookieManager
 import android.webkit.WebChromeClient
-import android.webkit.WebResourceResponse
 import android.webkit.WebSettings
 import android.webkit.WebView
 import android.webkit.WebViewClient
-import java.io.ByteArrayInputStream
-import java.net.HttpURLConnection
-import java.net.URL
 import android.webkit.WebStorage
 import androidx.webkit.JavaScriptReplyProxy
 import androidx.webkit.WebMessageCompat
@@ -48,10 +44,11 @@ import javax.crypto.spec.SecretKeySpec
    WebMessageListener, cfg goes back through the JavaScriptReplyProxy. No game-file edits. */
 class MainActivity : Activity() {
     private var guardBlocked = false
+    @Volatile private var guardRefreshing = false
     private var guardBadge: TextView? = null
-    @Volatile private var sessionKey = ""
     private var webView: WebView? = null
     @Volatile private var reply: JavaScriptReplyProxy? = null
+    @Volatile private var sessionKey = ""
     private var overlay: EspOverlay? = null
     private var panelScroll: android.widget.ScrollView? = null
     private var dX = 0f; private var dY = 0f
@@ -66,9 +63,8 @@ class MainActivity : Activity() {
         override fun run() {
             Thread {
                 val prevFile = GuardPolicyClient.activeFile
-                val prevSha = GuardPolicyClient.activeSha
                 GuardPolicyClient.refresh(applicationContext, 4000)
-                if (!prevFile.equals(GuardPolicyClient.activeFile, true) || !prevSha.equals(GuardPolicyClient.activeSha, true)) {
+                if (!prevFile.equals(GuardPolicyClient.activeFile, true)) {
                     ui.post { onGuardPolicyChanged() }
                 }
             }.start()
@@ -117,7 +113,6 @@ class MainActivity : Activity() {
         super.onResume()
         if (!BuildConfig.DEBUG && !Integrity.ok(this)) { blockGame(); return }
         webView?.onResume()
-        UpdateManager.autoCheck(this)
     }
 
     // keybind capture + hold state (physical keyboard/mouse)
@@ -189,6 +184,14 @@ class MainActivity : Activity() {
         "guardTitle" to "ตัวตรวจของเกม (guard) มีอัปเดต|The game's anti-cheat (guard) has updated",
         "guardBody" to "ระบบหยุดให้บริการชั่วคราวเพื่อตรวจสอบความปลอดภัย\nกรุณาอย่าหลีกเลี่ยง และรอประกาศอัปเดตจากแอดมิน|Play is paused while the guard update is reviewed.\nPlease wait for an admin update.",
         "guardDetail" to "pb-guard: %s|pb-guard: %s",
+        "dataTitle" to "ล้างข้อมูล|CLEANUP",
+        "cleanAll" to "ล้างข้อมูลคลิกเดียว (แคช + ลายนิ้ว + โปรไฟล์)|1-Click Clean (cache + fingerprint + profile)",
+        "cleanDesc" to "ปิดเบราว์เซอร์เกม ล้างแคช ล้างลายนิ้วอุปกรณ์/MAC ที่ปลอมไว้ แล้วรีเซ็ตโปรไฟล์ให้เป็นตัวตนใหม่|Closes the game browser, clears cache, clears the spoofed device/MAC fingerprint, then resets the profile to a new identity.",
+        "cleanConfirmTitle" to "ล้างข้อมูลคลิกเดียว|1-Click Clean",
+        "cleanConfirmMsg" to "ปิดเกม ล้างแคช ล้างลายนิ้วอุปกรณ์/MAC ที่ปลอมไว้ แล้วรีเซ็ตโปรไฟล์ให้เป็นตัวตนใหม่\n\nข้อมูลที่ล้างแล้วกู้คืนไม่ได้ และเกมจะกลับไปหน้าแรก|Closes the game, clears cache, clears the spoofed device/MAC fingerprint, then resets the profile to a new identity.\n\nThis cannot be undone and the game will reload from a fresh profile.",
+        "cleanRun" to "ล้างข้อมูล|Clean",
+        "cleanCancel" to "ยกเลิก|Cancel",
+        "cleanDone" to "ล้างข้อมูลแล้ว — เกมจะโหลดใหม่|Data cleared — reloading game",
         "ok" to "ตกลง|OK", "close" to "ปิด|Close",
     )
     private fun tr(k: String): String {
@@ -215,7 +218,7 @@ class MainActivity : Activity() {
         clear.setOnClickListener {
             AlertDialog.Builder(this).setTitle("ล้างแคช / ข้อมูลทั้งหมด")
                 .setMessage("ล้างคุกกี้ ข้อมูลเว็บ (localStorage/IndexedDB) แคช และประวัติ ข้อมูลที่ล้างแล้วกู้คืนไม่ได้ และเกมจะกลับไปหน้าแรก")
-                .setPositiveButton("ตกลง") { _, _ -> wipeAllWebData() }
+                .setPositiveButton("ตกลง") { _, _ -> wipeAllWebData(); Toast.makeText(this, "ล้างข้อมูลแล้ว", Toast.LENGTH_SHORT).show() }
                 .setNegativeButton("ปิด", null).show()
         }
         box.addView(brand); box.addView(status); box.addView(key); box.addView(go); box.addView(clear); box.addView(upd)
@@ -273,11 +276,6 @@ class MainActivity : Activity() {
             settings.setGeolocationEnabled(false)
             if (android.os.Build.VERSION.SDK_INT >= 26) settings.safeBrowsingEnabled = true
             settings.textZoom = 100
-            // Present a normal Chrome Android UA to the game/guard (hide the "; wv)" WebView token).
-            try {
-                val ua = ProfileRuntime.normalizeUserAgent(context)
-                if (ua.isNotEmpty()) settings.userAgentString = ua
-            } catch (_: Throwable) {}
             webChromeClient = WebChromeClient()
             webViewClient = object : WebViewClient() {
                 override fun shouldOverrideUrlLoading(view: WebView?, request: android.webkit.WebResourceRequest?): Boolean {
@@ -288,27 +286,13 @@ class MainActivity : Activity() {
                     Log.i("PBS", "blocked nav: " + request?.url)
                     return true
                 }
-                override fun shouldInterceptRequest(view: WebView?, request: android.webkit.WebResourceRequest?): WebResourceResponse? {
-                    val u = request?.url ?: return null
-                    val s = u.toString()
-                    if (!s.contains("/bundle/pb-guard-")) return null
-                    val name = u.path?.substringAfterLast('/') ?: return null
-                    if (!GuardPolicyClient.isApproved(name)) {
-                        Log.i("PBS_GUARD", "guard intercept blocked: " + name + " expected=" + GuardPolicyClient.activeFile)
-                        ui.post { blockGuardUpdate(name) }
-                        return blockedJsResponse()
-                    }
-                    return fetchAndVerifyGuard(s, name, isScriptLoad(request))
-                }
             }
         }
         webView = wv
-        recordHostRuntime(wv)
         overlay = EspOverlay(this)
         root.addView(wv, FrameLayout.LayoutParams(-1, -1))
         root.addView(overlay, FrameLayout.LayoutParams(-1, -1))
         guardBadge = TextView(this).apply {
-            setOnClickListener { showDiagnostics() }
             text = "Guard: checking..."
             textSize = 11f
             setTextColor(Color.rgb(170, 210, 230))
@@ -345,7 +329,7 @@ class MainActivity : Activity() {
             // injected into the page at document start (same origin rule), before game scripts.
             WebViewCompat.addWebMessageListener(wv, "PB_BRIDGE", origin, object : WebViewCompat.WebMessageListener {
                 override fun onPostMessage(view: WebView, message: WebMessageCompat, sourceOrigin: Uri, isMainFrame: Boolean, replyProxy: JavaScriptReplyProxy) {
-                    if (sourceOrigin.host != "shootingpoint.xyz") return
+                    if (!isMainFrame) return
                     if (message.type != WebMessageCompat.TYPE_STRING) return
                     val raw = message.data ?: return
                     val first = reply == null
@@ -355,14 +339,7 @@ class MainActivity : Activity() {
                         val o = JSONObject(raw)
                         when (o.optString("type")) {
                             "frame" -> if (!guardBlocked) overlay?.update(o.optString("data"))
-                            "diag" -> {
-                                Log.i("PBS_WV", "page: " + o.optString("msg"))
-                                RuntimeDiagnostics.put("last_diag", o.optString("msg"))
-                            }
-                            "runtime" -> {
-                                RuntimeDiagnostics.putJson("page_runtime", o.optString("data"))
-                                RuntimeDiagnostics.saveThrottled(this@MainActivity)
-                            }
+                            "diag" -> Log.i("PBS_WV", "page: " + o.optString("msg"))
                             // page.js asks for cfg on every document load; without this a new
                             // match page kept CFG defaults (settings appeared to reset each round)
                             "ready", "getcfg" -> sendCfg()
@@ -637,6 +614,28 @@ class MainActivity : Activity() {
         check(turbo, "noSpreadOn", tr("noSpread"), false, { sendCfg() })
         slider(turbo, tr("noSpreadLvl"), 100, 0, prefs.getInt("noSpreadLevel", 100),
             { prefs.edit().putInt("noSpreadLevel", it).apply() }, { sendCfg() }, fmt = { "$it%" })
+
+        // ---- DATA / 1-click cleanup card (matches PC CLEANUP tools card) ----
+        val data = card(tr("dataTitle"))
+        val cleanBtn = Button(this).apply {
+            text = tr("cleanAll")
+            textSize = 14f
+            isAllCaps = false
+            setTextColor(Color.WHITE)
+            background = GradientDrawable().apply {
+                setColor(Color.rgb(37, 99, 235))
+                cornerRadius = dp(8).toFloat()
+            }
+            setPadding(dp(10), dp(10), dp(10), dp(10))
+            setOnClickListener { confirmCleanAll() }
+        }
+        data.addView(cleanBtn, LinearLayout.LayoutParams(-1, -2))
+        data.addView(TextView(this).apply {
+            text = tr("cleanDesc")
+            textSize = 12f
+            setTextColor(Color.argb(200, 200, 210, 230))
+            setPadding(0, dp(8), 0, 0)
+        }, LinearLayout.LayoutParams(-1, -2))
         }
         render()
     }
@@ -650,45 +649,49 @@ class MainActivity : Activity() {
         return false
     }
 
-    /* single manual wipe button on the key screen (never runs automatically):
-       cookies, site storage (localStorage/IndexedDB), HTTP cache and history. */
+    /* manual wipe button on the key screen (never runs automatically). */
     private fun wipeAllWebData() {
         ProfileRuntime.wipe(this) {
             ui.post { try { Toast.makeText(this, "ล้างข้อมูลแล้ว", Toast.LENGTH_SHORT).show() } catch (_: Throwable) {} }
         }
     }
 
-    private fun recordHostRuntime(wv: WebView) {
-        try {
-            RuntimeDiagnostics.put("app_version", BuildConfig.VERSION_NAME + " (" + BuildConfig.VERSION_CODE + ")")
-            RuntimeDiagnostics.put("android", android.os.Build.VERSION.RELEASE + " SDK " + android.os.Build.VERSION.SDK_INT)
-            RuntimeDiagnostics.put("device", android.os.Build.MANUFACTURER + " " + android.os.Build.MODEL)
-            RuntimeDiagnostics.put("host_ua", try { wv.settings.userAgentString } catch (_: Throwable) { "" })
-            RuntimeDiagnostics.put("guard_policy_file", GuardPolicyClient.activeFile)
-            RuntimeDiagnostics.put("guard_policy_sha", GuardPolicyClient.activeSha)
-            RuntimeDiagnostics.put("feature_doc_start", WebViewFeature.isFeatureSupported(WebViewFeature.DOCUMENT_START_SCRIPT))
-            RuntimeDiagnostics.put("feature_web_msg", WebViewFeature.isFeatureSupported(WebViewFeature.WEB_MESSAGE_LISTENER))
-            if (android.os.Build.VERSION.SDK_INT >= 26) {
-                val p = WebView.getCurrentWebViewPackage()
-                RuntimeDiagnostics.put("webview_pkg", p?.packageName ?: "?")
-                RuntimeDiagnostics.put("webview_ver", p?.versionName ?: "?")
-            }
-            RuntimeDiagnostics.save(this)
-        } catch (_: Throwable) {}
+    private fun confirmCleanAll() {
+        AlertDialog.Builder(this)
+            .setTitle(tr("cleanConfirmTitle"))
+            .setMessage(tr("cleanConfirmMsg"))
+            .setPositiveButton(tr("cleanRun")) { _, _ -> cleanAllAndReload() }
+            .setNegativeButton(tr("cleanCancel"), null)
+            .show()
     }
 
-    private fun showDiagnostics() {
-        try {
-            val text = RuntimeDiagnostics.snapshot() + "\n\nfile: " + filesDir.absolutePath + "/runtime_diag.json"
-            val tv = android.widget.TextView(this).apply {
-                this.text = text
-                textSize = 11f
-                setTextIsSelectable(true)
-                setPadding(28, 28, 28, 28)
+    /* PC CLEANUP parity: destroy live WebView, wipe cache/profile/fingerprint,
+       then relaunch into a fresh WebView profile while keeping the license. */
+    private fun cleanAllAndReload() {
+        try { panelScroll?.visibility = View.GONE } catch (_: Throwable) {}
+        try { scrim?.visibility = View.GONE } catch (_: Throwable) {}
+        try { webView?.stopLoading() } catch (_: Throwable) {}
+        try { webView?.loadUrl("about:blank") } catch (_: Throwable) {}
+        try { webView?.destroy() } catch (_: Throwable) {}
+        webView = null
+        reply = null
+        try { overlay?.update("") } catch (_: Throwable) {}
+        ProfileRuntime.wipe(this) {
+            ui.post {
+                try { Toast.makeText(this, tr("cleanDone"), Toast.LENGTH_SHORT).show() } catch (_: Throwable) {}
+                if (guardBlocked) return@post
+                if (sessionKey.isNotEmpty()) buildGame() else showKeyScreen()
             }
-            val sv = android.widget.ScrollView(this).apply { addView(tv) }
-            AlertDialog.Builder(this).setTitle("Runtime diagnostics").setView(sv)
-                .setPositiveButton(tr("ok"), null).show()
+        }
+    }
+
+    private fun onGuardPolicyChanged() {
+        try {
+            guardBlocked = false
+            guardBadge?.text = "Guard: updating..."
+            overlay?.update("")
+            sendCfg()
+            webView?.reload()
         } catch (_: Throwable) {}
     }
 
@@ -730,74 +733,6 @@ class MainActivity : Activity() {
             .setNegativeButton(tr("close"), null).show()
     }
 
-    /* Guard integrity fetch (Sn/ln) reads bundle JS files via fetch/XHR; only the
-       actual module script load should receive the patched body (PC GuardPatcher
-       patches resourceType=="Script" only). Other requests get verified original. */
-    private fun isScriptLoad(request: android.webkit.WebResourceRequest?): Boolean {
-        val h = request?.requestHeaders ?: return false
-        val dest = h.entries.firstOrNull { it.key.equals("Sec-Fetch-Dest", ignoreCase = true) }?.value
-        return dest != null && dest.equals("script", ignoreCase = true)
-    }
-
-    private fun blockedJsResponse(): WebResourceResponse {
-        val js = "throw new Error('pb-guard: blocked by client gate');"
-        return WebResourceResponse("text/javascript", "utf-8", 200, "OK", emptyMap(), ByteArrayInputStream(js.toByteArray(Charsets.UTF_8)))
-    }
-
-    /* Full PC GuardPatcher pipeline lives in GuardRuntime; this wrapper records
-       the patch result in the runtime diagnostics shown from the guard badge. */
-    private fun patchGuardBody(bytes: ByteArray): ByteArray {
-        val res = GuardRuntime.patch(bytes)
-        RuntimeDiagnostics.put("guard_patch", res.meta)
-        RuntimeDiagnostics.put("guard_original_bytes", bytes.size)
-        RuntimeDiagnostics.put("guard_patched_bytes", res.bytes.size)
-        RuntimeDiagnostics.put("guard_patch_applied", res.applied)
-        RuntimeDiagnostics.save(this)
-        Log.i("PBS_GUARD", res.meta)
-        return res.bytes
-    }
-
-    private fun fetchAndVerifyGuard(url: String, name: String, patchScript: Boolean): WebResourceResponse? {
-        var lastErr: Throwable? = null
-        for (attempt in 0 until 2) {
-            try {
-                val c = (URL(url).openConnection() as HttpURLConnection).apply {
-                    requestMethod = "GET"
-                    connectTimeout = 8000
-                    readTimeout = 8000
-                    setRequestProperty("User-Agent", "Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36 Chrome/131 Safari/537.36")
-                    setRequestProperty("Accept", "*/*")
-                    useCaches = false
-                }
-                try {
-                    if (c.responseCode !in 200..299) throw IllegalStateException("HTTP " + c.responseCode)
-                    val bytes = c.inputStream.use { it.readBytes() }
-                    val sha = GuardPolicyClient.sha256Hex(bytes)
-                    if (!sha.equals(GuardPolicyClient.activeSha, ignoreCase = true)) {
-                        Log.i("PBS_GUARD", "guard intercept sha mismatch: " + name + " " + sha)
-                        ui.post { blockGuardUpdate(name + " sha=" + sha.take(12), sha) }
-                        return blockedJsResponse()
-                    }
-                    RuntimeDiagnostics.put("guard_file_verified", name)
-                    RuntimeDiagnostics.put("guard_sha_verified", sha)
-                    val body = if (patchScript) patchGuardBody(bytes) else bytes
-                    if (!patchScript) { RuntimeDiagnostics.put("guard_patch", "original (non-script request)"); RuntimeDiagnostics.save(this@MainActivity) }
-                    val headers = mapOf(
-                        "Content-Type" to "text/javascript; charset=utf-8",
-                        "Cache-Control" to "no-store",
-                        "Access-Control-Allow-Origin" to "*"
-                    )
-                    return WebResourceResponse("text/javascript", "utf-8", 200, "OK", headers, ByteArrayInputStream(body))
-                } finally {
-                    try { c.disconnect() } catch (_: Throwable) {}
-                }
-            } catch (e: Throwable) { lastErr = e }
-        }
-        Log.i("PBS_GUARD", "guard intercept fetch failed: " + lastErr?.message)
-        ui.post { blockGuardUpdate(name + " fetch-failed") }
-        return blockedJsResponse()
-    }
-
     private fun decryptWebview(enc: ByteArray): ByteArray {
         // PBWV4 | iv(12) | ciphertext+tag - AES-256-GCM with server-issued asset key
         // wrapped by AndroidKeyStore (AssetKeyStore). No static key/IV in DEX.
@@ -829,27 +764,38 @@ class MainActivity : Activity() {
         }
     }
 
-    private fun onGuardPolicyChanged() {
-        if (guardBlocked) return
-        val wv = webView ?: return
-        try {
-            guardBadge?.text = "Guard: updating..."
-            overlay?.update("")
-            sendCfg()
-            wv.loadUrl("https://shootingpoint.xyz/")
-        } catch (_: Throwable) {}
+    private fun blockGuardUpdate(actual: String) {
+        if (guardBlocked || guardRefreshing) return
+        val candidate = actual.substringBefore(" ")
+        if (candidate.startsWith("pb-guard-") && candidate.endsWith(".js")) {
+            /* PC-like hot-pin: on mismatch refresh the signed guard policy once;
+               if it now approves this guard, reload with the new pin instead of
+               locking the customer out. */
+            guardRefreshing = true
+            Thread {
+                val ok = GuardPolicyClient.refresh(applicationContext, 4000)
+                ui.post {
+                    guardRefreshing = false
+                    if (ok && GuardPolicyClient.isApproved(candidate)) {
+                        guardBlocked = false
+                        guardBadge?.text = "Guard: updating..."
+                        overlay?.update("")
+                        sendCfg()
+                        webView?.reload()
+                    } else {
+                        blockGuardHard(actual)
+                    }
+                }
+            }.start()
+            return
+        }
+        blockGuardHard(actual)
     }
 
-    private fun blockGuardUpdate(actual: String, guardSha: String = "") {
+    private fun blockGuardHard(actual: String) {
         if (guardBlocked) return
         guardBlocked = true
         Log.i("PBS_GUARD", "guard changed: " + actual)
-        val gf = actual.substringBefore(" ").substringAfterLast('/')
-        val gs = guardSha.ifEmpty { if (actual.contains("sha=")) actual.substringAfter("sha=").take(64) else "" }
-        val sk = sessionKey
-        Thread {
-            try { License.reportGuard(applicationContext, sk, gf, gs, BuildConfig.VERSION_NAME) } catch (_: Throwable) {}
-        }.start()
         ui.post {
             try { webView?.stopLoading() } catch (_: Throwable) {}
             try { webView?.loadUrl("about:blank") } catch (_: Throwable) {}
@@ -947,11 +893,11 @@ class MainActivity : Activity() {
         cfg.put("aimVisibleOnly", prefs.getBoolean("aimVisibleOnly", true))
         cfg.put("aimKey", prefs.getString("aimKey", ""))
         cfg.put("aimHeld", physKeyHeld || aimMouseHeld)
-        cfg.put("guardFile", GuardPolicyClient.activeFile)
         val excl = JSONArray()
         val ex = prefs.getStringSet("aimExclude", emptySet()) ?: emptySet()
         for (s in ex) excl.put(s.toInt())
         cfg.put("aimExclude", excl)
+        cfg.put("guardFile", GuardPolicyClient.activeFile)
         val rp = reply
         if (rp != null) {
             try {

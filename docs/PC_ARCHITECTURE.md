@@ -3,8 +3,10 @@
 Reference document for porting the PC companion architecture to another
 browser/Chromium WebGL game.
 
-Current build: **v0.8.11**, customer pipeline = **legacy** (`LEGACY_DEFAULT`),
-single-file .NET 8 WinForms exe.
+Current build: **v0.8.26**, customer pipeline = **legacy** (`LEGACY_DEFAULT`),
+single-file .NET 8 WinForms exe. The customer build also carries mandatory
+signed auto-update, Ed25519 license tokens verified by an embedded native Rust
+core, and signed guard-policy hot-pin.
 
 Hard rule carried across every game: **never modify the target game's files,
 bundles, or assets.** All behaviour lives in our own host process plus runtime
@@ -25,7 +27,9 @@ Related docs:
 ┌──────────────────────── Windows host (C#, .NET 8 WinForms, single-file) ───────────────────────┐
 │                                                                                                 │
 │  Program.LegacyMain                                                                             │
-│    ├── LicenseForm / LicenseClient ──► HTTPS license server (activate + heartbeat + MinVersion) │
+│    ├── UpdateService ──► signed manifest; blocking startup apply + 6 h background check         │
+│    ├── LicenseForm / LicenseClient ──► HTTPS license server (activate + 60 s heartbeat + MinVer) │
+│    ├── GuardPolicy ──► signed /api/v1/guard-policy hot-pin + cache fallback                     │
 │    ├── BrowserLocator ──► find / launch Chrome/Edge with --remote-debugging-port=<free port>    │
 │    ├── CdpClient (ClientWebSocket) ──► /json/list ──► page webSocketDebuggerUrl                 │
 │    ├── GuardFetchPatcher / GuardPatcher ──► CDP Fetch: rewrite *guard*.js response (in memory)  │
@@ -33,7 +37,7 @@ Related docs:
 │    ├── Overlay (GDI+ layered window, click-through, WDA_EXCLUDEFROMCAPTURE)                     │
 │    ├── NativeInput (SendInput: mouse move/click, keys)                                          │
 │    ├── WindowMap (browser window rect → game canvas physical px)                                │
-│    └── ProbeLoop (background thread, ~16 ms)                                                    │
+│    └── ProbeLoop (120 Hz) + AssistLoop (foreground/aim/trigger/boosts)                          │
 │           ├── Runtime.evaluate(Probe.Js)               → world snapshot JSON                    │
 │           ├── Runtime.evaluate(AimJs(...))             → moves camera via game's own look API   │
 │           ├── Runtime.evaluate(TriggerJs(...))         → crosshair-on-bone test                 │
@@ -66,13 +70,13 @@ under customer conditions and needs no native DLL.
 
 | file | responsibility |
 |---|---|
-| `Program.cs` | entry (`Main`/`LegacyMain`), config save/load, tray, hotkeys, license gate, browser launch, `ProbeLoop`, triggerbot state machine, mobile-bypass toggle |
+| `Program.cs` | entry (`Main`/`LegacyMain`), single-instance + update gate, config save/load, tray, hotkeys, license gate, signed guard policy init, browser launch, 120 Hz `ProbeLoop` + `AssistLoop`, triggerbot state machine, mobile-bypass toggle |
 | `Bootstrap.cs` | alternate `--stealth` entry + CLI option parser |
 | `BrowserLocator.cs` | enumerate installed Chromium browsers, find free CDP port, launch browser with isolated profile, list CDP targets, window class helpers |
 | `Cdp.cs` | legacy `CdpClient`: `ClientWebSocket` JSON-RPC, `EvalAsync` (`Runtime.evaluate`, returnByValue), `ListTargetsAsync` (`/json/list`), `SendAsync` generic command (Fetch, Page, Emulation) |
 | `CdpSession.cs` / `WinHttpWs.cs` | bootstrap CDP transport (not used by customer build) |
-| `GuardPatcher.cs` | legacy Fetch-stage interception/rewrite of guard JS response |
-| `GuardFetchPatcher.cs` / `GuardGate.cs` | bootstrap variants + guard bundle pin (`ExpectedFile`, `ExpectedSha256`) |
+| `GuardPatcher.cs` | legacy Fetch-stage guard verification + rewrite (host flag, `__pb.*` allowlist, `debugger;` strip, disable foreign-code watcher call); fail-closed if guard never arrives in 60 s |
+| `GuardFetchPatcher.cs` / `GuardGate.cs` / `GuardPolicy.cs` | bootstrap variants + built-in pin fallback (`pb-guard-D-Jsxe01.js` / `8123d743...`) + signed hot-pin policy with 5-minute refresh, cache, expiry/sequence checks, mid-play monitor |
 | `Probe.cs` | all injected JS payloads + JSON parsers: `Probe.Js` (snapshot), `AimJs` (aim + bone selection + visibility raycast), `TriggerJs` (triggerbot hit test), `ItemBoostJs` (TURBO), `AssistJs` (recoil/spread), `MobileSpoofJs` (document-start mobile spoof) |
 | `BuiltinEsp.cs` | mutable feature state (ESP/Aim/Recoil/Spread/Trigger/TURBO flags + values) written by settings UI, read by `ProbeLoop` |
 | `SettingsForm.cs` | WinForms settings window (pages: AIM, TURBO, DISPLAY, etc.) and keybind capture |
@@ -81,7 +85,9 @@ under customer conditions and needs no native DLL.
 | `NativeInput.cs` | `SendInput` mouse/keyboard: `MoveRel`, `MoveTo`, `LeftDown/LeftUp`, `RightDown/RightUp`, `Key`, `Tap` |
 | `WindowMap.cs` | resolve game viewport → physical screen rect using browser window handle (Chrome/Edge window classes), `IsForeground` game-window focus check |
 | `MouseWatch.cs` | low-level mouse hook (`WH_MOUSE_LL`) for hold-key / activity detection |
-| `LicenseForm.cs` / `LicenseClient.cs` / `LicenseGate.cs` | key entry, activation, heartbeat, min-version, `license.dat` mint/verify |
+| `LicenseForm.cs` / `LicenseClient.cs` | key + browser picker, activation, Ed25519 token verification through embedded `pbstealth_license_core.dll`, 60 s heartbeat, min-version gate |
+| `UpdateService.cs` / `UpdateForm.cs` | ECDSA P-256 signed update manifest, blocking startup self-replace without `.old`, 6 h background check / manual update UI |
+| `AntiTamper.cs` | release-only debugger / RE-tool watchdog (7 s poll); speed bump, not a security boundary |
 | `StealthProbe.cs` / `ReaderPayload.cs` | bootstrap-side probe/reader and protection probes |
 | `FrameData.cs` | snapshot data types shared with plugins (`Api.cs`) |
 | `Api.cs` / `Plugins.cs` | `IPlugin`/`IHost` contract, plugin loading from `<exe dir>\plugins` |
@@ -92,22 +98,43 @@ under customer conditions and needs no native DLL.
 
 ## 3. Startup sequence (legacy / customer)
 
-1. `Program.Main` → `LEGACY_DEFAULT` → unless `--stealth`, straight to `LegacyMain`.
-2. `EnsureDataDir`, `LoadConfigFile` (`%LOCALAPPDATA%\PBStealth\config.json`, hidden).
-3. `LicenseForm`: user enters license key → `LicenseClient.Activate(server, key)` (HTTPS POST `/api/v1/activate`). Key is **not** persisted. `LicenseClient.MinVersion` blocks if server requires newer client. Heartbeat revalidation every 5 min; failure locks features.
-4. Browser picker (`BrowserLocator.FindAll()`), path saved as `browserPath`.
-5. Launch browser (or attach):
-   `--remote-debugging-port=<port> --remote-allow-origins=* --user-data-dir=<temp profile>
-   --no-first-run --no-default-browser-check --disable-blink-features=AutomationControlled
-   --new-window about:blank`
-   with mobile UA when `--mobile`/`mobileBypass`; auto port 9222, then 9223… +99.
-6. Attach CDP (`/json/list`, pick page target), enable guard fetch interception.
-7. If mobile bypass active: `Page.addScriptToEvaluateOnNewDocument(MobileSpoofJs)` +
-   `Emulation.setTouchEmulationEnabled(true, maxTouchPoints=5)`.
-8. `Page.navigate(gameUrl)`. Guard fetch patch rewrites the guard script in memory
-   (host flag forced → `window.__pb` debug world exposed).
-9. `Overlay` window created (click-through layered, excluded from screen capture).
-10. `Task.Run(ProbeLoop)` starts; `Application.Run(_overlay)` pumps WinForms.
+1. `Program.Main`: 1 ms timer resolution; `AntiTamper.Start()` (release
+   builds only) -> `LEGACY_DEFAULT` routes to `LegacyMain` unless `--stealth`.
+2. Single-instance mutex; cleanup legacy `*.exe.old`; load config.
+3. `UpdateService.StartupForceCheck()` runs before the license window: if a
+   newer valid ECDSA-signed update exists, download it from the license worker,
+   verify SHA-256, and self-replace through a temporary `.cmd` without leaving
+   an `.exe.old` file. A failed mandatory apply aborts startup; an unreachable
+   manifest fails open.
+4. `LicenseForm`: key + browser picker -> `LicenseClient.Activate` POST
+   `/api/v1/activate`. The response token is Ed25519-signed and verified by the
+   embedded native Rust core (`pbstealth_license_core.dll`, extracted under
+   `%LOCALAPPDATA%\PBStealth\native`); token binds key, HWID, plan, expiry and
+   max 72 h lifetime. Key is never persisted. `LicenseClient.MinVersion`
+   rollout gate fails open when the worker is unreachable.
+5. `GuardPolicy.Initialize` loads cached signed policy and refreshes
+   `/api/v1/guard-policy`; start 5-minute auto-refresh and block if `min_app`
+   is newer than `Program.Version`.
+6. Launch browser (or `--attach`): isolated temp profile
+   (`%TEMP%\pbstealth-profile`), free loopback CDP port starting at 9222
+   (100-port scan), `--remote-allow-origins=*`,
+   `--disable-blink-features=AutomationControlled`, plus new-window `about:blank`.
+7. Attach CDP via `/json/list`, pick the `about:blank`/page target, close old
+   tabs when launched by us, bring page to front.
+8. `GuardPatcher.EnableAsync` arms `Fetch` Response interception for
+   `*pb-guard-*.js*`; the gate fails closed if the guard never loads within
+   60 seconds.
+9. If mobile bypass is active: `Page.addScriptToEvaluateOnNewDocument` with
+   `MobileSpoofJs` + `Emulation.setTouchEmulationEnabled(true, maxTouchPoints=5)`.
+   The toggle on the live target arms/removes the script and reloads the page.
+10. `Page.navigate(gameUrl)`. Each guard response is verified against the
+    active pin; mismatch triggers one immediate policy refresh and blocks play
+    if it still mismatches. Matching script responses are rewritten in memory.
+11. `Overlay` window created (click-through layered, excluded from capture);
+    `ProbeLoop` and `AssistLoop` start; tray and plugins initialize;
+    `UpdateService.Start` runs the 6-hour background check. License heartbeat
+    runs about once per minute; guard policy re-checks on match start and every
+    5 minutes.
 
 ---
 
@@ -145,15 +172,22 @@ Typical rewrite (this game):
 - force the host/DEBUG flag constant to `true` so the game populates
   `window.__pb`;
 - extend the guard's own global-name allowlist with `__pb.*`;
-- strip `debugger;` probes.
+- strip `debugger;` probes;
+- disable the top-level foreign-code watcher call (`Xt(window)`), leaving the
+  watcher function body untouched.
 
 Rules that keep the patch safe against the game's attestation:
 
+- verify each served bundle against the active pin before rewriting: built-in
+  fallback `pb-guard-D-Jsxe01.js` / `8123d743...`, optionally overridden by a
+  signed server policy (`/api/v1/guard-policy`, ECDSA P-256, sequence/replay and
+  expiry checked, cached locally); a mismatch refreshes the policy once, then
+  refuses play;
 - never touch function bodies that are in the guard's `pb.attest` manifest;
 - never touch the cheat self-report path;
-- pin the expected guard file name + SHA-256 (`GuardGate`) and refuse to run /
-  close the browser when the served guard changes — the game update forces a
-  re-audit instead of silently running a stale patch;
+- close the browser / stop features on mismatch, and fail closed if the guard
+  bundle never arrives within 60 s; monitor the loaded guard during play and
+  stop if the active policy moves to a newer guard;
 - re-audit the bundle after any game/guard update (`docs/GUARD_AUDIT_PLAN.md`).
 
 Defensive invariants for injected feature code:
@@ -255,7 +289,8 @@ challenge loops). Toggle is live: add/remove script on the target and `Page.relo
 
 - `Overlay.cs`: borderless topmost WinForms window with
   `WS_EX_LAYERED | WS_EX_TRANSPARENT | WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE`,
-  rendered with GDI+ to a bitmap and pushed with `UpdateLayeredWindow`.
+  rendered with GDI+ to a bitmap and pushed with `UpdateLayeredWindow`
+  (10 ms render timer; `ProbeLoop` polls at 120 Hz / 8 ms pacing).
   `WDA_EXCLUDEFROMCAPTURE` so it is omitted from screen capture.
   Global hotkeys via `RegisterHotKey` (Insert/F8 settings, F7 overlay, F9 aim,
   F10 panic, End quit). Coordinates are physical screen pixels.
@@ -274,22 +309,39 @@ challenge loops). Toggle is live: add/remove script on the target and `Page.relo
 ## 8. Config, license, build/release
 
 - Config: `%LOCALAPPDATA%\PBStealth\config.json`; log `PBStealth.log`;
-  both folder+file hidden. Per-machine, never bundled into the exe.
-- License: `LicenseClient` HTTPS activate + 5-minute heartbeat; `MinVersion`
-  rollout gate; failure locks features (not the whole app); `--strict-license`
-  / `--allow-trial` flags bootstrap-only.
+  signed guard policy cache `guard-policy.json`; all hidden. Per-machine,
+  never bundled into the exe.
+- License: `LicenseClient` HTTPS activate + token Ed25519 verify through the
+  embedded native Rust core (`native/license_core` ->
+  `pbstealth_license_core.dll`, resource `PBStealth.Native.license_core.dll`).
+  `/api/v1/heartbeat` runs about every 60 seconds; failure locks features (not
+  the whole app). `MinVersion` rollout gate fails open; `--strict-license` /
+  `--allow-trial` flags are bootstrap-only.
+- Auto-update: `UpdateService` checks `/api/v1/pc-update/manifest` (ECDSA
+  P-256 signed via the same key as guard policy), downloads through the license
+  worker, verifies SHA-256, and self-replaces in place via a temp `.cmd`.
+  Startup check is mandatory when an update is available; background check every
+  6 h; manual check from activation/tray/settings.
+- Guard policy: startup + 5-minute refresh of `/api/v1/guard-policy`; rejected
+  on bad signature, expiry, or stale/conflicting `seq`; network failure falls
+  back to cache/built-in pin. `min_app` blocks older apps.
+- Anti-tamper: release-only watchdog (debugger APIs, debugger env vars, known
+  RE tool process names, 7 s poll); detection logs and exits. Not a security
+  boundary.
 - Build:
-  - dev: `PBStealth\build-old.ps1` → `dotnet build -c Release -p:DefineConstants=LEGACY_DEFAULT`
-  - customer: `scripts\release.ps1` → build-old → Obfuscar (`protect.ps1`,
-    `RenameFields`, `HideStrings`, `KeepPublicApi`) → sanity check DLL differs →
-    self-contained RID build → obfuscate → single-file compressed publish
-    (`PublishSingleFile`, `EnableCompressionInSingleFile`,
-    `IncludeNativeLibrariesForSelfExtract`, `DebugType=none`) →
-    `bin\Release-single\PBStealth.exe` → copy to
+  - dev: `PBStealth\build-old.ps1` -> `dotnet build -c Release -p:DefineConstants=LEGACY_DEFAULT`
+  - customer: `scripts\release.ps1` -> ensure native license core -> build-old
+    -> sanity check dev DLL has `GuardGate` -> Obfuscar (`protect.ps1`,
+    `RenameFields`, `HideStrings`, `KeepPublicApi`) -> sanity check protected
+    DLL differs -> self-contained RID build -> `protect-single.ps1` -> single-file
+    compressed publish (`PublishSingleFile`, `EnableCompressionInSingleFile`,
+    `IncludeNativeLibrariesForSelfExtract`, `DebugType=none`) ->
+    `bin\Release-single\PBStealth.exe` -> copy to
     `dist\YORUR5R5 Pc v<version>.exe`.
   - Bump `Program.Version` + `PBStealth.csproj <Version>` together; update
     README/REPORT SHA-256.
-  - Obfuscation is not native packing; real gating is server license + guard pin.
+  - Obfuscation is not native packing; real gating is server license + signed
+    update/guard policy + guard hash pin.
 - Never commit `dist/`, keystores, `license.dat`, `dump/`.
 
 ---
@@ -325,8 +377,9 @@ Work in this order and write down each finding in the new repo's docs.
    - Mobile bypass: audit the game's device/input detection and telemetry first;
      spoof at document-start with instance-level overrides only.
 5. **Harden for customers**
-   - License activate + heartbeat server;
-   - Guard bundle hash pin;
+   - License activate + Ed25519 token + heartbeat server;
+   - Guard bundle hash pin + signed hot-pin policy + fail-closed gate;
+   - Signed updater with manifest signature + SHA-256 + in-place self-replace;
    - No new window globals/DOM ids/storage keys/prototype patches in injected JS;
    - Release pipeline with obfuscation + single-file; unsigned exe caveat.
 6. **Test matrix**

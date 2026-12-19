@@ -36,13 +36,17 @@ const opts = {
   splitStringsChunkLength: 4,
   target: "browser",
 };
-const wvSrc = readFileSync(join(root, "js_src", "pc_engine.js"), "utf8") + "\n" +
-              readFileSync(join(root, "js_src", "webview_bridge.js"), "utf8") + "\n" +
+const wvSrc = readFileSync(join(root, "js_src", "webview_bridge.js"), "utf8") + "\n" +
               readFileSync(join(root, "js_src", "page.js"), "utf8");
 const wvOut = JavaScriptObfuscator.obfuscate(wvSrc, opts).getObfuscatedCode();
 
 const keyPath = process.env.PB_ASSET_KEY_FILE || join(process.env.LOCALAPPDATA || "", "PBStealth", "license-ed25519-private.pem");
-if (!existsSync(keyPath)) throw new Error("license private key not found: " + keyPath);
+if (!existsSync(keyPath)) {
+  // CI/macOS runners have no private key: keep the committed webview.bin asset.
+  if (!existsSync(join(ASSETS, "webview.bin"))) throw new Error("license private key not found and no committed webview.bin: " + keyPath);
+  console.log("webview.bin: private key not found - reusing committed asset");
+  process.exit(0);
+}
 const pem = readFileSync(keyPath, "utf8");
 const derB64 = pem.replace(/-----BEGIN [^-]+-----/g, "").replace(/-----END [^-]+-----/g, "").replace(/\s+/g, "");
 const key = crypto.createHash("sha256").update("pbstealth-asset-v4.5|" + derB64).digest();

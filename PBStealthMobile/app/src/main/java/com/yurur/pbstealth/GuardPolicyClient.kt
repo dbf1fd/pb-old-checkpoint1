@@ -22,8 +22,8 @@ object GuardPolicyClient {
     private val NAME_RE = Regex("^pb-guard-[A-Za-z0-9_-]+\\.js$")
     private val SHA_RE = Regex("^[0-9a-f]{64}$")
 
-    const val DEFAULT_FILE = "pb-guard-D-Jsxe01.js"
-    const val DEFAULT_SHA = "8123d743ed5a9f0dbadddb68976ef019f51c03e6829e4d086bd329e7e14a0db6"
+    const val DEFAULT_FILE = "pb-guard-Be9ADF2s.js"
+    const val DEFAULT_SHA = "517f5660aaf60610ea4e2b695353510bfa89be08e7b75839f0b32d1ad3181319"
 
     @Volatile var activeFile: String = DEFAULT_FILE; private set
     @Volatile var activeSha: String = DEFAULT_SHA; private set

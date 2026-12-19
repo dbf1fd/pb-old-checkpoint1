@@ -16,9 +16,8 @@ const header = `// ==UserScript==
 // @grant        none
 // ==/UserScript==
 `;
-const engine = readFileSync(join(root, "js_src", "pc_engine.js"), "utf8");
 const page = readFileSync(join(root, "js_src", "page.js"), "utf8");
 const ui = readFileSync(join(root, "js_src", "ios_ui.js"), "utf8");
 mkdirSync(join(root, "dist"), { recursive: true });
-writeFileSync(join(root, "dist", "pb-ios.user.js"), header + engine + "\n" + page + "\n" + ui);
-console.log(`dist/pb-ios.user.js: ${(header.length + engine.length + page.length + ui.length)} bytes`);
+writeFileSync(join(root, "dist", "pb-ios.user.js"), header + page + "\n" + ui);
+console.log(`dist/pb-ios.user.js: ${(header.length + page.length + ui.length)} bytes`);

@@ -30,8 +30,6 @@ const ctx = {
     innerWidth: 800, innerHeight: 600, devicePixelRatio: 2, location: { search: "?page=match" },
     postMessage() {}, addEventListener: (t, f) => ((listeners[t] ||= []).push(f)),
     localStorage: { getItem: (k) => store[k] ?? null, setItem: (k, v) => (store[k] = v) },
-    requestAnimationFrame: (f) => (rafs.push(f), 0),
-    setTimeout: () => 0, setInterval: () => 0, clearTimeout() {}, clearInterval() {},
   },
   document: {
     body: el("body"), head: el("head"), createElement: el, addEventListener() {}, readyState: "complete",

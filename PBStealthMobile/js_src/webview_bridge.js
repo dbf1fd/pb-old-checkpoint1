@@ -19,7 +19,6 @@
     else if (e.data.type === "ready") sendUp({ type: "ready" });
     else if (e.data.type === "guard") sendUp({ type: "guard", msg: String(e.data.data) });
     else if (e.data.type === "guardok") sendUp({ type: "guardok", msg: String(e.data.data) });
-    else if (e.data.type === "runtime") sendUp({ type: "runtime", data: String(e.data.data) });
   });
 
   try {
