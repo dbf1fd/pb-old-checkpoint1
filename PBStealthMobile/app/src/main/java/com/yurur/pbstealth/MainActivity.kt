@@ -43,6 +43,65 @@ class MainActivity : Activity() {
     private var guardBlocked = false
     @Volatile private var guardRefreshing = false
     private var guardBadge: TextView? = null
+    private var statusBridge = false
+    private var statusPage = false
+    private var statusMatch = false
+    private var statusZm = false
+    private var statusJb = false
+    private var statusGun = false
+    private var statusFps = 0
+    private var statusAim = false
+    private var statusRcs = false
+    private var statusRcsLevel = 0
+    private var statusGunName = ""
+    private var statusGunInfo = ""
+    private var statusGuardName = ""
+    private var statusGuardState = "กำลังตรวจ guard..."
+    private var statusLastDiag = ""
+    @Volatile private var statusLastStatAt = 0L
+    private val statusWatch = object : Runnable {
+        override fun run() {
+            val now = System.currentTimeMillis()
+            if (statusLastStatAt > 0L && now - statusLastStatAt > 3500L) {
+                statusPage = false; statusZm = false; statusJb = false; statusGun = false; statusFps = 0
+            }
+            refreshStatus()
+            ui.postDelayed(this, 1000L)
+        }
+    }
+    private fun refreshStatus() {
+        val g = when {
+            guardBlocked -> "ถูกบล็อก / ต้องอัปเดต"
+            statusGuardName.isNotEmpty() -> "ปกติ (" + statusGuardName.removePrefix("pb-guard-").removeSuffix(".js") + ")"
+            else -> statusGuardState
+        }
+        val pageTxt = when {
+            statusPage && statusMatch -> "ทำงาน (อยู่ใน match)"
+            statusPage -> "ทำงาน (หน้า lobby/ห้อง)"
+            statusLastStatAt > 0L -> "ไม่ตอบสนอง / หลุด"
+            else -> "กำลังรอ..."
+        }
+        val b = StringBuilder()
+        b.append("สถานะระบบ (แตะเพื่อดูรายละเอียด)\n")
+        b.append("────────────────\n")
+        b.append("Guard: ").append(g).append("\n")
+        b.append("เชื่อมต่อแอป: ").append(if (statusBridge) "ปกติ" else "ยังไม่ต่อ").append("\n")
+        b.append("สคริปต์เว็บ: ").append(pageTxt).append("\n")
+        b.append("จับตัวละคร: ").append(if (statusZm) "ได้" else "ยังไม่ได้")
+            .append("  กล้อง: ").append(if (statusJb) "ได้" else "ยังไม่ได้")
+            .append("  ปืน: ").append(if (statusGun) "ได้" else "ยังไม่ได้").append("\n")
+        b.append("ESP: ").append(if (statusFps > 0) "ส่งข้อมูล " + statusFps + " เฟรม/วิ" else "หยุด / ไม่มีข้อมูล").append("\n")
+        b.append("Aim: ").append(if (statusAim) "เปิด" else "ปิด")
+            .append("   RCS: ").append(if (statusRcs) "เปิด " + statusRcsLevel + "%" else "ปิด").append("\n")
+        if (statusGunName.isNotEmpty()) {
+            b.append("ปืน: ").append(statusGunName).append("\n")
+            if (statusGunInfo.isNotEmpty()) b.append(statusGunInfo).append("\n")
+        }
+        if (statusRcs && statusGunName.isEmpty()) b.append("RCS: ยังอ่านค่าปืนไม่ได้ (เข้า match ก่อน)\n")
+        if (statusLastDiag.isNotEmpty()) b.append("ล่าสุด: ").append(statusLastDiag.take(90))
+        val txt = b.toString().trimEnd()
+        ui.post { guardBadge?.text = txt }
+    }
     private var geckoRuntime: GeckoRuntime? = null
     private var session: GeckoSession? = null
     private var geckoView: GeckoView? = null
@@ -84,6 +143,7 @@ class MainActivity : Activity() {
         UpdateManager.autoCheck(this)
         ui.postDelayed(securityWatch, 8000L)
         ui.postDelayed(policyWatch, 5 * 60 * 1000L)
+        ui.postDelayed(statusWatch, 1000L)
     }
 
     private fun blockGame() {
@@ -272,10 +332,9 @@ class MainActivity : Activity() {
     private fun preflightAndLoad(sess: GeckoSession) {
         if (guardBlocked || preflightBusy) return
         preflightBusy = true
-        ui.post {
-            guardBadge?.text = "Guard: checking..."
-            overlay?.update("GeckoView: checking guard...")
-        }
+        statusGuardState = "กำลังตรวจ guard..."
+        refreshStatus()
+        ui.post { overlay?.update("GeckoView: checking guard...") }
         Thread {
             var liveGuard: String? = null
             try {
@@ -310,6 +369,9 @@ class MainActivity : Activity() {
                     return@post
                 }
                 if (lg != null) RuntimeDiagnostics.put("guard_live_preflight", lg)
+                statusGuardName = GuardPolicyClient.activeFile
+                statusGuardState = "ปกติ"
+                refreshStatus()
                 recordHostRuntime()
                 overlay?.update("GeckoView: loading...")
                 try { sess.loadUri("https://shootingpoint.xyz/") } catch (_: Throwable) {}
@@ -359,12 +421,14 @@ class MainActivity : Activity() {
         root.addView(overlay, FrameLayout.LayoutParams(-1, -1))
         guardBadge = TextView(this).apply {
             setOnClickListener { showDiagnostics() }
-            text = "Guard: checking..."
+            text = "สถานะระบบ\nกำลังเริ่ม..."
             textSize = 11f
-            setTextColor(Color.rgb(170, 210, 230))
-            setPadding(16, 7, 16, 7)
+            setTextColor(Color.rgb(210, 230, 245))
+            setPadding(16, 10, 16, 12)
+            setLineSpacing(2f, 1.05f)
+            maxWidth = (280 * resources.displayMetrics.density).toInt()
             background = android.graphics.drawable.GradientDrawable().apply {
-                setColor(Color.argb(170, 10, 14, 20)); cornerRadius = 8f
+                setColor(Color.argb(185, 10, 14, 20)); cornerRadius = 8f
             }
         }
         val gbLp = FrameLayout.LayoutParams(FrameLayout.LayoutParams.WRAP_CONTENT, FrameLayout.LayoutParams.WRAP_CONTENT)
@@ -373,6 +437,7 @@ class MainActivity : Activity() {
         gbLp.topMargin = (8 * gbD).toInt(); gbLp.leftMargin = (10 * gbD).toInt()
         root.addView(guardBadge, gbLp)
         guardBadge?.visibility = if (getSharedPreferences("pbs", MODE_PRIVATE).getBoolean("showGuard", true)) View.VISIBLE else View.GONE
+        refreshStatus()
         buildPanel(root)
         setContentView(root)
 
@@ -783,7 +848,8 @@ class MainActivity : Activity() {
     private fun onGuardPolicyChanged() {
         try {
             guardBlocked = false
-            guardBadge?.text = "Guard: updating..."
+            statusGuardState = "กำลังอัปเดต..."
+            refreshStatus()
             overlay?.update("")
             sendCfg()
             msgPort = null
@@ -870,9 +936,13 @@ class MainActivity : Activity() {
         override fun onConnect(port: WebExtension.Port) {
             port.setDelegate(object : WebExtension.PortDelegate {
                 override fun onPortMessage(message: Any, p: WebExtension.Port) { handlePortMessage(message) }
-                override fun onDisconnect(p: WebExtension.Port) { if (msgPort === p) msgPort = null }
+                override fun onDisconnect(p: WebExtension.Port) {
+                    if (msgPort === p) { msgPort = null; statusBridge = false; refreshStatus() }
+                }
             })
             msgPort = port
+            statusBridge = true
+            refreshStatus()
             Log.i("PBS_EXT", "native port connected")
             sendCfg()
         }
@@ -882,7 +952,31 @@ class MainActivity : Activity() {
         val o = toJson(message) ?: return
         when (o.optString("type")) {
             "frame" -> if (!guardBlocked) overlay?.update(o.optString("data"))
-            "diag" -> { Log.i("PBS_WV", "page: " + o.optString("msg")); RuntimeDiagnostics.put("last_diag", o.optString("msg")) }
+            "diag" -> {
+                val msg = o.optString("msg")
+                Log.i("PBS_WV", "page: " + msg)
+                RuntimeDiagnostics.put("last_diag", msg)
+                statusLastDiag = msg
+                refreshStatus()
+            }
+            "stat" -> {
+                val d = o.optJSONObject("data") ?: try { JSONObject(o.optString("data")) } catch (_: Throwable) { null }
+                if (d != null) {
+                    statusLastStatAt = System.currentTimeMillis()
+                    statusPage = true
+                    statusMatch = d.optBoolean("match", false)
+                    statusZm = d.optBoolean("zm", false)
+                    statusJb = d.optBoolean("jb", false)
+                    statusGun = d.optBoolean("gun", false)
+                    statusFps = d.optInt("fps", 0)
+                    statusAim = d.optBoolean("aim", false)
+                    statusRcs = d.optBoolean("rcs", false)
+                    statusRcsLevel = d.optInt("rcsLevel", 0)
+                    statusGunName = d.optString("gunName", "")
+                    statusGunInfo = d.optString("gunInfo", "")
+                    refreshStatus()
+                }
+            }
             "runtime" -> { RuntimeDiagnostics.putJson("page_runtime", o.optString("data")); RuntimeDiagnostics.saveThrottled(this) }
             "ready", "getcfg" -> sendCfg()
             "guard" -> blockGuardUpdate(o.optString("msg"))
@@ -898,16 +992,18 @@ class MainActivity : Activity() {
 
     private fun updateGuardStatus(name: String) {
         if (guardBlocked) return
-        val short = name.removePrefix("pb-guard-").removeSuffix(".js")
         ui.post {
-            guardBadge?.text = "Guard OK: $short"
-            guardBadge?.setTextColor(Color.rgb(120, 240, 150))
+            statusGuardName = name
+            statusGuardState = "ปกติ"
+            refreshStatus()
             refreshGuardBadge()
         }
     }
 
     private fun blockGuardUpdate(actual: String) {
         if (guardBlocked || guardRefreshing) return
+        statusGuardState = "พบ guard ใหม่ กำลังตรวจ..."
+        refreshStatus()
         val candidate = actual.substringBefore(" ")
         if (candidate.startsWith("pb-guard-") && candidate.endsWith(".js")) {
             /* PC-like hot-pin: on mismatch refresh the signed guard policy once;
@@ -920,7 +1016,8 @@ class MainActivity : Activity() {
                     guardRefreshing = false
                     if (ok && GuardPolicyClient.isApproved(candidate)) {
                         guardBlocked = false
-                        guardBadge?.text = "Guard: updating..."
+                        statusGuardState = "กำลังอัปเดต guard..."
+                        refreshStatus()
                         overlay?.update("")
                         sendCfg()
                         msgPort = null
@@ -938,6 +1035,8 @@ class MainActivity : Activity() {
     private fun blockGuardHard(actual: String) {
         if (guardBlocked) return
         guardBlocked = true
+        statusGuardState = "ถูกบล็อก (guard เปลี่ยน)"
+        refreshStatus()
         Log.i("PBS_GUARD", "guard changed: " + actual)
         ui.post {
             try { session?.stop() } catch (_: Throwable) {}
@@ -1058,6 +1157,7 @@ class MainActivity : Activity() {
     override fun onDestroy() {
         ui.removeCallbacks(securityWatch)
         ui.removeCallbacks(policyWatch)
+        ui.removeCallbacks(statusWatch)
         sessionKey = ""
         msgPort = null
         try { session?.close() } catch (_: Throwable) {}

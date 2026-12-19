@@ -118,6 +118,28 @@
     }, 30000);
   }
 
+  // Shared status fields (accessed by the status timer on lobby and match pages)
+  let zmInst = null, jbInst = null, zmHooked = false, jbHooked = false;
+  let wrapInst = null, wrapHooked = false, wsInst = null;
+  let wsLastTime = -1, wsLastSeen = 0, lastRcsWeapon = null;
+  let statusGunId = null, statusGunName = "", statusGunInfo = "";
+  let pageFrames = 0, pageFps = 0;
+  function sendStatus() {
+    try {
+      const d = {
+        match: String(window.location.search || "").includes("page=match"),
+        zm: !!zmInst, jb: !!jbInst, gun: !!wsInst,
+        fps: pageFps, frames: pageFrames,
+        aim: !!CFG.aimOn, rcs: !!CFG.noRecoilOn, rcsLevel: CFG.noRecoilLevel,
+        guardBlocked: !!guardBlocked, cfg: cfgSeen,
+        gunId: statusGunId, gunName: statusGunName, gunInfo: statusGunInfo
+      };
+      sendRaw({ type: "stat", data: d });
+    } catch (_) {}
+    pageFps = pageFrames; pageFrames = 0;
+  }
+  _rawSetInterval(sendStatus, 1000);
+
   // 1. crisp/low res before the game reads localStorage (perf + stable canvas buffer)
   try {
     const ls = window.localStorage; if (ls) {
@@ -150,9 +172,6 @@
   //    spread / reload / swap scaling, no persistent instance-method shadows.
   //    RCS below only READS the current weapon definition + recoil values and
   //    feeds opposite look input (same input path as normal mouse/touch).
-  let zmInst = null, jbInst = null, zmHooked = false, jbHooked = false;
-  let wrapInst = null, wrapHooked = false, wsInst = null;
-  let wsLastTime = -1, wsLastSeen = 0, lastRcsWeapon = null;
   let prevRecPitch = null, prevRecYaw = null, prevRcsWeaponId = null;
   const clampPct = (v) => { const n = Number(v); return isFinite(n) ? Math.max(0, Math.min(100, n)) : 0; };
 
@@ -248,6 +267,10 @@
         if (pr && pr.def.id !== lastRcsWeapon) {
           lastRcsWeapon = pr.def.id;
           const rc = pr.rc;
+          statusGunId = pr.def.id;
+          statusGunName = String(pr.def.name || pr.def.id);
+          statusGunInfo = "แรงดีด " + (rc.vertAngle ?? "?") + "° / สูงสุด " + (rc.vertMax ?? "?") +
+            "° / ด้านข้าง " + (rc.horzAngle ?? "?") + "° / sync " + (rc.camSyncRate ?? "?");
           sendDiag("rcs gun=" + (pr.def.name || pr.def.id) + " id=" + pr.def.id +
             " vertAngle=" + rc.vertAngle + " vertMax=" + rc.vertMax + " vertCount=" + rc.vertCount +
             " horzAngle=" + rc.horzAngle + " horzMax=" + rc.horzMax + " camSync=" + rc.camSyncRate +
@@ -563,6 +586,7 @@
       } else if (aimOn && !jbInst.input) { sendDiag("no jbInst.input"); }
       if (sendDue) {
         lastSend = now;
+        pageFrames++;
         const vpParts = new Array(16);
         for (let i = 0; i < 16; i++) vpParts[i] = vp[i].toFixed(5);
         const line = `0|${vpParts.join(",")}|${pos.x.toFixed(3)},${pos.y.toFixed(3)},${pos.z.toFixed(3)},${cap},${locked},0,0,0,0,0,|${pParts.join("")}`;
