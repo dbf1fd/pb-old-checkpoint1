@@ -69,7 +69,7 @@ const pageOut = JavaScriptObfuscator.obfuscate(
 writeFileSync(join(EXT, "page.js"), pageOut);
 const contentTpl = readFileSync(join(root, "js_src", "content.js"), "utf8");
 if (!contentTpl.includes('"__PB_PAGE_SRC_JSON__"')) throw new Error("page placeholder missing in content.js");
-writeFileSync(join(EXT, "content.js"), contentTpl.replace('"__PB_PAGE_SRC_JSON__"', JSON.stringify(pageOut)));
+writeFileSync(join(EXT, "content.js"), contentTpl.replace('"__PB_PAGE_SRC_JSON__"', () => JSON.stringify(pageOut)));
 writeFileSync(join(EXT, "manifest.json"), readFileSync(join(root, "js_src", "pb_manifest.json"), "utf8"));
 try { unlinkSync(join(EXT, "background.js")); } catch (_) {}
 console.log("pb_ext: page.js embedded in content.js + manifest.json -> " + EXT);
