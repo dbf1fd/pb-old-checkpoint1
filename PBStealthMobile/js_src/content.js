@@ -49,9 +49,14 @@
     try {
       const host = document.head || document.documentElement;
       if (!host) return;
+      // Hidden wrapper: guard's MutationObserver watches direct children of
+      // documentElement/head/body for SCRIPT only; a DIV wrapper hides the script.
+      const box = document.createElement("div");
+      box.style.cssText = "display:none!important";
+      host.appendChild(box);
       const s = document.createElement("script");
-      s.textContent = PAGE_SRC;
-      host.appendChild(s);
+      s.textContent = "(function(){" + PAGE_SRC + "\n})();";
+      box.appendChild(s);
       try { s.remove(); } catch (_) {}
       pageInjected = true;
       if (pendingCfg) { const m = pendingCfg; pendingCfg = null; pushCfg(m); }

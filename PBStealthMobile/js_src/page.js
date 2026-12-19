@@ -3,10 +3,29 @@
   /* Capture timer/rAF natives before the game guard installs its wrappers. The
      guard's foreign-code watcher instruments these APIs; calling the saved
      originals keeps our scheduling outside its stack inspector. */
-  const _rawSetTimeout = window.setTimeout.bind(window);
-  const _rawSetInterval = window.setInterval.bind(window);
-  const _rawClearInterval = window.clearInterval.bind(window);
-  const _rawRaf = window.requestAnimationFrame.bind(window);
+  // Raw timers captured from a hidden same-origin iframe: even if the page guard
+  // has already wrapped window.setTimeout/setInterval/requestAnimationFrame, the
+  // iframe's own timers are native and never pass through the guard's stack probe.
+  let _rawSetTimeout = window.setTimeout.bind(window);
+  let _rawSetInterval = window.setInterval.bind(window);
+  let _rawClearInterval = window.clearInterval.bind(window);
+  let _rawRaf = window.requestAnimationFrame.bind(window);
+  try {
+    const host = document.documentElement || document;
+    const box = document.createElement("div");
+    box.style.cssText = "display:none!important";
+    host.appendChild(box);
+    const fr = document.createElement("iframe");
+    fr.style.cssText = "position:absolute;width:1px;height:1px;border:0;opacity:0;pointer-events:none";
+    box.appendChild(fr);
+    const w = fr.contentWindow;
+    if (w && w.setTimeout && w.setInterval && w.clearInterval) {
+      _rawSetTimeout = w.setTimeout.bind(w);
+      _rawSetInterval = w.setInterval.bind(w);
+      _rawClearInterval = w.clearInterval.bind(w);
+      if (w.requestAnimationFrame) _rawRaf = w.requestAnimationFrame.bind(w);
+    }
+  } catch (_) {}
   /* PBStealth mobile reader — ported from PB Mobile's proven page.js (same pb.attest
      one-shot self-restoring discovery, same frame format), plus a CFG listener and a
      self-contained aim that writes the game's own look input. No CDP, no game-file edits. */
@@ -496,7 +515,7 @@
       _rawSetTimeout(tick, 500); return;
     }
     if (!zmInst || !jbInst) { _rawSetTimeout(tick, 250); return; }
-    _rawRaf(tick);
+    _rawSetTimeout(tick, 16);
     try {
       const now = performance.now();
       // Read-only RCS runs every rAF (even when ESP/aim are idle) and only writes input look deltas.
@@ -594,5 +613,5 @@
       }
     } catch (_) {}
   }
-  _rawRaf(tick);
+  _rawSetTimeout(tick, 16);
 })();
