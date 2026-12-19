@@ -15,14 +15,14 @@ val hasKeystore = ksProps.getProperty("storeFile") != null
 
 android {
     namespace = "com.yurur.pbstealth"
-    compileSdk = 35
+    compileSdk = 37
 
     defaultConfig {
         applicationId = "com.yurur.pbstealth"
-        minSdk = 24
+        minSdk = 26
         targetSdk = 35
-        versionCode = 140
-        versionName = "1.4.0"
+        versionCode = 141
+        versionName = "1.5.0"
         val wvAsset = file("src/main/assets/webview.bin")
         val wvHash = if (wvAsset.exists()) MessageDigest.getInstance("SHA-256")
             .digest(wvAsset.readBytes())
@@ -32,6 +32,8 @@ android {
     }
 
     buildFeatures { buildConfig = true }
+
+    packaging { jniLibs { useLegacyPackaging = true } }
 
     signingConfigs {
         if (hasKeystore) create("release") {
@@ -61,7 +63,7 @@ android {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17
     }
-    kotlinOptions { jvmTarget = "17" }
+    kotlin { compilerOptions { jvmTarget.set(org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_17) } }
 }
 
 // GeckoView drags androidx.media3 1.11 which needs compileSdk 36; we're pinned to 35/AGP8.7.3.
@@ -78,9 +80,8 @@ configurations.all {
     }
 }
 
-// WebView (Android System WebView / Chromium) variant: no embedded engine AAR - the
-// system WebView is used, plus androidx.webkit for document-start JS + message listener.
+// GeckoView 162.0 - same Firefox engine the official ShootingPoint mobile client ships.
 dependencies {
     implementation(libs.androidx.core.ktx)
-    implementation("androidx.webkit:webkit:1.12.1")
+    implementation("org.mozilla.geckoview:geckoview:162.0.20261214154921")
 }

@@ -3,7 +3,7 @@
 // (same derivation as worker /api/v1/activate asset_key_b64), delivered only
 // after activation and wrapped by AndroidKeyStore on-device.
 // Run: node scripts/obfuscate.mjs   (run before APK release build)
-import { readFileSync, writeFileSync, mkdirSync, existsSync } from "node:fs";
+import { readFileSync, writeFileSync, mkdirSync, existsSync, unlinkSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { dirname, join } from "node:path";
 import crypto from "node:crypto";
@@ -41,12 +41,7 @@ const wvSrc = readFileSync(join(root, "js_src", "webview_bridge.js"), "utf8") + 
 const wvOut = JavaScriptObfuscator.obfuscate(wvSrc, opts).getObfuscatedCode();
 
 const keyPath = process.env.PB_ASSET_KEY_FILE || join(process.env.LOCALAPPDATA || "", "PBStealth", "license-ed25519-private.pem");
-if (!existsSync(keyPath)) {
-  // CI/macOS runners have no private key: keep the committed webview.bin asset.
-  if (!existsSync(join(ASSETS, "webview.bin"))) throw new Error("license private key not found and no committed webview.bin: " + keyPath);
-  console.log("webview.bin: private key not found - reusing committed asset");
-  process.exit(0);
-}
+if (!existsSync(keyPath)) throw new Error("license private key not found: " + keyPath);
 const pem = readFileSync(keyPath, "utf8");
 const derB64 = pem.replace(/-----BEGIN [^-]+-----/g, "").replace(/-----END [^-]+-----/g, "").replace(/\s+/g, "");
 const key = crypto.createHash("sha256").update("pbstealth-asset-v4.5|" + derB64).digest();
@@ -58,3 +53,14 @@ cipher.setAAD(header);
 const enc = Buffer.concat([header, cipher.update(wvOut, "utf8"), cipher.final(), cipher.getAuthTag()]);
 writeFileSync(join(ASSETS, "webview.bin"), enc);
 console.log(`webview.bin: ${wvSrc.length} -> ${wvOut.length} (js) -> ${enc.length} (PBWV4 gcm)`);
+
+// ---- GeckoView WebExtension (assets/pb_ext) ----
+const EXT = join(ASSETS, "pb_ext");
+mkdirSync(EXT, { recursive: true });
+writeFileSync(join(EXT, "page.js"), JavaScriptObfuscator.obfuscate(
+  readFileSync(join(root, "js_src", "page.js"), "utf8"), opts).getObfuscatedCode());
+writeFileSync(join(EXT, "content.js"), JavaScriptObfuscator.obfuscate(
+  readFileSync(join(root, "js_src", "content.js"), "utf8"), opts).getObfuscatedCode());
+writeFileSync(join(EXT, "manifest.json"), readFileSync(join(root, "js_src", "pb_manifest.json"), "utf8"));
+try { unlinkSync(join(EXT, "background.js")); } catch (_) {}
+console.log("pb_ext: page.js/content.js/manifest.json -> " + EXT);

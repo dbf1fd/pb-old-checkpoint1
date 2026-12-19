@@ -53,6 +53,20 @@ object ProfileRuntime {
         }
     }
 
+    /* GeckoView profile wipe before a runtime exists (key-screen clear). When the
+       runtime is alive, MainActivity uses StorageController.clearData instead. */
+    fun wipeGecko(context: Context) {
+        try {
+            val dirs = listOf(
+                java.io.File(context.filesDir, "mozilla"),
+                java.io.File(context.filesDir, "gecko"),
+                java.io.File(context.cacheDir, "mozilla"),
+                java.io.File(context.cacheDir, "gecko")
+            )
+            for (d in dirs) try { if (d.exists()) d.deleteRecursively() } catch (_: Throwable) {}
+        } catch (_: Throwable) {}
+    }
+
     /* WebStorage.deleteAllData covers localStorage/IndexedDB/CacheStorage on most
        WebView builds; also remove on-disk WebView profile dirs so Service Worker
        caches and legacy store files cannot survive the wipe. Caller must destroy

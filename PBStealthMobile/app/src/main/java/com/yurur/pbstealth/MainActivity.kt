@@ -21,33 +21,31 @@ import android.widget.Toast
 import android.annotation.SuppressLint
 import android.net.Uri
 import android.util.Base64
-import android.webkit.CookieManager
-import android.webkit.WebChromeClient
-import android.webkit.WebSettings
-import android.webkit.WebView
-import android.webkit.WebViewClient
-import android.webkit.WebStorage
-import androidx.webkit.JavaScriptReplyProxy
-import androidx.webkit.WebMessageCompat
-import androidx.webkit.WebViewCompat
-import androidx.webkit.WebViewFeature
+import org.mozilla.geckoview.AllowOrDeny
+import org.mozilla.geckoview.GeckoPreferenceController
+import org.mozilla.geckoview.GeckoResult
+import org.mozilla.geckoview.GeckoRuntime
+import org.mozilla.geckoview.GeckoRuntimeSettings
+import org.mozilla.geckoview.GeckoSession
+import org.mozilla.geckoview.GeckoView
+import org.mozilla.geckoview.WebExtension
+import org.mozilla.geckoview.WebExtensionController
 import org.json.JSONArray
 import org.json.JSONObject
-import java.security.MessageDigest
-import javax.crypto.Cipher
-import javax.crypto.spec.GCMParameterSpec
-import javax.crypto.spec.SecretKeySpec
 
-/* WebView (Android System WebView / Chromium) port: game loads in the system WebView,
-   a document-start script (assets/webview.js = bridge + page.js) is injected into the
-   page's MAIN world before game scripts, ESP frames go up via the PB_BRIDGE
-   WebMessageListener, cfg goes back through the JavaScriptReplyProxy. No game-file edits. */
+/* GeckoView 162 (Firefox engine, same as the official mobile client): the game
+   loads in an embedded GeckoView, an app-bundled WebExtension (assets/pb_ext)
+   injects page.js at document start and relays frames/cfg over nativeMessaging;
+   no guard interception and no game-file edits. */
 class MainActivity : Activity() {
     private var guardBlocked = false
     @Volatile private var guardRefreshing = false
     private var guardBadge: TextView? = null
-    private var webView: WebView? = null
-    @Volatile private var reply: JavaScriptReplyProxy? = null
+    private var geckoRuntime: GeckoRuntime? = null
+    private var session: GeckoSession? = null
+    private var geckoView: GeckoView? = null
+    private var extension: WebExtension? = null
+    private var msgPort: WebExtension.Port? = null
     @Volatile private var sessionKey = ""
     private var overlay: EspOverlay? = null
     private var panelScroll: android.widget.ScrollView? = null
@@ -75,11 +73,9 @@ class MainActivity : Activity() {
     override fun onCreate(b: Bundle?) {
         super.onCreate(b)
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
-        window.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
+        if (!BuildConfig.DEBUG) window.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
         // hide the status bar via the window flag only.
         window.addFlags(WindowManager.LayoutParams.FLAG_FULLSCREEN)
-        // WebView CDP remote debugging: only in debug builds, never in customer APKs.
-        WebView.setWebContentsDebuggingEnabled(BuildConfig.DEBUG)
         if (!Integrity.ok(this)) { showBlocked(); return }
         GuardPolicyClient.loadCache(this)
         gate()
@@ -89,10 +85,7 @@ class MainActivity : Activity() {
     }
 
     private fun blockGame() {
-        try {
-            webView?.let { wv -> wv.stopLoading(); wv.loadUrl("about:blank"); wv.destroy() }
-        } catch (_: Throwable) {}
-        webView = null
+        try { session?.stop(); session?.loadUri("about:blank"); session?.setActive(false) } catch (_: Throwable) {}
         try { overlay?.update("") } catch (_: Throwable) {}
         showBlocked()
     }
@@ -108,11 +101,11 @@ class MainActivity : Activity() {
 
     private fun goImmersive() { /* intentionally empty: FLAG_FULLSCREEN above is enough */ }
     override fun onWindowFocusChanged(hasFocus: Boolean) { super.onWindowFocusChanged(hasFocus) }
-    override fun onPause() { super.onPause(); webView?.onPause() }
+    override fun onPause() { super.onPause(); session?.setActive(false) }
     override fun onResume() {
         super.onResume()
         if (!BuildConfig.DEBUG && !Integrity.ok(this)) { blockGame(); return }
-        webView?.onResume()
+        session?.setActive(true)
     }
 
     // keybind capture + hold state (physical keyboard/mouse)
@@ -252,47 +245,65 @@ class MainActivity : Activity() {
         }
     }
 
-    @SuppressLint("SetJavaScriptEnabled")
+    private val navDelegate = object : GeckoSession.NavigationDelegate {
+        override fun onLoadRequest(s: GeckoSession, request: GeckoSession.NavigationDelegate.LoadRequest): GeckoResult<AllowOrDeny> {
+            val host = try { Uri.parse(request.uri).host ?: "" } catch (_: Throwable) { "" }
+            // game + Discord OAuth run inside this session; everything else is denied.
+            if (isAllowedHost(host)) return GeckoResult.allow()
+            Log.i("PBS", "blocked nav: " + request.uri)
+            return GeckoResult.deny()
+        }
+    }
+
+    private fun attachExtension(sess: GeckoSession, ext: WebExtension) {
+        try {
+            sess.webExtensionController.setMessageDelegate(ext, nativeDelegate, "pb_bridge")
+            Log.i("PBS_EXT", "delegate attached: " + ext.id)
+        } catch (e: Throwable) { Log.e("PBS_EXT", "delegate attach: ${e.message}") }
+    }
+
     private fun buildGame() {
         val root = FrameLayout(this).apply { setBackgroundColor(Color.BLACK) }
-        val wv = WebView(this).apply {
-            setBackgroundColor(Color.BLACK)
-            settings.javaScriptEnabled = true
-            settings.domStorageEnabled = true
-            settings.databaseEnabled = true
-            settings.mediaPlaybackRequiresUserGesture = false
-            settings.cacheMode = WebSettings.LOAD_DEFAULT
-            settings.useWideViewPort = true
-            settings.loadWithOverviewMode = true
-            settings.setSupportMultipleWindows(false)
-            settings.allowFileAccess = false
-            settings.allowContentAccess = false
-            @Suppress("DEPRECATION")
-            settings.allowFileAccessFromFileURLs = false
-            @Suppress("DEPRECATION")
-            settings.allowUniversalAccessFromFileURLs = false
-            settings.mixedContentMode = WebSettings.MIXED_CONTENT_NEVER_ALLOW
-            settings.javaScriptCanOpenWindowsAutomatically = false
-            settings.setGeolocationEnabled(false)
-            if (android.os.Build.VERSION.SDK_INT >= 26) settings.safeBrowsingEnabled = true
-            settings.textZoom = 100
-            webChromeClient = WebChromeClient()
-            webViewClient = object : WebViewClient() {
-                override fun shouldOverrideUrlLoading(view: WebView?, request: android.webkit.WebResourceRequest?): Boolean {
-                    val h = request?.url?.host ?: return false
-                    // game + Discord OAuth run inside this WebView (login cookie must land
-                    // here); everything else opens nothing.
-                    if (isAllowedHost(h)) return false
-                    Log.i("PBS", "blocked nav: " + request?.url)
-                    return true
-                }
+        val rt = try {
+            GeckoRuntime.create(this, GeckoRuntimeSettings.Builder()
+                .javaScriptEnabled(true)
+                .remoteDebuggingEnabled(BuildConfig.DEBUG)
+                .consoleOutput(BuildConfig.DEBUG)
+                // Emulator stability: isolated content process loses the WebGL context
+                // on LDPlayer-style passthrough GL (Turnstile -> white screen).
+                .fissionEnabled(false)
+                .isolatedProcessEnabled(false)
+                .inputAutoZoomEnabled(false)
+                .doubleTapZoomingEnabled(false)
+                .build())
+        } catch (e: Throwable) { Log.e("PBS", "gecko create: ${e.message}"); showBlocked(); return }
+        geckoRuntime = rt
+        try {
+            val prefs = listOf(
+                Pair("webgl.out-of-process.enable", false),
+                Pair("webgl.threadsafe-gl.force-disable", true),
+                Pair("webgl.disable-fail-if-major-performance-caveat", true)
+            )
+            for ((name, v) in prefs) {
+                try {
+                    GeckoPreferenceController.setGeckoPref(name, v, GeckoPreferenceController.PREF_BRANCH_USER)
+                    Log.i("PBS_EXT", "gecko pref set: $name")
+                } catch (e: Throwable) { Log.e("PBS_EXT", "pref $name: ${e.message}") }
             }
-        }
-        webView = wv
+        } catch (_: Throwable) {}
+
+        // No UA override: GeckoView 162 emits the same Firefox UA as the official client.
+        val sess = GeckoSession()
+        session = sess
+        sess.setNavigationDelegate(navDelegate)
         overlay = EspOverlay(this)
-        root.addView(wv, FrameLayout.LayoutParams(-1, -1))
+        val gv = GeckoView(this)
+        gv.setBackgroundColor(Color.BLACK)
+        geckoView = gv
+        root.addView(gv, FrameLayout.LayoutParams(-1, -1))
         root.addView(overlay, FrameLayout.LayoutParams(-1, -1))
         guardBadge = TextView(this).apply {
+            setOnClickListener { showDiagnostics() }
             text = "Guard: checking..."
             textSize = 11f
             setTextColor(Color.rgb(170, 210, 230))
@@ -310,54 +321,36 @@ class MainActivity : Activity() {
         buildPanel(root)
         setContentView(root)
 
-        val origin = setOf("https://shootingpoint.xyz")
+        // app-bundled WebExtension: content script injects page.js and relays frames/cfg
+        // over nativeMessaging; no guard interception (page.js checks the policy pin).
         try {
-            if (!WebViewFeature.isFeatureSupported(WebViewFeature.DOCUMENT_START_SCRIPT) ||
-                !WebViewFeature.isFeatureSupported(WebViewFeature.WEB_MESSAGE_LISTENER)) {
-                Toast.makeText(this, "WebView too old - update Android System WebView", Toast.LENGTH_LONG).show()
-                return
-            }
-            val encBytes = assets.open("webview.bin").use { it.readBytes() }
-            val scriptHash = MessageDigest.getInstance("SHA-256").digest(encBytes)
-                .joinToString("") { "%02x".format(it) }
-            if (BuildConfig.WEBVIEW_JS_SHA256.isNotEmpty() && scriptHash != BuildConfig.WEBVIEW_JS_SHA256) {
-                showBlocked()
-                return
-            }
-            val script = String(decryptWebview(encBytes), Charsets.UTF_8)
-            // PB_BRIDGE message listener must be installed before loadUrl; the JS object is
-            // injected into the page at document start (same origin rule), before game scripts.
-            WebViewCompat.addWebMessageListener(wv, "PB_BRIDGE", origin, object : WebViewCompat.WebMessageListener {
-                override fun onPostMessage(view: WebView, message: WebMessageCompat, sourceOrigin: Uri, isMainFrame: Boolean, replyProxy: JavaScriptReplyProxy) {
-                    if (!isMainFrame) return
-                    if (message.type != WebMessageCompat.TYPE_STRING) return
-                    val raw = message.data ?: return
-                    val first = reply == null
-                    reply = replyProxy
-                    if (first) sendCfg()
-                    try {
-                        val o = JSONObject(raw)
-                        when (o.optString("type")) {
-                            "frame" -> if (!guardBlocked) overlay?.update(o.optString("data"))
-                            "diag" -> Log.i("PBS_WV", "page: " + o.optString("msg"))
-                            // page.js asks for cfg on every document load; without this a new
-                            // match page kept CFG defaults (settings appeared to reset each round)
-                            "ready", "getcfg" -> sendCfg()
-                            "guard" -> blockGuardUpdate(o.optString("msg"))
-                            "guardok" -> updateGuardStatus(o.optString("msg"))
-                        }
-                    } catch (_: Throwable) {}
+            rt.webExtensionController.setPromptDelegate(object : WebExtensionController.PromptDelegate {
+                override fun onInstallPromptRequest(ext: WebExtension, permissions: Array<String>, hostPermissions: Array<String>, dataCollection: Array<String>): GeckoResult<WebExtension.PermissionPromptResponse>? {
+                    Log.i("PBS_EXT", "install prompt: perms=" + permissions.size + " hosts=" + hostPermissions.size + " ext=" + ext.id)
+                    return GeckoResult.fromValue(WebExtension.PermissionPromptResponse(true, true, false))
+                }
+                override fun onOptionalPrompt(ext: WebExtension, permissions: Array<String>, hostPermissions: Array<String>, dataCollection: Array<String>): GeckoResult<AllowOrDeny>? {
+                    return GeckoResult.fromValue(AllowOrDeny.ALLOW)
                 }
             })
-            WebViewCompat.addDocumentStartJavaScript(wv, script, origin)
-            Log.i("PBS", "webview inject ok (${script.length} chars)")
-        } catch (e: Throwable) { Log.e("PBS", "webview inject: ${e.message}"); showBlocked() }
+            rt.webExtensionController.ensureBuiltIn("resource://android/assets/pb_ext/", EXT_ID).accept(
+                GeckoResult.Consumer<WebExtension> { ext ->
+                    extension = ext
+                    val cur = session
+                    if (cur != null && ext != null) attachExtension(cur, ext)
+                    Log.i("PBS_EXT", "extension ready: " + (ext?.id ?: "?"))
+                },
+                GeckoResult.Consumer<Throwable> { e -> Log.e("PBS_EXT", "ensureBuiltIn: ${e?.message}") })
+        } catch (e: Throwable) { Log.e("PBS_EXT", "ext: ${e.message}") }
 
-        // Data cleanup is manual now (DATA card in the settings panel), so a Discord
-        // login / game session survives an app restart.
-        overlay?.update("WebView: loading…")
-        wv.loadUrl("https://shootingpoint.xyz/")
-        Toast.makeText(this, "WebView + PB_BRIDGE", Toast.LENGTH_SHORT).show()
+        sess.open(rt)
+        gv.setSession(sess)
+        val ext = extension
+        if (ext != null) attachExtension(sess, ext)
+        recordHostRuntime()
+        overlay?.update("GeckoView: loading...")
+        sess.loadUri("https://shootingpoint.xyz/")
+        Toast.makeText(this, "GeckoView 162 + Firefox UA", Toast.LENGTH_SHORT).show()
     }
 
     private fun buildPanel(root: FrameLayout) {
@@ -643,17 +636,37 @@ class MainActivity : Activity() {
     private fun isAllowedHost(h: String): Boolean {
         if (h == "shootingpoint.xyz" || h.endsWith(".shootingpoint.xyz")) return true
         // Discord OAuth (discord.com/oauth2/authorize, login, 2FA) must stay in-app so the
-        // session cookie and the ?code&state redirect land in this WebView.
+        // session cookie and the ?code&state redirect land in this session.
         if (h == "discord.com" || h.endsWith(".discord.com")) return true
         if (h == "discordapp.com" || h.endsWith(".discordapp.com")) return true
         return false
     }
 
     /* manual wipe button on the key screen (never runs automatically). */
+    private fun clearFlags(): Long =
+        WebExtension.BrowsingDataDelegate.Type.CACHE or
+        WebExtension.BrowsingDataDelegate.Type.COOKIES or
+        WebExtension.BrowsingDataDelegate.Type.FORM_DATA or
+        WebExtension.BrowsingDataDelegate.Type.LOCAL_STORAGE or
+        WebExtension.BrowsingDataDelegate.Type.PASSWORDS or
+        WebExtension.BrowsingDataDelegate.Type.HISTORY
+
     private fun wipeAllWebData() {
-        ProfileRuntime.wipe(this) {
+        val rt = geckoRuntime
+        val done: () -> Unit = {
             ui.post { try { Toast.makeText(this, "ล้างข้อมูลแล้ว", Toast.LENGTH_SHORT).show() } catch (_: Throwable) {} }
         }
+        if (rt != null) {
+            try {
+                rt.storageController.clearDataFromBaseDomain("shootingpoint.xyz", clearFlags())
+                rt.storageController.clearData(clearFlags()).accept(
+                    GeckoResult.Consumer<Void?> { done() },
+                    GeckoResult.Consumer<Throwable> { done() })
+                return
+            } catch (_: Throwable) {}
+        }
+        ProfileRuntime.wipeGecko(this)
+        done()
     }
 
     private fun confirmCleanAll() {
@@ -665,24 +678,50 @@ class MainActivity : Activity() {
             .show()
     }
 
-    /* PC CLEANUP parity: destroy live WebView, wipe cache/profile/fingerprint,
-       then relaunch into a fresh WebView profile while keeping the license. */
+    private fun newSession(rt: GeckoRuntime): GeckoSession {
+        val sess = GeckoSession()
+        sess.setNavigationDelegate(navDelegate)
+        sess.open(rt)
+        val ext = extension
+        if (ext != null) attachExtension(sess, ext)
+        return sess
+    }
+
+    private fun reloadGame(rt: GeckoRuntime) {
+        val old = session
+        msgPort = null
+        try { old?.stop() } catch (_: Throwable) {}
+        try { old?.loadUri("about:blank") } catch (_: Throwable) {}
+        try { old?.setActive(false) } catch (_: Throwable) {}
+        try { old?.close() } catch (_: Throwable) {}
+        val sess = newSession(rt)
+        session = sess
+        geckoView?.setSession(sess)
+        overlay?.update("GeckoView: loading...")
+        sess.loadUri("https://shootingpoint.xyz/")
+    }
+
+    /* PC CLEANUP parity: wipe cache/cookies/storage in the Gecko profile, then
+       open a fresh session and reload the game while keeping the license. */
     private fun cleanAllAndReload() {
         try { panelScroll?.visibility = View.GONE } catch (_: Throwable) {}
         try { scrim?.visibility = View.GONE } catch (_: Throwable) {}
-        try { webView?.stopLoading() } catch (_: Throwable) {}
-        try { webView?.loadUrl("about:blank") } catch (_: Throwable) {}
-        try { webView?.destroy() } catch (_: Throwable) {}
-        webView = null
-        reply = null
         try { overlay?.update("") } catch (_: Throwable) {}
-        ProfileRuntime.wipe(this) {
+        val rt = geckoRuntime
+        val after: () -> Unit = {
             ui.post {
                 try { Toast.makeText(this, tr("cleanDone"), Toast.LENGTH_SHORT).show() } catch (_: Throwable) {}
                 if (guardBlocked) return@post
-                if (sessionKey.isNotEmpty()) buildGame() else showKeyScreen()
+                if (sessionKey.isNotEmpty() && rt != null) reloadGame(rt) else showKeyScreen()
             }
         }
+        if (rt == null) { after(); return }
+        try {
+            rt.storageController.clearDataFromBaseDomain("shootingpoint.xyz", clearFlags())
+            rt.storageController.clearData(clearFlags()).accept(
+                GeckoResult.Consumer<Void?> { after() },
+                GeckoResult.Consumer<Throwable> { after() })
+        } catch (_: Throwable) { after() }
     }
 
     private fun onGuardPolicyChanged() {
@@ -691,7 +730,36 @@ class MainActivity : Activity() {
             guardBadge?.text = "Guard: updating..."
             overlay?.update("")
             sendCfg()
-            webView?.reload()
+            msgPort = null
+            session?.loadUri("https://shootingpoint.xyz/")
+        } catch (_: Throwable) {}
+    }
+
+    private fun recordHostRuntime() {
+        try {
+            RuntimeDiagnostics.put("app_version", BuildConfig.VERSION_NAME + " (" + BuildConfig.VERSION_CODE + ")")
+            RuntimeDiagnostics.put("android", android.os.Build.VERSION.RELEASE + " SDK " + android.os.Build.VERSION.SDK_INT)
+            RuntimeDiagnostics.put("device", android.os.Build.MANUFACTURER + " " + android.os.Build.MODEL)
+            RuntimeDiagnostics.put("host_engine", ENGINE_NAME)
+            RuntimeDiagnostics.put("host_ua", "Firefox/162.0 (GeckoView default UA)")
+            RuntimeDiagnostics.put("guard_policy_file", GuardPolicyClient.activeFile)
+            RuntimeDiagnostics.put("guard_policy_sha", GuardPolicyClient.activeSha)
+            RuntimeDiagnostics.save(this)
+        } catch (_: Throwable) {}
+    }
+
+    private fun showDiagnostics() {
+        try {
+            val text = RuntimeDiagnostics.snapshot() + "\n\nfile: " + filesDir.absolutePath + "/runtime_diag.json"
+            val tv = TextView(this).apply {
+                this.text = text
+                textSize = 11f
+                setTextIsSelectable(true)
+                setPadding(28, 28, 28, 28)
+            }
+            val sv = android.widget.ScrollView(this).apply { addView(tv) }
+            AlertDialog.Builder(this).setTitle("Runtime diagnostics").setView(sv)
+                .setPositiveButton(tr("ok"), null).show()
         } catch (_: Throwable) {}
     }
 
@@ -733,20 +801,38 @@ class MainActivity : Activity() {
             .setNegativeButton(tr("close"), null).show()
     }
 
-    private fun decryptWebview(enc: ByteArray): ByteArray {
-        // PBWV4 | iv(12) | ciphertext+tag - AES-256-GCM with server-issued asset key
-        // wrapped by AndroidKeyStore (AssetKeyStore). No static key/IV in DEX.
-        if (enc.size < 5 + 12 + 16) throw IllegalStateException("bad asset")
-        if (String(enc, 0, 5, Charsets.US_ASCII) != "PBWV4") throw IllegalStateException("bad magic")
-        val iv = enc.copyOfRange(5, 17)
-        val header = enc.copyOfRange(0, 17)
-        val payload = enc.copyOfRange(17, enc.size)
-        val key = AssetKeyStore.load(this) ?: throw IllegalStateException("no asset key")
-        if (key.size != 32) throw IllegalStateException("bad key")
-        val c = Cipher.getInstance("AES/GCM/NoPadding")
-        c.init(Cipher.DECRYPT_MODE, SecretKeySpec(key, "AES"), GCMParameterSpec(128, iv))
-        c.updateAAD(header)
-        return c.doFinal(payload)
+    private fun toJson(message: Any?): JSONObject? =
+        message as? JSONObject ?: try { JSONObject(message.toString()) } catch (_: Throwable) { null }
+
+    /* nativeMessaging from the extension content script. No guard interception:
+       guard filename checks and the policy pin live in page.js + GuardPolicyClient. */
+    private val nativeDelegate = object : WebExtension.MessageDelegate {
+        override fun onMessage(name: String, message: Any, sender: WebExtension.MessageSender): GeckoResult<Any?> {
+            handlePortMessage(message)
+            return GeckoResult.fromValue(null as Any?)
+        }
+        override fun onConnect(port: WebExtension.Port) {
+            port.setDelegate(object : WebExtension.PortDelegate {
+                override fun onPortMessage(message: Any, p: WebExtension.Port) { handlePortMessage(message) }
+                override fun onDisconnect(p: WebExtension.Port) { if (msgPort === p) msgPort = null }
+            })
+            msgPort = port
+            Log.i("PBS_EXT", "native port connected")
+            sendCfg()
+        }
+    }
+
+    private fun handlePortMessage(message: Any?) {
+        val o = toJson(message) ?: return
+        when (o.optString("type")) {
+            "frame" -> if (!guardBlocked) overlay?.update(o.optString("data"))
+            "diag" -> { Log.i("PBS_WV", "page: " + o.optString("msg")); RuntimeDiagnostics.put("last_diag", o.optString("msg")) }
+            "runtime" -> { RuntimeDiagnostics.putJson("page_runtime", o.optString("data")); RuntimeDiagnostics.saveThrottled(this) }
+            "ready", "getcfg" -> sendCfg()
+            "guard" -> blockGuardUpdate(o.optString("msg"))
+            "guardok" -> updateGuardStatus(o.optString("msg"))
+            "safe_stop" -> Log.i("PBS_EXT", "safe_stop: " + o.optString("msg"))
+        }
     }
 
     private fun refreshGuardBadge() {
@@ -781,7 +867,8 @@ class MainActivity : Activity() {
                         guardBadge?.text = "Guard: updating..."
                         overlay?.update("")
                         sendCfg()
-                        webView?.reload()
+                        msgPort = null
+                        session?.loadUri("https://shootingpoint.xyz/")
                     } else {
                         blockGuardHard(actual)
                     }
@@ -797,10 +884,11 @@ class MainActivity : Activity() {
         guardBlocked = true
         Log.i("PBS_GUARD", "guard changed: " + actual)
         ui.post {
-            try { webView?.stopLoading() } catch (_: Throwable) {}
-            try { webView?.loadUrl("about:blank") } catch (_: Throwable) {}
+            try { session?.stop() } catch (_: Throwable) {}
+            try { session?.loadUri("about:blank") } catch (_: Throwable) {}
+            try { session?.setActive(false) } catch (_: Throwable) {}
             try { overlay?.update(""); overlay?.visibility = View.GONE } catch (_: Throwable) {}
-            try { webView?.visibility = View.GONE } catch (_: Throwable) {}
+            try { geckoView?.visibility = View.GONE } catch (_: Throwable) {}
             setContentView(View(this).apply { setBackgroundColor(Color.BLACK) })
             showGuardDialog(actual)
         }
@@ -898,28 +986,31 @@ class MainActivity : Activity() {
         for (s in ex) excl.put(s.toInt())
         cfg.put("aimExclude", excl)
         cfg.put("guardFile", GuardPolicyClient.activeFile)
-        val rp = reply
-        if (rp != null) {
-            try {
-                val m = JSONObject().put("type", "cfg")
-                for (k in cfg.keys()) m.put(k, cfg.get(k))
-                val s = m.toString()
-                ui.post { try { reply?.postMessage(s) } catch (_: Throwable) {} }
-            } catch (_: Throwable) {}
-        }
+        try {
+            val m = JSONObject().put("type", "cfg")
+            for (k in cfg.keys()) m.put(k, cfg.get(k))
+            ui.post { try { msgPort?.postMessage(m) } catch (_: Throwable) {} }
+        } catch (_: Throwable) {}
     }
 
     override fun onNewIntent(intent: android.content.Intent) {
         super.onNewIntent(intent)
         val u = intent.data ?: return
-        if (u.host == "shootingpoint.xyz") { webView?.loadUrl(u.toString()); if (overlay == null) gate() }
+        if (u.host == "shootingpoint.xyz") { session?.loadUri(u.toString()); if (overlay == null) gate() }
     }
 
     override fun onDestroy() {
         ui.removeCallbacks(securityWatch)
         ui.removeCallbacks(policyWatch)
         sessionKey = ""
-        webView?.destroy(); webView = null; reply = null
+        msgPort = null
+        try { session?.close() } catch (_: Throwable) {}
+        session = null; geckoView = null; extension = null
+        try { geckoRuntime?.shutdown() } catch (_: Throwable) {}
+        geckoRuntime = null
         super.onDestroy()
     }
 }
+
+private const val EXT_ID = "pb@yorur5r5.local"
+private const val ENGINE_NAME = "Firefox/162.0 (GeckoView 162.0.20261214154921)"
