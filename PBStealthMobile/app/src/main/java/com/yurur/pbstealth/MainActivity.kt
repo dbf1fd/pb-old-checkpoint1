@@ -171,7 +171,7 @@ class MainActivity : Activity() {
         "turbo" to "TURBO|TURBO",
         "fastReload" to "เปิดรีโหลดกระสุนเร็ว|Fast ammo reload", "fastReloadLvl" to "ระดับรีโหลด|Reload level",
         "fastSwap" to "เปิดสลับอาวุธเร็ว|Fast weapon swap", "fastSwapLvl" to "ระดับสลับอาวุธ|Swap level",
-        "noRecoil" to "ไร้แรงดีด (No Recoil)|No recoil", "noRecoilLvl" to "ระดับลดแรงดีด|Recoil level",
+        "noRecoil" to "RCS ชดเชยแรงดีด (อ่านค่าปืน)|RCS recoil control (read-only)", "noRecoilLvl" to "ระดับลดแรงดีด|Recoil level",
         "noSpread" to "กระสุนตรง (No Spread)|No spread", "noSpreadLvl" to "ระดับลดการกระจาย|Spread level",
         "showGuard" to "แสดงสถานะ Guard มุมซ้ายบน|Show guard status",
         "guardTitle" to "ตัวตรวจของเกม (guard) มีอัปเดต|The game's anti-cheat (guard) has updated",

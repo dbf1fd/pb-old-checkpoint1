@@ -23,7 +23,7 @@ enum I18n {
         "turbo": "TURBO|TURBO",
         "fastReload": "เปิดรีโหลดกระสุนเร็ว|Fast ammo reload", "fastReloadLvl": "ระดับรีโหลด|Reload level",
         "fastSwap": "เปิดสลับอาวุธเร็ว|Fast weapon swap", "fastSwapLvl": "ระดับสลับอาวุธ|Swap level",
-        "noRecoil": "ไร้แรงดีด (No Recoil)|No recoil", "noRecoilLvl": "ระดับลดแรงดีด|Recoil level",
+        "noRecoil": "RCS ชดเชยแรงดีด (อ่านค่าปืน)|RCS recoil control (read-only)", "noRecoilLvl": "ระดับลดแรงดีด|Recoil level",
         "noSpread": "กระสุนตรง (No Spread)|No spread", "noSpreadLvl": "ระดับลดการกระจาย|Spread level",
         "showGuard": "แสดงสถานะ Guard มุมซ้ายบน|Show guard status",
         "dataTitle": "ล้างข้อมูล|CLEANUP",

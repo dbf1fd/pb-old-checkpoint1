@@ -126,127 +126,43 @@
     return;
   }
 
-  // 2. one-shot prototype hook on pb.attest to capture live instances, then self-restore
+  // 2. READ-ONLY capture hooks: official-style one-shot prototype hooks that
+  //    restore themselves on first call. No game state is modified: no recoil /
+  //    spread / reload / swap scaling, no persistent instance-method shadows.
+  //    RCS below only READS the current weapon definition + recoil values and
+  //    feeds opposite look input (same input path as normal mouse/touch).
   let zmInst = null, jbInst = null, zmHooked = false, jbHooked = false;
-  let wsInst = null, wsHooked = false;
-  let gameInst = null, gameHooked = false;
-  let wrapInst = null, wrapHooked = false;
-  const assist = { ws: null, st: null, jb: null };
+  let wrapInst = null, wrapHooked = false, wsInst = null;
+  let wsLastTime = -1, wsLastSeen = 0, lastRcsWeapon = null;
+  let prevRecPitch = null, prevRecYaw = null, prevRcsWeaponId = null;
   const clampPct = (v) => { const n = Number(v); return isFinite(n) ? Math.max(0, Math.min(100, n)) : 0; };
-  const recoilKeep = () => CFG.noRecoilOn ? 1 - clampPct(CFG.noRecoilLevel) / 100 : 1;
-  const spreadKeep = () => CFG.noSpreadOn ? 1 - clampPct(CFG.noSpreadLevel) / 100 : 1;
-  const fastRelKeep = () => CFG.fastReloadOn ? 1 - Math.min(90, clampPct(CFG.fastReloadLevel)) / 100 : 1;
-  const fastSwapKeep = () => CFG.fastSwapOn ? 1 - Math.min(90, clampPct(CFG.fastSwapLevel)) / 100 : 1;
-  const fnum = (v, d) => (typeof v === "number" && isFinite(v) ? v : d);
-  function scaleSpreadFields(o, k) {
-    if (!(k < 1)) return;
-    const keys = ["xhCur", "xhStart", "xhPrev", "spreadNow"];
-    for (let i = 0; i < keys.length; i++) {
-      const key = keys[i], v = o[key];
-      if (typeof v === "number" && v > 0) o[key] = v * k;
-    }
-    if (typeof o.xhTarget === "number" && o.xhTarget > 0) o.xhTarget *= k;
-  }
-  function refreshWeapons() {
-    try {
-      // PC uses pb.pbWeapons() on the main game object; on mobile the main game
-      // class is not in pb.attest, but its weapons wrapper (Ys, attested) holds
-      // the live J1 controller in .ws and is updated every frame.
-      let w = null;
-      try { if (wrapInst && wrapInst.ws) w = wrapInst.ws; } catch (_) {}
-      if (!w) { const g = gameInst; w = g && typeof g.pbWeapons === "function" ? g.pbWeapons() : null; }
-      if (w && w !== wsInst) {
-        wsInst = w; wsTimeSeen = -1; wsSeenAt = performance.now();
-        sendDiag("assist pbWeapons live ws keys=" + Object.keys(w).slice(0, 6).join(","));
-        installAssist();
-        sendDiag("assist installed via pbWeapons");
-      }
-    } catch (e) { sendDiag("refreshWeapons err:" + e); }
-  }
 
-  function installAssist() {
-    if (!wsInst) return;
-    if (assist.ws !== wsInst) {
-      assist.ws = wsInst;
-      const st = { ws: wsInst };
-      assist.st = st;
-      if (typeof wsInst.syncCamera === "function") {
-        const orig = wsInst.syncCamera; st.origSync = orig;
-        wsInst.syncCamera = function (t, e, sc) {
-          const k = recoilKeep();
-          const ee = fnum(e === undefined ? this.recoilPitch : e, 0) * k;
-          const ss = fnum(sc === undefined ? this.recoilYaw : sc, 0) * k;
-          return orig.call(this, t, ee, ss);
-        };
-      }
-      if (typeof wsInst.aimRay === "function") {
-        const orig = wsInst.aimRay; st.origAim = orig;
-        wsInst.aimRay = function () {
-          const k = recoilKeep();
-          if (!(k < 1)) return orig.call(this);
-          const rv = this.recV, rp = this.recoilPitch;
-          try {
-            if (typeof rv === "number") this.recV = rv * k;
-            if (typeof rp === "number") this.recoilPitch = rp * k;
-            return orig.call(this);
-          } finally { this.recV = rv; this.recoilPitch = rp; }
-        };
-      }
-      if (typeof wsInst.kick === "function") {
-        const orig = wsInst.kick; st.origKick = orig;
-        wsInst.kick = function () {
-          const res = orig.apply(this, arguments);
-          const k = spreadKeep();
-          if (k < 1) scaleSpreadFields(this, k);
-          return res;
-        };
-      }
-      if (typeof wsInst.updateCrosshair === "function") {
-        const orig = wsInst.updateCrosshair; st.origXh = orig;
-        wsInst.updateCrosshair = function () {
-          const res = orig.apply(this, arguments);
-          const k = spreadKeep();
-          if (k < 1) scaleSpreadFields(this, k);
-          return res;
-        };
-      }
-      if (typeof wsInst.reloadTimeOf === "function") {
-        const orig = wsInst.reloadTimeOf; st.origReload = orig;
-        wsInst.reloadTimeOf = function (def) {
-          const base = orig.apply(this, arguments);
-          const k = fastRelKeep();
-          return typeof base === "number" && k < 1 ? base * Math.max(0.1, k) : base;
-        };
-      }
-      if (typeof wsInst.changeTimeOf === "function") {
-        const orig = wsInst.changeTimeOf; st.origChange = orig;
-        wsInst.changeTimeOf = function (def) {
-          const base = orig.apply(this, arguments);
-          const k = fastSwapKeep();
-          return typeof base === "number" && k < 1 ? base * Math.max(0.1, k) : base;
-        };
-      }
-    }
-    if (jbInst && assist.jb !== jbInst) {
-      assist.jb = jbInst;
-      if (typeof jbInst.addRecoil === "function") {
-        const orig = jbInst.addRecoil;
-        jbInst.addRecoil = function (t, e) {
-          const k = recoilKeep();
-          return orig.call(this, fnum(t, 0) * k, fnum(e, 0) * k);
-        };
-      }
-    }
+  function captureZm(p) {
+    const o = p.update;
+    p.update = function () { zmInst = this; p.update = o; sendDiag("captured zmInst (read-only)"); return o.apply(this, arguments); };
   }
-  const boneCache = new WeakMap(), rootUpdateTimes = new WeakMap();
-  const BONE_NAMES = ["Head","Spine3","Pelvis","Neck","Spine2","L_UpperArm","L_Forearm","L_Hand","R_UpperArm","R_Forearm","R_Hand","L_Thigh","L_Calf","L_Foot","R_Thigh","R_Calf","R_Foot"];
-  let wsTimeSeen = -1, wsSeenAt = 0, hookLogged = false;
+  function captureJb(p) {
+    const oc = p.cameraAt, ou = p.updateCamera;
+    const cap = (orig, inst, args) => {
+      jbInst = inst; p.cameraAt = oc; p.updateCamera = ou;
+      sendDiag("captured jbInst (read-only)");
+      return orig.apply(inst, args);
+    };
+    p.cameraAt = function () { return cap(oc, this, arguments); };
+    p.updateCamera = function () { return cap(ou, this, arguments); };
+  }
+  function captureWrap(p) {
+    const o = p.update;
+    p.update = function () {
+      wrapInst = this; p.update = o; wsInst = (this && this.ws) || null;
+      wsLastTime = -1; wsLastSeen = performance.now();
+      sendDiag("captured weapons (read-only) ws=" + !!wsInst);
+      return o.apply(this, arguments);
+    };
+  }
   function tryHookProtos() {
     try {
-      if (zmHooked && jbHooked && (wrapHooked || wsHooked || gameHooked)) {
-        if (!hookLogged) { hookLogged = true; sendDiag("hooks ready zm=" + zmHooked + " jb=" + jbHooked + " wrap=" + wrapHooked + " ws=" + wsHooked + " game=" + gameHooked); }
-        return true;
-      }
+      if (zmHooked && jbHooked && wrapHooked) return true;
       const attest = window[Symbol.for("pb.attest")];
       if (!attest || typeof attest.entries !== "function") return false;
       for (const [k, mod] of attest.entries()) {
@@ -255,60 +171,117 @@
           if (!val || typeof val !== "function" || !val.prototype) continue;
           const p = val.prototype;
           if (!zmHooked && typeof p.addActor === "function" && typeof p.update === "function") {
-            zmHooked = true; const o = p.update;
-            p.update = function () { zmInst = this; p.update = o; return o.apply(this, arguments); };
+            zmHooked = true; captureZm(p);
           }
-          if (!jbHooked && typeof p.updateCamera === "function") {
-            jbHooked = true; const oc = p.updateCamera;
-            p.updateCamera = function () { jbInst = this; p.updateCamera = oc; return oc.apply(this, arguments); };
+          if (!jbHooked && typeof p.cameraAt === "function" && typeof p.updateCamera === "function") {
+            jbHooked = true; captureJb(p);
           }
-          // Ys (real weapons wrapper, holds .ws = live J1) vs Z1 (offline adapter):
-          // both have onFire/onHit/update; Ys also implements setBaseFov/cameraShake/dispose.
           if (!wrapHooked && typeof p.onFire === "function" && typeof p.onHit === "function" && typeof p.update === "function" &&
               typeof p.setBaseFov === "function" && typeof p.cameraShake === "function" && typeof p.dispose === "function") {
-            wrapHooked = true; const owr = p.update;
-            p.update = function () {
-              wrapInst = this; p.update = owr;
-              try { sendDiag("assist wrap captured ws=" + !!(this && this.ws)); refreshWeapons(); } catch (e) { sendDiag("wrap err:" + e); }
-              return owr.apply(this, arguments);
-            };
-          }
-          if (!gameHooked && typeof p.pbWeapons === "function" && typeof p.update === "function") {
-            gameHooked = true; const og = p.update;
-            p.update = function () { gameInst = this; p.update = og; try { refreshWeapons(); } catch (_) {} return og.apply(this, arguments); };
-          }
-          if (!wsHooked && typeof p.aimRay === "function" && typeof p.syncCamera === "function" && typeof p.kick === "function") {
-            const cap = typeof p.update === "function" ? "update" : "syncCamera";
-            wsHooked = true; const ow = p[cap];
-            p[cap] = function () {
-              wsInst = this; p[cap] = ow; wsTimeSeen = -1; wsSeenAt = performance.now();
-              try {
-                sendDiag("assist ws captured reload=" + CFG.fastReloadOn + "/" + CFG.fastReloadLevel + " swap=" + CFG.fastSwapOn + "/" + CFG.fastSwapLevel + " recoil=" + CFG.noRecoilOn + "/" + CFG.noRecoilLevel + " spread=" + CFG.noSpreadOn + "/" + CFG.noSpreadLevel);
-                installAssist();
-                sendDiag("assist installed ws");
-              } catch (e) { sendDiag("assist install err:" + e); }
-              return ow.apply(this, arguments);
-            };
+            wrapHooked = true; captureWrap(p);
           }
         }
       }
-      if (zmHooked && jbHooked && (wrapHooked || wsHooked || gameHooked) && !hookLogged) { hookLogged = true; sendDiag("hooks ready zm=" + zmHooked + " jb=" + jbHooked + " wrap=" + wrapHooked + " ws=" + wsHooked + " game=" + gameHooked); }
-      return zmHooked && jbHooked && (wrapHooked || wsHooked || gameHooked);
-    } catch (e) { sendDiag("hooks err:" + e); return false; }
+      if (zmHooked && jbHooked && wrapHooked) sendDiag("hooks ready (read-only)");
+      return zmHooked && jbHooked && wrapHooked;
+    } catch (_) { return false; }
   }
-  /* Each match constructs a new weapon controller (J1), so the one-shot capture
-     hook must be re-armed when the captured instance's update time stops advancing.
-     It stays a one-call hook (restored right after the call) like the first capture. */
+
+  function weaponParams(ws) {
+    try {
+      const slot = ws && ws.slots && ws.cur !== undefined && ws.cur !== null ? ws.slots[ws.cur] : null;
+      const def = slot && slot.def ? slot.def : null;
+      if (!def) return null;
+      const params = def.params || {};
+      return { def, rc: params.recoil || {}, ext: params.ext || {} };
+    } catch (_) { return null; }
+  }
+  const lookCfg = { sens: 0.5, aimS: 50, inv: false, ts: 0 };
+  function readLookCfg() {
+    const now = performance.now();
+    if (now - lookCfg.ts < 1000) return lookCfg;
+    lookCfg.ts = now;
+    try {
+      const ls = window.localStorage;
+      const raw = ls && (ls.getItem("pb.settings.mobile.v1") || ls.getItem("pb.settings"));
+      const o = raw ? JSON.parse(raw) : null;
+      let sens = o ? Number(o.sensitivity) : NaN;
+      if (!isFinite(sens) || sens <= 0) sens = 0.5;
+      let aimS = o ? Number(o.aimSensitivity) : NaN;
+      if (!isFinite(aimS)) aimS = 50;
+      lookCfg.sens = sens; lookCfg.aimS = aimS; lookCfg.inv = !!(o && o.invertMouse);
+    } catch (_) {}
+    return lookCfg;
+  }
+
+  /* RCS (read-only): the game adds recoil to the player's pitch/yaw through
+     syncCamera(applyLook). We read the weapon recoil state (ws.recoilPitch /
+     ws.recoilYaw, degrees) each frame, derive the exact per-frame delta, and
+     inject the opposite delta through input.lookDX / lookDY using the game's
+     own settings mapping: lookScale = sensitivity * 0.005 * (aiming ? 2^((aimSensitivity-50)/25) : 1).
+     Weapon definition values (vertAngle/vertMax/horzAngle/camSyncRate/fireDelay)
+     are read once per weapon for diagnostics only. */
+  function applyRcs(ws) {
+    if (!ws || !jbInst || !jbInst.input) return;
+    try {
+      if (lastRcsWeapon !== null || wsInst) {
+        const pr = weaponParams(ws);
+        if (pr && pr.def.id !== lastRcsWeapon) {
+          lastRcsWeapon = pr.def.id;
+          const rc = pr.rc;
+          sendDiag("rcs gun=" + (pr.def.name || pr.def.id) + " id=" + pr.def.id +
+            " vertAngle=" + rc.vertAngle + " vertMax=" + rc.vertMax + " vertCount=" + rc.vertCount +
+            " horzAngle=" + rc.horzAngle + " horzMax=" + rc.horzMax + " camSync=" + rc.camSyncRate +
+            " fireDelay=" + pr.def.fireDelay + " extVert=" + pr.ext.recoilVertFactor +
+            " extHorz=" + pr.ext.recoilHorzFactor);
+        }
+      }
+      const rpRaw = ws.recoilPitch, ryRaw = ws.recoilYaw;
+      if (typeof rpRaw !== "number" || typeof ryRaw !== "number") return;
+      const pr = weaponParams(ws);
+      const curId = pr ? pr.def.id : null;
+      if (prevRecPitch === null || curId !== prevRcsWeaponId) {
+        prevRecPitch = rpRaw; prevRecYaw = ryRaw; prevRcsWeaponId = curId; return;
+      }
+      let dP = rpRaw - prevRecPitch, dY = ryRaw - prevRecYaw;
+      prevRecPitch = rpRaw; prevRecYaw = ryRaw;
+      if (!CFG.noRecoilOn) return;
+      const k = clampPct(CFG.noRecoilLevel) / 100;
+      if (!(k > 0)) return;
+      if (!isFinite(dP) || !isFinite(dY) || Math.abs(dP) > 20 || Math.abs(dY) > 20) return;
+      if (Math.abs(dP) < 1e-5 && Math.abs(dY) < 1e-5) return;
+      const c = readLookCfg();
+      let zoomed = false;
+      try {
+        const st = typeof ws.getState === "function" ? ws.getState(false) : null;
+        zoomed = !!(st ? st.zoomed : (ws.zoomed ?? ws.aiming));
+      } catch (_) {}
+      const mult = zoomed ? Math.pow(2, (c.aimS - 50) / 25) : 1;
+      const n = c.sens * 0.005 * mult;
+      if (!(n > 1e-6)) return;
+      const inv = c.inv ? -1 : 1;
+      // deg -> rad; look() does yaw -= lookDX*n and pitch -= lookDY*n*(invert?-1:1)
+      const dx = (dY * Math.PI / 180) * k / n;
+      const dy = (dP * Math.PI / 180) * k / (n * inv);
+      const inp = jbInst.input;
+      inp.lookDX = (inp.lookDX || 0) + dx;
+      inp.lookDY = (inp.lookDY || 0) + dy;
+      inp.activity = true;
+    } catch (_) {}
+  }
+
   const protoTimer = _rawSetInterval(() => {
     try {
       const inMatch = String(window.location.search || "").includes("page=match");
-      if (inMatch && zmHooked && jbHooked && (wrapHooked || wsHooked || gameHooked)) {
-        if (wsInst) {
-          if (wsInst.time !== wsTimeSeen) { wsTimeSeen = wsInst.time; wsSeenAt = performance.now(); }
-          else if (performance.now() - wsSeenAt > 1500) {
-            wsHooked = false; wsInst = null; assist.ws = null; assist.st = null;
-            gameHooked = false; gameInst = null; wrapHooked = false; wrapInst = null; sendDiag("ws stale rearm");
-          }
+      if (inMatch && wrapInst && wrapInst.ws) {
+        const w = wrapInst.ws;
+        if (w !== wsInst) { wsInst = w; wsLastTime = -1; wsLastSeen = performance.now(); }
+        if (w.time !== wsLastTime) { wsLastTime = w.time; wsLastSeen = performance.now(); }
+        else if (performance.now() - wsLastSeen > 1500) {
+          // new match → new weapons wrapper; re-arm the one-shot read hook
+          wrapHooked = false; wrapInst = null; wsInst = null;
+          prevRecPitch = null; prevRecYaw = null; prevRcsWeaponId = null; lastRcsWeapon = null;
+          sendDiag("weapons stale -> rearm read hook");
         }
       }
       tryHookProtos();
@@ -471,7 +444,7 @@
   }
 
   const te = new TextEncoder(), hexCache = new Map();
-  let lastSend = 0, cachedZm = null, cachedTeam = -1, aimDumped = false, lastAim = 0, visDumped = false, fovRef = 0, lastWpnRefresh = 0;
+  let lastSend = 0, cachedZm = null, cachedTeam = -1, aimDumped = false, lastAim = 0, visDumped = false, fovRef = 0;
   let tickErrLogged = false;
   function tick() {
     if (guardBlocked) { try { window.postMessage({ __pb: 1, type: "frame", data: "" }, "*"); } catch (_) {} return; }
@@ -484,8 +457,8 @@
     _rawRaf(tick);
     try {
       const now = performance.now();
-      if (now - lastWpnRefresh >= 200) { lastWpnRefresh = now; try { refreshWeapons(); } catch (e) { if (!tickErrLogged) { tickErrLogged = true; sendDiag("assist tick err:" + e); } } }
-      try { installAssist(); } catch (e) { if (!tickErrLogged) { tickErrLogged = true; sendDiag("assist tick err:" + e); } }
+      // Read-only RCS runs every rAF (even when ESP/aim are idle) and only writes input look deltas.
+      if (wsInst) { try { applyRcs(wsInst); } catch (e) { if (!tickErrLogged) { tickErrLogged = true; sendDiag("rcs err:" + e); } } }
       // ESP frame at display rate capped ~60 Hz (16 ms); aim runs every rAF.
       const sendDue = now - lastSend >= 16;
       if (now - lastFireQuery >= 100) { lastFireQuery = now; try { domFireHeld = !!document.querySelector(".pb-touch-fire.is-held, button.pb-touch-fire.is-held"); } catch (_) {} }
