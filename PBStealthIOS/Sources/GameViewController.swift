@@ -33,6 +33,7 @@ final class GameViewController: UIViewController, WKScriptMessageHandler, WKNavi
     """
 
     private var guardBlocked = false
+    private var guardRefreshing = false
     private var guardBadge: PaddedLabel?
     private var webView: WKWebView?
     private var overlay: EspOverlayView?
@@ -216,11 +217,48 @@ final class GameViewController: UIViewController, WKScriptMessageHandler, WKNavi
         present(ac, animated: true)
     }
 
-    private func wipeAllWebData() {
+    private func wipeAllWebData(_ done: (() -> Void)? = nil) {
         let store = WKWebsiteDataStore.default()
-        store.removeData(ofTypes: WKWebsiteDataStore.allWebsiteDataTypes(), modifiedSince: .distantPast) {}
-        store.httpCookieStore.getAllCookies { cookies in
-            for c in cookies { store.httpCookieStore.delete(c) {} }
+        store.removeData(ofTypes: WKWebsiteDataStore.allWebsiteDataTypes(), modifiedSince: .distantPast) {
+            store.httpCookieStore.getAllCookies { cookies in
+                let group = DispatchGroup()
+                for c in cookies {
+                    group.enter()
+                    store.httpCookieStore.delete(c) { group.leave() }
+                }
+                group.notify(queue: .main) {
+                    URLCache.shared.removeAllCachedResponses()
+                    done?()
+                }
+            }
+        }
+    }
+
+    private func confirmCleanAll() {
+        let ac = UIAlertController(title: I18n.t("cleanConfirmTitle"), message: I18n.t("cleanConfirmMsg"), preferredStyle: .alert)
+        ac.addAction(UIAlertAction(title: I18n.t("cleanRun"), style: .default) { [weak self] _ in
+            self?.cleanAllAndReload()
+        })
+        ac.addAction(UIAlertAction(title: I18n.t("cleanCancel"), style: .cancel))
+        present(ac, animated: true)
+    }
+
+    /* PC CLEANUP parity: wipe cookies/cache/localStorage in the WKWebView data store,
+       then rebuild a fresh game WebView while keeping the license. */
+    private func cleanAllAndReload() {
+        panel?.isHidden = true
+        scrim?.isHidden = true
+        overlay?.update("")
+        wipeAllWebData { [weak self] in
+            guard let self = self else { return }
+            if self.guardBlocked { return }
+            let toast = UIAlertController(title: nil, message: I18n.t("cleanDone"), preferredStyle: .alert)
+            self.present(toast, animated: true)
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.8) {
+                toast.dismiss(animated: true) {
+                    if self.sessionKey.isEmpty { self.showKeyScreen() } else { self.buildGame() }
+                }
+            }
         }
     }
 
@@ -338,6 +376,7 @@ final class GameViewController: UIViewController, WKScriptMessageHandler, WKNavi
         p.host = self
         p.onCfg = { [weak self] in self?.sendCfg() }
         p.onGuardToggle = { [weak self] in self?.refreshGuardBadge() }
+        p.onCleanAll = { [weak self] in self?.confirmCleanAll() }
         p.onBindTap = { [weak self] in self?.beginBindCapture() }
         p.pickColor = { [weak self] key, label, def, sw in self?.pickColor(key: key, label: label, def: def, swatch: sw) }
         root.addSubview(p)
@@ -583,6 +622,35 @@ final class GameViewController: UIViewController, WKScriptMessageHandler, WKNavi
     }
 
     private func blockGuardUpdate(_ actual: String, _ guardSha: String) {
+        if guardBlocked || guardRefreshing { return }
+        let candidate = actual.split(separator: " ").first.map(String.init) ?? actual
+        if candidate.hasPrefix("pb-guard-") && candidate.hasSuffix(".js") {
+            /* PC-like hot-pin: on mismatch refresh the signed guard policy once;
+               if it approves this guard, reload with the new pin instead of
+               locking the customer out. */
+            guardRefreshing = true
+            DispatchQueue.global().async { [weak self] in
+                let ok = GuardPolicy.refreshSync(timeout: 4)
+                DispatchQueue.main.async {
+                    guard let self = self else { return }
+                    self.guardRefreshing = false
+                    if ok && GuardPolicy.isApproved(candidate) {
+                        self.guardBlocked = false
+                        self.guardBadge?.text = "Guard: updating..."
+                        self.overlay?.update("")
+                        self.sendCfg()
+                        self.webView?.load(URLRequest(url: URL(string: "https://shootingpoint.xyz/")!))
+                    } else {
+                        self.blockGuardHard(actual, guardSha)
+                    }
+                }
+            }
+            return
+        }
+        blockGuardHard(actual, guardSha)
+    }
+
+    private func blockGuardHard(_ actual: String, _ guardSha: String) {
         if guardBlocked { return }
         guardBlocked = true
         NSLog("PBS_GUARD guard changed: %@", actual)

@@ -26,6 +26,14 @@ enum I18n {
         "noRecoil": "ไร้แรงดีด (No Recoil)|No recoil", "noRecoilLvl": "ระดับลดแรงดีด|Recoil level",
         "noSpread": "กระสุนตรง (No Spread)|No spread", "noSpreadLvl": "ระดับลดการกระจาย|Spread level",
         "showGuard": "แสดงสถานะ Guard มุมซ้ายบน|Show guard status",
+        "dataTitle": "ล้างข้อมูล|CLEANUP",
+        "cleanAll": "ล้างข้อมูลคลิกเดียว (แคช + ลายนิ้ว + โปรไฟล์)|1-Click Clean (cache + fingerprint + profile)",
+        "cleanDesc": "ปิดเบราว์เซอร์เกม ล้างแคช ล้างลายนิ้วอุปกรณ์/MAC ที่ปลอมไว้ แล้วรีเซ็ตโปรไฟล์ให้เป็นตัวตนใหม่|Closes the game browser, clears cache, clears the spoofed device/MAC fingerprint, then resets the profile to a new identity.",
+        "cleanConfirmTitle": "ล้างข้อมูลคลิกเดียว|1-Click Clean",
+        "cleanConfirmMsg": "ปิดเกม ล้างแคช ล้างลายนิ้วอุปกรณ์/MAC ที่ปลอมไว้ แล้วรีเซ็ตโปรไฟล์ให้เป็นตัวตนใหม่\n\nข้อมูลที่ล้างแล้วกู้คืนไม่ได้ และเกมจะกลับไปหน้าแรก|Closes the game, clears cache, clears the spoofed device/MAC fingerprint, then resets the profile to a new identity.\n\nThis cannot be undone and the game will reload from a fresh profile.",
+        "cleanRun": "ล้างข้อมูล|Clean",
+        "cleanCancel": "ยกเลิก|Cancel",
+        "cleanDone": "ล้างข้อมูลแล้ว — เกมจะโหลดใหม่|Data cleared — reloading game",
         "ok": "ตกลง|OK", "close": "ปิด|Close",
     ]
 

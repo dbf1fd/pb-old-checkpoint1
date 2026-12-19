@@ -4,6 +4,7 @@ import UIKit
 final class PanelView: UIScrollView {
     var onCfg: (() -> Void)?
     var onGuardToggle: (() -> Void)?
+    var onCleanAll: (() -> Void)?
     var onBindTap: (() -> Void)?
     var pickColor: ((String, String, Int, UIButton) -> Void)?
     weak var host: UIViewController?
@@ -350,5 +351,23 @@ final class PanelView: UIScrollView {
         addSlider(turbo, label: I18n.t("noSpreadLvl"), max: 100, min: 0, cur: Prefs.int("noSpreadLevel", 100),
                   onChange: { Prefs.set("noSpreadLevel", $0) }, onDone: { [weak self] in self?.onCfg?() },
                   fmt: { "\($0)%" })
+
+        // DATA / 1-click cleanup card (matches Android v1.5.0 / PC CLEANUP tools card)
+        let data = card(I18n.t("dataTitle"))
+        let cleanBtn = UIButton(type: .system)
+        cleanBtn.setTitle(I18n.t("cleanAll"), for: .normal)
+        cleanBtn.setTitleColor(.white, for: .normal)
+        cleanBtn.titleLabel?.font = .systemFont(ofSize: 14)
+        cleanBtn.titleLabel?.numberOfLines = 0
+        cleanBtn.titleLabel?.textAlignment = .center
+        cleanBtn.backgroundColor = rgb(37, 99, 235)
+        cleanBtn.layer.cornerRadius = 8
+        cleanBtn.contentEdgeInsets = UIEdgeInsets(top: 10, left: 10, bottom: 10, right: 10)
+        cleanBtn.addAction(UIAction { [weak self] _ in self?.onCleanAll?() }, for: .touchUpInside)
+        data.addArrangedSubview(cleanBtn)
+        let cleanDesc = smallLabel(I18n.t("cleanDesc"))
+        cleanDesc.font = .systemFont(ofSize: 12)
+        cleanDesc.textColor = rgb(200, 210, 230)
+        data.addArrangedSubview(cleanDesc)
     }
 }
