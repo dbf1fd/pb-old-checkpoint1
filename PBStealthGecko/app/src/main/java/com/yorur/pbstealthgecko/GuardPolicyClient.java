@@ -28,7 +28,9 @@ final class GuardPolicyClient {
     private static final String PUBLIC_KEY_B64 = "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEnxJ8MWPqEYemfLEN1YUoCJ+mCgJ+XJlyZ59nwwVls0TOTYZO3Soj80N0CNkOOJo8CLxAVcJqQapg1Tql3FMBQw==";
     private static final Pattern FILE_RE = Pattern.compile("^pb-guard-[A-Za-z0-9_-]+\\.js$");
     private static final Pattern SHA_RE = Pattern.compile("^[0-9a-f]{64}$");
+    private static final Pattern MIN_APP_RE = Pattern.compile("^[vV]?\\d+(\\.\\d+){0,3}$");
     private static final String PREFS = "pbgecko_guard_policy";
+    private static final String KEY_RAW = "raw";
 
     static final class Info {
         long seq;
@@ -43,61 +45,57 @@ final class GuardPolicyClient {
 
     private GuardPolicyClient() {}
 
-    static Info loadCached(Context ctx) {
-        SharedPreferences sp = ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE);
-        Info i = new Info();
-        i.seq = sp.getLong("seq", 0);
-        String f = sp.getString("file", "");
-        String s = sp.getString("sha", "");
-        if (sp.contains("seq") && FILE_RE.matcher(f).matches() && SHA_RE.matcher(s).matches()) {
-            i.file = f;
-            i.sha256 = s;
-            i.minApp = sp.getString("min_app", "");
-            i.issuedAt = sp.getString("issued_at", "");
-            i.expiresAt = sp.getString("expires_at", "");
-            i.notes = sp.getString("notes", "");
+    static synchronized Info loadCached(Context ctx) {
+        try {
+            SharedPreferences sp = ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE);
+            String raw = sp.getString(KEY_RAW, "");
+            if (raw != null && !raw.isEmpty()) {
+                Info verified = parseAndVerify(raw);
+                if (verified != null) return verified;
+            }
+        } catch (Throwable ignored) {
         }
-        return i;
+        return new Info();
     }
 
-    static Info refresh(Context ctx, Info cached, int timeoutMs) {
+    static synchronized Info refresh(Context ctx, Info cached, int timeoutMs) {
+        Info base = cached;
+        Info stored = loadCached(ctx);
+        if (base == null || stored.seq > base.seq) base = stored;
+        HttpURLConnection conn = null;
         try {
-            HttpURLConnection conn = (HttpURLConnection) new URL(LicenseClient.SERVER + "/api/v1/guard-policy").openConnection();
-            conn.setConnectTimeout(timeoutMs);
-            conn.setReadTimeout(timeoutMs);
+            conn = (HttpURLConnection) new URL(LicenseClient.SERVER + "/api/v1/guard-policy").openConnection();
+            conn.setConnectTimeout(Math.max(1000, timeoutMs));
+            conn.setReadTimeout(Math.max(1000, timeoutMs));
             conn.setRequestMethod("GET");
+            conn.setInstanceFollowRedirects(false);
             conn.setRequestProperty("Accept", "application/json");
             conn.setRequestProperty("Cache-Control", "no-cache, no-store");
             conn.setRequestProperty("User-Agent", "PBStealthGecko-GuardPolicy/" + MainActivity.VERSION_LABEL);
-            if (conn.getResponseCode() != 200) return cached;
+            if (conn.getResponseCode() != 200) return base;
             StringBuilder sb = new StringBuilder();
             try (InputStream is = conn.getInputStream();
                  BufferedReader br = new BufferedReader(new InputStreamReader(is, StandardCharsets.UTF_8))) {
                 String line;
-                while ((line = br.readLine()) != null) sb.append(line);
+                while ((line = br.readLine()) != null) {
+                    sb.append(line);
+                    if (sb.length() > 262144) return base;
+                }
             }
-            conn.disconnect();
-            Info info = parseAndVerify(sb.toString());
-            if (info == null) return cached;
-            if (cached != null && cached.seq > 0) {
-                boolean same = cached.file.equalsIgnoreCase(info.file) && cached.sha256.equalsIgnoreCase(info.sha256);
-                if (info.seq < cached.seq) return cached;
-                if (info.seq == cached.seq && !same) return cached;
-                if (info.seq == cached.seq && same) return cached;
-            }
+            String raw = sb.toString();
+            Info info = parseAndVerify(raw);
+            if (info == null) return base;
+            boolean same = base.seq > 0 && base.file.equalsIgnoreCase(info.file)
+                    && base.sha256.equalsIgnoreCase(info.sha256);
+            if (info.seq < base.seq) return base;
+            if (info.seq == base.seq && !same) return base;
             SharedPreferences sp = ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE);
-            sp.edit()
-                    .putLong("seq", info.seq)
-                    .putString("file", info.file)
-                    .putString("sha", info.sha256)
-                    .putString("min_app", info.minApp)
-                    .putString("issued_at", info.issuedAt)
-                    .putString("expires_at", info.expiresAt)
-                    .putString("notes", info.notes)
-                    .apply();
+            sp.edit().putString(KEY_RAW, raw).apply();
             return info;
         } catch (Throwable e) {
-            return cached;
+            return base;
+        } finally {
+            if (conn != null) conn.disconnect();
         }
     }
 
@@ -113,9 +111,10 @@ final class GuardPolicyClient {
             String notes = r.optString("notes", "");
             String sig = r.optString("sig", "");
             if (seq <= 0 || !FILE_RE.matcher(file).matches() || !SHA_RE.matcher(sha).matches() || sig.isEmpty()) return null;
+            if (!minApp.isEmpty() && !MIN_APP_RE.matcher(minApp).matches()) return null;
             if (!expires.isEmpty()) {
                 long expMs = parseIso(expires);
-                if (expMs > 0 && expMs <= System.currentTimeMillis()) return null;
+                if (expMs <= 0 || expMs <= System.currentTimeMillis()) return null;
             }
             String notesHash = LicenseClient.sha256Hex((notes == null ? "" : notes).getBytes(StandardCharsets.UTF_8));
             String payload = "pbstealth-guard-policy-v1\n" + seq + "\n" + file + "\n" + sha + "\n"
@@ -143,18 +142,23 @@ final class GuardPolicyClient {
     }
 
     private static long parseIso(String s) {
-        try {
-            SimpleDateFormat f = new SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss.SSS'Z'", Locale.US);
-            f.setTimeZone(TimeZone.getTimeZone("UTC"));
-            return f.parse(s).getTime();
-        } catch (Throwable e) {
+        if (s == null) return 0L;
+        String v = s.trim();
+        String[] patterns = {
+                "yyyy-MM-dd'T'HH:mm:ss.SSS'Z'",
+                "yyyy-MM-dd'T'HH:mm:ss'Z'",
+                "yyyy-MM-dd'T'HH:mm:ss.SSSXXX",
+                "yyyy-MM-dd'T'HH:mm:ssXXX"
+        };
+        for (String pat : patterns) {
             try {
-                SimpleDateFormat f = new SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss'Z'", Locale.US);
+                SimpleDateFormat f = new SimpleDateFormat(pat, Locale.US);
                 f.setTimeZone(TimeZone.getTimeZone("UTC"));
-                return f.parse(s).getTime();
-            } catch (Throwable e2) {
-                return 0;
+                java.util.Date d = f.parse(v);
+                if (d != null) return d.getTime();
+            } catch (Throwable ignored) {
             }
         }
+        return 0L;
     }
 }

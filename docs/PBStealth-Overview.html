@@ -1,0 +1,578 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>PBStealth — คู่มือโมดูลและฟีเจอร์ทั้งหมด</title>
+<style>
+  :root {
+    --bg: #0f131a;
+    --surface: #171c26;
+    --surface-2: #1e2533;
+    --border: #2a3346;
+    --text: #e6ecf5;
+    --muted: #93a1b8;
+    --accent: #4f9cff;
+    --green: #3ddc97;
+    --amber: #f6b73c;
+    --red: #ff5c6c;
+    --purple: #a78bfa;
+    --radius: 14px;
+  }
+  [data-theme="light"] {
+    --bg: #f4f6fa;
+    --surface: #ffffff;
+    --surface-2: #eef2f8;
+    --border: #d7dfec;
+    --text: #18212f;
+    --muted: #5a687e;
+    --accent: #2563eb;
+    --green: #059669;
+    --amber: #d97706;
+    --red: #dc2626;
+    --purple: #7c3aed;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body {
+    font-family: "Segoe UI", "Noto Sans Thai", Tahoma, sans-serif;
+    background: var(--bg);
+    color: var(--text);
+    line-height: 1.65;
+    padding: 28px 18px 64px;
+  }
+  .wrap { max-width: 1120px; margin: 0 auto; }
+
+  /* Header */
+  header {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 16px;
+    padding: 24px 28px;
+    background: linear-gradient(135deg, var(--surface), var(--surface-2));
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    margin-bottom: 24px;
+  }
+  h1 { font-size: 1.65rem; font-weight: 700; letter-spacing: -0.01em; }
+  .subtitle { color: var(--muted); font-size: 0.95rem; margin-top: 4px; }
+  .controls { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
+  .btn {
+    background: var(--surface-2);
+    color: var(--text);
+    border: 1px solid var(--border);
+    padding: 8px 14px;
+    border-radius: 10px;
+    cursor: pointer;
+    font-size: 0.88rem;
+    font-weight: 600;
+    transition: 0.15s;
+  }
+  .btn:hover { border-color: var(--accent); color: var(--accent); }
+  .btn.active { background: var(--accent); color: #fff; border-color: var(--accent); }
+
+  /* Summary Stats */
+  .stats {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
+    gap: 14px;
+    margin-bottom: 24px;
+  }
+  .stat {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    padding: 16px 20px;
+  }
+  .stat-num { font-size: 1.5rem; font-weight: 700; color: var(--accent); }
+  .stat-label { color: var(--muted); font-size: 0.88rem; margin-top: 2px; }
+
+  /* Architecture Flow */
+  .flow-box {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    padding: 20px 24px;
+    margin-bottom: 26px;
+  }
+  .flow-box h2 { font-size: 1.1rem; margin-bottom: 14px; }
+  .flow {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 10px;
+  }
+  .step {
+    flex: 1 1 170px;
+    background: var(--surface-2);
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    padding: 12px 14px;
+  }
+  .step-title { font-weight: 700; font-size: 0.92rem; margin-bottom: 4px; }
+  .step-desc { font-size: 0.82rem; color: var(--muted); }
+  .arrow { color: var(--accent); font-weight: 700; font-size: 1.2rem; }
+
+  /* Filter Tabs */
+  .tabs {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    margin-bottom: 18px;
+  }
+  .search {
+    margin-left: auto;
+    background: var(--surface);
+    color: var(--text);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    padding: 8px 14px;
+    font-size: 0.9rem;
+    min-width: 220px;
+    outline: none;
+  }
+  .search:focus { border-color: var(--accent); }
+
+  /* Section */
+  .section-title {
+    font-size: 1.15rem;
+    font-weight: 700;
+    margin: 26px 0 12px;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+  }
+  .badge {
+    font-size: 0.74rem;
+    font-weight: 700;
+    padding: 3px 9px;
+    border-radius: 999px;
+    text-transform: uppercase;
+    letter-spacing: 0.03em;
+  }
+  .b-blue { background: rgba(79,156,255,.16); color: var(--accent); }
+  .b-green { background: rgba(61,220,151,.16); color: var(--green); }
+  .b-amber { background: rgba(246,183,60,.16); color: var(--amber); }
+  .b-red { background: rgba(255,92,108,.16); color: var(--red); }
+  .b-purple { background: rgba(167,139,250,.16); color: var(--purple); }
+
+  /* Cards Grid */
+  .grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(310px, 1fr));
+    gap: 14px;
+  }
+  .card {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    padding: 18px 20px;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    transition: transform 0.12s, border-color 0.12s;
+  }
+  .card:hover { transform: translateY(-2px); border-color: var(--accent); }
+  .card-head {
+    display: flex;
+    justify-content: space-between;
+    align-items: flex-start;
+    gap: 8px;
+  }
+  .card h3 { font-size: 1rem; font-weight: 700; }
+  .card p { font-size: 0.88rem; color: var(--muted); }
+  .card ul {
+    margin-top: 4px;
+    padding-left: 18px;
+    font-size: 0.85rem;
+    color: var(--text);
+  }
+  .card li { margin-bottom: 4px; }
+  .files {
+    margin-top: auto;
+    padding-top: 10px;
+    border-top: 1px dashed var(--border);
+    font-family: Consolas, monospace;
+    font-size: 0.78rem;
+    color: var(--accent);
+    word-break: break-all;
+  }
+  .hidden { display: none !important; }
+
+  /* Hotkeys Table */
+  table {
+    width: 100%;
+    border-collapse: collapse;
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    overflow: hidden;
+    font-size: 0.9rem;
+  }
+  th, td { padding: 12px 16px; text-align: left; border-bottom: 1px solid var(--border); }
+  th { background: var(--surface-2); font-weight: 700; font-size: 0.84rem; color: var(--muted); }
+  tr:last-child td { border-bottom: none; }
+  kbd {
+    background: var(--surface-2);
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    padding: 2px 7px;
+    font-family: Consolas, monospace;
+    font-size: 0.82rem;
+    font-weight: 700;
+  }
+  .note {
+    margin-top: 24px;
+    padding: 16px 20px;
+    border-radius: var(--radius);
+    background: rgba(246,183,60,.10);
+    border: 1px solid rgba(246,183,60,.35);
+    font-size: 0.88rem;
+  }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <div>
+      <h1>PBStealth — แผนผังโมดูล &amp; ฟีเจอร์ทั้งหมด</h1>
+      <div class="subtitle">สรุปภาพรวมแบบเข้าใจง่ายว่าแต่ละส่วนของโปรเจกต์ทำหน้าที่อะไร เชื่อมต่อกันยังไง</div>
+    </div>
+    <div class="controls">
+      <button class="btn" id="themeBtn">สลับโหมดสว่าง / มืด</button>
+    </div>
+  </header>
+
+  <section class="stats">
+    <div class="stat">
+      <div class="stat-num">4 แพลตฟอร์ม</div>
+      <div class="stat-label">PC (.exe) · Android (APK) · iOS (IPA) · Extension</div>
+    </div>
+    <div class="stat">
+      <div class="stat-num">6 กลุ่มฟีเจอร์</div>
+      <div class="stat-label">ESP · Aimbot · Weapon · Guard Gate · License · OTA</div>
+    </div>
+    <div class="stat">
+      <div class="stat-num">Digest-Neutral</div>
+      <div class="stat-label">แพตช์ guard 4 จุด โดยไม่แตะฟังก์ชันใน pb.attest</div>
+    </div>
+    <div class="stat">
+      <div class="stat-num">ECDSA + Ed25519</div>
+      <div class="stat-label">ตรวจลายเซ็นคีย์ลูกค้าและ guard-policy อัตโนมัติ</div>
+    </div>
+  </section>
+
+  <section class="flow-box">
+    <h2>ภาพรวมการทำงานตั้งแต่เปิดโปรแกรมจนวาดขึ้นจอ</h2>
+    <div class="flow">
+      <div class="step">
+        <div class="step-title">1. เช็กคีย์ &amp; Guard Pin</div>
+        <div class="step-desc">ยืนยัน License (Ed25519) + ดึง <code>guard-policy</code> (ECDSA) ล่าสุดจากเซิร์ฟเวอร์</div>
+      </div>
+      <div class="arrow">→</div>
+      <div class="step">
+        <div class="step-title">2. ดัก &amp; แพตช์ Guard</div>
+        <div class="step-desc">เช็ก SHA-256 ไฟล์ <code>pb-guard-*.js</code> ถ้าตรงจึงแพตช์ 4 จุดเพื่อเปิด <code>window.__pb</code></div>
+      </div>
+      <div class="arrow">→</div>
+      <div class="step">
+        <div class="step-title">3. อ่านข้อมูลในแมตช์</div>
+        <div class="step-desc">อ่านพิกัดศัตรู, กล้อง, กระดูก 17 ชิ้น และเสียง/พิกัดตัวไกลนอก PVS (<code>net.__pbsSnd</code>)</div>
+      </div>
+      <div class="arrow">→</div>
+      <div class="step">
+        <div class="step-title">4. วาด Overlay &amp; ช่วยเล็ง</div>
+        <div class="step-desc">วาดกล่อง ESP บนหน้าต่างใสแยกต่างหาก (ไม่ทับ DOM เกม) + คำนวณ Aim / Trigger</div>
+      </div>
+    </div>
+  </section>
+
+  <div class="tabs">
+    <button class="btn active" data-filter="all">ทั้งหมด</button>
+    <button class="btn" data-filter="esp">ESP / มองทะลุ</button>
+    <button class="btn" data-filter="aim">Aim &amp; Trigger</button>
+    <button class="btn" data-filter="weapon">ช่วยยิง / ปืน</button>
+    <button class="btn" data-filter="guard">กันแบน / Guard Gate</button>
+    <button class="btn" data-filter="platform">แพลตฟอร์ม &amp; UI</button>
+    <input class="search" id="searchBox" type="text" placeholder="ค้นหาฟีเจอร์ หรือชื่อไฟล์...">
+  </div>
+
+  <!-- 1. ESP -->
+  <div class="section-title" data-sec="esp">1. โมดูล ESP (แสดงตำแหน่งศัตรู) <span class="badge b-blue">ESP</span></div>
+  <div class="grid" data-sec="esp">
+    <div class="card" data-cat="esp">
+      <div class="card-head">
+        <h3>Live ESP (ศัตรูในระยะ PVS)</h3>
+        <span class="badge b-blue">หลัก</span>
+      </div>
+      <p>อ่านพิกัดและกระดูกจากเอนจินเกมแบบเรียลไทม์แล้วฉายลงหน้าจอ 2D</p>
+      <ul>
+        <li>วาดกล่อง (Box), ชื่อ, ระยะ (m), หลอดเลือด (HP), ชื่อปืนที่ถือ</li>
+        <li>รองรับปลดล็อก <code>matrixWorldAutoUpdate</code> ชั่วคราวเพื่อให้ตัวไกลในสายตาไม่ค้าง</li>
+        <li>แยกสีเพื่อนร่วมทีม / ศัตรู และเลือกเปิด-ปิดการแสดงเพื่อนได้</li>
+      </ul>
+      <div class="files">PBStealth/Probe.cs · StealthProbe.cs · BuiltinEsp.cs</div>
+    </div>
+
+    <div class="card" data-cat="esp">
+      <div class="card-head">
+        <h3>PVS Ghost &amp; Sound Cue (ศัตรูไกลนอก PVS)</h3>
+        <span class="badge b-purple">ตัวไกล</span>
+      </div>
+      <p>แก้ปัญหาเซิร์ฟเวอร์ตัดพิกัดตัวไกล โดยดัก event ที่เซิร์ฟเวอร์ยังส่งมาให้</p>
+      <ul>
+        <li>จับพิกัดจากเสียงเดิน, เสียงยิง (<code>lightPvs</code> / <code>audible</code>), ปาระเบิด, โดนยิง และตำแหน่งล่าสุดก่อนหลุดสายตา</li>
+        <li>แสดงเป็นกล่องจาง/เส้นประ (<code>~ชื่อ ~ระยะm</code>) นานสูงสุด 15 วิ และลบทันทีเมื่อศัตรูตาย</li>
+        <li>ข้ามตัวที่ถูกรีเซ็ตเป็น <code>(0,0,0)</code> ช่วง 4 วินาทีหลังหลุด PVS</li>
+      </ul>
+      <div class="files">Probe.cs · StealthProbe.cs · page.js · esp.js</div>
+    </div>
+
+    <div class="card" data-cat="esp">
+      <div class="card-head">
+        <h3>Skeleton &amp; Fallback Box (มือถือ / iOS)</h3>
+        <span class="badge b-green">Mobile</span>
+      </div>
+      <p>วาดโครงกระดูก 17 ชิ้นบน Native Overlay (Android View / iOS UIView) แยกเธรด parse ไม่ให้เกมกระตุก</p>
+      <ul>
+        <li>ถ้าตัวไกลเป็นโมเดล LOD ที่ไม่มีกระดูก จะสร้างจุดกรอบ 2 จุดอัตโนมัติเพื่อให้กล่องยังขึ้นปกติ</li>
+        <li>กรองกระดูกหลุดตำแหน่ง (outlier) ไม่ให้เส้นโครงกระดูกยืดข้ามจอ</li>
+      </ul>
+      <div class="files">EspOverlay.kt · EspOverlayView.swift · page.js</div>
+    </div>
+  </div>
+
+  <!-- 2. Aim & Trigger -->
+  <div class="section-title" data-sec="aim">2. โมดูล Aimbot &amp; Triggerbot <span class="badge b-red">AIM</span></div>
+  <div class="grid" data-sec="aim">
+    <div class="card" data-cat="aim">
+      <div class="card-head">
+        <h3>Aimbot / Aim Assist</h3>
+        <span class="badge b-red">เล็งอัตโนมัติ</span>
+      </div>
+      <p>คำนวณมุมเป้าจากกระดูกศัตรูที่ใกล้เป้าเล็งที่สุด พร้อมความนุ่มนวลและดักทางเป้าวิ่ง</p>
+      <ul>
+        <li>เลือกโหมดวง FOV ได้ทั้งแบบองศา (<code>deg</code>) และพิกเซล (<code>px</code>)</li>
+        <li>ปรับ <b>Smooth</b>, <b>Predict (ms)</b>, <b>Track</b> และล็อกเป้าเดิม (Hysteresis) กันส่ายสลับตัว</li>
+        <li><b>Visible Only:</b> ยิง Raycast เช็กกำแพงจริง (ทะลุกระจกได้ แต่ไม่ล็อกทะลุกำแพงทึบ)</li>
+        <li>เลือกปุ่มกดค้าง (Hold Key) หรือทำงานอัตโนมัติตลอดได้</li>
+      </ul>
+      <div class="files">PBStealth/Probe.cs (AimJs) · NativeInput.cs · page.js</div>
+    </div>
+
+    <div class="card" data-cat="aim">
+      <div class="card-head">
+        <h3>BodyMap (แผนที่หุ่นเลือกจุดห้ามล็อก)</h3>
+        <span class="badge b-amber">UI ใหม่</span>
+      </div>
+      <p>หน้าจอหุ่นจำลองแบบคลิกได้ สำหรับกำหนดจุด <b>NEVER LOCK</b> (ศีรษะ, คอ, อก, แขน, ขา ฯลฯ)</p>
+      <ul>
+        <li>คลิกส่วนที่ไม่ต้องการให้ล็อก จะขึ้นสีแดงพร้อมกากบาท X</li>
+        <li>ใช้ร่วมกับโหมด <code>auto</code> เพื่อให้ระบบเล็งเฉพาะจุดที่อนุญาต</li>
+      </ul>
+      <div class="files">PBStealth/BodyMap.cs · SettingsForm.cs</div>
+    </div>
+
+    <div class="card" data-cat="aim">
+      <div class="card-head">
+        <h3>Triggerbot (ยิงอัตโนมัติเมื่อเป้าทับ)</h3>
+        <span class="badge b-red">Auto Fire</span>
+      </div>
+      <p>ตรวจจับเมื่อเป้าเล็งกลางจอทับกระดูกศัตรูที่มองเห็นจริง แล้วส่งคลิกยิงระดับ OS (<code>SendInput</code>)</p>
+      <ul>
+        <li>รองรับตั้งปุ่มกดค้าง (Hold Key) และเคารพจุดที่ถูกบล็อกใน BodyMap</li>
+        <li>เช็กกำแพงด้วย Raycast ก่อนยิงทุกครั้ง</li>
+      </ul>
+      <div class="files">PBStealth/Probe.cs (TriggerJs) · Program.cs</div>
+    </div>
+  </div>
+
+  <!-- 3. Weapon -->
+  <div class="section-title" data-sec="weapon">3. โมดูลช่วยยิงและปรับแต่งปืน <span class="badge b-amber">WEAPON</span></div>
+  <div class="grid" data-sec="weapon">
+    <div class="card" data-cat="weapon">
+      <div class="card-head">
+        <h3>No Recoil &amp; No Spread (ลดดีด / ลดบาน)</h3>
+        <span class="badge b-amber">Weapon</span>
+      </div>
+      <p>ลดแรงดีดปืนและการกระจายเป้าแบบปรับระดับเป็นเปอร์เซ็นต์ (0–100%)</p>
+      <ul>
+        <li>ใช้วิธี shadow เฉพาะบน instance ของปืน (ไม่แก้ prototype หรือค่าคงที่ของเกม)</li>
+        <li>ยังคงส่งค่าแรงดีดตามธรรมชาติให้ระบบตรวจจับของเกม ไม่ให้โดน <code>recoil-tamper</code></li>
+      </ul>
+      <div class="files">PBStealth/Probe.cs (AssistJs) · page.js (applyAssist)</div>
+    </div>
+
+    <div class="card" data-cat="weapon">
+      <div class="card-head">
+        <h3>Fast Reload &amp; Fast Swap (รีโหลดไว / สลับปืนไว)</h3>
+        <span class="badge b-amber">Turbo</span>
+      </div>
+      <p>ปรับลดเวลารีโหลดและเวลาสลับปืนแยกอิสระ (0–90%)</p>
+      <ul>
+        <li>จำลองโบนัสคล้ายไอเท็มรีโหลดไว/สลับปืนไวโดยปรับที่ <code>reloadTime</code> และ <code>changeTime</code> ของ instance ปืน</li>
+      </ul>
+      <div class="files">PBStealth/Probe.cs · page.js (applyTurbo)</div>
+    </div>
+  </div>
+
+  <!-- 4. Guard & Security -->
+  <div class="section-title" data-sec="guard">4. โมดูลกันแบน, Guard Gate &amp; ความปลอดภัย <span class="badge b-green">STEALTH</span></div>
+  <div class="grid" data-sec="guard">
+    <div class="card" data-cat="guard">
+      <div class="card-head">
+        <h3>4-Point Digest-Neutral Guard Patcher</h3>
+        <span class="badge b-green">หัวใจกันแบน</span>
+      </div>
+      <p>ดักแก้ไฟล์ <code>pb-guard-*.js</code> เฉพาะตอนเบราว์เซอร์โหลดเป็น Script (ส่วนที่ guard เอาไปเช็ก hash เองจะได้ไฟล์ต้นฉบับ)</p>
+      <ul>
+        <li><b>จุดที่ 1:</b> เพิ่ม <code>__pb.*</code> ใน <code>GLOBAL_ALLOW</code> ไม่ให้ฟ้อง global แปลกปลอม</li>
+        <li><b>จุดที่ 2:</b> ตั้ง host flag เป็น <code>!0</code> เพื่อเปิด <code>window.__pb</code></li>
+        <li><b>จุดที่ 3:</b> ตัด <code>debugger</code> ตัว fallback (นอก <code>pb.attest</code>)</li>
+        <li><b>จุดที่ 4:</b> ปิดตัวจับสคริปต์นอก (<code>ForeignWatch</code>) ตอนโหลดโมดูล</li>
+        <li><b>ไม่แตะฟังก์ชันทั้ง 100 ตัวใน <code>pb.attest</code></b> ทำให้ผ่านการตรวจ <code>9097/9098</code></li>
+      </ul>
+      <div class="files">GuardPatcher.cs · GuardFetchPatcher.cs · RuntimeSupport.kt · patch-core.js</div>
+    </div>
+
+    <div class="card" data-cat="guard">
+      <div class="card-head">
+        <h3>Signed Guard Policy (Hot-Pin ECDSA)</h3>
+        <span class="badge b-green">Fail-Closed</span>
+      </div>
+      <p>ระบบล็อกความปลอดภัยอัตโนมัติเมื่อเกมอัปเดตตัว anti-cheat ใหม่</p>
+      <ul>
+        <li>เทียบชื่อไฟล์และ SHA-256 ของ <code>pb-guard-*.js</code> กับ policy ที่เซ็นด้วย ECDSA P-256</li>
+        <li>ถ้าเกมออก guard ใหม่ที่ไม่รู้จัก จะหยุดเล่นอัตโนมัติ (fail-closed) จนกว่าแอดมิน/watcher จะยืนยันและออก policy ใหม่</li>
+      </ul>
+      <div class="files">GuardGate.cs · GuardPolicy.cs · GuardPolicyClient.kt · GuardPolicy.swift · scripts/guard-watch.mjs</div>
+    </div>
+
+    <div class="card" data-cat="guard">
+      <div class="card-head">
+        <h3>License, Anti-Tamper &amp; OTA Update</h3>
+        <span class="badge b-purple">ระบบหลังบ้าน</span>
+      </div>
+      <p>ยืนยันคีย์ลูกค้าแบบออฟไลน์/ออนไลน์ด้วย Ed25519 + อัปเดตโปรแกรมอัตโนมัติ</p>
+      <ul>
+        <li>แกนตรวจคีย์เขียนด้วย Rust DLL ฝังในตัวโปรแกรม (<code>pbstealth_license_core.dll</code>)</li>
+        <li>Obfuscate โค้ดก่อนปล่อยลูกค้า (Obfuscar บน PC, AES-256-GCM <code>PBWV4</code> สำหรับ <code>webview.bin</code> บนมือถือ/iOS)</li>
+        <li>มีระบบล้างข้อมูลเบราว์เซอร์/แคชสะอาด (Cleaner / Wipe) ในคลิกเดียว</li>
+      </ul>
+      <div class="files">LicenseClient.cs · UpdateService.cs · Cleaner.cs · native/license_core · obfuscate.mjs</div>
+    </div>
+  </div>
+
+  <!-- 5. Platforms & UI -->
+  <div class="section-title" data-sec="platform">5. แพลตฟอร์มและหน้าต่างควบคุม <span class="badge b-purple">PLATFORMS</span></div>
+  <div class="grid" data-sec="platform">
+    <div class="card" data-cat="platform">
+      <div class="card-head">
+        <h3>PC Client (PBStealth.exe)</h3>
+        <span class="badge b-blue">Windows</span>
+      </div>
+      <p>โปรแกรมหลักบน Windows คุมเบราว์เซอร์ผ่าน CDP แบบไม่เปิด Debug Domain</p>
+      <ul>
+        <li><b>โหมดหลัก (Bootstrap):</b> วาดผ่าน ImGui / D3D11 Native Overlay (<code>pbs_overlay.dll</code>)</li>
+        <li><b>โหมด Legacy / Single-File:</b> วาดผ่าน GDI Layered Window + มีหน้าต่าง <code>SettingsForm</code> ปรับค่าทุกอย่างพร้อมภาษาไทย/อังกฤษ</li>
+      </ul>
+      <div class="files">PBStealth/Program.cs · Bootstrap.cs · SettingsForm.cs · Overlay.cs · scripts/release.ps1</div>
+    </div>
+
+    <div class="card" data-cat="platform">
+      <div class="card-head">
+        <h3>Android App (PBStealthMobile)</h3>
+        <span class="badge b-green">Android APK</span>
+      </div>
+      <p>แอปหุ้มเกมด้วย Android System WebView พร้อมดักแก้ guard ใน <code>shouldInterceptRequest</code></p>
+      <ul>
+        <li>ถอดรหัส <code>webview.bin</code> (PBWV4) หลังยืนยันคีย์แล้วฉีดเข้าหน้าเกม</li>
+        <li>วาด ESP บน Native <code>EspOverlay.kt</code> + เมนูลอยปรับค่าได้ขณะเล่น</li>
+      </ul>
+      <div class="files">PBStealthMobile/MainActivity.kt · EspOverlay.kt · RuntimeSupport.kt · page.js</div>
+    </div>
+
+    <div class="card" data-cat="platform">
+      <div class="card-head">
+        <h3>iOS App (PBStealthIOS)</h3>
+        <span class="badge b-purple">iOS IPA</span>
+      </div>
+      <p>พอร์ตระบบเดียวกับ Android ลง WKWebView บน iPhone/iPad</p>
+      <ul>
+        <li>ตรวจ SHA-256 ของ <code>webview.bin</code> จาก <code>Info.plist</code> + ตรวจ Guard Policy ด้วย CryptoKit</li>
+        <li>วาด ESP บน <code>EspOverlayView.swift</code> + เมนูปรับค่าใน <code>PanelView.swift</code></li>
+      </ul>
+      <div class="files">PBStealthIOS/GameViewController.swift · EspOverlayView.swift · GuardPolicy.swift</div>
+    </div>
+  </div>
+
+  <!-- Hotkeys -->
+  <div class="section-title">ปุ่มลัดหลักบน PC (PBStealth.exe)</div>
+  <table>
+    <thead>
+      <tr>
+        <th style="width:150px;">ปุ่มลัด</th>
+        <th>การทำงาน</th>
+      </tr>
+    </thead>
+    <tbody>
+      <tr><td><kbd>Insert</kbd> หรือ <kbd>F8</kbd></td><td>เปิด / ปิดหน้าต่างตั้งค่า (Settings / ใส่คีย์)</td></tr>
+      <tr><td><kbd>F7</kbd></td><td>เปิด / ปิดการแสดงผล Overlay (ESP)</td></tr>
+      <tr><td><kbd>F9</kbd></td><td>เปิด / ปิด Aimbot</td></tr>
+      <tr><td><kbd>F10</kbd></td><td>โหมด Panic — ปิด ESP + Aim + ซ่อน Overlay ทันที</td></tr>
+      <tr><td><kbd>End</kbd></td><td>ปิดโปรแกรม PBStealth</td></tr>
+    </tbody>
+  </table>
+
+  <div class="note">
+    <b>ข้อจำกัดฝั่งเซิร์ฟเวอร์ที่ควรรู้:</b> เกมใช้ระบบ Server-side PVS (<code>MatchVisibility</code>) ตัดพิกัดของศัตรูที่อยู่ไกล/หลังกำแพงออกเมื่อเรายังมีชีวิตอยู่
+    ระบบของเราจึงแสดงศัตรูไกลได้จาก <b>เสียงเดิน, เสียงปืน, ปาระเบิด, โดนยิง และตำแหน่งล่าสุดก่อนหลุดสายตา</b>
+    ส่วนกรณีที่ศัตรูไกลยืนนิ่งสนิทตั้งแต่เกิดโดยไม่ขยับหรือยิงเลย เซิร์ฟเวอร์จะไม่ส่งพิกัดมาที่เครื่อง client จนกว่าจะเข้าใกล้หรืออยู่ในสถานะตาย/Spectate
+  </div>
+</div>
+
+<script>
+  const themeBtn = document.getElementById("themeBtn");
+  themeBtn.addEventListener("click", () => {
+    const cur = document.documentElement.getAttribute("data-theme");
+    document.documentElement.setAttribute("data-theme", cur === "light" ? "dark" : "light");
+  });
+
+  const tabs = document.querySelectorAll(".tabs .btn");
+  const cards = document.querySelectorAll(".card");
+  const sections = document.querySelectorAll("[data-sec]");
+  const searchBox = document.getElementById("searchBox");
+  let activeFilter = "all";
+
+  function applyFilter() {
+    const q = searchBox.value.trim().toLowerCase();
+    cards.forEach(c => {
+      const catOk = activeFilter === "all" || c.dataset.cat === activeFilter;
+      const textOk = !q || c.textContent.toLowerCase().includes(q);
+      c.classList.toggle("hidden", !(catOk && textOk));
+    });
+    sections.forEach(sec => {
+      if (sec.classList.contains("grid")) {
+        const hasVisible = !!sec.querySelector(".card:not(.hidden)");
+        sec.classList.toggle("hidden", !hasVisible);
+      } else {
+        const key = sec.dataset.sec;
+        const grid = document.querySelector(`.grid[data-sec="${key}"]`);
+        sec.classList.toggle("hidden", grid && grid.classList.contains("hidden"));
+      }
+    });
+  }
+
+  tabs.forEach(btn => {
+    btn.addEventListener("click", () => {
+      tabs.forEach(b => b.classList.remove("active"));
+      btn.classList.add("active");
+      activeFilter = btn.dataset.filter;
+      applyFilter();
+    });
+  });
+  searchBox.addEventListener("input", applyFilter);
+</script>
+</body>
+</html>

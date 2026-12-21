@@ -52,41 +52,46 @@ if ($protHash -eq "MISSING") { throw "protected dll missing - obfuscar failed si
 if ($devHash -eq $protHash) { throw "protected dll identical to dev dll - obfuscar did not run on the FRESH build" }
 Write-Host "  ok: dev $devHash != protected $protHash"
 
-Write-Host "`n== 5. single-file (self-contained, obfuscated) =="
-# One exe, no .NET install for the customer. The obfuscated assembly has to go
-# in BEFORE the bundler runs, so: build with the RID (generates singlefilehost),
-# swap the obfuscated dll into obj, then publish --no-build.
-$rid     = "win-x64"
-$ridOut  = "bin\Release\net8.0-windows\$rid"
-$ridObj  = "obj\Release\net8.0-windows\$rid\PBStealth.dll"
-$obfOut  = "bin\single-obf"
-$single  = "bin\Release-single\PBStealth.exe"
+Write-Host "`n== 5. encrypt + pack (gzip + AES-256-GCM payload) =="
+$packedDll  = "bin\Release-old-protected\PBStealth.dll"
+$hostDir    = Join-Path $PSScriptRoot "..\PBStealthHost"
+$payload    = Join-Path $hostDir "payload.bin"
+$packScript = Join-Path $PSScriptRoot "pack-pc.mjs"
+& node $packScript $packedDll $payload
+if ($LASTEXITCODE -ne 0) { throw "pack-pc failed" }
+if (-not (Test-Path $payload)) { throw "payload.bin missing" }
+$payloadBytes = [IO.File]::ReadAllBytes($payload)
+if ($payloadBytes.Length -lt 36 -or [Text.Encoding]::ASCII.GetString($payloadBytes, 0, 8) -ne "PBVAULT1") {
+  throw "payload.bin header invalid"
+}
+Write-Host "  ok: payload.bin $($payloadBytes.Length) bytes (PBVAULT1 / AES-256-GCM)"
 
-& dotnet build -c Release -r $rid --self-contained true -p:DefineConstants=LEGACY_DEFAULT -nologo -v q | Out-Null
-if ($LASTEXITCODE -ne 0) { throw "rid build failed" }
-
-& powershell -ExecutionPolicy Bypass -File .\protect-single.ps1
-if ($LASTEXITCODE -ne 0) { throw "single obfuscate failed" }
-
-Copy-Item "$obfOut\PBStealth.dll" $ridObj -Force
-Copy-Item "$obfOut\PBStealth.dll" "$ridOut\PBStealth.dll" -Force
-
-Remove-Item -Recurse -Force bin\Release-single -ErrorAction SilentlyContinue
-& dotnet publish -c Release -r $rid --self-contained true `
-  -p:DefineConstants=LEGACY_DEFAULT `
+Write-Host "`n== 6. single-file self-contained loader host =="
+# One exe, no .NET install for the customer. The obfuscated PBStealth.dll is
+# never shipped as plain IL: the host decrypts payload.bin in memory and loads
+# the assembly with AssemblyLoadContext.
+$version = (Select-String -Path "Program.cs" -Pattern 'public const string Version = "([^"]+)"' | Select-Object -First 1).Matches[0].Groups[1].Value
+if (-not $version) { throw "could not read Program.Version" }
+$hostOut = "bin\Release-packed"
+Remove-Item -Recurse -Force $hostOut -ErrorAction SilentlyContinue
+& dotnet publish $hostDir -c Release -r win-x64 --self-contained true `
   -p:PublishSingleFile=true -p:EnableCompressionInSingleFile=true `
-  -p:IncludeNativeLibrariesForSelfExtract=true -p:DebugType=none `
-  --no-build -o bin\Release-single -nologo -v q | Out-Null
-if ($LASTEXITCODE -ne 0) { throw "single-file publish failed" }
-if (-not (Test-Path $single)) { throw "single-file exe missing" }
-if (Find-InBytes $single "BrowserLocator") { throw "single-file exe is NOT obfuscated (plain symbols inside)" }
-Write-Host "  ok: single exe obfuscated, $([math]::Round((Get-Item $single).Length / 1MB, 1)) MB"
+  -p:IncludeNativeLibrariesForSelfExtract=true -p:DebugType=none -p:DebugSymbols=false `
+  -p:Version=$version -p:FileVersion=$version -p:AssemblyVersion="$version.0" -p:InformationalVersion=$version `
+  -o $hostOut -nologo -v q | Out-Null
+if ($LASTEXITCODE -ne 0) { throw "host publish failed" }
+$single = Join-Path $hostOut "PBStealthHost.exe"
+if (-not (Test-Path $single)) { throw "packed host exe missing" }
+if (Find-InBytes $single "BrowserLocator") { throw "packed exe exposes plain symbols" }
+if (Find-InBytes $single "PBStealth.Native.license_core.dll") { throw "packed exe contains plaintext PBStealth payload" }
+if (Find-InBytes $single "PBStealth.brand.png") { throw "packed exe contains plaintext PBStealth payload" }
+Write-Host "  ok: packed exe obfuscated + encrypted, $([math]::Round((Get-Item $single).Length / 1MB, 1)) MB, version $version"
 
-Write-Host "`n== 6. artifacts =="
-foreach ($f in @($devDll, "bin\Release-old\net8.0-windows\PBStealth.exe", $protDll, $protExe, $single)) {
+Write-Host "`n== 7. artifacts =="
+foreach ($f in @($devDll, "bin\Release-old\net8.0-windows\PBStealth.exe", $protDll, $protExe, $single, $payload)) {
   $t = (Get-Item $f).LastWriteTime.ToString("yyyy-MM-dd HH:mm")
   Write-Host ("  {0}  {1}  sha:{2}" -f $t, $f, (Get-Sha $f))
 }
-Write-Host "`nSINGLE FILE (customer): $single    <- one exe, no .NET needed"
-Write-Host "FOLDER BUILD:           $protExe (+ dll, deps.json, runtimeconfig.json, config.json)"
-Write-Host "TEST BUILD:             bin\Release-old\net8.0-windows\PBStealth.exe"
+Write-Host "`nPACKED SINGLE FILE (customer): $single    <- one exe, no .NET needed, encrypted payload"
+Write-Host "FOLDER BUILD:                  $protExe (+ dll, deps.json, runtimeconfig.json, config.json)"
+Write-Host "TEST BUILD:                    bin\Release-old\net8.0-windows\PBStealth.exe"

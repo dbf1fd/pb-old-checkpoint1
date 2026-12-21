@@ -157,8 +157,8 @@ async function tick() {
     }
     state.mine = live;
     console.log(
-      `[${stamp()}] แพตช์เสร็จ: debugger ${r.meta.dbgStripped} จุด · ` +
-      `self-report ${r.meta.reportKilled ? "ตาย" : "ยังรอด!!"} · exports ${r.meta.exports}` +
+      `[${stamp()}] แพตช์เสร็จ: allowlist ${r.meta.allowPatched} · debugger ${r.meta.dbgStripped} จุด · ` +
+      `foreign-watch ${r.meta.foreignWatchPatched} จุด · attested ${r.meta.attested} · exports ${r.meta.exports}` +
       ` · ${r.meta.bytes} bytes`,
     );
     console.log(`[${stamp()}] รอ bg.js ตรวจแล้ว reload extension เอง (≤5 นาที)`);

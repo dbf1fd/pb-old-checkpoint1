@@ -1,0 +1,66 @@
+filters:
+  and:
+    - file.ext == "md"
+    - not:
+        - file.hasTag("moc")
+properties:
+  note.title:
+    displayName: ชื่อโมดูล
+  note.category:
+    displayName: หมวดหมู่
+  note.layer:
+    displayName: ชั้นระบบ (Layer)
+  note.status:
+    displayName: สถานะ
+  note.risk:
+    displayName: ระดับความสำคัญ/เสี่ยง
+  note.platforms:
+    displayName: แพลตฟอร์ม
+  note.key_files:
+    displayName: ไฟล์หลัก
+views:
+  - type: table
+    name: โมดูลทั้งหมด (Table)
+    order:
+      - file.name
+      - category
+      - layer
+      - risk
+      - platforms
+      - key_files
+    sort:
+      - property: file.name
+        direction: ASC
+  - type: table
+    name: จัดกลุ่มตามหมวดหมู่
+    groupBy:
+      property: category
+      direction: ASC
+    order:
+      - file.name
+      - layer
+      - risk
+      - platforms
+      - key_files
+  - type: cards
+    name: แพลตฟอร์มทั้งหมด (Cards)
+    filters:
+      and:
+        - file.hasTag("platform")
+    order:
+      - title
+      - status
+      - key_files
+  - type: table
+    name: กันแบน & ความปลอดภัย
+    filters:
+      or:
+        - file.hasTag("security")
+        - risk == "critical"
+        - risk == "high"
+    order:
+      - file.name
+      - layer
+      - risk
+      - platforms
+      - key_files

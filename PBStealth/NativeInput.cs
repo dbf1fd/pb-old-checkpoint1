@@ -64,7 +64,7 @@ public sealed class NativeInput : Api.IInput
         var inp = new INPUT
         {
             type = INPUT_KEYBOARD,
-            U = new InputUnion { ki = new KEYBDINPUT { wVk = vk, dwFlags = down ? 0u : KEYEVENTF_KEYUP } }
+            U = new InputUnion { ki = new KEYBDINPUT { wVk = vk, wScan = (ushort)MapVirtualKey(vk, 0), dwFlags = down ? 0u : KEYEVENTF_KEYUP } }
         };
         SendInput(1, new[] { inp }, Marshal.SizeOf<INPUT>());
     }
@@ -98,4 +98,7 @@ public sealed class NativeInput : Api.IInput
 
     [DllImport("user32.dll", SetLastError = true)]
     static extern uint SendInput(uint nInputs, INPUT[] pInputs, int cbSize);
+
+    [DllImport("user32.dll")]
+    static extern uint MapVirtualKey(uint uCode, uint uMapType);
 }

@@ -9,8 +9,8 @@ enum GuardPolicy {
     private static let PUBLIC_KEY_B64 = "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEnxJ8MWPqEYemfLEN1YUoCJ+mCgJ+XJlyZ59nwwVls0TOTYZO3Soj80N0CNkOOJo8CLxAVcJqQapg1Tql3FMBQw=="
     private static let CACHE_KEY = "guardPolicyJson"
 
-    static let DEFAULT_FILE = "pb-guard-CYM3a6KB.js"
-    static let DEFAULT_SHA = "598e8c20d9c9b73a6a57680539e704b45e17026ad6ec53e5eff2da3b0a0365af"
+    static let DEFAULT_FILE = "pb-guard-hF8O43YM.js"
+    static let DEFAULT_SHA = "aeddb0effbc994ee4cf5ee9c9acff8089fb5b2a4286887b4cadf68194eae73e2"
 
     private static let lock = NSLock()
     private static var _activeFile = DEFAULT_FILE

@@ -7,8 +7,9 @@
  *
  *   1. fetch the live index-*.js -> current pb-guard-*.js name (page origin)
  *   2. fetch that guard's source
- *   3. patch it with patch-core.js (host flag !0, strip debugger; probes,
- *      kill sendCheatSelfReport, absolutize imports)
+ *   3. patch it with patch-core.js (4-point digest-neutral: GLOBAL_ALLOW __pb.*,
+ *      host flag !0, strip debugger probe, disable top-level foreign watcher,
+ *      absolutize imports — leaving all pb.attest fns untouched)
  *   4. import the patched text from a Blob URL (module eval in page world)
  *   5. re-export the guard's names as live let-bindings
  *
@@ -20,7 +21,7 @@
  * imports are broken under the redirect, but absolutize covers it).
  */
 let M = null, LERR = "";
-export let C, D, G, a, b, c, i, m, p, r;
+export let C, D, G, a, b, c, d, e, f, g, h, i, j, k, m, p, r;
 
 try {
   const core = await import(new URL("./patch-core.js", import.meta.url));
@@ -35,10 +36,10 @@ try {
   const src = await fetch(location.origin + "/bundle/" + guard, { cache: "no-store" }).then((res) => res.text());
 
   /* warn loudly if the build's export names no longer match our re-exports */
-  const em = src.match(/export\{([^}]*)\}\s*;?\s*$/);
+  const em = src.match(/export\{([^}]*)\}\s*;?/);
   if (em) {
     const exported = new Set(em[1].split(",").map((s) => s.trim().split(/\s+as\s+/).pop()));
-    const ours = ["C", "D", "G", "a", "b", "c", "i", "m", "p", "r"];
+    const ours = ["C", "D", "G", "a", "b", "c", "d", "e", "f", "g", "h", "i", "j", "k", "m", "p", "r"];
     const missing = ours.filter((n) => !exported.has(n));
     if (missing.length) console.warn("[PB] guard-loader: export map mismatch — missing:", missing.join(","));
   }
@@ -84,4 +85,16 @@ try {
 }
 
 C = M?.C; D = M?.D; G = M?.G; a = M?.a; b = M?.b; c = M?.c;
-i = M?.i; m = M?.m; p = M?.p; r = M?.r;
+d = M?.d; e = M?.e; f = M?.f; g = M?.g; h = M?.h; i = M?.i;
+j = M?.j; k = M?.k; m = M?.m; p = M?.p; r = M?.r;
+
+/* Whitelist any existing or later-added overlay <canvas> via registerGameCanvas (e)
+   so ClientSentinel.extraCanvases never flags esp.js's overlay canvas. */
+if (typeof e === "function" && typeof document !== "undefined") {
+  try {
+    const reg = () => { try { for (const cv of document.querySelectorAll("canvas")) e(cv); } catch (_) {} };
+    reg();
+    setTimeout(reg, 500);
+    setTimeout(reg, 2500);
+  } catch (_) {}
+}

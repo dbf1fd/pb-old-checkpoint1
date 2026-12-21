@@ -76,6 +76,7 @@ public final class EspSettings {
     public int turboSpreadPct = 85;
 
     public static EspSettings load(Context context) {
+        try {
         SharedPreferences p = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE);
         EspSettings s = new EspSettings();
         s.espEnabled = p.getBoolean("espEnabled", s.espEnabled);
@@ -141,6 +142,9 @@ public final class EspSettings {
         s.turboRecoilPct = clamp(p.getInt("turboRecoilPct", s.turboRecoilPct), 0, 100);
         s.turboSpreadPct = clamp(p.getInt("turboSpreadPct", s.turboSpreadPct), 0, 100);
         return s;
+        } catch (Throwable e) {
+            return new EspSettings();
+        }
     }
 
     public void save(Context context) {

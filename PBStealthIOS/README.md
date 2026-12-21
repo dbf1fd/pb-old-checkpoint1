@@ -1,7 +1,8 @@
 # PBStealthIOS — YORUR5R5 Mobile (iOS)
 
-WKWebView port of the Android app (`PBStealthMobile`). Same injected JS
-(`PBStealthMobile/js_src/webview_bridge.js` + `page.js` a.k.a. `webview.bin`),
+> หมายเหตุ (2026-12-21): Android ปัจจุบันคือ `PBStealthGecko` (GeckoView 140, v0.3.1 build 6) ซึ่งเป็นคนละ host/สถาปัตยกรรมกับแอปนี้; `PBStealthMobile` เดิม (WebView/Kotlin) ถูกลบออกจาก working tree แล้ว — `PBStealthIOS` ยังใช้ `Resources/webview.bin` เดิมที่ sync ไว้ และ build script จะข้ามขั้น regenerate ถ้าไม่มีโฟลเดอร์ `PBStealthMobile`
+
+WKWebView port of the legacy Android WebView app (`PBStealthMobile`, removed from the working tree). Same injected JS as that legacy port (`webview_bridge.js` + `page.js` a.k.a. `webview.bin`; source kept in git history),
 same pref keys, same feature set: ESP overlay, aim assist, TURBO (fast
 reload/swap, no recoil, no spread), license key screen, guard pin gate +
 top-left guard status badge + panel toggle, AES-encrypted webview asset.
@@ -67,10 +68,10 @@ never modified**.
 | `Sources/License.swift` | `/api/v1/activate` + Ed25519 token verify, hwid = SHA-256(identifierForVendor), `reportGuard` → `/api/v1/guard-report` |
 | `Sources/WebviewCrypto.swift` | PBWV4 AES-256-GCM decrypt (Keychain asset key), legacy PBWV2 fallback |
 | `Sources/Prefs.swift`, `I18n.swift` | UserDefaults helpers, th/en strings |
-| `Resources/webview.bin` | obfuscated + encrypted JS produced by `PBStealthMobile/scripts/obfuscate.mjs` |
+| `Resources/webview.bin` | obfuscated + encrypted JS produced by the legacy `PBStealthMobile/scripts/obfuscate.mjs` (source removed from working tree; file still present in this repo) |
 | `Info.plist` | bundle plist, `UIApplicationSceneManifest`, `PBWebviewSHA256` pinned asset hash, landscape only |
 | `project.yml` | XcodeGen spec |
-| `scripts/sync-webview.mjs` | copies `webview.bin` from the mobile project and repins the hash in `Info.plist` |
+| `scripts/sync-webview.mjs` | copies `webview.bin` from the legacy mobile project (or a source path argument) and repins the hash in `Info.plist`; default source path no longer exists after `PBStealthMobile` removal |
 | `scripts/build.sh` | macOS build/archive/export (`development`, `ad-hoc`, `enterprise`, `unsigned`) |
 | `scripts/ExportOptions-*.plist` | xcodebuild export templates |
 | `../codemagic.yaml` (repo root) | Codemagic workflow `iOS unsigned IPA` (mac_mini_m2) |
@@ -133,10 +134,12 @@ TEAM_ID=ABCDE12345 ./scripts/build.sh enterprise   # enterprise cert
 ./scripts/build.sh unsigned                        # unsigned IPA (TrollStore / Sideloadly / AltStore)
 ```
 
-`build.sh` runs `PBStealthMobile/scripts/obfuscate.mjs` (regenerates
-`webview.bin` from `js_src`), `scripts/sync-webview.mjs` (copies asset +
-repins hash in Info.plist), `xcodegen generate`, then `xcodebuild`
-archive/export.
+`build.sh` runs `PBStealthMobile/scripts/obfuscate.mjs` only if that legacy
+folder exists (skipped now that `PBStealthMobile` is removed), then
+`scripts/sync-webview.mjs` (copies asset + repins hash in Info.plist),
+`xcodegen generate`, and `xcodebuild` archive/export. ถ้าต้องสร้าง
+`webview.bin` ใหม่ ต้องกู้ source legacy `PBStealthMobile/js_src` จาก git
+history หรือส่ง source path ให้ `sync-webview.mjs`.
 
 ## Build without a Mac
 
@@ -157,7 +160,7 @@ archive/export.
 ### GitHub Actions (configured, currently blocked by account flag)
 
 `.github/workflows/ios.yml` builds the same unsigned IPA on `macos-15` when
-pushed to `PBStealthIOS/`, `PBStealthMobile/js_src/` or the workflow file,
+pushed to `PBStealthIOS/`, legacy `PBStealthMobile/js_src/` (removed from working tree) or the workflow file,
 and via manual dispatch. GitHub currently rejects it for this account:
 `Actions has been disabled for this user` (HTTP 422) because the account is
 flagged. Support ticket **#5164448** was filed via GitHub Support (SMS

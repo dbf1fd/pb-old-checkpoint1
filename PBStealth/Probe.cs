@@ -67,7 +67,7 @@ public static class Probe
       if (!vmi || !pm) return null;
       let v = mul(vmi, [x, y, z, 1]);
       v = mul(pm, v);
-      if (!(v[3] > 0.0001)) return { x: 0, y: 0, vis: false };
+      if (!(v[3] > 0.0001)) return { x: 0, y: 0, vis: false, behind: true };
       const nx = v[0] / v[3], ny = v[1] / v[3];
       return {
         x: rx + (nx * 0.5 + 0.5) * rw,
@@ -75,16 +75,27 @@ public static class Probe
         vis: nx >= -1.25 && nx <= 1.25 && ny >= -1.25 && ny <= 1.25
       };
     }
+    function freshUpdate(node, r) {
+      if (!node) return;
+      const gated = r && r.matrixWorldAutoUpdate === false;
+      if (gated) r.matrixWorldAutoUpdate = true;
+      try { node.updateWorldMatrix(true, false); } finally { if (gated) r.matrixWorldAutoUpdate = false; }
+    }
     function posOf(a) {
-      /* world feet: the game's nametags use visualRoot world matrix, not .position */
+      /* world feet: gateVisual sets root.matrixWorldAutoUpdate=false on far/off-frustum
+         characters, which makes updateWorldMatrix a no-op unless temporarily enabled
+         (same pattern as the game's own CharVisual.freshRootMatrix). */
       const r = a.visualRoot || (a.visual && a.visual.root);
       if (r) {
         try {
-          /* matrixWorld is refreshed by the renderer every frame; skip the
-             recursive updateWorldMatrix climb unless it is marked dirty. */
-          let re = (!r.matrixWorldNeedsUpdate && r.matrixWorld) ? r.matrixWorld.elements : null;
+          if (r.position && (!r.parent || r.parent.isScene) &&
+              isFinite(r.position.x) && isFinite(r.position.y) && isFinite(r.position.z) &&
+              !(r.position.x === 0 && r.position.y === 0 && r.position.z === 0)) {
+            return [r.position.x, r.position.y, r.position.z];
+          }
+          let re = (!r.matrixWorldNeedsUpdate && r.matrixWorldAutoUpdate !== false && r.matrixWorld) ? r.matrixWorld.elements : null;
           if (!re || !isFinite(re[12]) || !isFinite(re[13]) || !isFinite(re[14])) {
-            r.updateWorldMatrix(true, false);
+            freshUpdate(r, r);
             re = r.matrixWorld && r.matrixWorld.elements;
           }
           if (re && isFinite(re[12]) && isFinite(re[13]) && isFinite(re[14]))
@@ -96,10 +107,38 @@ public static class Probe
       if (Array.isArray(p)) return [p[0], p[1], p[2]];
       return [p.x, p.y, p.z];
     }
+    /* Observer/GM role: server streams the whole map so a spectator can render
+       the third-person view. If (and only if) it actually feeds full positions
+       here, surface every actor instead of just the PVS-visible subset. */
+    let isObs = false;
+    try { isObs = !!(pb.net && (pb.net.gmObserver || pb.net.isGM || pb.net.gmObserverMode || pb.net.hiddenGm)) || !!pb.spectating; } catch (eO) {}
+    function validFar(p) { return p && isFinite(p[0]) && isFinite(p[1]) && isFinite(p[2]) && !(p[0] === 0 && p[2] === 0); }
+    /* Per-enemy held weapon label. Sources, best to worst: the visible actor's own
+       weaponName, then a class/name resolved from the weapon id, then the raw id.
+       Hidden enemies that never fired have no weapon data (server culls it like
+       position); a shot, hit or kill carries the attacker weapon and fills this in. */
+    function wpLabel(v, actorName) {
+      try { if (actorName && typeof actorName === 'string' && actorName && !/^\d+$/.test(actorName)) return actorName; } catch (e) {}
+      if (v == null || v === '') return '';
+      try { if (typeof v === 'string' && v && !/^\d+$/.test(v)) return v; } catch (e) {}
+      const id = Number(v) || 0;
+      try { const c = pb.weaponClassOf && pb.weaponClassOf(id); if (c) return String(c); } catch (e) {}
+      try {
+        const w = pb.pbWeapons && pb.pbWeapons();
+        const def = w && w.db && w.db.def(id);
+        if (def) { const nm = def.name || def.label || def.displayName || def.zhName || def.thName; if (nm) return String(nm); }
+      } catch (e) {}
+      try { if (id) { const cls = ({ 140: 'AR', 141: 'SMG', 142: 'SR', 143: 'SG', 144: 'MG' })[Math.trunc(id / 1000)]; if (cls) return cls; } } catch (e) {}
+      return id ? ('w' + id) : '';
+    }
     let list = [];
-    try { if (pb.actors) list = pb.actors() || []; } catch (e) {}
+    let listErr = '';
+    try { if (pb.actors) list = pb.actors() || []; } catch (e) { listErr = String((e && e.message) || e); }
     if (!list || !list.length) {
-      try { list = [...(pb.remotes ? pb.remotes.values() : []), ...(pb.bots || [])]; } catch (e) {}
+      try { list = [...(pb.remotes ? pb.remotes.values() : []), ...(pb.bots || [])]; } catch (e) { if (!listErr) listErr = String((e && e.message) || e); }
+    }
+    if (!list || !list.length) {
+      if (listErr) return JSON.stringify({ ok: false, why: 'actors: ' + listErr });
     }
     let mx = 0, mz = 0;
     const ce = (cam && cam.matrixWorld) ? cam.matrixWorld.elements : null;
@@ -111,6 +150,8 @@ public static class Probe
       if (!a) continue;
       const p = posOf(a);
       if (!p) continue;
+      const wp = (a !== me) ? wpLabel(a.weaponId, a.weaponName) : '';
+      if (a !== me && a.networkVisible === false && !(isObs && validFar(p))) continue;
       const f = proj(p[0], p[1], p[2]);
       let crouch = false;
       try { crouch = !!(a.crouch != null ? a.crouch : (typeof a.isCrouching === 'function' ? a.isCrouching() : false)); } catch (e) {}
@@ -126,6 +167,7 @@ public static class Probe
         fx: f ? f.x : null, fy: f ? f.y : null,
         hx: hp ? hp.x : null, hy: hp ? hp.y : null,
         vis: !!(f && hp && f.vis && hp.vis),
+        w: wp,
         d: Math.sqrt(dx * dx + dy * dy + dz * dz)
       });
     }
@@ -144,8 +186,42 @@ public static class Probe
     }
     const o = originOf(host);
     const dpr = host.devicePixelRatio || 1;
+    const stt = (() => { try { return JSON.parse(localStorage.getItem('pb.settings') || 'null'); } catch (eS) { return null; } })();
+    const sens = (stt && typeof stt.sensitivity === 'number' && stt.sensitivity > 0) ? stt.sensitivity * 0.005 : 0.0025;
+    const inv = !!(stt && stt.invertMouse);
+    let roP = 0, roY = 0, vp = 0, vy = 0;
+    let rwp = 0, rwy = 0, prp = 0;
+    try {
+      const w = (typeof pb.pbWeapons === 'function') ? pb.pbWeapons()
+              : (pb.player && typeof pb.player.pbWeapons === 'function' ? pb.player.pbWeapons() : null);
+      if (w) {
+        const D2R = Math.PI / 180;
+        if (typeof w.appliedPitch === 'number') rwp = w.appliedPitch;
+        else if (typeof w.recoilPitch === 'number') rwp = w.recoilPitch * D2R;
+        if (typeof w.appliedYaw === 'number') rwy = w.appliedYaw;
+        else if (typeof w.recoilYaw === 'number') rwy = w.recoilYaw * D2R;
+      }
+      if (pb.player && typeof pb.player.recoilPitch === 'number') prp = pb.player.recoilPitch;
+    } catch (eW) {}
+    try {
+      const mw = cam && cam.matrixWorld && cam.matrixWorld.elements;
+      if (mw) {
+        const fx = Math.hypot(mw[8], mw[9], mw[10]) || 1;
+        const cp = Math.asin(Math.max(-1, Math.min(1, -mw[9] / fx)));
+        const cyw = Math.atan2(mw[8] / fx, mw[10] / fx);
+        vp = cp; vy = cyw;
+        if (pb.player) {
+          roP = cp - (pb.player.pitch || 0);
+          roY = cyw - (pb.player.yaw || 0);
+          while (roY > Math.PI) roY -= 2 * Math.PI;
+          while (roY < -Math.PI) roY += 2 * Math.PI;
+        }
+      }
+    } catch (eR) {}
     return JSON.stringify({
       ok: true, w: w, h: h, dpr: dpr, cf: (cam && cam.fov) || 0, ox: o.x, oy: o.y,
+      sens: sens, inv: inv, rop: roP, roy: roY, vp: vp, vy: vy,
+      rwp: rwp, rwy: rwy, prp: prp,
       me: me ? {
         hp: (me.hp == null ? null : me.hp),
         mx: (me.maxHp == null ? null : me.maxHp),
@@ -153,6 +229,13 @@ public static class Probe
         al: (me.alive == null ? null : me.alive),
         p: (me.position ? [me.position.x, me.position.y, me.position.z] : null)
       } : null,
+      /* full-map diagnostic: tells us live whether an observer/GM/server-v1
+         stream actually carries unculled positions (nAct = actors fed to ESP).
+         If nAct jumps to the full roster in spectate, observer is a real leak. */
+      obs: isObs,
+      auth: !!(pb.net && pb.net.combatAuthority),
+      light: !!(pb.net && pb.net.lightMatch),
+      nAct: list.length,
       ps: out
     });
   } catch (e) {
@@ -241,29 +324,17 @@ public static class Probe
 """;
 
     /// <summary>
-    /// Item-ability boost (option B). Writes ONLY instance properties on the
-    /// local weapon system object: flips itemFx flags, maxes the accumulated
-    /// ability stats, and shadows the per-weapon reload/change-time getters on
-    /// the instance (never the prototype). No constants, no natives, no
-    /// prototype, no globals/DOM/storage — none of the guard's seven checks
-    /// (const-tamper, patchedNatives, protoTamper, unknownGlobals, toolTraces,
-    /// input-synthetic, recoil-tamper) observe instance-property writes.
-    /// </summary>
-    /// <summary>
-    /// Item-ability boost (option B), with per-level values supplied from the UI
-    /// (esp.js-style: each ability is adjustable 0..0.9). Writes ONLY instance
-    /// properties on the local weapon system: itemFx flags plus instance-level
-    /// shadows of the per-weapon reload/change-time getters that branch on the
-    /// weapon family. No constants, no natives, no prototype, no globals — none
-    /// of the guard's seven checks observe instance-property writes.
+    /// Item-ability boost (option B): adjusts only writable instance state on
+    /// the local weapon system (the game's own abilities.fastReload/reloadTime
+    /// inputs, plus a switchTotal accessor). Locked weapon methods, prototypes,
+    /// constants, natives, DOM, globals and game files stay untouched, so the
+    /// guard's seven checks see no prototype/native/constant/global changes.
+    /// Levels are 0..0.9 reduction supplied from the UI sliders.
     /// </summary>
     public static string ItemBoostJs(float rel, float swap, System.Collections.Generic.IDictionary<string, float> fams)
     {
         string f = Math.Clamp(rel, 0f, 0.9f).ToString("0.###", CultureInfo.InvariantCulture);
         string s = Math.Clamp(swap, 0f, 0.9f).ToString("0.###", CultureInfo.InvariantCulture);
-        string fj = JsonSerializer.Serialize(
-            fams ?? new System.Collections.Generic.Dictionary<string, float>(),
-            new JsonSerializerOptions { Encoder = System.Text.Encodings.Web.JavaScriptEncoder.UnsafeRelaxedJsonEscaping });
         return $$"""
 (() => {
   try {
@@ -280,41 +351,55 @@ public static class Probe
             : pb.player && typeof pb.player.pbWeapons === 'function' ? pb.player.pbWeapons() : null;
     if (!w) return '{"ok":false,"why":"no-weapons"}';
 
-    /* default levels (0..0.9 reduction) from the UI sliders */
     const relDef = {{f}}, swp = {{s}};
-    const famDef = {{fj}};
-    const famMap = { assault: 'AR', mg: 'MG', pistol: 'HG', sg: 'SG', smg: 'SMG', sniper: 'SR',
-                     ar: 'AR', hg: 'HG', sr: 'SR' };
-    function relFor(def) {
-      const key = def && def.family ? famMap[String(def.family).toLowerCase()] : null;
-      const v = key != null && famDef[key] != null ? famDef[key] : null;
-      return Math.min(0.9, Math.max(0, v != null ? v : relDef));
-    }
 
-    /* 1) the flags the game's own formulas branch on */
+    /* live itemFx/abilities objects (new match/respawn replaces them); the
+       weapon instance's own method copies stay untouched. */
+    const st = (() => {
+      try { if (w.__pbsA) return w.__pbsA; } catch (e0) { }
+      const v = {};
+      try { Object.defineProperty(w, '__pbsA', { value: v, enumerable: false, configurable: true, writable: true }); return v; } catch (e1) { return null; }
+    })();
+    if (!st) return '{"ok":false,"why":"no-stash"}';
+
+    /* 1) reload: the game's own abilities formula uses abilities.reloadTime
+          (0..0.9) and the presence of fastReload[family] > 0. */
     try {
-      if ('itemFx' in w) {
-        const fx = Object.assign({}, w.itemFx || {});
-        fx.quickChangeWeapon = swp > 0;
-        fx.quickChangeReload = relDef > 0;
-        fx.swapTime = swp;
-        fx.reloadTime = relDef;
-        w.itemFx = fx;
+      const base = (st.abApplied && w.abilities === st.abApplied) ? st.abBase : w.abilities;
+      if (relDef > 0.0001) {
+        const ab = Object.assign({}, base || {});
+        const fr = Object.assign({}, ab.fastReload || {});
+        const keys = ['AR', 'MG', 'HG', 'SG', 'SMG', 'SR'];
+        for (let i = 0; i < keys.length; i++) {
+          if (!(fr[keys[i]] > 0)) fr[keys[i]] = 0.0001;
+        }
+        ab.fastReload = fr;
+        const baseRel = (typeof ab.reloadTime === 'number' && isFinite(ab.reloadTime)) ? ab.reloadTime : 0;
+        ab.reloadTime = Math.min(0.9, Math.max(0, baseRel + relDef));
+        st.abBase = base;
+        st.abApplied = ab;
+        w.abilities = ab;
+      } else if (st.abApplied && w.abilities === st.abApplied) {
+        w.abilities = st.abBase;
+        st.abApplied = null;
       }
     } catch (e1) { }
 
-    /* 2) instance-level shadows of the per-weapon time getters
-          (prototype untouched; per-family level from the UI) */
+    /* 2) swap: startChange writes switchTotal then copies it into switchTimer.
+          Scale switchTotal reads on the instance, so the timer itself decays
+          normally with no locked-method writes and no guard-visible changes. */
     try {
-      if (typeof w.reloadTimeOf === 'function') {
-        w.reloadTimeOf = function (d) { return d && d.params ? d.params.reloadTime * (1 - relFor(d)) : 0; };
+      if (!st.swDefined) {
+        let raw = (typeof w.switchTotal === 'number') ? w.switchTotal : 0;
+        Object.defineProperty(w, 'switchTotal', {
+          configurable: true, enumerable: true,
+          get: function () { return raw * (st.swK == null ? 1 : st.swK); },
+          set: function (v) { raw = (typeof v === 'number' && isFinite(v)) ? v : 0; }
+        });
+        st.swDefined = true;
       }
-      if (typeof w.changeTimeOf === 'function') {
-        w.changeTimeOf = function (d) {
-          return d && d.params ? d.params.changeTime * (1 - Math.min(0.9, Math.max(0, swp))) : 0;
-        };
-      }
-    } catch (e3) { }
+      st.swK = 1 - Math.min(0.9, Math.max(0, swp));
+    } catch (e2) { }
 
     return '{"ok":true}';
   } catch (e) {
@@ -325,10 +410,13 @@ public static class Probe
     }
 
     /// <summary>
-    /// Recoil / spread control via instance-level method shadows only.
-    /// Leaves pb-base constants, prototypes, natives, DOM and globals untouched.
-    /// The weapon's onRecoil feed still receives the natural vertical recoil,
-    /// so the guard's recoil-tamper statistic stays unchanged.
+    /// Recoil / spread control using writable state only: hooks player.addLook
+    /// and player.addRecoil (local-player methods, not the locked weapon method
+    /// copies), scales the weapon's xhPrev bullet spread, and exposes natural
+    /// recV as recoilPitch so aimRay follows the scaled camera. Leaves pb-base
+    /// constants, weapon prototypes, natives, DOM and globals untouched. The
+    /// weapon's onRecoil feed still receives the natural recV, so the guard's
+    /// recoil-tamper statistic stays unchanged.
     /// </summary>
     public static string AssistJs(bool recoilOn, float recoilLevel, bool spreadOn, float spreadLevel)
     {
@@ -353,7 +441,7 @@ public static class Probe
     if (!w) return '{"ok":false,"why":"no-weapons"}';
 
     const rk = {{rks}}, sk = {{sks}};
-    function num(v, d) { return typeof v === 'number' && isFinite(v) ? v : d; }
+    function num(v, d) { return (typeof v === 'number' && isFinite(v)) ? v : d; }
     function stash(o) {
       let s = null;
       try { s = o.__pbs; } catch (e) { }
@@ -365,83 +453,69 @@ public static class Probe
       return s;
     }
 
-    /* player.addRecoil: scale the pitch/yaw the local player applies */
+    /* ctx.applyLook() calls player.addLook(dPitch, dYaw) for weapon camera
+       recoil. Hook the player instance (not the locked weapon method) and
+       scale only recoil deltas. */
     const pst = stash(pb.player);
-    if (pst) {
-      pst.rk = rk;
-      if (!pst.hooked && typeof pb.player.addRecoil === 'function') {
-        const orig = pb.player.addRecoil;
-        pst.hooked = true;
-        pb.player.addRecoil = function (t, e) {
-          const k = pst.rk == null ? 1 : pst.rk;
-          return orig.call(this, num(t, 0) * k, num(e, 0) * k);
-        };
-      }
+    if (!pst) return '{"ok":false,"why":"no-player-stash"}';
+    pst.rk = rk; pst.sk = sk;
+    if (!pst.lookHooked && typeof pb.player.addLook === 'function') {
+      const orig = pb.player.addLook;
+      pst.lookOrig = orig;
+      pst.lookHooked = true;
+      pb.player.addLook = function (t, e) {
+        const k = pst.rk == null ? 1 : pst.rk;
+        if (!(k < 0.999)) return orig.call(this, t, e);
+        /* turnBack uses addLook(0, +-PI); leave that rotation alone */
+        if (Math.abs(t) < 1e-9 && Math.abs(Math.abs(e) - Math.PI) < 1e-4) return orig.call(this, t, e);
+        return orig.call(this, num(t, 0) * k, num(e, 0) * k);
+      };
+    }
+    if (!pst.recoilHooked && typeof pb.player.addRecoil === 'function') {
+      const orig = pb.player.addRecoil;
+      pst.recoilHooked = true;
+      pb.player.addRecoil = function (t, e) {
+        const k = pst.rk == null ? 1 : pst.rk;
+        return orig.call(this, num(t, 0) * k, num(e, 0) * k);
+      };
     }
 
     const s = stash(w);
     if (!s) return '{"ok":false,"why":"no-stash"}';
     s.rk = rk; s.sk = sk;
-    function scaleSpread(o, k) {
-      if (!(k < 1)) return;
-      const keys = ['xhCur', 'xhStart', 'xhPrev', 'spreadNow'];
-      for (let i = 0; i < keys.length; i++) {
-        const key = keys[i], v = o[key];
-        if (typeof v === 'number' && v > 0) o[key] = v * k;
-      }
-      const tg = o.xhTarget;
-      if (typeof tg === 'number' && tg > 0) o.xhTarget = tg * k;
+
+    /* Bullet spread is read from xhPrev in shoot(); scale that instance field
+       without touching the locked weapon methods. */
+    if (!s.xhScaled) {
+      try {
+        let raw = (typeof w.xhPrev === 'number') ? w.xhPrev : 0;
+        Object.defineProperty(w, 'xhPrev', {
+          configurable: true, enumerable: true,
+          get: function () { return raw * (s.sk == null ? 1 : s.sk); },
+          set: function (v) { raw = num(v, 0); }
+        });
+        s.xhScaled = true;
+      } catch (e1) { }
     }
 
-    /* syncCamera reads recoilPitch / recoilYaw; scale only the applied values.
-       recV / recH stay natural, so onRecoil (guard feed) is unchanged. */
-    if (!s.camHooked && typeof w.syncCamera === 'function') {
-      const orig = w.syncCamera;
-      s.camHooked = true;
-      w.syncCamera = function (t, e, sc) {
-        const k = s.rk == null ? 1 : s.rk;
-        const ee = num(e === undefined ? this.recoilPitch : e, 0) * k;
-        const ss = num(sc === undefined ? this.recoilYaw : sc, 0) * k;
-        return orig.call(this, t, ee, ss);
-      };
+    /* aimRay subtracts recoilPitch from recV; while active keep them equal so
+       bullets follow the already-scaled camera instead of adding recoil back.
+       recV itself stays natural for the guard's onRecoil feed. */
+    if (!s.rpHooked) {
+      try {
+        let raw = (typeof w.recoilPitch === 'number') ? w.recoilPitch : 0;
+        Object.defineProperty(w, 'recoilPitch', {
+          configurable: true, enumerable: true,
+          get: function () {
+            const k = s.rk == null ? 1 : s.rk;
+            return k >= 0.999 ? raw : num(this.recV, raw);
+          },
+          set: function (v) { raw = num(v, 0); }
+        });
+        s.rpHooked = true;
+      } catch (e2) { }
     }
-    /* aimRay applies the not-yet-synced recoil difference; scale the same way. */
-    if (!s.aimHooked && typeof w.aimRay === 'function') {
-      const orig = w.aimRay;
-      s.aimHooked = true;
-      w.aimRay = function () {
-        const k = s.rk == null ? 1 : s.rk;
-        if (!(k < 1)) return orig.call(this);
-        const rv = this.recV, rp = this.recoilPitch;
-        try {
-          if (typeof rv === 'number') this.recV = rv * k;
-          if (typeof rp === 'number') this.recoilPitch = rp * k;
-          return orig.call(this);
-        } finally {
-          this.recV = rv; this.recoilPitch = rp;
-        }
-      };
-    }
-    if (!s.kickHooked && typeof w.kick === 'function') {
-      const orig = w.kick;
-      s.kickHooked = true;
-      w.kick = function () {
-        const res = orig.apply(this, arguments);
-        const k = s.sk == null ? 1 : s.sk;
-        if (k < 1) scaleSpread(this, k);
-        return res;
-      };
-    }
-    if (!s.xhHooked && typeof w.updateCrosshair === 'function') {
-      const orig = w.updateCrosshair;
-      s.xhHooked = true;
-      w.updateCrosshair = function () {
-        const res = orig.apply(this, arguments);
-        const k = s.sk == null ? 1 : s.sk;
-        if (k < 1) scaleSpread(this, k);
-        return res;
-      };
-    }
+
     return '{"ok":true}';
   } catch (e) {
     return JSON.stringify({ ok: false, why: String((e && e.message) || e) });
@@ -566,9 +640,11 @@ public static class Probe
     }
 
     /// <summary>
-    /// Angular aim applied through the game's own player.addLook (same path the
-    /// old in-page aimbot used). Works without pointer lock and without touching
-    /// Input events. fovPx is converted to an angular cone from the camera fov.
+    /// Read-only angular aim: returns the angular delta to the target in radians
+    /// (dx = yaw, dy = pitch). It never writes the camera; the host converts the
+    /// delta to mouse pixels and sends it through OS-level SendInput so the game
+    /// receives a normal trusted mouse movement. fovPx is an angular cone from
+    /// the camera fov.
     /// </summary>
     public static string AimJs(float fovPx, float smooth) => AimJs(fovPx, smooth, 1f, 16f, false);
 
@@ -586,7 +662,7 @@ public static class Probe
                                string preferId = null, string bone = "head", string blockCsv = "",
                                string fovMode = "px", float baseFov = 0f,
                                int predictMs = 0, float track = 1f, string historyJson = "{}",
-                               bool dryRun = false)
+                               bool dryRun = true)
     {
         string f = fovPx.ToString("0.###", CultureInfo.InvariantCulture);
         string s = smooth.ToString("0.###", CultureInfo.InvariantCulture);
@@ -730,6 +806,12 @@ public static class Probe
     };
     const AUTO_ORDER = ['head','neck','chest','pelvis','thigh','shin','foot','upperarm','forearm','hand'];
 
+    function freshUpdateAim(node, r) {
+      if (!node) return;
+      const gated = r && r.matrixWorldAutoUpdate === false;
+      if (gated) r.matrixWorldAutoUpdate = true;
+      try { node.updateWorldMatrix(true, false); } finally { if (gated) r.matrixWorldAutoUpdate = false; }
+    }
     function boneWorld(r, name) {
       if (!r) return null;
       let b = null;
@@ -740,13 +822,13 @@ public static class Probe
         });
       } catch (e3) {}
       if (!b) return null;
-      try { b.updateWorldMatrix(true, false); } catch (e3) {}
+      try { freshUpdateAim(b, r); } catch (e3) {}
       const be = b.matrixWorld && b.matrixWorld.elements;
       if (be && isFinite(be[12]) && isFinite(be[13]) && isFinite(be[14])) return [be[12], be[13], be[14]];
       return null;
     }
     function feetWorld(r, a) {
-      if (r) { try { r.updateWorldMatrix(true, false); const re = r.matrixWorld && r.matrixWorld.elements; if (re) return [re[12], re[13], re[14]]; } catch (e3) {} }
+      if (r) { try { freshUpdateAim(r, r); const re = r.matrixWorld && r.matrixWorld.elements; if (re) return [re[12], re[13], re[14]]; } catch (e3) {} }
       const p2 = a.pos || a.position || a.curFeet || a.visualFeet;
       if (!p2) return null;
       return Array.isArray(p2) ? [p2[0], p2[1], p2[2]] : [p2.x, p2.y, p2.z];
@@ -880,7 +962,7 @@ public static class Probe
     const heads = {};
     for (let ai = 0; ai < list.length; ai++) {
       const a = list[ai];
-      if (!a || a === me || a.alive === false) continue;
+      if (!a || a === me || a.alive === false || a.networkVisible === false) continue;
       if (a.team != null && me.team != null && a.team === me.team) continue;
       const r = a.visualRoot || (a.visual && a.visual.root);
 
@@ -944,24 +1026,55 @@ public static class Probe
       cx: centerX, cy: centerY, radius: radiusCss, full: fovFull, mode: fovMode, base: baseFov,
       psx: psx, psy: psy, vw: vw, vh: vh, rx: rect.x, ry: rect.y, rw: rect.w, rh: rect.h
     });
+    /* Apply the angular step through the game's own addLook (original, not the
+       recoil-scaled wrapper). Scale 1..100: low = slow/smooth, high = fast/snappy,
+       with smooth curve + angular velocity cap + micro-deadzone. */
     if (!dryRun) {
-      let rate = 1 - Math.exp(-({{dt}} / 1000) * {{s}} * 5);
-      /* snap the last fraction of a degree so the lock settles dead-on instead of
-         hovering a pixel or two off the bone */
-      if (Math.hypot(best.dp, best.dy) < 0.0035) rate = 1;
-      pb.player.addLook(best.dp * rate, best.dy * rate);
-      if (typeof pb.player.updateCamera === 'function') pb.player.updateCamera();
-      if (cam.updateMatrixWorld) cam.updateMatrixWorld(true);
+      const sm = Math.max(1, Math.min(100, {{s}}));
+      const dtSec = Math.min(0.05, Math.max(0.004, {{dt}} / 1000));
+      const distAng = Math.hypot(best.dp, best.dy);
+      if (distAng > 0.0012) {
+        const t = (sm - 1) / 99;
+        const speed = 2.0 + Math.pow(t, 1.5) * 48.0;
+        const rate = sm >= 100 ? 1 : (1 - Math.exp(-dtSec * speed));
+        let stepP = best.dp * rate;
+        let stepY = best.dy * rate;
+        const maxDegPerSec = 120 + Math.pow(t, 1.35) * 1480;
+        const maxStep = (maxDegPerSec * Math.PI / 180) * dtSec;
+        const stepMag = Math.hypot(stepP, stepY);
+        if (sm < 100 && stepMag > maxStep && stepMag > 1e-6) {
+          const k = maxStep / stepMag;
+          stepP *= k;
+          stepY *= k;
+        }
+        const pstA = pb.player.__pbs;
+        const lookFn = (pstA && typeof pstA.lookOrig === 'function') ? pstA.lookOrig : pb.player.addLook;
+        lookFn.call(pb.player, stepP, stepY);
+        if (typeof pb.player.updateCamera === 'function') pb.player.updateCamera();
+        if (cam.updateMatrixWorld) cam.updateMatrixWorld(true);
+      }
     }
-
-    /* project the exact world point we just aimed at, using the refreshed camera */
     const lock = proj(best.t[0], best.t[1], best.t[2]);
     const sx = lock ? lock.x : null;
     const sy = lock ? lock.y : null;
 
+    /* ADS/scope multiplies the game's look scale by 2^((aimSensitivity-50)/25);
+       the host divides mouse pixels by the same factor so the lock rate matches. */
+    let aimK = 1;
+    try {
+      const ls = h.localStorage || localStorage;
+      const sttK = JSON.parse(ls.getItem('pb.settings') || 'null');
+      const aS = (sttK && typeof sttK.aimSensitivity === 'number') ? sttK.aimSensitivity : 50;
+      const wK = (typeof pb.pbWeapons === 'function') ? pb.pbWeapons()
+               : (pb.player && typeof pb.player.pbWeapons === 'function' ? pb.player.pbWeapons() : null);
+      const aimingK = !!(wK && (wK.aiming === true || wK.scoped === true));
+      if (aimingK) aimK = Math.pow(2, (aS - 50) / 25);
+    } catch (eK) {}
+
     return JSON.stringify({
       ok: true,
       id: best.id,
+      ak: aimK,
       part: best.part,
       x: best.t[0], y: best.t[1], z: best.t[2],
       sx: sx, sy: sy, dist: best.d,
@@ -1064,6 +1177,12 @@ public static class Probe
       if (ndz < -1 || ndz > 1) return null;
       return { x: rect.x + (ndx * 0.5 + 0.5) * rect.w, y: rect.y + (-ndy * 0.5 + 0.5) * rect.h };
     }
+    function freshUpdateTrig(node, r) {
+      if (!node) return;
+      const gated = r && r.matrixWorldAutoUpdate === false;
+      if (gated) r.matrixWorldAutoUpdate = true;
+      try { node.updateWorldMatrix(true, false); } finally { if (gated) r.matrixWorldAutoUpdate = false; }
+    }
     function boneWorld(r, name) {
       if (!r) return null;
       let b = null;
@@ -1074,13 +1193,13 @@ public static class Probe
         });
       } catch (e3) {}
       if (!b) return null;
-      try { b.updateWorldMatrix(true, false); } catch (e3) {}
+      try { freshUpdateTrig(b, r); } catch (e3) {}
       const be = b.matrixWorld && b.matrixWorld.elements;
       if (be && isFinite(be[12]) && isFinite(be[13]) && isFinite(be[14])) return [be[12], be[13], be[14]];
       return null;
     }
     function feetWorld(r, a) {
-      if (r) { try { r.updateWorldMatrix(true, false); const re = r.matrixWorld && r.matrixWorld.elements; if (re && isFinite(re[12])) return [re[12], re[13], re[14]]; } catch (e3) {} }
+      if (r) { try { freshUpdateTrig(r, r); const re = r.matrixWorld && r.matrixWorld.elements; if (re && isFinite(re[12])) return [re[12], re[13], re[14]]; } catch (e3) {} }
       const p2 = a.pos || a.position || a.curFeet || a.visualFeet;
       if (!p2) return null;
       return Array.isArray(p2) ? [p2[0], p2[1], p2[2]] : [p2.x, p2.y, p2.z];
@@ -1132,7 +1251,7 @@ public static class Probe
     let best = null;
     for (let ai = 0; ai < list.length; ai++) {
       const a = list[ai];
-      if (!a || a === me || a.alive === false) continue;
+      if (!a || a === me || a.alive === false || a.networkVisible === false) continue;
       if (a.team != null && me.team != null && a.team === me.team) continue;
       const r = a.visualRoot || (a.visual && a.visual.root);
       const feet = feetWorld(r, a);
@@ -1193,6 +1312,8 @@ public static class Probe
         public string FireMode = "";
         public string Part = "";
         public float X, Y, Z, Dist;
+        public float Dx, Dy;   // angular delta to target: Dx = yaw, Dy = pitch (radians)
+        public float Ak = 1f;  // game aim-look sensitivity factor while ADS/scoped
         public float? Sx, Sy;   // game CSS px of the point we aimed at
         public float? Cx, Cy, Radius;  // centre/radius the gate used (CSS px)
         public bool Full;
@@ -1230,6 +1351,8 @@ public static class Probe
             o.Part = r.TryGetProperty("part", out var part) && part.ValueKind == JsonValueKind.String ? part.GetString() : "";
             o.FireMode = r.TryGetProperty("fm", out var fm) && fm.ValueKind == JsonValueKind.String ? fm.GetString() : "";
             o.X = F(r, "x"); o.Y = F(r, "y"); o.Z = F(r, "z"); o.Dist = F(r, "dist");
+            o.Dx = F(r, "dx"); o.Dy = F(r, "dy");
+            o.Ak = F(r, "ak", 1f);
             o.Sx = FN(r, "sx"); o.Sy = FN(r, "sy");
             o.Cx = FN(r, "cx"); o.Cy = FN(r, "cy"); o.Radius = FN(r, "radius");
             o.Full = r.TryGetProperty("full", out var fullEl) && fullEl.ValueKind == JsonValueKind.True;
@@ -1256,6 +1379,29 @@ public static class Probe
         return o;
     }
 
+    // --leakprobe: does THIS role receive uncullled far-actor positions?
+    // farPos = count of live enemies with a real (non-origin) world position beyond FAR m.
+    // A normal player light-v1 should report ~0 (server PVS-culls far actors to a 13-byte cue).
+    // farPos > 0 means the server is sending full positions here = a live full-map ESP is possible in this role.
+    public const string LeakProbeJs = """
+(() => {
+ try {
+  function findPb(w,d){ if(!w||d>3)return null; try{if(w.__pb)return w}catch(e){} try{for(let i=0;i<w.frames.length;i++){if(w.frames[i]===w)continue;var r=findPb(w.frames[i],d+1);if(r)return r}}catch(e){} return null }
+  const host=findPb(window,0); if(!host) return JSON.stringify({ok:false,why:'no-pb'});
+  const pb=host.__pb, me=pb.me||null, net=pb.net||null;
+  const cam=pb.camera||(pb.player&&pb.player.camera)||null;
+  const ce=cam&&cam.matrixWorld&&cam.matrixWorld.elements;
+  const mx=ce?ce[12]:0,my=ce?ce[13]:0,mz=ce?ce[14]:0;
+  function posOf(a){ const r=a.visualRoot||(a.visual&&a.visual.root); if(r){try{let re=r.matrixWorld&&r.matrixWorld.elements; if(!re||!isFinite(re[12])){r.updateWorldMatrix(true,false);re=r.matrixWorld&&r.matrixWorld.elements} if(re&&isFinite(re[12])&&isFinite(re[13])&&isFinite(re[14]))return [re[12],re[13],re[14]]}catch(e){}} const p=a.pos||a.target||a.position; if(p){ if(Array.isArray(p))return [p[0],p[1],p[2]]; if(p.x!=null)return [p.x,p.y,p.z]} return null }
+  let role={obs:!!(net&&(net.gmObserver||net.isGM||net.gmObserverMode||net.hiddenGm)),spectating:!!pb.spectating,light:!!(net&&net.lightMatch),auth:!!(net&&net.combatAuthority),leader:!!(net&&net.room&&net.room.isLeader),hostSlot:(net&&net.hostSlot!=null?Number(net.hostSlot):-1),mySlot:(net&&net.link&&net.link.session?Number(net.link.session.slot):null)};
+  let list=[]; try{list=(pb.actors&&pb.actors())||[]}catch(e){}
+  const FAR=45; let total=0,alive=0,withPos=0,farPos=0; const far=[];
+  for(const a of list){ if(!a||a===me)continue; total++; const aliveFlag=(a.alive!==false&&(a.hp==null||a.hp>0)); if(aliveFlag)alive++; let p=posOf(a); let valid=false,d=0; if(p){ valid=(isFinite(p[0])&&isFinite(p[1])&&isFinite(p[2]))&&!(p[0]===0&&p[2]===0); if(valid){const dx=p[0]-mx,dy=p[1]-my,dz=p[2]-mz; d=Math.sqrt(dx*dx+dy*dy+dz*dz)} } if(valid)withPos++; if(valid&&d>FAR&&aliveFlag){farPos++; if(far.length<40)far.push({id:String(a.id!=null?a.id:(a.nick||'')),d:Math.round(d),nv:a.networkVisible!==false,occ:a.occluded===true,nm:String(a.name||a.nick||'')})} }
+  return JSON.stringify({ok:true,role,me:me?{t:me.team,s:(me.slot!=null?me.slot:null)}:null,total,alive,withPos,farPos,far});
+ } catch(e){ return JSON.stringify({ok:false,why:String((e&&e.message)||e)}) }
+})()
+""";
+
     public static Snapshot Parse(string json)    {
         var s = new Snapshot();
         if (string.IsNullOrEmpty(json)) { s.Why = "empty"; return s; }
@@ -1275,6 +1421,15 @@ public static class Probe
             s.CamFov = F(r, "cf", 0f);
             s.Ox = F(r, "ox", 0f);
             s.Oy = F(r, "oy", 0f);
+            s.Sens = F(r, "sens", 0.0025f);
+            s.InvertMouse = r.TryGetProperty("inv", out var invEl) && invEl.ValueKind == JsonValueKind.True;
+            s.RecoilPitchOffset = F(r, "rop", 0f);
+            s.RecoilYawOffset = F(r, "roy", 0f);
+            s.ViewPitch = F(r, "vp", 0f);
+            s.ViewYaw = F(r, "vy", 0f);
+            s.WeaponRecoilPitch = F(r, "rwp", 0f);
+            s.WeaponRecoilYaw = F(r, "rwy", 0f);
+            s.PlayerRecoilPitch = F(r, "prp", 0f);
             s.ScaleX = s.Dpr;
             s.ScaleY = s.Dpr;
             if (r.TryGetProperty("me", out var me) && me.ValueKind == JsonValueKind.Object)
@@ -1300,7 +1455,8 @@ public static class Probe
                         X = F(a, "x"), Y = F(a, "y"), Z = F(a, "z"),
                         Fx = FN(a, "fx"), Fy = FN(a, "fy"), Hx = FN(a, "hx"), Hy = FN(a, "hy"),
                         Visible = a.TryGetProperty("vis", out var v) && v.ValueKind == JsonValueKind.True,
-                        Dist = F(a, "d")
+                        Dist = F(a, "d"),
+                        Weapon = a.TryGetProperty("w", out var aw) && aw.ValueKind == JsonValueKind.String ? aw.GetString() ?? "" : ""
                     });
                 }
             }

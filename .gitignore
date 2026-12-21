@@ -27,6 +27,7 @@ dump/pbmobile-*/
 
 # local release binaries (rebuildable, keep repo small)
 PBStealth/dist/
+PBStealthHost/payload.bin
 
 # PBStealthGecko local build outputs and signing secrets
 PBStealthGecko/.gradle/
@@ -62,3 +63,12 @@ license-server/live-download/.wrangler/
 
 # agent / tooling state
 .zcode/
+
+# local release binaries / build output
+/dist/
+*.class
+
+# local editor / agent config
+.obsidian/
+docs/.obsidian/
+.trae/

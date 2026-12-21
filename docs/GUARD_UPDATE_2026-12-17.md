@@ -1,4 +1,4 @@
-﻿# Guard / bundle audit - 2026-12-17
+# Guard / bundle audit - 2026-12-17
 
 Audited live site via Brave CDP (page https://shootingpoint.xyz/, lobby + fetched
 active match chunk). Results supersede the pre-update assumptions.

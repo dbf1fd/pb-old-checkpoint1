@@ -119,6 +119,7 @@ public final class EspOverlayView extends View {
 
     private Frame frame;
     private String status = "ESP waiting";
+    private String[] statusRaw = new String[] { "ESP waiting" };
     private EspSettings settings = new EspSettings();
     private boolean aimEnabled, aimActive, aimOk, aimFull;
     private String aimLockId = "", aimWhy = "";
@@ -147,7 +148,10 @@ public final class EspOverlayView extends View {
     }
 
     public void setStatus(String status) {
-        this.status = status == null ? "" : status;
+        String s = status == null ? "" : status;
+        if (s.equals(this.status)) return;
+        this.status = s;
+        this.statusRaw = s.isEmpty() ? new String[0] : s.split("\n", -1);
         invalidate();
     }
 
@@ -157,6 +161,7 @@ public final class EspOverlayView extends View {
     }
 
     public void setAimViewport(float vw, float vh) {
+        if (aimVw == vw && aimVh == vh) return;
         aimVw = vw;
         aimVh = vh;
         invalidate();
@@ -303,27 +308,35 @@ public final class EspOverlayView extends View {
         if ((s.showStatus || s.showGuardStatus) && status != null && !status.isEmpty()) {
             text.setTextSize(10.5f * density);
             Paint.FontMetrics fm = text.getFontMetrics();
-            String[] rawLines = status.split("\n");
-            List<String> lines = new ArrayList<>();
-            for (int i = 0; i < rawLines.length; i++) {
-                if (rawLines[i].isEmpty()) continue;
+            String[] raw = statusRaw;
+            int shown = 0;
+            float maxW = 0;
+            for (int i = 0; i < raw.length; i++) {
+                String line = raw[i];
+                if (line.isEmpty()) continue;
                 if (i == 0 && !s.showStatus) continue;
                 if (i > 0 && !s.showGuardStatus) continue;
-                lines.add(rawLines[i]);
+                shown++;
+                float w = text.measureText(line);
+                if (w > maxW) maxW = w;
             }
-            if (lines.isEmpty()) return;
+            if (shown == 0) return;
             float lineH = fm.descent - fm.ascent + dp(2);
-            float maxW = 0;
-            for (String line : lines) maxW = Math.max(maxW, text.measureText(line));
             float pad = dp(6);
             float x = dp(8);
             float y = dp(8);
             float boxW = maxW + pad * 2;
-            float boxH = lineH * lines.size() + pad * 2 - dp(2);
+            float boxH = lineH * shown + pad * 2 - dp(2);
             canvas.drawRoundRect(x, y, x + boxW, y + boxH, dp(7), dp(7), pill);
             text.setColor(0xFFDCE8FF);
-            for (int i = 0; i < lines.size(); i++) {
-                canvas.drawText(lines.get(i), x + pad, y + pad - fm.ascent + i * lineH, text);
+            int row = 0;
+            for (int i = 0; i < raw.length; i++) {
+                String line = raw[i];
+                if (line.isEmpty()) continue;
+                if (i == 0 && !s.showStatus) continue;
+                if (i > 0 && !s.showGuardStatus) continue;
+                canvas.drawText(line, x + pad, y + pad - fm.ascent + row * lineH, text);
+                row++;
             }
         }
     }

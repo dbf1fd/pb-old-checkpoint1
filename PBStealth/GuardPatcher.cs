@@ -38,9 +38,9 @@ public sealed class GuardPatcher
         /* fail closed: a page that never loads the guard cannot be verified */
         Task.Run(async () =>
         {
-            await Task.Delay(60000);
+            await Task.Delay(120000);
             if (Volatile.Read(ref _gatePassed) == 1) return;
-            _log("guard gate: bundle never arrived within 60s");
+            _log("guard gate: bundle never arrived within 120s");
             GuardGate.Block("pb-guard (not loaded)", "", _log);
         });
     }
@@ -60,7 +60,12 @@ public sealed class GuardPatcher
         string url = "";
         try { url = p.GetProperty("request").GetProperty("url").GetString(); } catch { }
 
-        if (type != "Script" || !url.Contains("pb-guard-"))
+        if (type != "Script")
+        {
+            await ContinueAsync(reqId).ConfigureAwait(false);
+            return;
+        }
+        if (!url.Contains("pb-guard-"))
         {
             await ContinueAsync(reqId).ConfigureAwait(false);
             return;
@@ -80,7 +85,8 @@ public sealed class GuardPatcher
             if (!GuardGate.Matches(fileName, body))
             {
                 _log($"guard gate: {fileName} sha={sha[..12]} not in active pin {GuardGate.ActiveFile} {GuardGate.ActiveSha256[..12]} - refreshing policy");
-                await GuardPolicy.RefreshAsync(_log, 2500).ConfigureAwait(false);
+                for (int attempt = 0; attempt < 2 && !GuardGate.Matches(fileName, body); attempt++)
+                    await GuardPolicy.RefreshAsync(_log, 8000).ConfigureAwait(false);
             }
             if (!GuardGate.Matches(fileName, body))
             {

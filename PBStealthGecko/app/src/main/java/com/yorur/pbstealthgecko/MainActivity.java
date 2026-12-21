@@ -46,6 +46,8 @@ import org.mozilla.geckoview.GeckoView;
 import org.mozilla.geckoview.StorageController;
 import org.mozilla.geckoview.WebExtension;
 
+import java.io.PrintWriter;
+import java.io.StringWriter;
 import java.text.SimpleDateFormat;
 import java.util.Date;
 import java.util.Locale;
@@ -58,8 +60,8 @@ public final class MainActivity extends Activity {
     private static final String EXT_LOCATION = "resource://android/assets/pbgecko_ext/";
     private static final String EXT_ID = "pbgecko@local";
     private static final String NATIVE_APP = "pbgecko";
-    public static final String BRAND = "YORUR5R5 PBMTH-v0.3.1 (MOBILE)";
-    public static final String VERSION_LABEL = "0.3.1";
+    public static final String BRAND = "YORUR5R5 PBMTH-v0.3.6 (MOBILE)";
+    public static final String VERSION_LABEL = "0.3.6";
 
     private static final int MODE_NONE = 0;
     private static final int MODE_MENU = 1;
@@ -104,6 +106,7 @@ public final class MainActivity extends Activity {
 
     // shortcut: local cache of the signed guard-policy token; server validates the key each heartbeat.
     private static final String KEY_PREFS = "pbgecko_key_session";
+    private static final String CRASH_PREFS = "pbgecko_crash";
 
     private static final String UI_PREFS = "pbgecko_ui";
     private static final String POS_PREFS = "pbgecko_positions";
@@ -167,6 +170,7 @@ public final class MainActivity extends Activity {
     private String ctrlMode = "", ctrlId = "", ctrlPart = "", ctrlFm = "";
     private boolean ctrlFire, ctrlTrig;
     private String lastCtrlConfig = "";
+    private long lastOverlayStatusAt;
     private String licenseKey = "", licensePlan = "", licenseError = "";
     private long licenseExpiresSec;
     private boolean licenseBusy;
@@ -218,64 +222,188 @@ public final class MainActivity extends Activity {
     private final WebExtension.PortDelegate bgPortDelegate = new WebExtension.PortDelegate() {
         @Override
         public void onPortMessage(Object message, WebExtension.Port port) {
-            handleNativeMessage(message);
+            handleNativeMessage(port, message);
         }
 
         @Override
         public void onDisconnect(WebExtension.Port port) {
-            if (bgPort == port) {
-                bgPort = null;
-                lastAimConfig = "";
-            }
+            mainHandler.post(() -> {
+                if (bgPort == port) {
+                    bgPort = null;
+                    lastAimConfig = "";
+                    lastCtrlConfig = "";
+                }
+            });
         }
     };
 
     private final WebExtension.MessageDelegate bgMessageDelegate = new WebExtension.MessageDelegate() {
         @Override
         public void onConnect(WebExtension.Port port) {
-            bgPort = port;
-            lastAimConfig = "";
-            lastCtrlConfig = "";
             port.setDelegate(bgPortDelegate);
             mainHandler.post(() -> {
+                if (isFinishing() || isDestroyed()) {
+                    try {
+                        port.disconnect();
+                    } catch (Throwable ignored) {
+                    }
+                    return;
+                }
+                bgPort = port;
+                lastAimConfig = "";
+                lastCtrlConfig = "";
                 pushGuardPolicy();
                 pushAimConfig(true);
                 pushCtrlConfig(true);
+                pushPollConfig(resumed && inGame);
             });
         }
     };
 
+    // Main thread only: bgPort is confined to mainHandler so Gecko callbacks cannot race pushes.
+    private void dropBgPort() {
+        WebExtension.Port port = bgPort;
+        bgPort = null;
+        lastAimConfig = "";
+        lastCtrlConfig = "";
+        if (port != null) {
+            try {
+                port.disconnect();
+            } catch (Throwable ignored) {
+            }
+        }
+    }
+
+    private static String buildCrashText(Throwable e, String where) {
+        StringBuilder abis = new StringBuilder();
+        try {
+            for (String a : Build.SUPPORTED_ABIS) {
+                if (abis.length() > 0) abis.append(',');
+                abis.append(a);
+            }
+        } catch (Throwable ignored) {}
+        StringWriter sw = new StringWriter();
+        if (e != null) e.printStackTrace(new PrintWriter(sw));
+        return "PBStealthGecko crash report" + System.lineSeparator()
+                + "where=" + where + System.lineSeparator()
+                + "brand=" + BRAND + System.lineSeparator()
+                + "device=" + Build.MANUFACTURER + " " + Build.MODEL + System.lineSeparator()
+                + "android=" + Build.VERSION.RELEASE + " (API " + Build.VERSION.SDK_INT + ")" + System.lineSeparator()
+                + "abis=" + abis + System.lineSeparator()
+                + "thread=" + Thread.currentThread().getName() + System.lineSeparator()
+                + "time=" + new SimpleDateFormat("yyyy-MM-dd HH:mm:ss", Locale.US).format(new Date()) + System.lineSeparator()
+                + System.lineSeparator() + sw;
+    }
+
+    private void saveCrashReport(String report) {
+        try {
+            getSharedPreferences(CRASH_PREFS, MODE_PRIVATE).edit().putString("last", report).commit();
+        } catch (Throwable ignored) {}
+    }
+
+    private void installCrashHandler() {
+        final Thread.UncaughtExceptionHandler prev = Thread.getDefaultUncaughtExceptionHandler();
+        Thread.setDefaultUncaughtExceptionHandler((thread, e) -> {
+            try {
+                saveCrashReport(buildCrashText(e, "uncaught:" + thread.getName()));
+            } catch (Throwable ignored) {}
+            if (prev != null) prev.uncaughtException(thread, e);
+        });
+    }
+
+    private void showCrashReport(String report, boolean retry) {
+        try {
+            LinearLayout box = new LinearLayout(this);
+            box.setOrientation(LinearLayout.VERTICAL);
+            box.setBackgroundColor(BG);
+            box.setPadding(dp(16), dp(16), dp(16), dp(16));
+
+            TextView title = textView("YORUR5R5 PBMTH crash report", 18f, ACCENT_LIGHT, true);
+            box.addView(title, new LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+
+            TextView tv = new TextView(this);
+            tv.setText(report);
+            tv.setTextColor(Color.WHITE);
+            tv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f);
+            tv.setTextIsSelectable(true);
+            ScrollView sc = new ScrollView(this);
+            sc.addView(tv, new ViewGroup.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+            box.addView(sc, new LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f));
+
+            Button action = button(retry ? tr("ลองอีกครั้ง", "Try again") : tr("ปิด", "Close"),
+                    0xFF253142, Color.WHITE, 14f, false);
+            action.setOnClickListener(v -> {
+                getSharedPreferences(CRASH_PREFS, MODE_PRIVATE).edit().remove("last").apply();
+                if (retry) recreate(); else finishAndRemoveTask();
+            });
+            LinearLayout.LayoutParams blp = new LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+            blp.topMargin = dp(10);
+            box.addView(action, blp);
+
+            rootContainer = new FrameLayout(this);
+            rootContainer.setBackgroundColor(BG);
+            contentLayer = new FrameLayout(this);
+            rootContainer.addView(contentLayer, new FrameLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+            contentLayer.addView(box, new FrameLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+            setContentView(rootContainer);
+            applyImmersive();
+        } catch (Throwable ignored) {}
+    }
+
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
-        getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
-        applyImmersive();
+        installCrashHandler();
+        try {
+            getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+        } catch (Throwable ignored) {}
 
-        runtime = ensureRuntime();
-        settings = EspSettings.load(this);
-        uiPrefs = getSharedPreferences(UI_PREFS, MODE_PRIVATE);
-        posPrefs = getSharedPreferences(POS_PREFS, MODE_PRIVATE);
-        lang = uiPrefs.getString("lang", "th");
-        if (!"en".equals(lang)) lang = "th";
+        String prevCrash = null;
+        try {
+            prevCrash = getSharedPreferences(CRASH_PREFS, MODE_PRIVATE).getString("last", "");
+        } catch (Throwable ignored) {}
+        if (prevCrash != null && !prevCrash.isEmpty()) {
+            showCrashReport(prevCrash, true);
+            return;
+        }
 
-        // Always require a key on every fresh launch: cached key sessions are cleared.
-        getSharedPreferences(KEY_PREFS, MODE_PRIVATE).edit().clear().apply();
-        keyExpiresAt = 0L;
-        keyTail = "";
-        licenseKey = "";
-        licensePlan = "";
-        licenseExpiresSec = 0L;
-        guardPolicy = GuardPolicyClient.loadCached(this);
+        try {
+            settings = EspSettings.load(this);
+            uiPrefs = getSharedPreferences(UI_PREFS, MODE_PRIVATE);
+            posPrefs = getSharedPreferences(POS_PREFS, MODE_PRIVATE);
+            lang = uiPrefs.getString("lang", "th");
+            if (!"en".equals(lang)) lang = "th";
 
-        rootContainer = new FrameLayout(this);
-        rootContainer.setBackgroundColor(BG);
-        contentLayer = new FrameLayout(this);
-        rootContainer.addView(contentLayer, new FrameLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
-        setContentView(rootContainer);
+            // Always require a key on every fresh launch: cached key sessions are cleared.
+            getSharedPreferences(KEY_PREFS, MODE_PRIVATE).edit().clear().apply();
+            keyExpiresAt = 0L;
+            keyTail = "";
+            licenseKey = "";
+            licensePlan = "";
+            licenseExpiresSec = 0L;
+            guardPolicy = GuardPolicyClient.loadCached(this);
 
-        showKeyGateView();
-        refreshGuardPolicyAsync();
+            rootContainer = new FrameLayout(this);
+            rootContainer.setBackgroundColor(BG);
+            contentLayer = new FrameLayout(this);
+            rootContainer.addView(contentLayer, new FrameLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+            setContentView(rootContainer);
+            applyImmersive();
+
+            showKeyGateView();
+            refreshGuardPolicyAsync();
+        } catch (Throwable t) {
+            String report = buildCrashText(t, "startup");
+            saveCrashReport(report);
+            showCrashReport(report, false);
+        }
     }
 
     private GeckoRuntime ensureRuntime() {
@@ -403,7 +531,9 @@ public final class MainActivity extends Activity {
         keyInput.setImeOptions(EditorInfo.IME_ACTION_DONE);
         keyInput.setInputType(InputType.TYPE_CLASS_TEXT);
         keyInput.setFilters(new InputFilter[]{new InputFilter.LengthFilter(32)});
-        keyInput.setImportantForAutofill(View.IMPORTANT_FOR_AUTOFILL_NO);
+        if (Build.VERSION.SDK_INT >= 26) {
+            keyInput.setImportantForAutofill(View.IMPORTANT_FOR_AUTOFILL_NO);
+        }
         keyInput.setBackground(roundedStroke(SURFACE, BORDER, 8f));
         keyInput.setPadding(dp(14), dp(11), dp(14), dp(11));
         LinearLayout.LayoutParams inputLp = new LinearLayout.LayoutParams(
@@ -523,6 +653,14 @@ public final class MainActivity extends Activity {
         keyInput.setText("");
         hideKeyboard(keyInput);
         keyInput.clearFocus();
+        try {
+            runtime = ensureRuntime();
+        } catch (Throwable t) {
+            String report = buildCrashText(t, "gecko-init");
+            saveCrashReport(report);
+            showCrashReport(report, false);
+            return;
+        }
         showGameScreen();
         openGameAfterKey();
         startGuardRefreshLoop();
@@ -683,6 +821,25 @@ public final class MainActivity extends Activity {
     private void startGuardRefreshLoop() {
         lastGuardRefreshAt = System.currentTimeMillis();
         refreshGuardPolicyAsync();
+    }
+
+    private void pushPollConfig(boolean enabled) {
+        if (bgPort == null) return;
+        try {
+            JSONObject o = new JSONObject();
+            o.put("type", "poll_config");
+            o.put("enabled", enabled);
+            bgPort.postMessage(o);
+        } catch (Throwable ignored) {
+        }
+    }
+
+    private void refreshOverlayStatus(boolean force) {
+        if (overlay == null) return;
+        long now = System.currentTimeMillis();
+        if (!force && now - lastOverlayStatusAt < 250L) return;
+        lastOverlayStatusAt = now;
+        overlay.setStatus(buildStatusText(lastFrame));
     }
 
     private void pushCtrlConfig(boolean force) {
@@ -1308,6 +1465,7 @@ public final class MainActivity extends Activity {
         startKeyTicker();
         pushAimConfig(true);
         pushCtrlConfig(true);
+        pushPollConfig(true);
     }
 
     private void finishGame() {
@@ -1319,6 +1477,7 @@ public final class MainActivity extends Activity {
         trigHeld = false;
         gameFireHeld = false;
         pushCtrlConfig(true);
+        pushPollConfig(false);
         hideKeyboard(keyInput);
         closeSession();
         finishAndRemoveTask();
@@ -1471,6 +1630,7 @@ public final class MainActivity extends Activity {
             }
             session = null;
         }
+        dropBgPort();
         guardPassed = false;
         lastFrame = null;
         resetAimState();
@@ -1481,7 +1641,7 @@ public final class MainActivity extends Activity {
         if (overlay != null) overlay.setFrame(null);
     }
 
-    private void handleNativeMessage(Object message) {
+    private void handleNativeMessage(final WebExtension.Port port, Object message) {
         JSONObject obj = null;
         try {
             if (message instanceof JSONObject) obj = (JSONObject) message;
@@ -1492,7 +1652,20 @@ public final class MainActivity extends Activity {
         final JSONObject m = obj;
 
         mainHandler.post(() -> {
+            // Replies go to the port that spoke; stale ports from a previous boot are ignored.
+            if (bgPort == null || port != bgPort) return;
             String type = m.optString("type", "");
+            if ("pb_boot".equals(type)) {
+                try {
+                    JSONObject reply = new JSONObject();
+                    reply.put("type", "pb_boot");
+                    reply.put("code", AssetVault.backgroundSource(this));
+                    port.postMessage(reply);
+                } catch (Throwable t) {
+                    Toast.makeText(this, "extension boot error: " + t.getMessage(), Toast.LENGTH_LONG).show();
+                }
+                return;
+            }
             if ("status".equals(type)) {
                 String code = m.optString("code", "");
                 String file = m.optString("file", "");
@@ -1534,8 +1707,7 @@ public final class MainActivity extends Activity {
                 lastFrame = frame;
                 if (overlay != null) {
                     overlay.setFrame(frame);
-                    overlay.setSettings(settings);
-                    overlay.setStatus(buildStatusText(frame));
+                    refreshOverlayStatus(false);
                 }
             } else if ("aim".equals(type)) {
                 aimOk = m.optBoolean("ok", false);
@@ -1554,7 +1726,7 @@ public final class MainActivity extends Activity {
                 if (!Float.isFinite(aimSx) || !Float.isFinite(aimSy)) aimOk = false;
                 updateAimOverlay();
                 updateAimStatusUi();
-                if (overlay != null) overlay.setStatus(buildStatusText(lastFrame));
+                refreshOverlayStatus(false);
             } else if ("ctrl".equals(type)) {
                 boolean ok = m.optBoolean("ok", false);
                 ctrlMode = ok ? m.optString("mode", "") : m.optString("why", "");
@@ -1569,8 +1741,10 @@ public final class MainActivity extends Activity {
                     pushAimConfig(false);
                     updateAimOverlay();
                     updateAimStatusUi();
+                    refreshOverlayStatus(true);
+                } else {
+                    refreshOverlayStatus(false);
                 }
-                if (overlay != null) overlay.setStatus(buildStatusText(lastFrame));
             }
         });
     }
@@ -1636,7 +1810,16 @@ public final class MainActivity extends Activity {
     }
 
     private void clearBrowserData() {
-        if (runtime == null) return;
+        if (runtime == null) {
+            try {
+                runtime = ensureRuntime();
+            } catch (Throwable t) {
+                String report = buildCrashText(t, "gecko-init");
+                saveCrashReport(report);
+                showCrashReport(report, false);
+                return;
+            }
+        }
         if (overlay != null) overlay.setFrame(null);
         Toast.makeText(this, tr("กำลังล้างแคช/คุกกี้/ข้อมูลเว็บ...", "Clearing cache/cookies/site data..."), Toast.LENGTH_SHORT).show();
 
@@ -1657,21 +1840,23 @@ public final class MainActivity extends Activity {
     }
 
     private void applyImmersive() {
-        if (Build.VERSION.SDK_INT >= 30) {
-            WindowInsetsController controller = getWindow().getInsetsController();
-            if (controller != null) {
-                controller.hide(WindowInsets.Type.statusBars() | WindowInsets.Type.navigationBars());
-                controller.setSystemBarsBehavior(WindowInsetsController.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE);
+        try {
+            if (Build.VERSION.SDK_INT >= 30) {
+                WindowInsetsController controller = getWindow().getInsetsController();
+                if (controller != null) {
+                    controller.hide(WindowInsets.Type.statusBars() | WindowInsets.Type.navigationBars());
+                    controller.setSystemBarsBehavior(WindowInsetsController.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE);
+                }
+            } else {
+                getWindow().getDecorView().setSystemUiVisibility(
+                        View.SYSTEM_UI_FLAG_FULLSCREEN
+                                | View.SYSTEM_UI_FLAG_HIDE_NAVIGATION
+                                | View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY
+                                | View.SYSTEM_UI_FLAG_LAYOUT_STABLE
+                                | View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN
+                                | View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION);
             }
-        } else {
-            getWindow().getDecorView().setSystemUiVisibility(
-                    View.SYSTEM_UI_FLAG_FULLSCREEN
-                            | View.SYSTEM_UI_FLAG_HIDE_NAVIGATION
-                            | View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY
-                            | View.SYSTEM_UI_FLAG_LAYOUT_STABLE
-                            | View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN
-                            | View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION);
-        }
+        } catch (Throwable ignored) {}
     }
 
     // ================= menu rows =================
@@ -2444,6 +2629,7 @@ public final class MainActivity extends Activity {
         pushGuardPolicy();
         pushAimConfig(true);
         pushCtrlConfig(true);
+        pushPollConfig(resumed && inGame);
     }
 
     @Override
@@ -2460,6 +2646,7 @@ public final class MainActivity extends Activity {
         if (trigFab != null) trigFab.setHolding(false);
         pushAimConfig(false);
         pushCtrlConfig(true);
+        pushPollConfig(false);
         if (session != null) {
             try {
                 session.setActive(false);

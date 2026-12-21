@@ -2,6 +2,7 @@ package com.yorur.pbstealthgecko;
 
 import android.content.Context;
 import android.content.SharedPreferences;
+import android.util.Base64;
 
 import org.json.JSONObject;
 
@@ -16,7 +17,6 @@ import java.security.PublicKey;
 import java.security.Signature;
 import java.security.spec.X509EncodedKeySpec;
 import java.text.SimpleDateFormat;
-import java.util.Base64;
 import java.util.Date;
 import java.util.Locale;
 import java.util.TimeZone;
@@ -29,6 +29,7 @@ final class GuardPolicy {
     private static final String POLICY_PUB_B64 = "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEnxJ8MWPqEYemfLEN1YUoCJ+mCgJ+XJlyZ59nwwVls0TOTYZO3Soj80N0CNkOOJo8CLxAVcJqQapg1Tql3FMBQw==";
     private static final Pattern FILE_RE = Pattern.compile("^pb-guard-[A-Za-z0-9_-]+\\.js$");
     private static final Pattern SHA_RE = Pattern.compile("^[0-9a-fA-F]{64}$");
+    private static final Pattern MIN_APP_RE = Pattern.compile("^[vV]?\\d+(\\.\\d+){0,3}$");
 
     static final class Info {
         long seq;
@@ -67,7 +68,9 @@ final class GuardPolicy {
             conn.setConnectTimeout(8000);
             conn.setReadTimeout(8000);
             conn.setRequestMethod("GET");
-            conn.setRequestProperty("User-Agent", "PBStealthGecko/0.3");
+            conn.setInstanceFollowRedirects(false);
+            conn.setRequestProperty("Accept", "application/json");
+            conn.setRequestProperty("User-Agent", "PBStealthGecko-GuardPolicy/" + MainActivity.VERSION_LABEL);
             conn.setRequestProperty("Cache-Control", "no-cache, no-store");
             if (conn.getResponseCode() != 200) return cached;
             String raw = readAll(conn.getInputStream());
@@ -77,7 +80,6 @@ final class GuardPolicy {
             if (cur != null) {
                 boolean same = cur.file.equalsIgnoreCase(info.file) && cur.sha256.equalsIgnoreCase(info.sha256);
                 if (info.seq < cur.seq || (info.seq == cur.seq && !same)) return cur;
-                if (info.seq == cur.seq && same) return cur;
             }
             cached = info;
             ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putString(KEY_RAW, raw).apply();
@@ -101,17 +103,18 @@ final class GuardPolicy {
             String notes = o.optString("notes", "");
             String sig = o.optString("sig", "");
             if (seq <= 0 || !FILE_RE.matcher(file).matches() || !SHA_RE.matcher(sha).matches() || sig.isEmpty()) return null;
+            if (!minApp.isEmpty() && !MIN_APP_RE.matcher(minApp).matches()) return null;
             String payload = "pbstealth-guard-policy-v1\n" + seq + "\n" + file + "\n" + sha + "\n"
                     + minApp + "\n" + issued + "\n" + expires + "\n" + sha256Hex(notes);
-            byte[] pubBytes = Base64.getDecoder().decode(POLICY_PUB_B64);
+            byte[] pubBytes = Base64.decode(POLICY_PUB_B64, Base64.DEFAULT);
             PublicKey pub = KeyFactory.getInstance("EC").generatePublic(new X509EncodedKeySpec(pubBytes));
             Signature verifier = Signature.getInstance("SHA256withECDSA");
             verifier.initVerify(pub);
             verifier.update(payload.getBytes(StandardCharsets.UTF_8));
-            if (!verifier.verify(Base64.getDecoder().decode(sig))) return null;
+            if (!verifier.verify(Base64.decode(sig, Base64.DEFAULT))) return null;
             if (!expires.isEmpty()) {
                 long exp = parseIso(expires);
-                if (exp > 0 && exp <= System.currentTimeMillis()) return null;
+                if (exp <= 0 || exp <= System.currentTimeMillis()) return null;
             }
             Info info = new Info();
             info.seq = seq; info.file = file; info.sha256 = sha; info.minApp = minApp;
@@ -148,10 +151,11 @@ final class GuardPolicy {
 
     private static String readAll(InputStream in) throws Exception {
         ByteArrayOutputStream bos = new ByteArrayOutputStream();
-        byte[] buf = new byte[4096];
-        int n;
-        while ((n = in.read(buf)) > 0) bos.write(buf, 0, n);
-        in.close();
+        try (InputStream is = in) {
+            byte[] buf = new byte[4096];
+            int n;
+            while ((n = is.read(buf)) > 0) bos.write(buf, 0, n);
+        }
         return new String(bos.toByteArray(), StandardCharsets.UTF_8);
     }
 }

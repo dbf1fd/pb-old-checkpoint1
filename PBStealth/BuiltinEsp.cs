@@ -8,7 +8,7 @@ public static class BuiltinEsp
 {
     public static bool EspOn = true;
     public static bool AimOn = false;
-    public static float AimSmooth = 6f;
+    public static float AimSmooth = 35f;
     public static float AimFov = 220f;     // physical px from crosshair
     public static string AimFovMode = "deg";   // "deg" | "px"
     public static float AimFovDeg = 8f;        // esp.js-style angular radius (1..180)
@@ -41,6 +41,11 @@ public static class BuiltinEsp
     public static bool TriggerOn = false;
     public static bool TriggerHold = false;     // require the hold key
     public static string TriggerHoldKey = "None";
+    // quick knife swap: hold key -> fire -> 3 (knife) -> 1/2 (gun) -> delay -> repeat, mirrors APK FIRE swap
+    public static bool KnifeSwapOn = false;
+    public static string KnifeSwapKey = "X";
+    public static string KnifeSwapGun = "primary";   // primary | secondary
+    public static int KnifeSwapDelayMs = 500;
 
     public static string AimLockId = "";   // preferred target (hysteresis)
     public static long AimLockAt;
@@ -52,6 +57,7 @@ public static class BuiltinEsp
     public static bool ShowHp = true;
     public static bool ShowName = true;
     public static bool ShowDist = true;
+    public static bool ShowWeapon = true;
     public static Color EnemyColor = Color.FromArgb(255, 64, 64);
     public static Color TeamColor = Color.FromArgb(64, 220, 128);
 
@@ -122,7 +128,8 @@ public static class BuiltinEsp
                 if (enemy && (ShowName || ShowDist) && !lockedTarget)
                 {
                     string label = (ShowName ? a.Name : "") + (ShowName && ShowDist ? "  " : "") +
-                                   (ShowDist ? $"{a.Dist:F0}m" : "");
+                                   (ShowDist ? $"{a.Dist:F0}m" : "") +
+                                   (ShowWeapon && !string.IsNullOrEmpty(a.Weapon) ? "  [" + a.Weapon + "]" : "");
                     if (!string.IsNullOrWhiteSpace(label)) ov.Text(x, y - 17, label, col, 12);
                 }
                 shown++;

@@ -1,0 +1,9 @@
+.xs-now { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; margin-bottom: 8px; font-size: 15px; }
+.xs-days { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; }
+.xs-day { width: 40px; height: 36px; border: 1px solid var(--line, #ffffff26); border-radius: 8px; background: transparent; color: var(--text); font: inherit; font-weight: 500; }
+.xs-day:hover { background: var(--accent-soft); }
+.xs-day.on { border-color: var(--accent); background: var(--accent); color: #fff; }
+.xs-quick { display: inline-flex; gap: 4px; margin-left: 8px; }
+.xs-all { display: flex; align-items: center; gap: 8px; font-weight: 500; font-size: 13px; }
+.xs-all input { width: auto; }
+.form input:disabled { opacity: .45; }

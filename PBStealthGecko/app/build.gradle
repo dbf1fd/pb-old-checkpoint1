@@ -4,19 +4,23 @@ plugins {
 
 def universalTest = project.hasProperty('universalTest')
 def mobileAbis = ['arm64-v8a', 'armeabi-v7a']
-def testAbis = ['arm64-v8a', 'armeabi-v7a', 'x86', 'x86_64']
+def testAbis = ['arm64-v8a', 'armeabi-v7a', 'x86_64']
 def buildAbis = universalTest ? testAbis : mobileAbis
 
 android {
     namespace 'com.yorur.pbstealthgecko'
-    compileSdk 35
+    compileSdk {
+        version = release(37) {
+            minorApiLevel = 2
+        }
+    }
 
     defaultConfig {
         applicationId 'com.yorur.pbstealthgecko'
-        minSdk 24
+        minSdk 26
         targetSdk 35
-        versionCode universalTest ? 25 : 24
-        versionName universalTest ? '0.3.1-emu' : '0.3.1'
+        versionCode universalTest ? 41 : 40
+        versionName universalTest ? '0.3.6-emu' : '0.3.6'
         ndk {
             abiFilters(*buildAbis)
         }
@@ -44,5 +48,5 @@ android {
 }
 
 dependencies {
-    implementation 'org.mozilla.geckoview:geckoview:140.0.20250707120347'
+    implementation 'org.mozilla.geckoview:geckoview:162.0.20261214154921'
 }

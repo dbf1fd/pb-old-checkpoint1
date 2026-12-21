@@ -45,7 +45,7 @@ internal static class GuardPolicy
     public static void Initialize(Action<string> log)
     {
         LoadCache(log);
-        RefreshSync(log, 3000);
+        RefreshSync(log, 10000);
     }
 
     public static void StartAutoRefresh(Action<string> log)
@@ -59,7 +59,7 @@ internal static class GuardPolicy
                 {
                     await Task.Delay(TimeSpan.FromMinutes(5)).ConfigureAwait(false);
                     if (Program.Exiting) break;
-                    await RefreshAsync(log, 3000).ConfigureAwait(false);
+                    await RefreshAsync(log, 10000).ConfigureAwait(false);
                 }
                 catch { }
             }
@@ -124,7 +124,11 @@ internal static class GuardPolicy
                     log("guard policy: stale/conflict seq=" + info.Seq + " current=" + cur.Seq);
                     return false;
                 }
-                if (info.Seq == cur.Seq && same) return true;
+                if (info.Seq == cur.Seq && same)
+                {
+                    log($"guard policy: live matches cache seq={info.Seq} {info.File} {info.Sha256[..12]}");
+                    return true;
+                }
             }
 
             lock (_lock) _active = info;

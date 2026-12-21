@@ -1,0 +1,3 @@
+const n=[{prefix:140,classType:3,className:"Assault",family:"AR"},{prefix:141,classType:4,className:"SMG",family:"SMG"},{prefix:142,classType:5,className:"Sniper",family:"SR"},{prefix:143,classType:6,className:"Shotgun",family:"SG"},{prefix:144,classType:10,className:"Machinegun",family:"MG"}],p=new Map(n.map(a=>[a.prefix,a]));function s(a){if(!(a<100001||a>=2e5||!Number.isInteger(a)||a%1e3===0))return p.get(Math.trunc(a/1e3))}function c(a){return s(a)?.classType??(a>0?Math.trunc(a%1e5/1e3):0)}function r(a){const e=s(a.id);return e&&e.classType!==a.classType?{...a,classType:e.classType}:a}export{c as a,s as p,r as w};
+
+;(globalThis[Symbol.for("pb.attest")]??=new Map).set("bundle/weaponIds-zF0XSA4i.js",[s,c,r]);

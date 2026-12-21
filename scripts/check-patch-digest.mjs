@@ -4,7 +4,7 @@
 // to the guard's own fetch checks.
 import fs from "node:fs";
 
-const file = process.argv[2] ?? "dump/site/bundle/pb-guard-DPmxlZ0S.js";
+const file = process.argv[2] ?? "pbrecon/live/pb-guard-hF8O43YM.js";
 const src = fs.readFileSync(file, "utf8");
 
 // Same edits as GuardPatcher.PatchGuard.

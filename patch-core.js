@@ -1,14 +1,23 @@
 /*
- * scripts/guard-patch-core.mjs — pure string logic for patching a pb-guard build.
- * Dependency-free so node scripts AND the bg.js service worker could reuse it.
+ * patch-core.js (synced with scripts/guard-patch-core.mjs) — pure string logic for patching a pb-guard build.
+ * Dependency-free so node scripts, guard-loader.js, and service workers can reuse it.
  *
  * patchGuard(src, guardName, indexName) -> { ok, patched, meta } | { ok:false, reason }
  *
- * The three source-level patches (identical to refresh-guard.mjs, v1.78):
- *   1. host flag decl  -> !0   (page exposes window.__pb on non-localhost)
- *   2. `debugger;`     -> void 0 (devtools pause-VM timing probe dies)
- *   3. sendCheatSelfReport body -> {return !1} (9007 never leaves the page)
+ * Digest-neutral 4-point patch (exact parity with GuardPatcher.cs & RuntimeSupport.kt):
+ *   1. GLOBAL_ALLOW regex: prepend `__pb.*|` so host-flag debug globals are allowed
+ *   2. host flag decl -> `!0` (page exposes window.__pb on non-localhost)
+ *   3. `debugger` -> `void 0;` (fallback pause-VM probe outside pb.attest)
+ *   4. top-level ForeignWatch call `)try{Xt(window)}catch` -> `)try{void 0}catch`
+ *
+ * Never rewrites any function listed in `globalThis[Symbol.for("pb.attest")]`
+ * (including `sendCheatSelfReport`), so 9097/9098 function-source digests hold.
  */
+
+export const ALLOW_NEEDLE = "(?:\\d+|__cf.*|";
+export const ALLOW_REPLACE = "(?:__pb.*|\\d+|__cf.*|";
+export const DEBUGGER_RE = /(?<![\w$.])debugger\s*;?/g;
+export const FOREIGN_WATCH_RE = /(\)try\{)([A-Za-z_$][\w$]*)\(window\)(\}catch)/g;
 
 /* Return the index after the initialiser that ends this const declaration.
    Handles strings and (), [], {} nesting in minified code. */
@@ -38,9 +47,8 @@ export const FLAG_PATTERNS = [
   /const\s+([A-Za-z_$][\w$]*)\s*=\s*typeof\s+location\s*!==[^;,]{0,160}?location\s*\[\s*[^\]]*\+\s*["']me["']\s*\]/g,
   /* plain: location.hostname */
   /const\s+([A-Za-z_$][\w$]*)\s*=\s*typeof\s+location\s*!==[^;,]{0,160}?location\s*\.\s*hostname/g,
-  /* pb-guard-B3kr5Okx+ (split guard build): the hostname string itself moved
-     inside the decoder, so both sides are decoder calls:
-     const X=typeof location!==f(N)&&G(location[f(M)]),t0=Symbol(...) */
+  /* pb-guard-B3kr5Okx+ (split guard build): both sides are decoder calls:
+     const g0=typeof location!==c(883)&&y0(location[c(492)]) */
   /const\s+([A-Za-z_$][\w$]*)\s*=\s*typeof\s+location\s*!==\s*[A-Za-z_$][\w$]*\(\d+\)\s*&&\s*[A-Za-z_$][\w$]*\(location\[[A-Za-z_$][\w$]*\(\d+\)\]\)/g,
 ];
 
@@ -63,39 +71,57 @@ export function exportCount(src) {
   return m[m.length - 1].slice(7, -1).split(",").filter(Boolean).length;
 }
 
-/* Neutralize the cheat self-report. The guard's ClientSentinel reports through
-   sendCheatSelfReport (export map `sendCheatSelfReport:<fn>`) on the chat
-   connection with CHEAT_CLIENT_REQ = 9007. Replace the whole function body so
-   no console log, no report list entry, and no packet ever leaves the page. */
-export function killSelfReport(body) {
-  const em = body.match(/sendCheatSelfReport\s*:\s*(\w+)/);
-  if (!em) return { body, killed: false, fnName: null };
-  const fnName = em[1];
-  const fd = body.indexOf(`function ${fnName}(`);
-  if (fd < 0) return { body, killed: false, fnName };
-  const ob = body.indexOf("{", fd);
-  let depth = 0, end = -1;
-  for (let i = ob; i < body.length; i++) {
-    const ch = body[i];
-    if (ch === "{") depth++;
-    else if (ch === "}") { depth--; if (depth === 0) { end = i; break; } }
+export function attestList(src) {
+  const m = /Symbol\.for\("pb\.attest"\)[\s\S]*?\.set\(\s*"bundle\/[^"]+"\s*,\s*\[([\s\S]*?)\]\s*\)/.exec(src);
+  return m ? m[1].split(",").map((s) => s.trim()).filter(Boolean) : [];
+}
+
+function insideFn(src, name, index) {
+  const esc = name.replace(/\$/g, "\\$");
+  const defs = [
+    new RegExp(`function\\s+${esc}\\s*\\(`, "g"),
+    new RegExp(`(?:const|let|var)\\s+${esc}\\s*=\\s*(?:async\\s*)?function\\b`, "g"),
+    new RegExp(`(?:const|let|var)\\s+${esc}\\s*=\\s*(?:async\\s*)?\\(`, "g"),
+    new RegExp(`(?:const|let|var)\\s+${esc}\\s*=\\s*[A-Za-z_$][\\w$]*\\s*=>`, "g"),
+  ];
+  for (const re of defs) {
+    let m;
+    while ((m = re.exec(src))) {
+      const start = m.index;
+      const open = src.indexOf("{", start);
+      if (open < 0) continue;
+      let depth = 0, quote = "";
+      for (let i = open; i < src.length; i++) {
+        const c = src[i];
+        if (quote) {
+          if (c === "\\") i++;
+          else if (c === quote) quote = "";
+          continue;
+        }
+        if (c === '"' || c === "'" || c === "`") { quote = c; continue; }
+        if (c === "{") depth++;
+        else if (c === "}") {
+          depth--;
+          if (depth === 0) {
+            if (index >= start && index <= i) return true;
+            break;
+          }
+        }
+      }
+    }
   }
-  if (ob < 0 || end <= ob) return { body, killed: false, fnName };
-  return {
-    body: body.slice(0, ob) + "{return !1}" + body.slice(end + 1),
-    killed: true,
-    fnName,
-  };
+  return false;
+}
+
+/* DEPRECATED - kept exported only so legacy imports do not throw; never called
+   by patchGuard because sendCheatSelfReport is listed in pb.attest (9097/9098). */
+export function killSelfReport(body) {
+  return { body, killed: false, fnName: null };
 }
 
 /* Rewrite the patched guard's ESM import statements into top-level dynamic
-   imports with origin-absolute URLs. After the DNR redirect the module lives
-   on the extension origin (chrome-extension://<id>/guard-patched.js), so any
-   relative specifier ("./pb-base-*.js") would resolve to a nonexistent
-   extension file and kill the whole import chain — the page never boots.
-   Split builds (pb-guard-B3kr5Okx+) import pb-base/vendor-three this way;
-   old self-contained builds have no imports and this is a no-op.
-   Dynamic origin keeps trycloudflare mirrors working too. */
+   imports with origin-absolute URLs so Blob / chrome-extension redirects
+   resolve sibling chunks (`./pb-base-*.js`, `./vendor-three-*.js`) cleanly. */
 export function absolutizeImports(patched) {
   const hasImport = /import\s*(?:\{[^}]*\}\s*from\s*)?"[^"]*\.js"/.test(patched);
   if (!hasImport) return patched;
@@ -105,24 +131,21 @@ export function absolutizeImports(patched) {
   const B = "__pbB";
   const abs = (file) => `${B}+${JSON.stringify(file.replace(/^\.\//, ""))}`;
 
-  /* import{a as X,b,c as Y} from "./mod.js"  ->  const{a:X,b:b,c:Y}=await import(...) */
   patched = patched.replace(
     /import\s*\{([^}]*)\}\s*from\s*"([^"]+\.js)"\s*;?/g,
     (m, names, file) => {
       used = true;
       const pairs = names.split(",").map((s) => s.trim()).filter(Boolean).map((s) => {
-        const as = s.match(/^(\S+)\s+as\s+(\w+)$/);
+        const as = s.match(/^([A-Za-z_$][\w$]*)\s+as\s+([A-Za-z_$][\w$]*)$/);
         return as ? `${as[1]}:${as[2]}` : `${s}:${s}`;
       });
       return `const{${pairs.join(",")}}=await import(${abs(file)});`;
     },
   );
-  /* import DefaultName from "./mod.js"  ->  const DefaultName=(await import(...))["default"] */
   patched = patched.replace(
     /import\s+([A-Za-z_$][\w$]*)\s+from\s*"([^"]+\.js)"\s*;?/g,
     (m, name, file) => { used = true; return `const ${name}=(await import(${abs(file)}))["default"];`; },
   );
-  /* side-effect import "./mod.js"  ->  await import(...) */
   patched = patched.replace(
     /import\s*"([^"]+\.js)"\s*;?/g,
     (m, file) => { used = true; return `await import(${abs(file)});`; },
@@ -130,12 +153,18 @@ export function absolutizeImports(patched) {
 
   if (!used) return patched;
   const line = `const ${B}=${ORIGIN};\n`;
-  /* keep the header comment on line 1 — bg.js/live-check parse `guard=` from it */
   const head = patched.match(/^\/\*[^\n]*\*\/\n/);
   return head ? patched.replace(head[0], head[0] + line) : line + patched;
 }
 
 export function patchGuard(src, guardName, indexName) {
+  if (guardName && typeof guardName === "object") {
+    indexName = guardName.index ?? guardName.indexName;
+    guardName = guardName.guard ?? guardName.guardName ?? guardName.file;
+  }
+  guardName = guardName || firstGuardName(src) || "unknown";
+  indexName = indexName || "unknown";
+
   const flag = findFlag(src);
   if (!flag) {
     const i = src.search(/hostname|["']me["']/);
@@ -147,25 +176,55 @@ export function patchGuard(src, guardName, indexName) {
     };
   }
 
-  /* strip `debugger;` statements — never inside string literals (the string
-     table is base64-ish), and count them so the change is visible. */
+  /* Verify none of our 4 edit anchors land inside an attested function body */
+  const listed = attestList(src);
+  if (listed.length > 0) {
+    const anchors = [["host-flag", flag.start]];
+    const allowAt = src.indexOf(ALLOW_NEEDLE);
+    if (allowAt >= 0) anchors.push(["global-allow", allowAt]);
+    for (const m of src.matchAll(DEBUGGER_RE)) anchors.push(["debugger", m.index]);
+    for (const m of src.matchAll(FOREIGN_WATCH_RE)) anchors.push(["foreign-watch", m.index]);
+    for (const [label, at] of anchors) {
+      const hits = listed.filter((fn) => insideFn(src, fn, at));
+      if (hits.length > 0) {
+        return {
+          ok: false,
+          reason: `จุดแก้ ${label} ทับฟังก์ชันใน pb.attest (${hits.join(", ")}) — หยุดเพื่อกัน 9098 mismatch`,
+        };
+      }
+    }
+  }
+
+  let s = src;
+  let allowPatched = false;
+  if (s.includes(ALLOW_NEEDLE)) {
+    s = s.replace(ALLOW_NEEDLE, ALLOW_REPLACE);
+    allowPatched = true;
+  }
+
+  const flag2 = findFlag(s);
+  if (!flag2) {
+    return { ok: false, reason: "หา host flag หลังแก้ allowlist ไม่เจอ" };
+  }
+  s = s.slice(0, flag2.eq + 1) + "!0" + s.slice(flag2.end);
+
   let dbgStripped = 0;
-  let body = src.slice(flag.end).replace(/\bdebugger\b\s*;?/g, () => {
+  s = s.replace(DEBUGGER_RE, () => {
     dbgStripped++;
     return "void 0;";
   });
 
-  const kill = killSelfReport(body);
-  body = kill.body;
+  let foreignWatchPatched = 0;
+  s = s.replace(FOREIGN_WATCH_RE, (m, pre, fn, post) => {
+    foreignWatchPatched++;
+    return `${pre}void 0${post}`;
+  });
 
-  const patched =
-    `/* pb-guard-patched guard=${guardName} build=${indexName} */\n` +
-    src.slice(0, flag.eq + 1) +
-    "!0" +
-    body;
+  const patched = `/* pb-guard-patched guard=${guardName} build=${indexName} */\n` + s;
 
   const before = exportCount(src);
-  const after = exportCount(absolutizeImports(patched));
+  const final = absolutizeImports(patched);
+  const after = exportCount(final);
   if (before !== after) {
     return {
       ok: false,
@@ -173,16 +232,18 @@ export function patchGuard(src, guardName, indexName) {
     };
   }
 
-  const final = absolutizeImports(patched);
   return {
     ok: true,
     patched: final,
     meta: {
       flag: flag.name,
       decl: flag.decl,
+      allowPatched,
       dbgStripped,
-      reportKilled: kill.killed,
-      reportFn: kill.fnName,
+      foreignWatchPatched,
+      reportKilled: false,
+      reportFn: null,
+      attested: listed.length,
       exports: after,
       bytes: final.length,
     },

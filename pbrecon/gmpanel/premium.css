@@ -1,0 +1,21 @@
+/* [RECRIADO] Premium shop settings, on top of the top-up page's cards. */
+.pm-tools{gap:10px;flex-wrap:wrap;margin-bottom:12px}.pm-tools h3{margin:0}.pm-tools [data-search]{max-width:220px}
+.pm-table td{vertical-align:middle}.pm-good{display:flex;align-items:center;gap:12px;min-width:230px}.pm-good>div{min-width:0}.pm-table small{display:block;margin-top:3px;color:var(--muted)}.pm-table small.pm-warn{color:#dc9d6b}
+.pm-table input[type=checkbox]{width:18px;height:18px;accent-color:#e49055}
+.pm-table .pm-price{width:92px;min-width:0}.pm-table .pm-none{color:var(--muted);text-align:center}
+.pm-table tr.pm-off b{color:var(--muted);font-weight:500}
+.pm-bulk{display:flex;flex-wrap:wrap;align-items:flex-end;gap:10px 14px}.pm-bulk .field{margin:0;width:124px}.pm-bulk .field:first-child{width:180px}
+.pm-add{gap:10px;flex-wrap:wrap;margin-top:14px}.pm-add select{flex:1;min-width:220px;max-width:520px}
+.pm-candidates{display:grid;grid-template-columns:repeat(auto-fill,minmax(235px,1fr));gap:8px;max-height:380px;overflow:auto;margin:16px 0}.pm-candidate{display:flex;align-items:center;gap:10px;padding:12px;border:1px solid var(--line,#43464c);border-radius:6px;background:#24262a;color:inherit;text-align:left;font:inherit;min-width:0}.pm-candidate>span{min-width:0}.pm-candidate b{display:block;overflow-wrap:anywhere}.pm-candidate small,.pm-candidate em{display:block;font-size:11px;margin-top:4px}.pm-candidate small{color:var(--muted)}.pm-candidate em{color:#efc576;font-style:normal}.pm-candidate:disabled{opacity:.45}.pm-pager{gap:8px}.pm-term,.pm-sale{display:flex;gap:6px;align-items:center;white-space:nowrap;margin-bottom:8px;font-size:11px}.pm-term+.pm-price:disabled{opacity:.3}.pm-shop-switch{display:flex;align-items:center;gap:8px;white-space:nowrap}.pm-shop-switch input{width:18px;height:18px}.pm-empty{padding:26px;text-align:center;color:var(--muted);border:1px dashed #4a4c50;border-radius:6px}.pm-quantities{display:grid;gap:8px;min-width:350px}.pm-quantities .row{gap:6px;flex-wrap:wrap}.pm-quantities input{width:86px}.pm-quantities label{font-size:11px}.pm-quantities>button{justify-self:start}.pm-table .pm-good{min-width:190px}.pm-table .pm-price{width:95px}@media(max-width:700px){.pm-candidates{grid-template-columns:1fr;max-height:360px}.pm-tools .search{min-width:180px}.pm-shop-switch{margin-top:12px}}
+/* Keep the offer grid scrollable inside its card on narrow screens. */
+[data-premium-rows]>.table-wrap{max-width:100%;overflow-x:auto;overscroll-behavior-x:contain;scrollbar-width:thin}
+/* The sales ledger shares this page and must stay inside its card too. */
+.card:has([data-premium-rows])~.tp-ledger>.table-wrap{max-width:100%;overflow-x:auto}
+/* A product occupies one control line, including every quantity offer and its sale window. */
+.pm-table{width:100%;border-collapse:collapse}.pm-table th,.pm-table td{white-space:nowrap;padding:12px 10px}.pm-table .pm-sale,.pm-table .pm-term{margin:0}
+.pm-table .pm-good{min-width:190px;gap:9px}.pm-good b{display:block;max-width:220px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.pm-offers,.pm-offer,.pm-schedule,.pm-schedule label{display:flex;align-items:center;flex-wrap:nowrap;gap:7px;white-space:nowrap}
+.pm-offers{min-width:310px}.pm-offer{flex:none;padding:5px;border:1px solid var(--line,#43464c);border-radius:5px;font-size:11px}.pm-offers>button{flex:none}
+.pm-table .pm-offer input[type=number]{width:78px;min-width:0;height:34px}.pm-offer [data-qty]{width:64px!important}.pm-offer .btn{padding:4px 9px}
+.pm-schedule{font-size:11px}.pm-schedule label{gap:5px}.pm-schedule input{width:179px;min-width:179px;height:36px;font-size:12px;color-scheme:dark}.pm-schedule input:disabled{opacity:.4}.pm-table .pm-schedule .btn{flex:none}
+@media(max-width:700px){.pm-tools h3.grow,.pm-tools>.grow:has(h2){flex-basis:100%}.pm-tools [data-premium-count]{flex-basis:100%}}

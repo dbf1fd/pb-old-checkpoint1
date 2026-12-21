@@ -2,6 +2,9 @@
 -keep interface org.mozilla.** { *; }
 -dontwarn org.mozilla.**
 -keepattributes Signature,InnerClasses,EnclosingMethod,Exceptions,AnnotationDefault,RuntimeVisibleAnnotations,RuntimeInvisibleAnnotations
--renamesourcefileattribute SourceFile
+-repackageclasses 'a'
+-allowaccessmodification
+-overloadaggressively
+-renamesourcefileattribute ""
 -dontwarn java.beans.**
 -dontwarn org.yaml.snakeyaml.**

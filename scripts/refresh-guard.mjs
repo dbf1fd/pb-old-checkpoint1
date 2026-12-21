@@ -121,9 +121,9 @@ async function main() {
   if (!r.ok) throw new Error(r.reason);
   const { patched, meta } = r;
 
-  if (meta.reportKilled) console.log("self-report (9007): neutralized at source");
-  else console.warn("WARNING: sendCheatSelfReport ยังรอด — เช็ค export map ด้วยมือ");
-  if (meta.dbgStripped) console.log(`debugger statements stripped: ${meta.dbgStripped}`);
+  console.log(
+    `allowlist: ${meta.allowPatched} · debugger stripped: ${meta.dbgStripped} · foreign-watch disabled: ${meta.foreignWatchPatched} · attested fns: ${meta.attested}`,
+  );
 
   await writeFile(opt.out, patched);
 

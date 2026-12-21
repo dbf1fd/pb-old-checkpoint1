@@ -1,0 +1,17 @@
+/* [RECRIADO] (owner 2026-11-15) GM page of the top-donate welcome. The cards themselves use the game's CSS (/top-donate-welcome.css). */
+@font-face { font-family: "PB Gunplay"; src: url("assets/ui/fonts/Gunplay.ttf") format("truetype"); font-display: block; }
+@font-face { font-family: "Chakra Petch"; src: url("fonts/ChakraPetch-Bold.ttf") format("truetype"); font-weight: 700; font-display: swap; }
+.tdw-gm-settings { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 14px 18px; align-items: start; margin-bottom: 18px; }
+.tdw-gm-top { display: grid; gap: 4px; font-size: 13px; }
+.tdw-gm-top > span { color: var(--muted); font-size: 12px; }
+.tdw-gm-top small { color: var(--muted); }
+.tdw-gm-place { margin: 0 0 22px; }
+.tdw-gm-place h3 { margin: 0 0 10px; font-size: 16px; }
+.tdw-gm-place h3 small { color: var(--muted); font-weight: 400; margin-left: 6px; }
+.tdw-gm-grid { grid-template-columns: repeat(auto-fill, minmax(min(100%, 300px), 1fr)); }
+.tdw-gm-preview { position: relative; aspect-ratio: 16 / 9; overflow: hidden; pointer-events: none; user-select: none;
+  background: radial-gradient(ellipse at 50% 30%, #2a2f3a 0, #12151c 60%, #0a0c10 100%); border-bottom: 1px solid var(--line-2); }
+.tdw-gm-preview .tdw { position: absolute; inset: 0; }
+.tdw-gm-test { margin-top: 8px; }
+.tdw-gm-test h3 { margin: 0 0 6px; font-size: 16px; }
+.tdw-gm-test .row { display: flex; flex-wrap: wrap; gap: 12px; align-items: end; }

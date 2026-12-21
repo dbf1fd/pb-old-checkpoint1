@@ -25,12 +25,16 @@ public sealed class SettingsForm : Form
     Slider _smooth, _fov, _predict, _track;
     ComboBox _fovMode;
     ComboBox _bone;
-    CheckBox[] _blockChecks;
+    BodyMap _bodyMap;
     Button _bind;
     ToggleSwitch _trigHold;
     Button _trigBind;
+    ToggleSwitch _swapOn;
+    Button _swapBind;
+    ComboBox _swapGun;
     bool _capturing;
     bool _capturingTrigger;
+    bool _capturingSwap;
     /* the click that ends a mouse-button capture fires the bind button's own
        Click (mouse-up lands on it), which would re-enter capture mode */
     bool _justCapturedMouse;
@@ -64,15 +68,23 @@ public sealed class SettingsForm : Form
         _rail.Left = 0; _rail.Top = 0; _rail.Height = ClientSize.Height;
         _rail.Navigate += SelectPage;
         _rail.LangToggle += ToggleLang;
+        _rail.ExitGameClick += () =>
+        {
+            var r = MessageBox.Show(
+                I18n.L("ปิดเบราว์เซอร์เกมและออกจากโปรแกรมทันที?", "Close the game browser and exit the app?"),
+                I18n.Brand, MessageBoxButtons.YesNo, MessageBoxIcon.Question);
+            if (r == DialogResult.Yes) Program.ExitAndCloseGame();
+        };
         Controls.Add(_rail);
 
         BuildEspPage();
         BuildAimPage();
         BuildDisplayPage();
         BuildTurboPage();
+        BuildSwapPage();
         BuildToolsPage();
 
-        _pages = new Panel[] { _rail.Pages[0], _rail.Pages[1], _rail.Pages[2], _rail.Pages[3], _rail.Pages[4] };
+        _pages = new Panel[] { _rail.Pages[0], _rail.Pages[1], _rail.Pages[2], _rail.Pages[3], _rail.Pages[5], _rail.Pages[4] };
         foreach (var p in _pages) Controls.Add(p);
         SelectPage(0);
 
@@ -149,10 +161,11 @@ public sealed class SettingsForm : Form
         _name = Toggle(I18n.L("ชื่อ", "Name"), 14, 146, BuiltinEsp.ShowName, v => BuiltinEsp.ShowName = v, page);
         _dist = Toggle(I18n.L("ระยะห่าง", "Distance"), 14, 180, BuiltinEsp.ShowDist, v => BuiltinEsp.ShowDist = v, page);
         _showTeam = Toggle(I18n.L("แสดงเพื่อนในทีม", "Show teammates"), 14, 214, BuiltinEsp.ShowTeam, v => BuiltinEsp.ShowTeam = v, page);
+        Toggle(I18n.L("ชื่อปืนที่ศัตรูถือ", "Held weapon label"), 14, 248, BuiltinEsp.ShowWeapon, v => BuiltinEsp.ShowWeapon = v, page);
 
-        Section(page, I18n.L("สี", "COLOURS"), 14, 252);
-        _enemyColor = Swatch(I18n.L("สีศัตรู", "Enemy colour"), 14, 282, BuiltinEsp.EnemyColor, c => BuiltinEsp.EnemyColor = c, page);
-        _teamColor = Swatch(I18n.L("สีเพื่อน", "Team colour"), 14, 322, BuiltinEsp.TeamColor, c => BuiltinEsp.TeamColor = c, page);
+        Section(page, I18n.L("สี", "COLOURS"), 14, 288);
+        _enemyColor = Swatch(I18n.L("สีศัตรู", "Enemy colour"), 14, 318, BuiltinEsp.EnemyColor, c => BuiltinEsp.EnemyColor = c, page);
+        _teamColor = Swatch(I18n.L("สีเพื่อน", "Team colour"), 14, 358, BuiltinEsp.TeamColor, c => BuiltinEsp.TeamColor = c, page);
     }
 
     void ToggleLang()
@@ -169,7 +182,7 @@ public sealed class SettingsForm : Form
 
         _aimToggle(page);
         Section(page, I18n.L("ความนุ่ม / FOV", "SMOOTH / FOV"), 14, 78);
-        _smooth = new Slider(I18n.L("ความนุ่ม", "Smooth"), 1, 20, (int)Math.Clamp(BuiltinEsp.AimSmooth, 1, 20), 14, 106, 270,
+        _smooth = new Slider(I18n.L("ความไว/นุ่ม (ช้า→เร็ว)", "Smooth (Slow→Fast)"), 1, 100, (int)Math.Clamp(BuiltinEsp.AimSmooth, 1, 100), 14, 106, 270,
             v => BuiltinEsp.AimSmooth = v, v => v.ToString(), page);
 
         _fovMode = new ComboBox
@@ -237,34 +250,12 @@ public sealed class SettingsForm : Form
         _bind.Click += (_, _) => StartCapture();
         page.Controls.Add(_bind);
 
-        // right column: excluded body parts
+        // right column: excluded body parts on a clickable mannequin
         Section(page, I18n.L("ห้ามล็อคส่วนนี้", "NEVER LOCK"), 310, 78);
-        var blocked = new HashSet<string>(
-            (BuiltinEsp.AimBlock ?? "").Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries));
-        var parts = new (string key, string label)[]
-        {
-            ("head", "Head"), ("neck", "Neck"), ("chest", "Chest"), ("pelvis", "Pelvis"),
-            ("upperarm", "UpperArm"), ("forearm", "Forearm"), ("hand", "Hand"),
-            ("thigh", "Thigh"), ("shin", "Shin"), ("foot", "Foot"),
-        };
-        _blockChecks = new CheckBox[parts.Length];
-        for (int i = 0; i < parts.Length; i++)
-        {
-            int col = i / 5, row = i % 5;
-            var cb = new CheckBox
-            {
-                Text = parts[i].label,
-                Left = 310 + col * 105,
-                Top = 106 + row * 30,
-                AutoSize = true,
-                BackColor = Bg,
-                ForeColor = Color.FromArgb(200, 208, 224),
-                Checked = blocked.Contains(parts[i].key)
-            };
-            cb.CheckedChanged += (_, _) => RebuildBlockList();
-            _blockChecks[i] = cb;
-            page.Controls.Add(cb);
-        }
+        _bodyMap = new BodyMap { Left = 308, Top = 104, Width = 178, Height = 436 };
+        _bodyMap.SetBlocked(BuiltinEsp.AimBlock);
+        _bodyMap.Changed += () => BuiltinEsp.AimBlock = _bodyMap.Csv;
+        page.Controls.Add(_bodyMap);
     }
 
     void _aimToggle(Control page)
@@ -386,8 +377,8 @@ public sealed class SettingsForm : Form
             v => { BuiltinEsp.NoSpreadLevel = v / 100f; Program.SaveConfig(); }, v => v + "%", page);
 
         var assistNote = Lbl(I18n.L(
-            "แก้เฉพาะ instance ของอาวุธ/ผู้เล่น — ไม่แตะ prototype, ค่าคงที่, native หรือไฟล์เกม; guard ยังได้รับค่า recoil ตามปกติ",
-            "Instance-level shadows only — prototype, constants, natives and game files untouched; the guard recoil feed stays natural."),
+            "แก้เฉพาะ state ของอาวุธ/ผู้เล่นในหน้าเกม — ไม่แตะ prototype, ค่าคงที่, native หรือไฟล์เกม; ค่า recoil ที่ guard อ่านยังเป็นค่าปกติ",
+            "Instance-state hooks only — prototype, constants, natives and game files untouched; the guard recoil feed stays natural."),
             14, 404);
         assistNote.ForeColor = TextDim;
         assistNote.Width = 470; assistNote.Height = 60;
@@ -430,6 +421,71 @@ public sealed class SettingsForm : Form
         page.Controls.Add(_trigBind);
     }
 
+    void BuildSwapPage()
+    {
+        var page = _rail.Pages[5];
+
+        Section(page, I18n.L("สับอาวุธเร็ว (แบบ APK)", "QUICK KNIFE SWAP (APK-style)"), 14, 16);
+        _swapOn = new ToggleSwitch
+        {
+            Left = 14, Top = 44, Width = 470, Height = 28,
+            Text = I18n.L("เปิดสับอาวุธเร็ว (กดปุ่มค้าง)", "Enable quick knife swap (hold key)"),
+            On = BuiltinEsp.KnifeSwapOn
+        };
+        _swapOn.Changed += v =>
+        {
+            BuiltinEsp.KnifeSwapOn = v;
+            if (_swapBind != null) _swapBind.Enabled = v;
+            Program.SaveConfig();
+        };
+        page.Controls.Add(_swapOn);
+
+        _swapBind = new Button
+        {
+            Left = 14, Top = 86, Width = 180, Height = 30,
+            Text = I18n.L("ปุ่ม: ", "Key: ") + Program.KeyLabel(BuiltinEsp.KnifeSwapKey),
+            Enabled = BuiltinEsp.KnifeSwapOn,
+            FlatStyle = FlatStyle.Flat,
+            BackColor = Card, ForeColor = Color.White,
+        };
+        _swapBind.FlatAppearance.BorderSize = 1;
+        _swapBind.FlatAppearance.BorderColor = Color.FromArgb(60, 70, 90);
+        _swapBind.Click += (_, _) => StartCapture(swap: true);
+        page.Controls.Add(_swapBind);
+
+        var gunLbl = Lbl(I18n.L("ปืนที่สับ", "Gun"), 214, 91);
+        _swapGun = new ComboBox
+        {
+            Left = 268, Top = 86, Width = 180,
+            DropDownStyle = ComboBoxStyle.DropDownList,
+            FlatStyle = FlatStyle.Flat,
+            BackColor = Card, ForeColor = Color.White
+        };
+        _swapGun.Items.AddRange(new object[] { I18n.L("ปืนหลัก → มีด", "Primary → knife"), I18n.L("ปืนรอง → มีด", "Secondary → knife") });
+        _swapGun.SelectedIndex = BuiltinEsp.KnifeSwapGun == "secondary" ? 1 : 0;
+        _swapGun.SelectedIndexChanged += (_, _) =>
+        {
+            BuiltinEsp.KnifeSwapGun = _swapGun.SelectedIndex == 1 ? "secondary" : "primary";
+            Program.SaveConfig();
+        };
+        page.Controls.AddRange(new Control[] { gunLbl, _swapGun });
+
+        new Slider(I18n.L("ดีเลย์ระหว่างรอบ", "Cycle delay"), 0, 2000, BuiltinEsp.KnifeSwapDelayMs, 14, 136, 470,
+            v => { BuiltinEsp.KnifeSwapDelayMs = v; Program.SaveConfig(); }, v => v + " ms", page);
+
+        var note = Lbl(I18n.L(
+            "กดปุ่มที่ตั้งค้างไว้: ยิง 1 นัด → สับมีด 3 → ปืน 1 หรือ 2 → รอดีเลย์ → ยิงซ้ำ จนกว่าจะปล่อยปุ่ม" + System.Environment.NewLine +
+            "ถ้าเกมยังสับปืนไม่ทันหรือยิงไม่ออก ให้เพิ่มดีเลย์ (เริ่มราว 500 ms; TURBO ช่วยให้สับเร็วขึ้น)" + System.Environment.NewLine +
+            "ต้องเปิดหน้าต่างเกมค้างไว้ (foreground) และผ่าน guard แล้วเท่านั้น",
+            "Hold the bound key: fires 1 shot, sends 3 (knife) then 1 or 2 (gun), waits the delay and repeats." + System.Environment.NewLine +
+            "If the gun swap or shot does not register, raise the delay (start near 500 ms; TURBO speeds up swapping)." + System.Environment.NewLine +
+            "Runs only while the game window is in the foreground and the guard gate has passed."),
+            14, 200);
+        note.ForeColor = TextDim;
+        note.Width = 470; note.Height = 84;
+        page.Controls.Add(note);
+    }
+
     void BuildToolsPage()
     {
         var page = _rail.Pages[4];
@@ -446,27 +502,14 @@ public sealed class SettingsForm : Form
         cAll.Click += (_, _) => cleanVal.Text = Program.RunClean("all", true);
         page.Controls.AddRange(new Control[] { cAll, cleanVal });
 
-        // "ออกเกม + ปิดโปรแกรม": kills the launched game browser, then exits PBStealth
-        var exitGame = Btn(I18n.L("ออกเกม + ปิดโปรแกรม (EXIT & CLOSE GAME)", "EXIT & CLOSE GAME"), 14, 146, 420, 40);
-        exitGame.BackColor = Color.FromArgb(140, 40, 44);
-        exitGame.FlatAppearance.MouseOverBackColor = Color.FromArgb(180, 50, 55);
-        exitGame.Click += (_, _) =>
-        {
-            var r = MessageBox.Show(
-                I18n.L("ปิดเบราว์เซอร์เกมและออกจากโปรแกรมทันที?", "Close the game browser and exit the app?"),
-                I18n.Brand, MessageBoxButtons.YesNo, MessageBoxIcon.Question);
-            if (r == DialogResult.Yes) Program.ExitAndCloseGame();
-        };
-        page.Controls.Add(exitGame);
-
-        Section(page, I18n.L("ไลเซนส์", "LICENSE"), 14, 208);
-        _licStatus = Lbl("", 14, 238);
+        Section(page, I18n.L("ไลเซนส์", "LICENSE"), 14, 150);
+        _licStatus = Lbl("", 14, 180);
         _licStatus.ForeColor = TextDim;
         // log path label removed for the customer build
         page.Controls.AddRange(new Control[] { _licStatus });
 
-        Section(page, I18n.L("อัปเดต", "UPDATE"), 14, 278);
-        var chk = Btn(I18n.L("ตรวจสอบอัปเดต", "Check for updates"), 14, 306, 420, 38);
+        Section(page, I18n.L("อัปเดต", "UPDATE"), 14, 220);
+        var chk = Btn(I18n.L("ตรวจสอบอัปเดต", "Check for updates"), 14, 248, 420, 38);
         var chkVal = Lbl(I18n.L("เวอร์ชันปัจจุบัน v" + Program.Version, "Current version v" + Program.Version), 14, 350);
         chkVal.ForeColor = TextDim;
         chk.Click += (_, _) => UpdateService.CheckManual();
@@ -590,29 +633,19 @@ public sealed class SettingsForm : Form
         }
     }
 
-    void RebuildBlockList()
+    void StartCapture(bool trigger = false, bool swap = false)
     {
-        var parts = new[]
-        {
-            "head", "neck", "chest", "pelvis",
-            "upperarm", "forearm", "hand", "thigh", "shin", "foot"
-        };
-        var on = new List<string>();
-        for (int i = 0; i < _blockChecks.Length && i < parts.Length; i++)
-            if (_blockChecks[i].Checked) on.Add(parts[i]);
-        BuiltinEsp.AimBlock = string.Join(",", on);
-    }
-
-    void StartCapture(bool trigger = false)
-    {
-        if (trigger ? !BuiltinEsp.TriggerHold : !BuiltinEsp.AimHold) return;
+        if (trigger && !BuiltinEsp.TriggerHold) return;
+        if (swap && !BuiltinEsp.KnifeSwapOn) return;
+        if (!trigger && !swap && !BuiltinEsp.AimHold) return;
         if (_justCapturedMouse) { _justCapturedMouse = false; return; }
         _capturing = true;
         _capturingTrigger = trigger;
+        _capturingSwap = swap;
         MouseWatch.Start();
         for (int i = 0; i < _wasDown.Length; i++) _wasDown[i] = false;   // ignore presses before capture
         _captureTimer.Start();
-        var b = trigger ? _trigBind : _bind;
+        var b = swap ? _swapBind : (trigger ? _trigBind : _bind);
         b.Text = "Press a key...";
         b.Focus();
     }
@@ -622,10 +655,11 @@ public sealed class SettingsForm : Form
         if (!_capturing) return;
         _capturing = false;
         _captureTimer.Stop();
-        var b = _capturingTrigger ? _trigBind : _bind;
-        string key = _capturingTrigger ? BuiltinEsp.TriggerHoldKey : BuiltinEsp.AimHoldKey;
+        var b = _capturingSwap ? _swapBind : (_capturingTrigger ? _trigBind : _bind);
+        string key = _capturingSwap ? BuiltinEsp.KnifeSwapKey : (_capturingTrigger ? BuiltinEsp.TriggerHoldKey : BuiltinEsp.AimHoldKey);
         if (b != null) b.Text = I18n.L("ปุ่ม: ", "Key: ") + Program.KeyLabel(key);
         _capturingTrigger = false;
+        _capturingSwap = false;
     }
 
     void CaptureKey(int vk)
@@ -639,6 +673,12 @@ public sealed class SettingsForm : Form
             if (_trigBind != null) _trigBind.Text = I18n.L("ปุ่ม: ", "Key: ") + Program.KeyLabel(name);
             Program.SaveConfig();
         }
+        else if (_capturingSwap)
+        {
+            BuiltinEsp.KnifeSwapKey = name;
+            if (_swapBind != null) _swapBind.Text = I18n.L("ปุ่ม: ", "Key: ") + Program.KeyLabel(name);
+            Program.SaveConfig();
+        }
         else
         {
             BuiltinEsp.AimHoldKey = name;
@@ -646,6 +686,7 @@ public sealed class SettingsForm : Form
         }
         _capturing = false;
         _capturingTrigger = false;
+        _capturingSwap = false;
         _captureTimer.Stop();
     }
 
@@ -688,9 +729,10 @@ public sealed class SettingsForm : Form
 /// <summary>Animated left navigation with a sliding accent indicator.</summary>
 sealed class NavRail : Control
 {
-    public Panel[] Pages { get; } = { new(), new(), new(), new(), new() };
+    public Panel[] Pages { get; } = { new(), new(), new(), new(), new(), new() };
     public event Action<int> Navigate;
     public event Action LangToggle;   // 🌐 button at the bottom
+    public event Action ExitGameClick; // red exit game + close app button above language
 
     static readonly Color Bg = Color.FromArgb(16, 19, 26);
     static readonly Color Accent = Color.FromArgb(37, 99, 235);
@@ -699,17 +741,20 @@ sealed class NavRail : Control
     const int ItemTop = 92;      // below the logo block — the old 20 made the
     const int ItemStep = 58;     // brand overlap the first nav item
     const int LangH = 34;
+    const int ExitH = 34;
 
     int _index;
     float _selY;   // animated indicator position
     System.Windows.Forms.Timer _t;
     bool _langHover;
+    bool _exitHover;
 
     static string[] Titles => new[]
     {
         "ESP", "AIM",
         I18n.L("หน้าจอ", "DISPLAY"),
         "TURBO",
+        I18n.L("สับอาวุธ", "SWAP"),
         I18n.L("เครื่องมือ", "TOOLS"),
     };
 
@@ -738,6 +783,7 @@ sealed class NavRail : Control
     public void SelectIndex(int i) => _index = i;
 
     int LangY => Height - LangH - 12;
+    int ExitY => LangY - ExitH - 8;
 
     protected override void OnPaint(PaintEventArgs e)
     {
@@ -776,6 +822,16 @@ sealed class NavRail : Control
                 g.DrawString(titles[i], f, c, 24, y + 12);
         }
 
+        // exit game + close app button (right above language switch)
+        int ey = ExitY;
+        using (var b = new SolidBrush(_exitHover ? Color.FromArgb(180, 50, 55) : Color.FromArgb(140, 40, 44)))
+            g.FillRoundedRect(b, 12, ey, 124, ExitH, 8);
+        using (var p = new Pen(Color.FromArgb(200, 75, 80)))
+            g.DrawRoundedRect(p, 12, ey, 124, ExitH, 8);
+        TextRenderer.DrawText(g, I18n.L("ออกเกม + ปิด", "Exit + Close"), new Font("Segoe UI Semibold", 8.5f),
+            new Rectangle(12, ey, 124, ExitH), Color.White,
+            TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter);
+
         // language switch (bottom)
         int ly = LangY;
         using (var b = new SolidBrush(_langHover ? Color.FromArgb(70, 50, 60, 84) : Color.FromArgb(40, 46, 60)))
@@ -790,6 +846,12 @@ sealed class NavRail : Control
     protected override void OnMouseClick(MouseEventArgs e)
     {
         base.OnMouseClick(e);
+        // exit game + close app button
+        if (e.X >= 12 && e.X <= 136 && e.Y >= ExitY && e.Y <= ExitY + ExitH)
+        {
+            ExitGameClick?.Invoke();
+            return;
+        }
         // language button
         if (e.X >= 12 && e.X <= 136 && e.Y >= LangY && e.Y <= LangY + LangH)
         {
@@ -811,7 +873,8 @@ sealed class NavRail : Control
     {
         base.OnMouseMove(e);
         bool h = e.X >= 12 && e.X <= 136 && e.Y >= LangY && e.Y <= LangY + LangH;
-        if (h != _langHover) { _langHover = h; Invalidate(); }
+        bool eh = e.X >= 12 && e.X <= 136 && e.Y >= ExitY && e.Y <= ExitY + ExitH;
+        if (h != _langHover || eh != _exitHover) { _langHover = h; _exitHover = eh; Invalidate(); }
     }
 }
 

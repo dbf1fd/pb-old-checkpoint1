@@ -1,0 +1,14 @@
+/* [RECRIADO] (owner 2026-11-26) Event pictures page. The .ap-tile preview copies the game's .pb-act tile (web-client/src/ui/activitiesMenu.css). */
+.ap-card{padding:20px;margin:16px 0}.ap-card h3{margin-top:0}
+.ap-slot{padding:16px 0;border-top:1px solid var(--line,#ffffff14)}.ap-slot:first-of-type{border-top:0;padding-top:4px}.ap-slot h4{margin:0}
+.ap-banner{display:grid;place-items:center;width:100%;max-width:300px;aspect-ratio:8/1;overflow:hidden;border:1px solid #6e3a38;border-radius:2px;background:#15171b}
+.ap-banner img{display:block;width:100%;height:100%;object-fit:cover}.ap-banner.empty span{color:#8e99a9;font-size:11px}
+.ap-grid{display:grid;grid-template-columns:300px minmax(0,1fr);gap:24px;align-items:start}
+.ap-tile{position:relative;display:flex;align-items:center;gap:12px;width:280px;height:104px;padding:12px;overflow:hidden;color:#edf0f7;border:1px solid #6e3a38;border-radius:3px;background:radial-gradient(ellipse at right,#e33b3612,transparent 65%),#20242b}
+.ap-tile.cover{background:linear-gradient(90deg,#15171bf2 0%,#15171bb8 48%,#15171b30 100%),var(--pic) center/cover no-repeat,#20242b;border-color:#8f3b37}
+.ap-art{display:flex;align-items:center;flex:none}.ap-tile.cover .ap-art{display:none}
+.ap-coin{display:grid;place-items:center;width:38px;height:38px;border-radius:50%;background:radial-gradient(#ffd66b,#b8861f);color:#5a3d00;font-weight:700;font-size:20px;box-shadow:0 3px 4px #0007}.ap-coin.c{margin-left:-12px;margin-top:14px;border-radius:6px;transform:rotate(45deg) scale(.82);background:radial-gradient(#ff6a60,#a01d19);color:#fff}
+.ap-icon{width:52px;height:52px;object-fit:contain}
+.ap-copy{display:flex;flex-direction:column;gap:1px;min-width:0;text-shadow:0 1px 3px #000c}.ap-copy small{color:#e79a94;font-size:9px;letter-spacing:1.5px}.ap-copy b{font-size:16px;line-height:1.35}.ap-copy em{font-style:normal;color:#c3cad5;font-size:11px}
+.ap-controls{display:flex;flex-direction:column;gap:12px}.ap-controls .field{margin:0}.ap-controls select,.ap-controls input[type=file]{width:100%}
+@media(max-width:850px){.ap-grid{grid-template-columns:1fr}}

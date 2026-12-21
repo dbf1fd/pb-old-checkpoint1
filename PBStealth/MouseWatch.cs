@@ -3,9 +3,10 @@ using System.Runtime.InteropServices;
 namespace PBStealth;
 
 /// <summary>
-/// Live state of the five mouse buttons. GetAsyncKeyState cannot read the side
-/// buttons (VK_XBUTTON1/2), so a low-level mouse hook tracks all five. The hook
-/// is passive: it never consumes or alters an event.
+/// Live state of the five mouse buttons from physical input. A low-level mouse
+/// hook tracks all five and ignores injected events, so macro clicks do not
+/// masquerade as the user holding the bind key (for example swap key = LMB).
+/// The hook is passive: it never consumes or alters an event.
 /// </summary>
 internal static class MouseWatch
 {
@@ -66,7 +67,7 @@ internal static class MouseWatch
             if (_handle == IntPtr.Zero)
                 Program.Log("mouse hook: install failed, err " + Marshal.GetLastWin32Error());
             else
-                Program.Log("mouse hook: side buttons tracked");
+                Program.Log("mouse hook: physical buttons tracked");
             while (GetMessage(out var msg, IntPtr.Zero, 0, 0) > 0)
             {
                 TranslateMessage(ref msg);
@@ -84,6 +85,9 @@ internal static class MouseWatch
     {
         if (nCode >= 0)
         {
+            /* MSLLHOOKSTRUCT.flags @ offset 12; bit 0 = LLMHF_INJECTED */
+            if ((Marshal.ReadInt32(lParam, 12) & 0x01) != 0)
+                return CallNextHookEx(_handle, nCode, wParam, lParam);
             int msg = (int)wParam;
             switch (msg)
             {

@@ -1,6 +1,6 @@
 ﻿# PBStealth â€” YORUR5R5 Pc
 
-Current version: **0.8.26** (`Program.Version`, `PBStealth.csproj <Version>`)
+Current version: **0.8.37** (`Program.Version`, `PBStealth.csproj <Version>`)
 Brand: **YORUR5R5 Pc**
 
 Windows Chromium/CDP game companion. We only run our own host application and
@@ -9,8 +9,8 @@ runtime page scripts; **the game's files, bundles and assets are never modified*
 Two pipelines exist in the source:
 
 - **legacy (customer build)** â€” `.NET` `ClientWebSocket` CDP + `Runtime.evaluate`
-  probe, GDI+ layered overlay, in-page `Probe.js` / `AimJs` / `ItemBoostJs` /
-  `AssistJs`, triggerbot (TURBO page), optional document-start mobile spoof.
+  probe, GDI+ layered overlay, in-page `Probe.js` / `AimJs` (read-only) /
+  `ItemBoostJs`, triggerbot (TURBO page), optional document-start mobile spoof.
 - **bootstrap (`--stealth`, internal)** â€” WinHTTP WebSocket CDP, single JS
   payload, ImGui + D3D11/DirectComposition overlay from `pbs_overlay.dll`.
 
@@ -50,33 +50,46 @@ powershell -ExecutionPolicy Bypass -File .\scripts\release.ps1
    `KeepPublicApi=true`, `RenameProperties/Events=false`, `HideStrings=true`)
    -> `bin\Release-old-protected\`.
 5. Sanity check protected DLL differs from dev DLL.
-6. Self-contained RID build + `protect-single.ps1` (Obfuscar on
-   `bin\Release\net8.0-windows\win-x64`) + single-file compressed publish
-   (`PublishSingleFile`, `EnableCompressionInSingleFile`,
-   `IncludeNativeLibrariesForSelfExtract`, `DebugType=none`)
-   -> `bin\Release-single\PBStealth.exe`.
-7. Sanity check symbol `BrowserLocator` is absent from the single-file exe.
+6. `node scripts\pack-pc.mjs` - gzip the protected `PBStealth.dll` and encrypt it
+   with AES-256-GCM into `PBStealthHost\payload.bin` (`PBVAULT1` + 12-byte random
+   IV + ciphertext + 16-byte tag; key derived client-side in the loader).
+7. Self-contained single-file publish of `PBStealthHost` (`PublishSingleFile`,
+   `EnableCompressionInSingleFile`, `IncludeNativeLibrariesForSelfExtract`,
+   `DebugType=none`) -> `bin\Release-packed\PBStealthHost.exe`. The host decrypts
+   `payload.bin` in memory and loads the assembly with `AssemblyLoadContext`.
+8. Sanity checks: `BrowserLocator`, `PBStealth.Native.license_core.dll`, and
+   `PBStealth.brand.png` are absent from the packed exe.
 
 Customer deliverable (single file, no .NET install needed):
 
-`dist\YORUR5R5 Pc v0.8.26.exe`
+`dist\YORUR5R5 Pc v0.8.37.exe`
 
-Copy it from `bin\Release-single\PBStealth.exe` after a release build. Current
+Copy it from `bin\Release-packed\PBStealthHost.exe` after a release build. Current
 build metadata:
 
-- Size: 68,250,089 bytes (65.1 MB)
-- SHA256: `D2DE3905F2EAC10328B26EA472561BDE75FCE6C6ED4F7D5D895C140E7CEAF111`
+- Version: `0.8.37`
+- Size: 67,810,746 bytes (64.7 MB)
+- SHA256: `4191cf8bead6d559993d698f5a81233347838756e56ef673de97d69493eac88d`
 - Not code-signed (SmartScreen/AV may warn on first run)
 
 The folder build `bin\Release-old-protected\PBStealth.exe` (+ dll, deps,
 runtimeconfig, config, `pbs_overlay.dll`) is an internal alternative; the
-single-file exe uses the managed GDI overlay and ships no extra DLL file (the
-embedded native license core is extracted under
+packed single-file exe uses the managed GDI overlay and ships no extra DLL file
+(the embedded native license core is extracted under
 `%LOCALAPPDATA%\PBStealth\native` at runtime).
 
-Obfuscation raises reverse-engineering effort (symbol rename + string hiding +
-single-file compression); it is **not** a native packer/encryption. Real gating
-comes from server license activation and `GuardGate`.
+Obfuscation + encryption-at-rest raises reverse-engineering effort (symbol
+rename + string hiding inside the obfuscated DLL, gzip + AES-256-GCM payload,
+single-file compression, in-memory load); it is **not** a commercial native
+packer. The key is derived client-side in the loader and the decrypted assembly
+exists in memory at runtime, so a determined reverse engineer can still dump it.
+Real gating comes from server license activation and `GuardGate`.
+
+Smoke test on 2026-12-21 (no game/device test): packed exe copied to a temp
+folder as `YORUR5R5 Pc v0.8.37.exe` and run with
+`--selftest artifacts\live-scan\pb-guard-BcmuzLal.js` returned exit 0 and
+`OK: 50326 -> 50281 bytes, allowlist=True` - decryption, assembly load, and
+entry-point execution all worked. Still not tested live in a match.
 
 ---
 
@@ -147,7 +160,7 @@ saved automatically or via Save.
 | control | config key | notes |
 |---|---|---|
 | Enable ESP | `esp` | box/hp/name/dist/team |
-| Aim assist | `aim` | via game's own `pb.player.addLook` |
+| Aim assist | `aim` | angular delta via OS-level `SendInput` mouse movement |
 | Smooth | `aimSmooth` | 1â€“20 |
 | FOV mode/value | `aimFovMode` + `aimFovDeg` / `aimFovPx` | deg 1â€“180 or px 1â€“1400 |
 | Bone | `aimBone` | auto/head/neck/chest/pelvis/upperarm/forearm/hand/thigh/shin/foot |
@@ -159,8 +172,11 @@ saved automatically or via Save.
 | colours/status | `enemyColor`, `teamColor`, `statusText`, `crosshair`, `aimDrawFov`, `showBox/Hp/Name/Dist/Team`, `hideLockLabel` | |
 
 Projection uses actual game canvas rect, camera matrices, `VP` transform and
-world-space actor positions; aim path calls game's `addLook` (no synthetic input
-injection). Visible check uses world raycast with own collider excluded.
+world-space actor positions; `Probe.AimJs` is read-only and returns the angular
+delta. The host converts it to mouse pixels using `pb.settings` sensitivity
+(`sensitivity * 0.005` rad/px, `invertMouse` aware) and applies it through
+OS-level `SendInput` relative mouse movement. Visible check uses world raycast
+with own collider excluded.
 
 ### TURBO â€” reload / swap
 
@@ -183,20 +199,16 @@ On the TURBO page section `RECOIL / SPREAD`:
 | No recoil | `noRecoilOn`, `noRecoil` | toggle + level 0â€“100% reduction |
 | No spread | `noSpreadOn`, `noSpread` | toggle + level 0â€“100% reduction |
 
-`Probe.AssistJs(recoilOn, recoilLevel, spreadOn, spreadLevel)` runs every 400 ms
-while enabled and installs/updates non-enumerable instance shadows on the local
-weapon system (`__pbs` state):
-
-- **Recoil:** scales applied camera values (`syncCamera` input `recoilPitch` /
-  `recoilYaw`), scales the not-yet-applied correction inside `aimRay`, and
-  scales pitch/yaw passed to `player.addRecoil`. `recV` / `recH` themselves are
-  left natural, so the game's `onRecoil` feed still receives the natural
-  vertical recoil value (the guard `recoil-tamper` feed is unchanged).
-- **Spread:** after `kick` and `updateCrosshair`, scales `xhCur`, `xhStart`,
-  `xhPrev`, `xhTarget` (>0), `spreadNow` by the spread keep factor.
-- No prototype, constant, native, global, DOM or game-definition mutation.
-- State is stored in non-enumerable `__pbs` own properties on the weapon/player
-  objects, not on `window`.
+RCS (recoil control system, open-loop). `Probe.Js` reports mouse-independent
+recoil state in radians: weapon `recoilPitch/recoilYaw` and player
+`recoilPitch`. While firing (LMB held or triggerbot active, +120 ms grace) the
+host computes the view delta from that state (weapon pitch/yaw delta +
+player recoilPitch delta: 2.3x up-kick, 0.3x decay) and cancels it with
+`SendInput` relative mouse movement, scaled by `noRecoil` and converted with
+`pb.settings` sensitivity. No camera feedback, no game method hooks, no
+prototype/constant/native/global touched. `noSpread` is removed from the
+UI/config; its code (`BuiltinEsp.NoSpread*`, `Probe.AssistJs`) is kept for
+re-enable.
 
 ### Triggerbot
 
@@ -213,6 +225,27 @@ Auto weapons hold `SendInput` left-down while aligned; semi/burst/bolt/pump
 weapons pulse-click (18 ms down / 22 ms gap) so the game's trigger latch resets.
 Released on target loss, hold-key release, browser focus loss, panic (`F10`),
 license lock, or exit. Gated to the foreground game browser window.
+
+### Quick knife swap (SWAP page)
+
+APK-style FIRE knife-swap macro. Hold the bound key to fire one shot (20 ms
+left click), send `3` (knife), send `1` or `2` (chosen gun) 12 ms later, then wait
+the cycle delay and repeat until the key is released. Phases are non-blocking so
+the knife-to-gun gap stays fast instead of adding `Tap` sleeps. Mouse binds are
+read from the low-level physical hook (`MouseWatch`), which ignores injected
+events, so binding the macro to `LMB` does not cancel the cycle when the macro
+sends `LeftUp`. If the gun does not finish drawing or the shot is ignored, raise
+the cycle delay (game weapon `changeTime` is about 0.5-0.67 s before TURBO; try
+500-700 ms, or enable TURBO fast swap). Runs only with
+the game window in the foreground, features unlocked and the guard gate passed;
+panic (`F10`) and license lock turn it off and release any held input.
+
+| control | config key | notes |
+|---|---|---|
+| Enable quick knife swap | `knifeSwapOn` | default off |
+| Swap key | `knifeSwapKey` | click the key button and press any key/mouse button; default `X` |
+| Gun to swap | `knifeSwapGun` | `primary` (Digit1) or `secondary` (Digit2) |
+| Cycle delay | `knifeSwapDelayMs` | 0-2000 ms, default 500; must cover the gun draw time |
 
 ### Mobile bypass (PC â†’ device=mobile / touch)
 
@@ -292,8 +325,8 @@ untouched; the script runs only in page memory at document-start.
 - **GuardGate** compares every served guard bundle against the active pin
   (enforced by `GuardPatcher` in the legacy `LegacyMain` path and by
   `GuardFetchPatcher` in the bootstrap path). Built-in fallback pin:
-  `ExpectedFile = pb-guard-D-Jsxe01.js`,
-  `ExpectedSha256 = 8123d743ed5a9f0dbadddb68976ef019f51c03e6829e4d086bd329e7e14a0db6`.
+  `ExpectedFile = pb-guard-hF8O43YM.js`,
+  `ExpectedSha256 = 598e8c20d9c9b73a6a57680539e704b45e17026ad6ec53e5eff2da3b0a0365af`.
 - **Signed hot-pin policy (`GuardPolicy`)**: optional server policy at
   `/api/v1/guard-policy` is ECDSA P-256 signed with the same key as the update
   manifest. Fields: `seq`, `file`, `sha256`, `min_app`, `issued_at`,
@@ -325,8 +358,10 @@ untouched; the script runs only in page memory at document-start.
   rewriting it would break the 9098 digest).
 - Do not enable CDP `Debugger` or `Runtime.enable`/`Target` domains in customer
   path; no page globals or DOM overlay (overlay is an OS layered window,
-  `WDA_EXCLUDEFROMCAPTURE`). Aim uses game `addLook`; input uses OS-level
-  `SendInput`/game APIs.
+  `WDA_EXCLUDEFROMCAPTURE`). Aim and RCS use OS-level `SendInput` mouse input;
+  no page-side `addLook` camera write. Features (aim/trigger/item/RCS) run only
+  after `GuardGate.Passed`; the document-start mobile spoof is armed only after
+  the guard bundle is verified and patched, then the page reloads.
 - `recoil-tamper` in the audited guard checks classes `{3,4,10,18}`, >=12 shots
   and >=60% vertical recoil `<0.8 deg`. Current pinned build has no active
   sentinel import wiring the check, but `AssistJs` still leaves `recV`/`onRecoil`

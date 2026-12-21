@@ -71,7 +71,7 @@
     aimVisTolerance: 0.12, // เมตร: เผื่อ ray ชนขอบสิ่งกีดขวางเล็ก ๆ (0 = เข้มสุด)
     allyColor: "#3fff3f", enemyColor: "#ff3030",
     deadAlpha: 0.35, eyeStand: 1.85, eyeCrouch: 1.05,
-    espThickness: 2, espMaxDist: 200, espNameSize: 13,
+    espThickness: 2, espMaxDist: 300, espNameSize: 13,
     showFps: false, fpsStyle: "box", fpsLabel: true, unlockFps: false, fpsCapMode: "auto",
     sharpWeaponTex: false,
   };
@@ -304,7 +304,15 @@
     const r = a.visualRoot ?? a.visual?.root;
     if (r) {
       try {
-        r.updateWorldMatrix(true, false);
+        if (r.position && (!r.parent || r.parent.isScene) &&
+            isFinite(r.position.x) && isFinite(r.position.y) && isFinite(r.position.z) &&
+            !(r.position.x === 0 && r.position.y === 0 && r.position.z === 0)) {
+          outP[0] = r.position.x; outP[1] = r.position.y; outP[2] = r.position.z;
+          return true;
+        }
+        const gated = r.matrixWorldAutoUpdate === false;
+        if (gated) r.matrixWorldAutoUpdate = true;
+        try { r.updateWorldMatrix(true, false); } finally { if (gated) r.matrixWorldAutoUpdate = false; }
         const e = r.matrixWorld.elements;
         outP[0] = e[12]; outP[1] = e[13]; outP[2] = e[14];
         if (isFinite(outP[0]) && isFinite(outP[1]) && isFinite(outP[2])) return true;
@@ -3232,17 +3240,104 @@
     const camPos = [e0[12], e0[13], e0[14]];
 
     ctx.lineWidth = Math.max(1, Number(CFG.espThickness) || 2) * dpr;
-    const maxDist = Math.max(50, Number(CFG.espMaxDist) || 200);
-     let skelDrawn = 0;
-     const SKEL_MAX = 3;
+    const maxDist = Math.max(50, Number(CFG.espMaxDist) || 300);
+    let skelDrawn = 0;
+    const SKEL_MAX = 3;
     ctx.font = `bold ${Math.max(10, Number(CFG.espNameSize) || 13) * dpr}px Tahoma, sans-serif`;
     ctx.textBaseline = "top";
+    const isObs = !!(pb.net && (pb.net.gmObserver || pb.net.isGM || pb.net.gmObserverMode || pb.net.hiddenGm)) || !!pb.spectating;
+    const nowSec = () => (typeof pb.time === "number" && isFinite(pb.time)) ? pb.time : (performance.now() / 1000);
+    const slotNum = (id) => {
+      if (typeof id === "number") return (id | 0) === id ? id : -1;
+      const m = /^slot(\d+)$/.exec(String(id == null ? "" : id));
+      return m ? Number(m[1]) : -1;
+    };
+    let net = null, aux = null;
+    try { net = pb.net || null; } catch (_) {}
+    const slotInfo = (slot) => {
+      let info = null;
+      try {
+        const o = net?.room?.slots?.[slot];
+        if (o && (o.nick || o.name || o.team === 0 || o.team === 1)) info = { name: o.nick || o.name, team: o.team };
+      } catch (_) {}
+      if (!info) { try { info = net?.roster?.get?.(slot) || net?.rosterEntry?.(slot) || null; } catch (_) {} }
+      return {
+        name: info?.name ? String(info.name) : ("slot " + slot),
+        team: (info?.team === 0 || info?.team === 1) ? info.team : (slot % 2),
+      };
+    };
+    const setSlotPos = (slot, x, y, z, extra) => {
+      if (!aux || !Number.isInteger(slot) || slot < 0 || slot >= 32) return;
+      if (!(isFinite(x) && isFinite(y) && isFinite(z)) || (x === 0 && y === 0 && z === 0)) return;
+      if (!extra && aux.dead["slot" + slot] && (nowSec() - aux.dead["slot" + slot]) < 2.0) return;
+      const key = String(slot);
+      let rec = aux.slots[key];
+      const tNow = nowSec();
+      if (!rec) { const inf = slotInfo(slot); rec = { n: inf.name, tm: inf.team, vx: 0, vy: 0, vz: 0, live: false }; aux.slots[key] = rec; }
+      else if (extra && rec.t != null) {
+        const dt = tNow - rec.t;
+        if (dt > 0.01 && dt < 0.5) {
+          const nvx = (x - rec.x) / dt, nvy = (y - rec.y) / dt, nvz = (z - rec.z) / dt;
+          if (Math.hypot(nvx, nvz) < 12) { rec.vx = nvx; rec.vy = nvy; rec.vz = nvz; }
+        }
+      } else if (!extra) { rec.vx = 0; rec.vy = 0; rec.vz = 0; }
+      rec.x = x; rec.y = y; rec.z = z; rec.t = tNow; rec.live = !!extra;
+      if (extra?.name) rec.n = extra.name;
+      if (extra?.team === 0 || extra?.team === 1) rec.tm = extra.team;
+      delete aux.dead["slot" + slot];
+    };
+    try {
+      if (net) {
+        aux = net.__pbsSnd;
+        if (!aux || aux.v !== 2) {
+          aux = { v: 2, round: null, slots: {}, dead: {}, hook: false };
+          Object.defineProperty(net, "__pbsSnd", { value: aux, enumerable: false, configurable: true, writable: true });
+          try {
+            const origPvs = typeof net.lightPvs === "function" ? net.lightPvs : Object.getPrototypeOf(net)?.lightPvs;
+            if (typeof origPvs === "function") {
+              const wr = function (slot, pvs) {
+                try { if (pvs?.cue?.pos) setSlotPos(Number(slot) | 0, pvs.cue.pos[0], pvs.cue.pos[1], pvs.cue.pos[2], null); } catch (_) {}
+                return origPvs.call(this, slot, pvs);
+              };
+              Object.defineProperty(net, "lightPvs", { value: wr, enumerable: false, configurable: true, writable: true });
+              aux.hook = true;
+            }
+          } catch (_) {}
+          try { net.throwCbs?.add?.((h) => { if (h?.state === "throw" && h.pos) { const s = slotNum(h.actorId); if (s >= 0) setSlotPos(s, h.pos[0], h.pos[1], h.pos[2], null); } }); } catch (_) {}
+          try { net.hitCbs?.add?.((h) => { const s = slotNum(h?.victimId); const pt = h?.point; if (s >= 0 && pt) { const x = pt[0] ?? pt.x, y = pt[1] ?? pt.y, z = pt[2] ?? pt.z; setSlotPos(s, Number(x), Number(y) > 0.8 ? Number(y) - 1.1 : Number(y), Number(z), null); } const as = slotNum(h?.attackerId ?? h?.attacker); const fp = h?.from || h?.start || h?.origin; if (as >= 0 && fp) { const fx = fp[0] ?? fp.x, fy = fp[1] ?? fp.y, fz = fp[2] ?? fp.z; setSlotPos(as, Number(fx), Number(fy) > 1.0 ? Number(fy) - 1.45 : Number(fy), Number(fz), null); } }); } catch (_) {}
+          try { const onItemPos = (ih) => { const s = slotNum(ih?.actorId ?? ih?.owner); const pt = ih?.pos; if (s >= 0 && pt) setSlotPos(s, Number(pt[0] ?? pt.x), Number(pt[1] ?? pt.y), Number(pt[2] ?? pt.z), null); }; net.dropCbs?.add?.(onItemPos); net.droppedCbs?.add?.(onItemPos); net.pickupCbs?.add?.(onItemPos); } catch (_) {}
+          try { net.killCbs?.add?.((h) => { const s = slotNum(h?.victimId); if (s >= 0) { aux.dead["slot" + s] = nowSec(); delete aux.slots[String(s)]; } }); } catch (_) {}
+          try { net.leaveCbs?.add?.((id) => { const s = slotNum(id); if (s >= 0) delete aux.slots[String(s)]; }); } catch (_) {}
+        }
+        const rk = typeof pb.match?.round === "number" ? pb.match.round : (typeof net.room?.lastRoundStart?.round === "number" ? net.room.lastRoundStart.round : null);
+        if (rk !== null && aux.round !== rk) { aux.round = rk; aux.slots = {}; aux.dead = {}; }
+        const cb = net.combat;
+        if (cb && typeof cb.onEvent === "function" && !cb.__pbsEvHook) {
+          const origEv = cb.onEvent;
+          const wrEv = function (ev) {
+            try { if (ev?.slot != null && ev.data?.pos && (ev.kind === "audible" || ev.kind === "drop" || ev.kind === "pickup" || (ev.kind === "throw" && ev.data.state === "throw"))) setSlotPos(Number(ev.slot) | 0, ev.data.pos[0], ev.data.pos[1], ev.data.pos[2], null); } catch (_) {}
+            return origEv.call(this, ev);
+          };
+          try { Object.defineProperty(wrEv, "__pbsEvHook", { value: true }); Object.defineProperty(cb, "onEvent", { value: wrEv, enumerable: false, configurable: true, writable: true }); } catch (_) {}
+        }
+      }
+    } catch (_) {}
+
+    const liveSlots = Object.create(null);
     const pos = [0, 0, 0];
     for (const a of actors) {
       if (!a || a === pb.me) continue;
+      const sn = a.id != null ? slotNum(a.id) : -1;
+      if (a.alive === false) { if (aux && sn >= 0) { aux.dead["slot" + sn] = nowSec(); delete aux.slots[String(sn)]; } }
       const ally = a.team === myTeam;
       if (ally && !CFG.showAlly) continue;
       if (!posOfActor(a, pos)) continue;
+      const validFarPos = !(pos[0] === 0 && pos[2] === 0);
+      if (a.networkVisible === false && !(isObs && validFarPos)) continue;
+      if (aux && sn >= 0 && a.alive !== false && validFarPos) {
+        liveSlots[String(sn)] = 1;
+        setSlotPos(sn, pos[0], pos[1], pos[2], { name: String(a.name ?? a.id ?? ""), team: a.team });
+      }
       const tall = a.crouch ? CFG.eyeCrouch : CFG.eyeStand;
       const fF = project(pos[0], pos[1], pos[2], cam);
       if (!fF) continue;
@@ -3251,22 +3346,21 @@
       const col = ally ? CFG.allyColor : CFG.enemyColor;
       const dist = Math.hypot(pos[0] - camPos[0], pos[1] - camPos[1], pos[2] - camPos[2]);
       if (dist > maxDist) continue;
-      const bh = Math.max(1, fF.y - fH.y), bw = bh * 0.45, x = (fF.x + fH.x) / 2;
-       const far = dist > maxDist * 0.75;
+      const bh = Math.max(6 * dpr, fF.y - fH.y), bw = bh * 0.45, x = (fF.x + fH.x) / 2;
       ctx.globalAlpha = a.alive ? 1 : CFG.deadAlpha;
 
-      if (CFG.box && !CFG.perfMode && !far && bh > 6) {
+      if (CFG.box && !CFG.perfMode) {
         ctx.strokeStyle = col;
         ctx.strokeRect(x - bw / 2, fH.y, bw, bh);
       }
-      if (CFG.hpBar && !CFG.perfMode && !far && bh > 10) {
+      if (CFG.hpBar && !CFG.perfMode) {
         const pct = Math.max(0, Math.min(1, (a.hp ?? 0) / (a.maxHp || 100)));
         const bx = x - bw / 2 - 7 * dpr;
         ctx.fillStyle = "#000c"; ctx.fillRect(bx, fH.y, 4 * dpr, bh);
         ctx.fillStyle = pct > .5 ? "#3fff3f" : pct > .25 ? "#ffdf30" : "#ff3030";
         ctx.fillRect(bx, fH.y + bh * (1 - pct), 4 * dpr, bh * pct);
       }
-      if (CFG.name && !CFG.perfMode && !far && bh > 12) {
+      if (CFG.name && !CFG.perfMode) {
         ctx.fillStyle = col;
         ctx.fillText((a.name ?? a.id ?? "?") + `  ${dist.toFixed(0)}m`, x - bw / 2, fH.y - 17 * dpr);
       }
@@ -3293,11 +3387,51 @@
         ctx.strokeStyle = skelCol;
         ctx.fillStyle = skelCol;
         ctx.globalAlpha = a.alive ? 0.9 : CFG.deadAlpha * 0.8;
-        // ไกลเกิน 80m วาดไปก็อ่านไม่ออก + เปลือง CPU (project ทุกกระดูก)
         if (dist < maxDist && skelDrawn < SKEL_MAX) { try { drawSkeleton(a, cam, 1.25 * dpr); skelDrawn++; } catch (err) { console.warn("[ESP] skeleton draw fail:", err); } }
         ctx.globalAlpha = a.alive ? 1 : CFG.deadAlpha;
       }
       ctx.globalAlpha = 1;
+    }
+
+    // Draw PVS-culled far enemy ghosts (footsteps / gunfire / throws / hits / last-seen within 15s)
+    if (aux && aux.slots) {
+      let mySlot = -1;
+      try { if (net?.link?.session) mySlot = Number(net.link.session.slot); } catch (_) {}
+      const tNow = nowSec();
+      for (const key in aux.slots) {
+        if (liveSlots[key] || aux.dead["slot" + key] || Number(key) === mySlot) continue;
+        const g = aux.slots[key];
+        if (!g) continue;
+        const age = tNow - g.t;
+        if (!(age >= -0.1 && age <= 15)) continue;
+        const ally = g.tm != null && g.tm === myTeam;
+        if (ally && !CFG.showAlly) continue;
+        const dtP = g.live ? Math.min(age, 1.2) : 0;
+        const damp = dtP > 0 ? (1 - dtP / 2.4) : 0;
+        const gx = g.x + (g.vx || 0) * dtP * damp;
+        const gy = g.y + (g.vy || 0) * dtP * damp;
+        const gz = g.z + (g.vz || 0) * dtP * damp;
+        const dist = Math.hypot(gx - camPos[0], gy - camPos[1], gz - camPos[2]);
+        if (dist > maxDist) continue;
+        const fF = project(gx, gy, gz, cam);
+        const fH = project(gx, gy + CFG.eyeStand, gz, cam);
+        if (!fF || !fH) continue;
+        const bh = Math.max(6 * dpr, fF.y - fH.y), bw = bh * 0.45, x = (fF.x + fH.x) / 2;
+        const col = ally ? CFG.allyColor : CFG.enemyColor;
+        const fade = Math.max(0.3, Math.min(0.85, 1 - age / 18));
+        ctx.save();
+        ctx.globalAlpha = fade;
+        ctx.strokeStyle = col;
+        ctx.fillStyle = col;
+        ctx.setLineDash([4 * dpr, 3 * dpr]);
+        ctx.strokeRect(x - bw / 2, fH.y, bw, bh);
+        ctx.setLineDash([]);
+        if (CFG.headDot) {
+          ctx.beginPath(); ctx.arc(fH.x, fH.y + bh * 0.04, 3 * dpr, 0, 7); ctx.fill();
+        }
+        ctx.fillText(`~${g.n || ("slot " + key)}  ~${dist.toFixed(0)}m`, x - bw / 2, fH.y - 17 * dpr);
+        ctx.restore();
+      }
     }
 
     // ---- คาลิเบรต: เทียบจุดฉายของเรากับจุดที่เกมคำนวณผ่าน place() ของตัวเอง ----

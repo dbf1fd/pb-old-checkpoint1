@@ -1,0 +1,6 @@
+{
+  "cwd": "..",
+  "model": "opencode-go/deepseek-v4.1-flash",
+  "pollMs": 1500,
+  "maxHops": 4
+}

@@ -178,9 +178,9 @@ if (!p.ok) {
 }
 const { patched, meta } = p;
 
-if (meta.reportKilled) console.log("self-report (9007): neutralized at source (" + meta.reportFn + ")");
-else console.warn("WARNING: sendCheatSelfReport ยังรอด — เช็ค export map ด้วยมือ");
-console.log("debugger statements stripped: " + meta.dbgStripped);
+console.log(
+  `allowlist: ${meta.allowPatched} · debugger stripped: ${meta.dbgStripped} · foreign-watch disabled: ${meta.foreignWatchPatched} · attested fns: ${meta.attested}`,
+);
 
 await writeFile(opt.out, patched);
 /* the guard is an ES module (top-level await) - check as .mjs, not CJS */

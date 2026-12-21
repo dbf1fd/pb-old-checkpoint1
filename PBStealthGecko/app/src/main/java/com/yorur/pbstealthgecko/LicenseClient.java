@@ -79,7 +79,35 @@ final class LicenseClient {
             body.put("platform", PLATFORM);
             body.put("client", CLIENT_LABEL);
             body.put("app_version", MainActivity.VERSION_LABEL);
-            HttpReply reply = post(SERVER + path, body.toString(), timeoutMs);
+            HttpReply reply = null;
+            Throwable lastError = null;
+            for (int attempt = 0; attempt < 2; attempt++) {
+                try {
+                    reply = post(SERVER + path, body.toString(), timeoutMs);
+                    break;
+                } catch (java.net.SocketTimeoutException e) {
+                    lastError = e;
+                } catch (java.io.IOException e) {
+                    lastError = e;
+                }
+                if (attempt == 0) {
+                    try {
+                        Thread.sleep(600L);
+                    } catch (InterruptedException ie) {
+                        Thread.currentThread().interrupt();
+                        break;
+                    }
+                }
+            }
+            if (reply == null) {
+                if (lastError instanceof java.net.SocketTimeoutException) {
+                    out.reason = "เซิร์ฟเวอร์ไม่ตอบ (timeout)";
+                } else {
+                    out.reason = "เชื่อมต่อเซิร์ฟเวอร์ไม่ได้"
+                            + (lastError == null || lastError.getMessage() == null ? "" : ": " + lastError.getMessage());
+                }
+                return out;
+            }
             JSONObject r;
             try {
                 r = new JSONObject(reply.body);
@@ -100,20 +128,23 @@ final class LicenseClient {
                 out.reason = "การตอบกลับจากเซิร์ฟเวอร์ไม่ถูกต้อง (ลายเซ็น/ข้อมูลไม่ตรง)";
                 return out;
             }
-            long now = out.serverTime > 0 ? out.serverTime : System.currentTimeMillis() / 1000L;
+            long now = nowSec(out.serverTime);
             if (out.expiresAt > 0 && now >= out.expiresAt) {
                 out.reason = "คีย์หมดอายุแล้ว";
                 return out;
             }
             out.ok = true;
             return out;
-        } catch (java.net.SocketTimeoutException e) {
-            out.reason = "เซิร์ฟเวอร์ไม่ตอบ (timeout)";
-            return out;
         } catch (Throwable e) {
             out.reason = "เชื่อมต่อเซิร์ฟเวอร์ไม่ได้: " + e.getMessage();
             return out;
         }
+    }
+
+    private static long nowSec(long serverTime) {
+        long now = System.currentTimeMillis() / 1000L;
+        if (serverTime <= 0 || Math.abs(serverTime - now) > 86400L) return now;
+        return serverTime;
     }
 
     static boolean reportGuard(Context ctx, String key, String guardFile, String guardSha, String appVersion) {
@@ -129,8 +160,25 @@ final class LicenseClient {
             body.put("game", GAME);
             body.put("platform", PLATFORM);
             body.put("client", CLIENT_LABEL);
-            HttpReply reply = post(SERVER + "/api/v1/guard-report", body.toString(), 6000);
-            return reply.code >= 200 && reply.code < 300;
+            String payload = body.toString();
+            for (int attempt = 0; attempt < 2; attempt++) {
+                try {
+                    HttpReply reply = post(SERVER + "/api/v1/guard-report", payload, 6000);
+                    if (reply.code >= 200 && reply.code < 300) return true;
+                    if (reply.code >= 400 && reply.code < 500) return false;
+                } catch (Throwable e) {
+                    if (attempt == 1) return false;
+                }
+                if (attempt == 0) {
+                    try {
+                        Thread.sleep(500L);
+                    } catch (InterruptedException ie) {
+                        Thread.currentThread().interrupt();
+                        return false;
+                    }
+                }
+            }
+            return false;
         } catch (Throwable e) {
             return false;
         }
@@ -151,11 +199,13 @@ final class LicenseClient {
             if (!r.plan.isEmpty() && !plan.equalsIgnoreCase(r.plan)) return false;
             long pe = p.optLong("expires_at", 0);
             if (r.expiresAt > 0 && pe != r.expiresAt) return false;
+            if (pe > 0 && r.expiresAt <= 0) return false;
             long issued = p.optLong("issued_at", 0);
             long exp = p.optLong("token_exp", 0);
             if (issued <= 0 || exp <= issued) return false;
             if (exp - issued > 72L * 3600L) return false;
-            long now = r.serverTime > 0 ? r.serverTime : System.currentTimeMillis() / 1000L;
+            long now = nowSec(r.serverTime);
+            if (issued > now + 300L) return false;
             if (exp <= now) return false;
             return true;
         } catch (Throwable e) {
@@ -170,32 +220,42 @@ final class LicenseClient {
 
     private static HttpReply post(String url, String json, int timeoutMs) throws Exception {
         HttpURLConnection conn = (HttpURLConnection) new URL(url).openConnection();
-        conn.setConnectTimeout(timeoutMs);
-        conn.setReadTimeout(timeoutMs);
-        conn.setRequestMethod("POST");
-        conn.setDoOutput(true);
-        conn.setRequestProperty("Content-Type", "application/json; charset=utf-8");
-        conn.setRequestProperty("Accept", "application/json");
-        conn.setRequestProperty("Cache-Control", "no-store");
-        conn.setRequestProperty("User-Agent", "PBStealthGecko/" + MainActivity.VERSION_LABEL + " (Android; " + CLIENT_LABEL + ")");
-        byte[] bytes = json.getBytes(StandardCharsets.UTF_8);
-        conn.setFixedLengthStreamingMode(bytes.length);
-        try (OutputStream os = conn.getOutputStream()) {
-            os.write(bytes);
+        try {
+            conn.setConnectTimeout(timeoutMs);
+            conn.setReadTimeout(timeoutMs);
+            conn.setRequestMethod("POST");
+            conn.setInstanceFollowRedirects(false);
+            conn.setDoOutput(true);
+            conn.setRequestProperty("Content-Type", "application/json; charset=utf-8");
+            conn.setRequestProperty("Accept", "application/json");
+            conn.setRequestProperty("Cache-Control", "no-store");
+            conn.setRequestProperty("User-Agent", "PBStealthGecko/" + MainActivity.VERSION_LABEL + " (Android; " + CLIENT_LABEL + ")");
+            byte[] bytes = json.getBytes(StandardCharsets.UTF_8);
+            conn.setFixedLengthStreamingMode(bytes.length);
+            try (OutputStream os = conn.getOutputStream()) {
+                os.write(bytes);
+            }
+            HttpReply rep = new HttpReply();
+            rep.code = conn.getResponseCode();
+            InputStream is = rep.code >= 400 ? conn.getErrorStream() : conn.getInputStream();
+            rep.body = readBody(is, 1024 * 1024);
+            return rep;
+        } finally {
+            conn.disconnect();
         }
-        HttpReply rep = new HttpReply();
-        rep.code = conn.getResponseCode();
-        InputStream is = rep.code >= 400 ? conn.getErrorStream() : conn.getInputStream();
+    }
+
+    private static String readBody(InputStream is, int maxChars) throws Exception {
+        if (is == null) return "";
         StringBuilder sb = new StringBuilder();
-        if (is != null) {
-            try (BufferedReader br = new BufferedReader(new InputStreamReader(is, StandardCharsets.UTF_8))) {
-                String line;
-                while ((line = br.readLine()) != null) sb.append(line);
+        try (BufferedReader br = new BufferedReader(new InputStreamReader(is, StandardCharsets.UTF_8))) {
+            String line;
+            while ((line = br.readLine()) != null) {
+                sb.append(line);
+                if (sb.length() > maxChars) throw new java.io.IOException("response too large");
             }
         }
-        rep.body = sb.toString();
-        conn.disconnect();
-        return rep;
+        return sb.toString();
     }
 
     static String friendly(String reason) {

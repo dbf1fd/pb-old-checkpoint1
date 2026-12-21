@@ -2,8 +2,9 @@ namespace PBStealth;
 
 /// <summary>
 /// Ban-safe frame reader: a single self-contained IIFE, exactly like the legacy
-/// Probe. No globals, no symbols, no console hooks, no rAF loop — the expression
-/// only reads the game state the guard already exposes and returns JSON.
+/// Probe. No window globals, no symbols, no console hooks, no rAF loop — reads
+/// live actors (with matrixWorldAutoUpdate gate restore) and returns JSON for
+/// FrameData/ImGui. Observer/GM accounts with real far positions stay visible.
 /// </summary>
 internal static class StealthProbe
 {
@@ -53,11 +54,22 @@ internal static class StealthProbe
         y: (-(v[1]/v[3]) * 0.5 + 0.5) * h
       };
     }
+    function freshUpdate(node, r) {
+      if (!node) return;
+      const gated = r && r.matrixWorldAutoUpdate === false;
+      if (gated) r.matrixWorldAutoUpdate = true;
+      try { node.updateWorldMatrix(true, false); } finally { if (gated) r.matrixWorldAutoUpdate = false; }
+    }
     function feetOf(a) {
       const r = a.visualRoot || (a.visual && a.visual.root);
       if (r) {
         try {
-          r.updateWorldMatrix(true, false);
+          if (r.position && (!r.parent || r.parent.isScene) &&
+              isFinite(r.position.x) && isFinite(r.position.y) && isFinite(r.position.z) &&
+              !(r.position.x === 0 && r.position.y === 0 && r.position.z === 0)) {
+            return [r.position.x, r.position.y, r.position.z];
+          }
+          freshUpdate(r, r);
           const e = r.matrixWorld && r.matrixWorld.elements;
           if (e && isFinite(e[12])) return [e[12], e[13], e[14]];
         } catch (e) { }
@@ -78,9 +90,9 @@ internal static class StealthProbe
         } catch (e) { }
       }
       if (b) {
-        try { b.updateWorldMatrix(true, false); } catch (e) { }
+        try { freshUpdate(b, r); } catch (e) { }
         const e = b.matrixWorld && b.matrixWorld.elements;
-        if (e && isFinite(e[12])) return [e[12], e[13], e[14]];
+        if (e && isFinite(e[12]) && !(e[12] === 0 && e[14] === 0)) return [e[12], e[13], e[14]];
       }
       let crouch = false;
       try { crouch = !!(a.crouch != null ? a.crouch : (typeof a.isCrouching === "function" ? a.isCrouching() : false)); } catch (e) { }
@@ -88,6 +100,8 @@ internal static class StealthProbe
     }
 
     const me = pb.me || null;
+    const isObs = !!(pb.net && (pb.net.gmObserver || pb.net.isGM || pb.net.gmObserverMode || pb.net.hiddenGm)) || !!pb.spectating;
+
     let list = [];
     try { list = (pb.actors && pb.actors()) || []; } catch (e) { }
     if (!list.length) { try { list = [...(pb.remotes ? pb.remotes.values() : []), ...(pb.bots || [])]; } catch (e) { } }
@@ -97,12 +111,12 @@ internal static class StealthProbe
       if (!a || a === me) continue;
       const feet = feetOf(a);
       if (!feet) continue;
+      const validFar = isFinite(feet[0]) && isFinite(feet[1]) && isFinite(feet[2]) && !(feet[0] === 0 && feet[2] === 0);
+      if (a.networkVisible === false && !(isObs && validFar)) continue;
       const head = headOf(a, feet);
       const pf = proj(feet[0], feet[1], feet[2]);
       const ph = proj(head[0], head[1], head[2]);
       const dx = head[0] - cx, dy = head[1] - cy, dz = head[2] - cz;
-      let crouch = false;
-      try { crouch = !!(a.crouch != null ? a.crouch : (typeof a.isCrouching === "function" ? a.isCrouching() : false)); } catch (e) { }
       players.push({
         n: String(a.name || a.nick || a.id || ""),
         t: a.team == null ? null : a.team,

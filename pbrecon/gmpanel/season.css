@@ -1,0 +1,102 @@
+/* "Season Pass" page (pages-season.js) */
+
+/* now / next strip */
+.ss-now { display: grid; grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); gap: 16px; margin-bottom: 16px; }
+.ss-now > div { display: flex; gap: 14px; align-items: flex-start; padding: 16px 18px; background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); min-width: 0; }
+.ss-now small { display: block; color: var(--muted); font-size: 12px; }
+.ss-now b { color: var(--bright); }
+.ss-now > div > div > b, .ss-now-next > b { display: block; font-size: 18px; font-weight: 600; line-height: 1.4; }
+.ss-now span { display: block; color: var(--text); font-size: 13px; }
+.ss-now-next { flex-direction: column; gap: 0 !important; }
+.ss-now-main.on { border-color: color-mix(in srgb, var(--ok) 45%, transparent); }
+.ss-now-main > div { flex: 1; min-width: 0; }
+.ss-dot { flex: none; width: 10px; height: 10px; margin-top: 7px; border-radius: 50%; background: var(--faint); }
+.ss-now-main.on .ss-dot { background: var(--ok); box-shadow: 0 0 0 4px var(--ok-soft); }
+.ss-bar { height: 6px; margin-top: 10px; border-radius: 3px; background: var(--panel-3); overflow: hidden; }
+.ss-bar i { display: block; height: 100%; background: var(--ok); }
+
+/* season list */
+.ss-list > .ss-row + .ss-row { border-top: 1px solid var(--line); }
+.ss-row { display: grid; grid-template-columns: 210px minmax(0, 1fr) auto; gap: 16px; align-items: center; padding: 12px 18px; }
+.ss-row.live { background: color-mix(in srgb, var(--ok-soft) 60%, transparent); }
+.ss-row.ended { opacity: .62; }
+.ss-when { display: flex; flex-direction: column; font-size: 12.5px; color: var(--text); line-height: 1.45; }
+.ss-when i { font-style: normal; font-size: 11px; color: var(--faint); }
+.ss-what { min-width: 0; }
+.ss-what b { color: var(--bright); font-size: 15px; }
+.ss-what small { display: block; color: var(--muted); font-size: 12.5px; }
+.ss-what .ss-hint { color: var(--accent-2); }
+.ss-row.live .ss-hint { color: var(--ok); }
+.ss-acts { display: flex; gap: 6px; align-items: center; }
+
+/* editor */
+.ss-steps { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; margin-bottom: 16px; align-items: start; }
+.ss-sep { width: 1px; height: 20px; background: var(--line-2); margin: 0 4px; }
+.ss-sum { padding: 10px 12px; border-radius: 6px; background: var(--panel-2); font-size: 13px; display: block; }
+.ss-sum .tag { margin-right: 4px; }
+.ss-switch { border-bottom: 0; padding: 4px 0; }
+.ss-switch > span { flex: 1; }
+.bad-text { color: var(--bad); font-weight: 500; }
+.ss-unsaved { color: var(--warn) !important; }
+.ss-tools { padding: 12px 18px; margin: 0; border-bottom: 1px solid var(--line); gap: 8px; }
+.ss-tools select { height: 32px; }
+.ss-tbl { border: 0; border-radius: 0; }
+.ss-tbl td, .ss-tbl th { padding: 6px 10px; vertical-align: middle; }
+.ss-tbl th { white-space: nowrap; }
+.ss-tbl input[type=number] { width: 110px; height: 32px; }
+.ss-lv { font-weight: 600; color: var(--bright); text-align: center; width: 54px; }
+.ss-total { white-space: nowrap; font-size: 12.5px; }
+.ss-free, .ss-prem { min-width: 190px; }
+.ss-prem { background: color-mix(in srgb, var(--warn-soft) 40%, transparent); }
+.ss-free.dim, .ss-prem.dim { opacity: .35; }
+
+/* reward cell */
+.ss-rw { display: flex; align-items: center; gap: 2px; max-width: 260px; }
+.ss-rw-pick, .ss-rw.none { display: flex; align-items: center; gap: 8px; flex: 1; min-width: 0; padding: 3px 6px 3px 3px; text-align: left; color: var(--text);
+  background: transparent; border: 1px solid transparent; border-radius: 6px; font: inherit; }
+.ss-rw-pick:hover { border-color: var(--line-2); background: var(--panel-2); }
+.ss-rw .pic { width: 54px; height: 32px; padding: 2px; }
+.ss-rw-pick > span { min-width: 0; display: flex; flex-direction: column; line-height: 1.3; }
+.ss-rw-pick b { font-size: 12px; font-weight: 500; color: var(--bright); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ss-rw-pick small { font-size: 11px; color: var(--muted); }
+.ss-rw.warn .ss-rw-pick b { color: var(--warn); }
+.ss-rw.none { flex: none; height: 38px; padding: 0 12px; border: 1px dashed var(--line-2); color: var(--muted); font-size: 12px; }
+.ss-rw.none svg { width: 14px; height: 14px; }
+.ss-rw.none:hover { border-color: var(--accent); color: var(--bright); }
+.ss-x { flex: none; width: 24px; height: 24px; border: 0; border-radius: 4px; background: none; color: var(--faint); font-size: 16px; line-height: 1; }
+.ss-x:hover { color: var(--bad); background: var(--bad-soft); }
+.ss-save { justify-content: flex-end; }
+
+@media (max-width: 1100px) {
+  .ss-steps, .ss-now { grid-template-columns: minmax(0, 1fr); }
+}
+@media (max-width: 760px) {
+  .ss-row { grid-template-columns: minmax(0, 1fr); gap: 8px; }
+  .ss-when { flex-direction: row; gap: 6px; flex-wrap: wrap; }
+}
+
+/* tabs + players tab */
+.ss-tabs { margin-bottom: 16px; }
+.ss-who { display: flex; align-items: center; gap: 10px; color: inherit; text-decoration: none; min-width: 0; }
+.ss-who span { display: flex; flex-direction: column; line-height: 1.35; min-width: 0; }
+.ss-who b { color: var(--bright); font-weight: 600; }
+.ss-who small { color: var(--muted); font-size: 12px; }
+.ss-who:hover b { color: var(--accent-2); }
+.ss-pager { padding: 10px 18px; border-top: 1px solid var(--line); }
+.ss-tools .search { min-width: 220px; }
+
+/* reset-level popup */
+.ss-acts.end { justify-content: flex-end; }
+.ss-take-h { display: flex; align-items: center; gap: 6px; margin-top: 4px; }
+.ss-take-h b { color: var(--bright); }
+.ss-take-list { max-height: 340px; overflow-y: auto; border: 1px solid var(--line); border-radius: 6px; }
+.ss-take { display: flex; align-items: center; gap: 10px; padding: 6px 10px; border-bottom: 1px solid var(--line); cursor: pointer; }
+.ss-take:last-child { border-bottom: 0; }
+.ss-take:hover { background: var(--panel-2); }
+.ss-take.gone { opacity: .55; cursor: default; }
+.ss-take input { width: 16px; height: 16px; flex: none; accent-color: var(--accent); }
+.ss-take-x { width: 16px; flex: none; }
+.ss-take .pic { width: 54px; height: 32px; padding: 2px; }
+.ss-take-name { flex: 1; min-width: 0; display: flex; flex-direction: column; line-height: 1.35; }
+.ss-take-name b { font-size: 13px; font-weight: 500; color: var(--bright); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ss-take-name small { font-size: 11.5px; color: var(--muted); }

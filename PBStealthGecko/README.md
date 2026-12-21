@@ -1,135 +1,186 @@
-# PBStealth Gecko v0.3.1
+# PBStealth Gecko v0.3.5 (MOBILE)
 
-> v0.3.0: เพิ่ม license server จริง (`ShootingPoint MOBILE`), heartbeat 60 วิ, guard policy ECDSA P-256 + auto refresh, panel เมนูย่อ/ตั้งสี/ความโปร่ง/ไอคอนได้ (INFO), FOV ตรงกลางจอตอนกดค้าง, ปุ่มลอยวงกลม FIRE (ยิง+สับมีดอัตโนมัติกดค้าง), TRIG (triggerbot กดค้าง), TURBO (รีโหลดเร็ว/เปลี่ยนปืนเร็ว/โนรีคอย/กระสุนตรง กดค้าง) แท็บ TURBO ใหม่.
-> ยังไม่ได้ทดสอบในแมตช์สด/มือถือจริง; FIRE/TRIG/TURBO เป็นฟีเจอร์เชิงรุก เสี่ยงแบนสูง
+> สถานะล่าสุด: v0.3.5 (2026-12-21) — มือถือ ARM `versionCode 38` / universal `versionCode 39`
+> v0.3.5 ปรับ performance สำหรับอาการกระตุก/หน่วง: ลด obfuscation ที่หนักใน hot loop (`background.js` เหลือ compact + hex identifiers + rename-globals, ยังเข้ารหัส `bg.dat` AES-256-GCM), cache canvas rect + โครงกระดูกในฝั่งเกม, ctrl loop แบบ adaptive (ช้า 90 ms ตอนเปิดแค่ TURBO, เร็ว 20 ms ตอน FIRE/TRIG/AIM), ลด polling ตอนแอปอยู่เบื้องหลัง, ลด invalidate/สร้างสถานะ overlay ซ้ำ; v0.3.4 แพ็ก `bg.dat` AES-256-GCM + loader ผ่าน native port; FIRE/TRIG/TURBO/AIM เป็นฟีเจอร์เชิงรุก เสี่ยงแบนสูง
 
+Android host บน GeckoView 162 ตามแนวทาง "สถาปัตยกรรมจาก PB JN 1.3 + ตรรกะภายในแบบ PBStealth PC" — ESP อ่านอย่างเดียว, native overlay, WebExtension ฝังในแอป และ Aim assist แบบกดปุ่มค้าง/ปุ่มยิงเกม
 
-Android host บน GeckoView 140 ตามแนวทาง "สถาปัตยกรรมจาก PB JN 1.3 + ตรรกะภายในแบบ PBStealth PC" — ESP อ่านอย่างเดียว, native overlay, WebExtension ฝังในแอป และ Aim assist แบบกดปุ่มค้าง
+คู่มือ port/handoff (สถาปัตยกรรม, contracts, checklist, pitfalls): `PORTING.md`
 
-## สิ่งที่อยู่ในบิลด์นี้
+## สรุปบิลด์ปัจจุบัน (v0.3.5)
 
-- GeckoView 140 โหลด `https://shootingpoint.xyz/` โดยตรง (ปิด remote debugging)
-- Built-in WebExtension `pbgecko@local`:
-  - intercept เฉพาะ `pb-guard-*.js` ที่โหลดเป็น script และแก้เฉพาะเมื่อไฟล์ + SHA-256 ตรง pin `pb-guard-hF8O43YM.js` / `aeddb0effbc994ee4cf5ee9c9acff8089fb5b2a4286887b4cadf68194eae73e2`
-  - top-level edits แบบเดียวกับ PBStealth PC; ไม่แตะ body ของฟังก์ชันใน `pb.attest`; ถ้า guard เปลี่ยนจะส่งไฟล์ต้นฉบับต่อและ ESP/Aim รอ (fail-open)
-  - background รัน `probeMain` และ `aimStep` ใน `MAIN` world ผ่าน `browser.scripting.executeScript`
+- แอป: `com.yorur.pbstealthgecko`, `minSdk 26`, `targetSdk 35`, `compileSdk 37.2`, GeckoView `162.0.20261214154921`
+- Launcher label: `YORUR5R5 PBMTH-v0.3.5 (MOBILE)` + ไอคอน `@mipmap/ic_launcher` (adaptive icon ใช้ `gamepanel_logo` เป็นโลโก้, มี legacy PNG ครบทุกความหนาแน่น)
+- GeckoView โหลด `https://shootingpoint.xyz/` โดยตรง (ปิด remote debugging)
+- Built-in WebExtension `pbgecko@local` (`assets/pbgecko_ext/`):
+  - `src-readable/background.js` ถูก obfuscate แบบเบา (compact + hex identifiers + rename-globals เท่านั้น; ตัด control-flow flattening/RC4 string array/numbers-to-expressions ออกจาก hot loop เพื่อลดภาระ CPU) แล้วเข้ารหัสทั้งไฟล์ด้วย AES-256-GCM เก็บเป็น `assets/pbgecko_ext/bg.dat`; ใน APK ไม่มี `background.js` ตัวจริงเป็น plaintext
+  - `assets/pbgecko_ext/background.js` เป็น loader เล็ก ๆ ต่อ native port `pbgecko` แล้วขอ `pb_boot`; `AssetVault.java` ถอด `bg.dat` ใน memory แล้วส่ง source กลับให้ loader `eval` ภายใต้ CSP `script-src 'self' 'unsafe-eval'` (`manifest.json`)
+  - `content.js` เป็น isolated content script ขนาดเล็กที่ obfuscate แล้ว (ไม่มี logic สำคัญ)
+  - ฝั่ง Java (`classes.dex`) เปิด R8 (`minifyEnabled true`, `shrinkResources true`) พร้อม `-repackageclasses 'a'`, `-allowaccessmodification`, `-overloadaggressively` และลบชื่อ `SourceFile`
+  - intercept เฉพาะ stream `https://shootingpoint.xyz/bundle/pb-guard-*.js` และแก้เฉพาะเมื่อชื่อไฟล์ + SHA-256 ตรง pin `pb-guard-hF8O43YM.js` / `aeddb0effbc994ee4cf5ee9c9acff8089fb5b2a4286887b4cadf68194eae73e2`
+  - top-level edits แบบเดียวกับ PBStealth PC; ไม่แตะ body ของฟังก์ชันใน `pb.attest`; ถ้า guard เปลี่ยนจะส่งไฟล์ต้นฉบับต่อและ ESP/Aim จะรอ (`guardPassed=false`) จนได้ pin/policy ใหม่
+  - background รัน `probeMain`, `aimStep` และ `ctrlStep` ใน `MAIN` world ผ่าน `browser.scripting.executeScript`; cache canvas rect (รีเฟรชทุก 750 ms) และ cache node โครงกระดูกต่อ `visualRoot` (`WeakMap`, รีเฟรชทุก 5 s) ใช้ร่วมกันทั้ง 3 ตัว; แอปอยู่เบื้องหลังจะหยุด poll (`poll_config`) และ ctrl loop ปรับจังหวะอัตโนมัติ (90 ms เมื่อเปิดแค่ TURBO, 20 ms เมื่อ FIRE/TRIG/AIM ทำงาน)
+- Remote guard policy:
+  - `GuardPolicyClient.java` ดึง signed policy จาก `/api/v1/guard-policy` บน license server ตรวจลายเซ็น ECDSA P-256 ก่อนใช้
+  - cache ใน `SharedPreferences` (`pbgecko_guard_policy`), refresh ทุก 5 นาที / ตอน resume / ปุ่ม `อัปเดต Guard ทันที`
+  - ค่า default เป็น pin เดียวกับ `background.js`; ถ้าเกมออก guard ใหม่ก่อนเซิร์ฟเวอร์อัปเดต policy แอปจะรอและไม่ patch เอง (fail-closed ต่อฟีเจอร์)
+  - รายงานผล patch กลับเซิร์ฟเวอร์ผ่าน `/api/v1/guard-report` และ heartbeat
+- License / key gate:
+  - `LicenseClient.java` เรียก `/api/v1/activate` และ `/api/v1/heartbeat` ทุก 60 วินาที; หน้าใส่คีย์ซ่อนข้อความเรื่อง license server และบังคับใส่คีย์ใหม่ทุกครั้งที่เปิดแอป
+  - `UNBAN BROWSER` อยู่เฉพาะหน้าใส่คีย์: `StorageController.clearData(ClearFlags.ALL)` ล้าง cache/cookies/DOM/permissions/site data ใน GeckoView เท่านั้น; ไม่เปลี่ยน MAC ฮาร์ดแวร์หรือ IP จริง และอาจถูกมองเป็นการหลบเลี่ยงแบนได้
 - ESP overlay:
-  - กรอบเป้าหมาย, หลอดเลือด HP, ชื่อผู้เล่น, ระยะทาง, โครงกระดูก 16 ข้อต่อ / 15 เส้น, สถานะมุมจอ 2 บรรทัด (`PBStealth Gecko v0.2.3  ESP:ON  AIM:ON [wait] ...` + guard)
-  - ตัวกรอง/สี: ศัตรู/ทีมเดียวกัน, เฉพาะในจอ, ระยะสูงสุด, สีศัตรู/ทีม, สีตอนอยู่นอกจอ, ความหนากรอบ, ความทึบ, ความหนาเส้นกระดูก, โครงกระดูกเฉพาะในจอ
+  - กรอบเป้าหมาย, หลอดเลือด HP, ชื่อผู้เล่น, ระยะทาง, โครงกระดูก 16 ข้อต่อ / 15 เส้น, สถานะมุมจอ 2 บรรทัด + guard
+  - ตัวกรอง/สี: ศัตรู/ทีมเดียวกัน, ระยะสูงสุด, สีศัตรู/ทีม, สีตอนอยู่นอกจอ, ความหนากรอบ, ความทึบ, ความหนาเส้นกระดูก, โครงกระดูกเฉพาะในจอ
   - วง FOV, crosshair, จุดล็อก + เส้นชี้เป้า (ปิดได้ในแท็บ DISPLAY)
-- UI แบบเรียบง่าย + เมนูตามแนว PBStealth PC:
-  - หน้าใส่คีย์แบบเดิม รับคีย์อะไรก็ได้ที่ไม่ว่าง ไม่บันทึกตัวคีย์ (เก็บแค่ 4 ตัวท้าย + เวลาหมดอายุใน `pbgecko_key_session`) — ตัวจับเวลาเดโม 24 ชม. ในเครื่อง ยังไม่ต่อ license server
-  - แท็บซ้าย: `ESP`, `AIM`, `DISPLAY`, `ปุ่ม`, `ข้อมูล` (EN: `BUTTONS`, `INFO`) — ด้านขวาเป็นรายการของแท็บ เลื่อนได้
-  - ปุ่มเฟืองลอยลากย้ายได้ แตะเปิดเมนู; แผงเมนูเล็กลง (สูงสุด 420 x 380 dp) ลากย้ายได้จากแถบหัวข้อ และโปร่ง **70%** เป็นค่าเริ่มต้น (ปรับได้ 40-100% ในแท็บ DISPLAY)
-  - ค่าตัวเลขปรับด้วย **สไลเดอร์ (SeekBar)** ได้แก่ Smooth, FOV, Lead, Track, ความทึบ ESP, ความทึบแผงเมนู, ขนาดปุ่ม AIM
-  - ตัวเลือกแบบ **ดรอปดาวน์** ได้แก่ ระยะสูงสุด, ความหนากรอบ/กระดูก, โหมด FOV, กระดูกเป้า, ตำแหน่งปุ่ม AIM
-  - `ESP`: เป้าหมาย, สิ่งที่แสดง, สีและหน้าตา, โครงกระดูก
-  - `AIM`: เปิด Aim (ค่าเริ่มต้นปิด), Smooth 1-100, FOV deg/px, กระดูกเป้า (head/neck/chest/pelvis/auto), Visible only, Lead, Track — **Aim ทำงานเฉพาะตอนกดปุ่ม AIM ค้างเท่านั้น ไม่มีโหมดอัตโนมัติ**
-  - เมื่อเลือกกระดูกเป้าเป็น `auto` จะแสดงแผนภาพร่างกายแบบ PC (10 ส่วน: head, neck, chest, pelvis, upperarm, forearm, hand, thigh, shin, foot) คลิกจุดเพื่อห้ามล็อก จุดที่ห้ามจะเป็นสีแดง + X และนับ `ห้ามล็อค X/10 ส่วน`; ส่งรายการผ่าน `aimBlock` ไปยัง `aimStep`
-  - `DISPLAY`: วาด overlay, crosshair, แถบสถานะมุมจอ, วง FOV, จุดล็อก Aim (ค่าเริ่มต้นเปิดทั้งหมด) + สไลเดอร์ความทึบแผงเมนู (ค่าเริ่มต้น 70%)
-  - `ปุ่ม`: ตั้งค่าปุ่ม AIM ทรง **วงกลม** — สไลเดอร์ขนาด 44-96 dp, ดรอปดาวน์ตำแหน่ง (ซ้าย/ขวา บน/กลาง/ล่าง/กำหนดเอง), และโหมด `จัดตำแหน่งปุ่ม AIM` (ลากปุ่มบนจอแล้วกดบันทึก/ยกเลิก)
-  - ในโหมดเล่นปกติ ปุ่ม AIM จะไม่เลื่อนเมื่อกดค้าง (กันมือลื่น); ย้ายได้เฉพาะในโหมดจัดตำแหน่ง
-  - แถบล่างซ้ายของเมนู: ปุ่มสลับภาษา `EN`/`ไทย` และปุ่ม `ปิดเกม` สีแดง (ถามยืนยันแล้วปิดแอปทันที)
-  - ในเมนูเกมไม่มีปุ่ม clear cache/UNBAN และไม่มีปุ่มออกกลับไปหน้าใส่คีย์; ปุ่ม Back ในเกมปิดเกมทันที
-- Aim assist (พอร์ตแกนจาก `Probe.AimJs` ของ PBStealth PC):
-  - อ่าน `pb.actors()`, เลือกกระดูกเป้าตาม `PART_BONES`/`Bip01_` และฉายด้วยกล้องเกม
-  - คำนวณ yaw/pitch delta, เลือกเป้าใกล้จุดเล็งก่อน, hysteresis 1.25x FOV, เรียก `pb.player.addLook` (หรือ `__pbs.lookOrig`) แล้ว refresh กล้อง
-  - **อัปเดต occlusion (v0.2.3)**: raycast ผ่าน RAPIER ของเกมตามรูปแบบเกมสดปี 2026 — `world.castRay(ray, len, true, undefined, 0xFFFF0001, ownCollider, ownBody, filter)`; เลือก `pb.R.Ray`/`player.RAPIER.Ray` และ `pb.world`/`player.world` เป็น fallback; เริ่ม ray ห่างจากกล้อง 0.03 ม. และหยุดก่อนกระดูกเป้า 0.05 ม. แทนการหยุดสั้น 0.35 ม. แบบเดิมที่อาจพลาดกำแพงบางใกล้เป้า; exclude own collider/rigid body and all character colliders via `hitColliders`; ถ้าเกมยังมี `pb.notGlass` ใช้ตัดกระจกด้วย; ถ้าไม่มี ray API จะ fail-open เหมือนเดิม
-  - Lead/Track ใช้ history 8 samples ต่อ actor; Smooth 1-100 แบบ PC
-  - ต้องผ่าน guard pin และแอปอยู่เบื้องหลังไม่ได้ (`resumed == false` จะหยุด)
-  - ค่า FOV/centre ในการรายงานแต่ละ tick เป็นค่าปัจจุบันเท่านั้น (ไม่ค้างค่าเก่าข้ามหน้า) — ตอนไม่กด Aim วง FOV จะอยู่กึ่งกลางจอตรง crosshair
-- `UNBAN BROWSER` อยู่เฉพาะหน้าใส่คีย์: `StorageController.clearData(ClearFlags.ALL)` ล้าง cache/cookies/DOM/permissions/site data ใน GeckoView เท่านั้น; ไม่เปลี่ยน MAC ฮาร์ดแวร์หรือ IP จริง และอาจถูกมองเป็นการหลบเลี่ยงแบนได้
+  - ลบ `เฉพาะที่อยู่ในจอ`/`แสดงเฉพาะในจอ`; poll 30 ms + self-scheduling + proj แบบ scalar + cached canvas rect/bones + gated matrix update; overlay อัปเดตสถานะไม่เกิน ~4 Hz และลด invalidate ซ้ำ; DISPLAY แยก toggle `แสดงสถานะ Guard`
+  - occlusion ใช้ raycast ผ่าน RAPIER ของเกม (`world.castRay(ray, len, true, undefined, 0xFFFF0001, ownCollider, ownBody, filter)`), fallback `pb.R.Ray`/`player.RAPIER.Ray`, `pb.world`/`player.world`; fail-open ถ้าไม่มี ray API; `visibleOnly=false` ข้ามกำแพงได้
+- AIM:
+  - ค่าเริ่มต้นปิด; dropdown เลือกโหมด `ปุ่มยิงของเกม (ค่าเริ่มต้น)` หรือ `ปุ่ม AIM กดค้าง`
+  - Smooth 1-100, FOV deg/px, กระดูกเป้า (head/neck/chest/pelvis/auto), Visible only, Lead, Track
+  - `auto` แสดงแผนภาพร่างกาย 10 ส่วน (head, neck, chest, pelvis, upperarm, forearm, hand, thigh, shin, foot) คลิกห้ามล็อกได้ นับ `ห้ามล็อค X/10 ส่วน`
+  - FIRE + AIM: `ctrlStep` รายงาน `gameFire: !!gameFire || !!finalFire` ทำให้ Aim โหมด `ปุ่มยิงของเกม` ล็อกเป้าตอนกด FIRE ค้างและกำลังยิงจริง; ไม่ล็อกตอนพัก/สับมีด
+  - Aim ต้องผ่าน guard pin และแอปต้องอยู่ foreground (`resumed == true`)
+- TURBO (toggle ในแท็บ TURBO, ไม่มีปุ่มลอยแยก):
+  - **Fast reload:** clone `w.abilities` ปัจจุบัน, บวก `reloadPct` (0-90, default 80) เข้า `abilities.reloadTime` แบบ cap ที่ `0.9` และเปิด `fastReload` ให้ทุกตระกูลปืน; stack กับโบนัสไอเท็มของเกม
+  - **Fast swap:** scale `switchTotal`/`switchTimer` ด้วย `ast.swK = 1 - swapPct/100` (0-90, default 85) คูณกับ `changeTimeOf(def)` ที่รวมโบนัสไอเท็มแล้ว (คูณซ้อนกับไอเท็ม)
+  - **No recoil / No spread:** shadow เฉพาะ instance ของปืน (`addRecoil`/`addLook`/`recoilPitch`/`xhPrev`) ไม่แก้ prototype หรือค่าคงที่เกม; ใช้ได้ตลอดเวลา ไม่ขึ้นกับลูป FIRE
+- แท็บ `ช่วยเหลือ / ASSIST`:
+  - FIRE + TRIG + `ปืนที่ใช้สับ` (หลัก/รอง) + `ดีเลย์รอให้ยิงซ้ำ` (-2000..2000 ms, step 1 ms; ค่าติดลบ = จ่อ fire ไว้ก่อน/เร็วสุด) + toggle เปิด/ปิดปุ่ม
+  - FIRE macro: กดค้าง FIRE → ยิง → เรียกปุ่ม `สับมีด 3 → 1` ของเกมผ่าน `inp.touch.sequenceKeys(-104, ["Digit3", "Digit1"])` (ปืนรองใช้ `Digit2`) → รอเกมกลับปืนหลัก → รอดีเลย์ → ยิงซ้ำ; `CTRL_MS = 20` (ตอนเปิดแค่ TURBO จะวนช้าลงเป็น 90 ms); fallback manual ถ้าไม่มี touch sequence
+- UI:
+  - แท็บซ้าย: `ESP`, `AIM`, `TURBO`, `ช่วยเหลือ` (`ASSIST`), `DISPLAY`, `ปุ่ม` (`BUTTONS`), `ข้อมูล` (`INFO`)
+  - แผงเมนูสูงสุด 420 x 380 dp, ลากย้ายได้, โปร่ง 70% เป็นค่าเริ่มต้น (ปรับได้ 40-100%)
+  - สไลเดอร์ทั้งหมด step 1 (Smooth, FOV, Lead, Track, Opacity, TURBO %, ดีเลย์, ขนาด/ความโปร่งใส, แผงเมนู)
+  - ปุ่ม AIM/FIRE/TRIG ตั้งขนาด/ความโปร่งใส/ตำแหน่งแยกกันได้; ปุ่ม AIM ไม่เลื่อนตอนกดค้าง ย้ายได้เฉพาะโหมดจัดตำแหน่ง
+  - สลับภาษา `EN`/`ไทย`, ปุ่ม `ปิดเกม` สีแดงถามยืนยัน, ปุ่ม Back ในเกมปิดเกมทันที; ไม่มีปุ่ม clear cache/UNBAN ในเมนูเกม
 
 ## สิ่งที่ยังไม่ได้ทำ / ยังไม่ได้ทดสอบ
 
-- ยังไม่ได้ทดสอบบิลด์มือถือ ARM (`0.2.3`) บนมือถือ Android จริง
-- ทดสอบสดบน BlueStacks 5 (Pie64, Android 9, 1600x900, x86_64) ด้วย universal `0.2.3` (`versionCode 11`): ติดตั้งทับแล้วเปิดถึงหน้า lobby สำเร็จ, สถานะแสดง `PBStealth Gecko v0.2.3`, ค่า settings เดิมยังอยู่, guard ยังขึ้น `patched hF8O43YM`, ไม่พบ FATAL EXCEPTION
-- ทดสอบ occlusion แบบ synthetic ด้วย Node (`test_occlusion.js`) ผ่าน: กำแพงบาง 0.15 ม. หน้าเป้าบล็อก, own body/enemy hitbox ไม่บล็อก, `visibleOnly=false` ข้ามกำแพงได้, กระจกถูกตัดเมื่อมี `pb.notGlass`, fallback API เก่า (`player.RAPIER.Ray` + `player.world`), `byHandle` fallback, และ fail-open เมื่อไม่มี world
-- ยังไม่ได้ยืนยันสดในแมตช์: การบล็อกล็อกผ่านกำแพง/กำแพงบางของ occlusion ใหม่, การล็อกเป้า/ขยับกล้องจริงด้วยการกด AIM ค้าง, โหมดจัดตำแหน่งปุ่ม (ลาก + บันทึก/ยกเลิก), การย้ายปุ่มตาม dropdown ตำแหน่ง, แท็บ DISPLAY หลังเพิ่มสไลเดอร์ความทึบแผง, dialog ยืนยัน `ปิดเกม`, การรีเซ็ตค่าเริ่มต้นครบทุกค่าใหม่, การหมดอายุคีย์ 24 ชม.
-- ยังไม่ได้เชื่อม Aim กับปุ่มยิงของเกม (triggerbot/fire-button) — ทำเฉพาะปุ่มลอย AIM แบบกดค้าง
-- ยังไม่มี aim key bind, NEVER LOCK สำหรับโหมดกระดูกเจาะจง (แผนภาพแสดงเฉพาะ Auto), triggerbot, no-recoil, no-spread, item boost, visibility exploit, mobile spoof, license server, OTA หรือ plugin
-- Aim เป็นฟีเจอร์เชิงรุก (ส่งคำสั่งขยับกล้องผ่าน `addLook`) เสี่ยงถูกตรวจ/แบนสูงกว่า ESP อ่านอย่างเดียว และไม่มีการรับประกันว่าไม่โดนแบน
-- APK เซ็นด้วย debug keystore ของเครื่องเพื่อทดสอบ ต้องเปลี่ยนเป็น release keystore ก่อนแจกจ่าย
+- ยังไม่ได้ทดสอบ v0.3.5 บนมือถือ Android จริงหรือ BlueStacks (ผู้ใช้แจ้งให้หยุดทดสอบบนเครื่องและจะเทสเอง); v0.3.2 ได้รับแจ้งจากลูกค้าว่าเปิดใช้งานบนเครื่องจริง Android 15/17 ได้แล้ว
+- ยังไม่ได้ทดสอบสดในแมตช์จริง: ผลของ performance optimization ต่อความลื่น/อาการกระตุก, การถอด `bg.dat` ผ่าน `pb_boot` บน GeckoView, FIRE→AIM ล็อกเป้าระหว่างยิง, ดีเลย์จริง, การ patch guard, ชื่อ/ไอคอนบน launcher
+- ที่ทดสอบผ่านแล้วเป็น static/synthetic: `node --check` (source + obfuscated), `test_ctrl.js`, `test_fire_aim.js`, `test_probe.js`, `test_aim.js`, `test_occlusion.js`, test cache reuse, test adaptive scheduler/poll pause (mock), `lintVitalRelease`, `aapt2 dump badging`, `apksigner verify`, `zipalign -c -P 16`, ตรวจ `bg.dat` hash ใน APK ตรง asset
+- ยังไม่มี aim key bind, NEVER LOCK สำหรับโหมดกระดูกเจาะจง (แผนภาพแสดงเฉพาะ Auto), OTA หรือ plugin
+- Aim/FIRE/TRIG/TURBO เป็นฟีเจอร์เชิงรุก เสี่ยงถูกตรวจ/แบนสูงกว่า ESP อ่านอย่างเดียว และไม่มีการรับประกันว่าไม่โดนแบน
 
-## ไฟล์บิลด์
+## ไฟล์บิลด์ (v0.3.5)
 
-### บิลด์มือถือ (ARM เท่านั้น)
-
-- ไฟล์: `dist\PBStealthGecko-v0.3.0.apk`
-- สำเนา: `C:\Users\YoruDekD\Documents\PB-old-checkpoint1\PBStealthGecko-v0.3.0.apk`
-- ABI: `arm64-v8a`, `armeabi-v7a`
-- `versionCode 12`, `versionName 0.3.0`
-- ขนาด: 150,318,230 bytes (~143.4 MB)
-- SHA-256: `04121d6140cf5cc1acf3ac8f3b0867f52379632e0cfda507fc6dde40b25e8d44`
-
-### บิลด์ทดสอบ universal (4 ABI)
-
-- ไฟล์: `dist\PBStealthGecko-v0.3.0-universal-test.apk`
-- สำเนา: `C:\Users\YoruDekD\Documents\PB-old-checkpoint1\PBStealthGecko-v0.3.0-universal-test.apk`
-- ABI: `arm64-v8a`, `armeabi-v7a`, `x86`, `x86_64`
-- `versionCode 13`, `versionName 0.3.0-universal-test`
-- ขนาด: 300,757,810 bytes (~286.8 MB)
-- SHA-256: `db83b456ed7e9686eaca4eda4c14c9c64e769a8d231e8c4754909b207b4fc8d7`
-- หมายเหตุ: universal ลงชื่อแบบ v2-only (`--v3-signing-enabled false`) เพราะ apksigner v3 รายงาน CHUNKED_SHA256 mismatch กับ APK ใหญ่ไฟล์นี้; `apksigner verify` ผ่าน
-- ใช้สำหรับ BlueStacks 5 / อีมู x86_64; ห้ามใช้แทนบิลด์มือถือ
+- มือถือ ARM (`arm64-v8a`, `armeabi-v7a`):
+  - `dist\PBStealthGecko-v0.3.5.apk`
+  - `versionCode 38`, `versionName 0.3.5`, 169,383,995 bytes
+  - SHA-256: `3877da84ee462f6e2da01a1960c030d3b0d1dde976c376ed4db6902ce50bc103`
+  - สำเนาอยู่ที่ `C:\Users\YoruDekD\Documents\PB-old-checkpoint1\PBStealthGecko-v0.3.5.apk`
+- อีมู universal 3 ABI (`arm64-v8a`, `armeabi-v7a`, `x86_64`):
+  - `dist\PBStealthGecko-v0.3.5-emu.apk`
+  - `versionCode 39`, `versionName 0.3.5-emu`, 251,976,814 bytes
+  - SHA-256: `3212994c893fda75ab225e0529829c94901a837a1cbdbe8d96306a12af0dce7e`
+  - สำเนาอยู่ที่ `C:\Users\YoruDekD\Documents\PB-old-checkpoint1\PBStealthGecko-v0.3.5-emu.apk`
+  - สำหรับ BlueStacks 5 / อีมู x86_64 เท่านั้น; ห้ามส่งให้ลูกค้ามือถือ; GeckoView 162 ไม่มี lib x86 32-bit
+- บิลด์ก่อนหน้า (v0.3.4):
+  - `dist\PBStealthGecko-v0.3.4.apk`, `versionCode 36`, 169,482,299 bytes, SHA-256: `ea74c61197535d15ff7b83a3855cc03bf2036b150f5d12d747e56d77f214db0e`
+- บิลด์ก่อนหน้า (v0.3.3 — obfuscate JS + R8 hardening):
+  - `dist\PBStealthGecko-v0.3.3.apk`, `versionCode 34`, 169,363,444 bytes, SHA-256: `1b5f6238a63b4ce6472d844a37390fe5a0d23fa9abac27d7d2ad2d7dae772e0f`
+- บิลด์ก่อนหน้า (v0.3.2 — แก้ Android 15/17 startup crash, ลูกค้าเปิดได้แล้ว):
+  - `dist\PBStealthGecko-v0.3.2.apk`, `versionCode 32`, 169,310,196 bytes, SHA-256: `7031d618adb78bc9e0ab27b56cc5548476e09d1bde4f3dbe856555db76aed480`
+- บิลด์ก่อนหน้า (v0.3.1-emu):
+  - `dist\PBStealthGecko-v0.3.1-emu.apk`, `versionCode 31`, SHA-256: `e1bb7ec4df43900d3efbce6b6ddab5c57bc34b781d391fb398a5ad8af500408d`
+- สำเนาทั้งสองอยู่ที่ `C:\Users\YoruDekD\Documents\PB-old-checkpoint1\`
+- เซ็นด้วย release keystore แบบ v2+v3 ผ่าน `apksigner verify`; ติดตั้งทับ v0.3.4 ได้; เครื่องที่เคยลง v0.3.0 หรือเก่ากว่า (debug signing) ต้องถอนก่อน
+- ไฟล์ `dist/`, `app/build/`, `.gradle/`, `keystore.properties`, `local.properties`, `release.keystore` ไม่อยู่ใน git; source อยู่ที่ commit `0123374` บน `origin/ios-v1.4.0-test`
 
 ## Build
 
-ต้องใช้ JDK 21 (หรือ 17+) และ Android SDK 35 รันคำสั่งจากโฟลเดอร์ `PBStealthGecko`
+ต้องใช้ JDK 21, Android SDK Platform 37.2, Android Gradle Plugin 9.2.0 และ Gradle 9.4.1 รันคำสั่งจากโฟลเดอร์ `PBStealthGecko`
 
 ### บิลด์มือถือ (ARM เท่านั้น)
 
 ```powershell
 $env:JAVA_HOME = 'C:\Program Files\Eclipse Adoptium\jdk-21.0.13.9-hotspot'
-cd C:\Users\YoruDekD\OpenBot\Agents\agent-534df1d9-928b-45fe-bcc0-3fb73f862239\PBStealthGecko
-& 'C:\Users\YoruDekD\.gradle\wrapper\dists\gradle-8.11.1-bin\bpt9gzteqjrbo1mjrsomdt32c\gradle-8.11.1\bin\gradle.bat' --offline assembleRelease
+cd C:\Users\YoruDekD\Documents\PB-old-checkpoint1\PBStealthGecko
+node scripts\pack-ext.mjs
+& "$env:TEMP\gradle-9.4.1\gradle-9.4.1\bin\gradle.bat" assembleRelease
 ```
 
-### บิลด์ทดสอบ universal (4 ABI)
+`node scripts\pack-ext.mjs` จะ obfuscate `src-readable/background.js` (cache ที่ `build/ext-obf/`) แล้วเข้ารหัสเป็น `app\src\main\assets\pbgecko_ext\bg.dat` พร้อมคัดลอก `content.js` ที่ obfuscate แล้ว; loader `assets\pbgecko_ext\background.js` และ `manifest.json` ไม่ถูกเขียนทับ
+
+### บิลด์ทดสอบ universal (3 ABI: ARM + x86_64)
 
 ```powershell
-& 'C:\Users\YoruDekD\.gradle\wrapper\dists\gradle-8.11.1-bin\bpt9gzteqjrbo1mjrsomdt32c\gradle-8.11.1\bin\gradle.bat' --offline assembleRelease -PuniversalTest
+& "$env:TEMP\gradle-9.4.1\gradle-9.4.1\bin\gradle.bat" assembleRelease -PuniversalTest
 ```
 
-### Sign (debug keystore สำหรับทดสอบ)
+### เซ็นด้วย release keystore
+
+อ่านค่าจาก `keystore.properties` โดยไม่พิมพ์รหัสผ่านลงเอกสารหรือ commit:
 
 ```powershell
+$proj = 'C:\Users\YoruDekD\Documents\PB-old-checkpoint1\PBStealthGecko'
+$props = @{}
+Get-Content (Join-Path $proj 'keystore.properties') | ForEach-Object {
+  $kv = $_ -split '=', 2
+  if ($kv.Count -eq 2) { $props[$kv[0].Trim()] = $kv[1].Trim() }
+}
+$ks = $props['storeFile']
+if (-not [System.IO.Path]::IsPathRooted($ks)) { $ks = Join-Path $proj $ks }
 & "$env:LOCALAPPDATA\Android\Sdk\build-tools\35.0.0\apksigner.bat" sign `
-  --ks "$env:USERPROFILE\.android\debug.keystore" --ks-pass pass:android `
-  --key-pass pass:android --ks-key-alias androiddebugkey `
-  --out dist\PBStealthGecko-v0.2.3.apk `
-  app\build\outputs\apk\release\app-release-unsigned.apk
+  --ks $ks --ks-pass "pass:$($props['storePassword'])" --key-pass "pass:$($props['keyPassword'])" `
+  --ks-key-alias $props['keyAlias'] `
+  --out (Join-Path $proj 'dist\PBStealthGecko-v0.3.5.apk') `
+  (Join-Path $proj 'app\build\outputs\apk\release\app-release-unsigned.apk')
 ```
+
+เปลี่ยนชื่อ `--out` เป็น `PBStealthGecko-v0.3.5-emu.apk` สำหรับบิลด์ universal และตรวจด้วย `apksigner verify --verbose`
 
 ## อัปเดต guard pin
 
-ถ้าเกมออก guard ใหม่:
-
 1. ตรวจ guard ใหม่ก่อน (ห้ามเดา)
-2. แก้ `GUARD_FILE` และ `GUARD_SHA256` ใน `app/src/main/assets/pbgecko_ext/background.js`
-3. ตรวจว่า top-level edits ไม่ตกในฟังก์ชันที่อยู่ใน `pb.attest`
-4. rebuild และทดสอบบนบัญชี/อุปกรณ์แยก
+2. อัปเดต signed policy ฝั่งเซิร์ฟเวอร์เป็นหลัก; ถ้าต้อง hardcode ให้แก้ `GuardPolicyClient.DEFAULT_FILE`/`DEFAULT_SHA` และ `GUARD_FILE`/`GUARD_SHA256` ใน `src-readable/background.js`
+3. รัน `node scripts\pack-ext.mjs` เพื่อ obfuscate `src-readable/background.js` ใหม่แล้วเข้ารหัสเป็น `app/src/main/assets/pbgecko_ext/bg.dat` (loader/manifest คงเดิม)
+4. ตรวจว่า top-level edits ไม่ตกในฟังก์ชันที่อยู่ใน `pb.attest` แล้ว rebuild + ทดสอบบนบัญชี/อุปกรณ์แยก
 
-ถ้าไม่แก้ pin แอปจะไม่แก้ guard ใหม่ และ ESP/Aim จะรอโดยไม่แก้ guard
+ถ้าไม่แก้ pin/policy แอปจะไม่แก้ guard ใหม่ และ ESP/Aim จะรอโดยไม่แก้ guard
 
+## ประวัติ v0.3.4 (2026-12-21)
 
-## v0.3.1 (2026-12-21, build 6)
+- แพ็ก JS หลัก: obfuscated `background.js` (RC4 string array + hex identifiers + control-flow flattening) → AES-256-GCM เป็น `assets/pbgecko_ext/bg.dat` (magic `PBVAULT1` + IV 12 bytes + ciphertext + tag 16 bytes; random IV ต่อบิลด์)
+- `AssetVault.java` ถอดใน memory เมื่อ loader `assets/pbgecko_ext/background.js` ส่ง `pb_boot` ผ่าน native port `pbgecko`; ตัวจริงค่อยเปิด native port ใหม่และได้ config push ตามปกติ
+- `manifest.json` เพิ่ม CSP `script-src 'self' 'unsafe-eval'; object-src 'self';` สำหรับ loader eval เท่านั้น; `content.js` ยัง obfuscate แยกและไม่มี logic สำคัญ
+- `MainActivity.handleNativeMessage` ตอบ `pb_boot`; bump `versionCode` เป็น 36 (ARM) / 37 (universal), `versionName`/label `0.3.4`
+- ตรวจแล้ว: `lintRelease` ผ่าน 0 error, build Release ARM, release sign v2+v3 ผ่าน, `zipalign -c -P 16` ผ่าน, `aapt2` label/version/ABI ถูกต้อง; `bg.dat` ใน APK hash ตรงกับต้นฉบับ; ทดสอบ decrypt ด้วย Java AES/GCM แล้วได้ plaintext hash `534196fb66e9592ab51589fc21a370c81e5e76b2a649a2455ee07d7911b65c48`; ทดสอบ loader eval ด้วย Node mock ผ่าน (background ลงทะเบียน `runtime.onMessage` และเปิด port ที่สอง)
+- ข้อจำกัด: เป็น encryption-at-rest + obfuscation ไม่ใช่ commercial packer; key material และ DEX ยังอยู่ฝั่ง client (reverse DEX/ถอดที่ runtime ได้ถ้าพยายามพอ) และยังไม่ได้ทดสอบสดบนมือถือ Android 15/17 หรือ BlueStacks หลัง v0.3.4
+
+## ประวัติ v0.3.1 (2026-12-21, build 9)
+
+- อัป GeckoView `140.0.20250707120347` → `162.0.20261214154921` เพื่อรองรับ Android 16/17: รวม 16KB page (v144+), Android 17 MessageQueue fix (v151+) และ local network access handling (v155+)
+- `minSdk 26` (GeckoView 162 กำหนด), `compileSdk 37.2`, AGP `9.2.0`, Gradle `9.4.1`; ลด ABI ของอีมูเป็น `arm64-v8a`, `armeabi-v7a`, `x86_64` เพราะ GeckoView 162 ไม่มี x86 32-bit
+- ตรวจ lib ใน APK: `arm64-v8a` 15 ตัว และ `armeabi-v7a` 15 ตัว ตรงกับ AAR ของ GeckoView 162; `libxul.so` arm64 156,136,328 bytes / armv7 119,219,616 bytes; arm64 ELF PT_LOAD align `0x4000` ครบทุกตัว
+- `lintRelease` ผ่าน 0 error; build Release + sign v2+v3, `aapt2`, `apksigner verify`, `zipalign -c -P 16` ผ่าน
+- ยังไม่ได้ทดสอบสดบนมือถือ Android 17+; สาเหตุเด้งของ build 8 ยังไม่ยืนยันด้วย logcat แต่ GeckoView 140 เก่ากว่าจุดที่ Mozilla แก้ Android 17
+
+## ประวัติ v0.3.1 (2026-12-21, build 8)
+
+- เลื่อน `runtime = ensureRuntime()` ออกจาก `onCreate` ไปตอนกดเข้าสู่เกมหลังคีย์ผ่าน (`applyLicenseSuccess`) และครอบ try/catch; ถ้า Gecko init ล้มเหลวจะแสดงหน้า crash report แทนการเด้งออก
+- เพิ่ม `Thread.setDefaultUncaughtExceptionHandler` บันทึก crash ลง `pbgecko_crash` และแสดงหน้า crash report พร้อม device/Android/ABI/stack trace ในรอบถัดไป; ครอบ startup ใน `onCreate`
+- ครอบ `EspSettings.load` และ `GuardPolicyClient.loadCached` ด้วย try/catch กัน prefs เก่าหรือข้อมูลเพี้ยนทำให้เด้ง
+- `gradle --offline lintRelease` ผ่าน 0 error, build Release + sign v2+v3, `aapt2`, `apksigner`, `zipalign -P 16` ผ่าน
+
+## ประวัติ v0.3.1 (2026-12-21, build 7)
+
+- แก้ launch crash บน Android 7.0/7.1 (API 24/25): guard `View.setImportantForAutofill` ด้วย `Build.VERSION.SDK_INT >= 26` ในหน้าใส่คีย์ และเปลี่ยน `GuardPolicy.java` จาก `java.util.Base64` เป็น `android.util.Base64`
+- เพิ่ม `<uses-permission android:name="android.permission.POST_NOTIFICATIONS" />` ให้ lint ผ่าน (GeckoView/ExoPlayer อ้างถึง notification)
+- Bump `versionCode` เป็น 26 (ARM) / 27 (universal) เพื่อให้ติดตั้งทับ build 6 ได้; `versionName` และ launcher label คงเดิม
+- ตรวจแล้ว: `gradle --offline lintRelease` ผ่าน 0 error, build Release + sign v2+v3 ผ่าน, `aapt2 dump badging`, `apksigner verify`, `zipalign -c -P 16` ผ่าน, DEX ไม่มี `Ljava/util/Base64;`
+
+## ประวัติ v0.3.1 (2026-12-21, build 6)
 
 - ชื่อแอป (launcher label): `YORUR5R5 PBMTH-v0.3.1 (MOBILE)` + ไอคอนแอป `@mipmap/ic_launcher` (adaptive icon ใช้ `gamepanel_logo` เป็นโลโก้, มี legacy PNG ครบทุกความหนาแน่น)
 - FIRE + AIM: `ctrlStep` รายงาน `gameFire` เป็นจริงเมื่อ `finalFire` (ปุ่ม FIRE สั่งยิง) ด้วย จึงทำให้ Aim โหมด `ปุ่มยิงของเกม` ล็อกเป้าตอนกดปุ่ม FIRE ค้างและกำลังยิงจริง (ไม่ล็อกตอนพัก/สับมีด)
 - หน้าใส่คีย์: หัวเรื่อง `YORUR5R5 PBMTH-v0.3.1 (MOBILE)`, คำบรรยาย `ShootingPoint MOBILE`, ซ่อนข้อมูล license server, บังคับใส่คีย์ใหม่ทุกครั้งที่เปิดแอป
 - AIM: dropdown เลือก `ปุ่มยิงของเกม (ค่าเริ่มต้น)` หรือ `ปุ่ม AIM กดค้าง`
-- แท็บ `ช่วยเหลือ / ASSIST`: FIRE + TRIG + `ปืนที่ใช้สับ` + `ดีเลย์รอให้ยิงซ้ำ` (-2000..2000 ms, step 1 ms; ค่าติดลบ = จ่อ fire ไว้ก่อน/เร็วสุด) + toggle เปิด/ปิดปุ่ม
-- FIRE macro: กดค้าง FIRE → ยิง → เรียกปุ่ม `สับมีด 3 → 1` ของเกมผ่าน `inp.touch.sequenceKeys(-104, ["Digit3", "Digit1"])` (ปืนรองใช้ `Digit2`) → รอเกมกลับปืนหลัก → รอดีเลย์ → ยิงซ้ำ; ลด `CTRL_MS` เป็น 20ms; fallback manual ถ้าไม่มี touch sequence
+- แท็บ `ช่วยเหลือ / ASSIST`: FIRE + TRIG + `ปืนที่ใช้สับ` + `ดีเลย์รอให้ยิงซ้ำ` (-2000..2000 ms, step 1 ms) + toggle เปิด/ปิดปุ่ม
+- FIRE macro: กดค้าง FIRE → ยิง → เรียกปุ่ม `สับมีด 3 → 1` ของเกมผ่าน `inp.touch.sequenceKeys(-104, ["Digit3", "Digit1"])` (ปืนรองใช้ `Digit2`) → รอเกมกลับปืนหลัก → รอดีเลย์ → ยิงซ้ำ; `CTRL_MS` 20 ms; fallback manual ถ้าไม่มี touch sequence
 - TURBO: แก้บั๊ก fast weapon swap — เดิมเก็บ `swK` ผิด stash (`wst`) แต่ getter อ่าน `ast.swK` ทำให้ตัวคูณเป็น 1 ตลอด; ตอนนี้เก็บ `ast.swK` แล้ว scale `switchTotal`/`switchTimer` จริงทุกครั้งที่สลับอาวุธ, toggle ทำงานตลอดเวลา ไม่เกี่ยวกับลูป FIRE, เอาปุ่มลอย TURBO ออก
 - สไลเดอร์ทั้งหมดปรับละเอียด step 1 (ขนาด/ความโปร่งใส/Opacity/FOV px/Lead/Track/TURBO %/ดีเลย์/แผงเมนู)
 - ปุ่ม: AIM/FIRE/TRIG ตั้งค่าขนาด/ความโปร่งใส/ตำแหน่งแยกกันได้ในแท็บปุ่มและโหมดจัดตำแหน่ง
-- ESP: ลบ `เฉพาะที่อยู่ในจอ`/`แสดงเฉพาะในจอ`; poll 25ms + self-scheduling + proj optimize + gated matrix update; DISPLAY แยก toggle สถานะ Guard
-- ไฟล์:
-  - มือถือ ARM: `dist\PBStealthGecko-v0.3.1.apk` — `versionCode 24`, `0.3.1`, 148,569,185 bytes, SHA-256 `7f784cf537e8b0788b8bbe91966aaeed3544ee352580259518a295451fa6c3da`
-  - อีมู universal 4 ABI: `dist\PBStealthGecko-v0.3.1-emu.apk` — `versionCode 25`, `0.3.1-emu`, 299,008,765 bytes, SHA-256 `4a44b6cf0210fa36a325239cf3452f8a8016f4a49484ccc392196a117d8bf972`
-  - สำเนาทั้งสองอยู่ที่ `C:\Users\YoruDekD\Documents\PB-old-checkpoint1\` และเซ็น v2+v3 ผ่าน `apksigner verify`
-- ทดสอบแล้ว: build Release ผ่านทั้งสอง ABI, `node --check` + bun minify-syntax/whitespace ผ่าน, test_ctrl (FIRE sequence Digit3→Digit1/Digit2, fallback, ดีเลย์ 0/400, fast swap `switchTotal`/`switchTimer` scale, aim gameFire, turbo %) + test_fire_aim (FIRE รายงาน gameFire=true ตอนกำลังยิง) + test_probe ผ่าน, `aapt dump badging` ยืนยัน label/versionCode/ABI และตรวจ APK ภายในมี background.js ใหม่
+- ESP: ลบ `เฉพาะที่อยู่ในจอ`/`แสดงเฉพาะในจอ`; poll 25 ms + self-scheduling + proj optimize + gated matrix update; DISPLAY แยก toggle สถานะ Guard
+- ตรวจแล้ว: build Release ผ่านทั้งสอง ABI, `node --check` + bun minify ผ่าน, `test_ctrl` / `test_fire_aim` / `test_probe` ผ่าน, `aapt dump badging` ยืนยัน label/versionCode/ABI, ตรวจ `background.js` ภายใน APK มี `!!gameFire||!!finalFire`, `apksigner verify` ผ่าน v2+v3
 - ยังไม่ได้ทดสอบบน BlueStacks/มือถือ (ผู้ใช้แจ้งให้หยุดทดสอบบนเครื่องและจะเทสเอง); ยังไม่ได้ทดสอบสดในแมตช์จริง
-- หมายเหตุ: ถ้าเครื่องเคยลง v0.3.0 หรือเก่ากว่า (debug signing) ต้องถอนก่อนติดตั้ง; v0.3.1 เซ็นคีย์เดียวกันติดตั้งทับได้
-

@@ -14,7 +14,12 @@ external `PBStealth` tool.
   - `Probe.cs` — state read + angular `addLook` aim
   - `Overlay.cs` / `SettingsForm.cs` / `Program.cs` / `BuiltinEsp.cs`
   - `plugins/` — DLL plugin contract (`PBStealth.Api.IPlugin`) + example
+- `PBStealthGecko/` — Android APK on GeckoView 162 (current: v0.3.1 build 9). See `PBStealthGecko/README.md`.
+- `PBStealthIOS/` — iOS port of the tool.
+- `docs/obsidian-vault/` — Obsidian vault notes (architecture, modules, platforms, build status).
 - `site/`, `*.js` (root) — older in-page extension prototype (kept for reference).
+
+Latest Android build (2026-12-21, build 9): `PBStealthGecko/dist/PBStealthGecko-v0.3.1.apk` (mobile ARM, versionCode 30) and `PBStealthGecko/dist/PBStealthGecko-v0.3.1-emu.apk` (ARM + x86_64 emulator test, versionCode 31). Local copies in this folder; APKs are excluded from git.
 
 ## Build / run
 

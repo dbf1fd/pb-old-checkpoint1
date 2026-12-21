@@ -29,7 +29,10 @@ internal sealed class GuardFetchPatcher
         _cdp.Event += OnEvent;
         _cdp.Call("Fetch.enable", new
         {
-            patterns = new[] { new { urlPattern = "*pb-guard-*.js*", requestStage = "Response" } }
+            patterns = new[]
+            {
+                new { urlPattern = "*pb-guard-*.js*", requestStage = "Response" }
+            }
         });
         _log("fetch interception armed (pb-guard)");
         GuardGate.MarkChecking();
@@ -37,9 +40,9 @@ internal sealed class GuardFetchPatcher
         /* a page that never loads the guard is as suspicious as a changed one */
         Task.Run(async () =>
         {
-            await Task.Delay(60000);
+            await Task.Delay(120000);
             if (Volatile.Read(ref _gatePassed) == 1) return;
-            _log("guard gate: bundle never arrived within 60s");
+            _log("guard gate: bundle never arrived within 120s");
             GuardGate.Block("pb-guard (not loaded)", "", _log);
         });
     }
@@ -62,7 +65,12 @@ internal sealed class GuardFetchPatcher
         string url = "";
         try { url = p.GetProperty("request").GetProperty("url").GetString() ?? ""; } catch { }
 
-        if (type != "Script" || !url.Contains("pb-guard-"))
+        if (type != "Script")
+        {
+            Continue(reqId);
+            return;
+        }
+        if (!url.Contains("pb-guard-"))
         {
             Continue(reqId);
             return;
@@ -82,7 +90,8 @@ internal sealed class GuardFetchPatcher
             if (!GuardGate.Matches(fileName, body))
             {
                 _log($"guard gate: {fileName} not in active pin {GuardGate.ActiveFile} - refreshing policy");
-                GuardPolicy.RefreshSync(_log, 2500);
+                for (int attempt = 0; attempt < 2 && !GuardGate.Matches(fileName, body); attempt++)
+                    GuardPolicy.RefreshSync(_log, 8000);
             }
             if (!GuardGate.Matches(fileName, body))
             {

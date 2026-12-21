@@ -5,17 +5,28 @@ const GUARD_FILE = "pb-guard-hF8O43YM.js";
 const GUARD_SHA256 = "aeddb0effbc994ee4cf5ee9c9acff8089fb5b2a4286887b4cadf68194eae73e2";
 let activeGuardFile = GUARD_FILE;
 let activeGuardSha256 = GUARD_SHA256;
-const POLL_MS = 25;
-const CTRL_MS = 20;
+const POLL_MS = 33;
+const CTRL_MS = 25;
+const CTRL_SLOW_MS = 150;
 
 let nativePort = null;
 let tabId = null;
 let pollTimer = null;
 let polling = false;
+let pollEnabled = true;
 let lastExecErrAt = 0;
+let lastPortFailAt = 0;
+let guardPassed = false;
+let activePageId = null;
+
+const PENDING_TIMER = {};
+const PORT_RETRY_MS = 1500;
+const EXEC_TIMEOUT_MS = 1200;
 
 function ensurePort() {
   if (nativePort) return nativePort;
+  const now = Date.now();
+  if (lastPortFailAt && now - lastPortFailAt < PORT_RETRY_MS) return null;
   try {
     nativePort = browser.runtime.connectNative(NATIVE_APP);
     nativePort.onMessage.addListener((msg) => {
@@ -23,13 +34,21 @@ function ensurePort() {
       if (typeof m === "string") {
         try { m = JSON.parse(m); } catch (e) { return; }
       }
-      if (m && m.type === "aim_config") applyAimConfig(m);
-      else if (m && m.type === "guard_policy") applyGuardPolicy(m);
-      else if (m && m.type === "ctrl_config") applyCtrlConfig(m);
+      if (!m || typeof m !== "object") return;
+      if (m.type === "aim_config") applyAimConfig(m);
+      else if (m.type === "guard_policy") applyGuardPolicy(m);
+      else if (m.type === "ctrl_config") applyCtrlConfig(m);
+      else if (m.type === "poll_config") applyPollConfig(m);
     });
-    nativePort.onDisconnect.addListener(() => { nativePort = null; stopAimLoop(false); stopCtrlLoop(); });
+    nativePort.onDisconnect.addListener(() => {
+      nativePort = null;
+      lastPortFailAt = Date.now();
+      stopAimLoop(false);
+      stopCtrlLoop();
+    });
   } catch (e) {
     nativePort = null;
+    lastPortFailAt = now;
   }
   return nativePort;
 }
@@ -37,7 +56,45 @@ function ensurePort() {
 function report(type, fields) {
   const port = ensurePort();
   if (!port) return;
-  try { port.postMessage(Object.assign({ type }, fields || {})); } catch (e) {}
+  const payload = Object.assign({ type }, fields || {});
+  try { port.postMessage(payload); } catch (e) {
+    try { port.postMessage(JSON.parse(JSON.stringify(payload))); } catch (e2) {}
+  }
+}
+
+function withTimeout(promise, ms) {
+  return new Promise((resolve, reject) => {
+    let done = false;
+    const timer = setTimeout(() => {
+      if (done) return;
+      done = true;
+      reject(new Error("timeout"));
+    }, ms);
+    Promise.resolve(promise).then((v) => {
+      if (done) return;
+      done = true;
+      clearTimeout(timer);
+      resolve(v);
+    }, (e) => {
+      if (done) return;
+      done = true;
+      clearTimeout(timer);
+      reject(e);
+    });
+  });
+}
+
+function parseStepResult(raw, fallbackWhy) {
+  if (typeof raw === "string") {
+    try {
+      const v = JSON.parse(raw);
+      return (v && typeof v === "object") ? v : { ok: false, why: "parse" };
+    } catch (e) {
+      return { ok: false, why: "parse" };
+    }
+  }
+  if (raw && typeof raw === "object") return raw;
+  return { ok: false, why: fallbackWhy || "empty" };
 }
 
 function reportStatus(code, extra) {
@@ -142,17 +199,25 @@ function onBeforeRequest(details) {
         const patched = patchGuardSource(src);
         if (patched !== null) {
           out = new TextEncoder().encode(patched);
+          guardPassed = true;
           reportStatus("guard_patched", { file: fileName, bytes: out.length, sha: sha.slice(0, 12), fullSha: sha });
         } else {
+          guardPassed = false;
+          stopAimLoop(false);
+          stopCtrlLoop();
           reportStatus("guard_pattern_missing", { file: fileName, sha: sha.slice(0, 12), fullSha: sha });
         }
       } else {
+        guardPassed = false;
+        stopAimLoop(false);
+        stopCtrlLoop();
         reportStatus("guard_unverified", { file: fileName, sha: sha.slice(0, 12), fullSha: sha });
       }
 
       filter.write(out);
       filter.close();
     } catch (e) {
+      guardPassed = false;
       try { filter.write(data); filter.close(); } catch (e2) {}
     }
   }
@@ -207,23 +272,36 @@ function probeMain() {
     const h = host.innerHeight || 0;
     if (!w || !h) return { ok: false, why: "no-viewport" };
 
-    let rx = 0, ry = 0, rw = w, rh = h;
-    try {
-      const list = host.document ? host.document.querySelectorAll("canvas") : [];
-      let best = null, bestArea = 0;
-      for (let i = 0; i < list.length; i++) {
-        const cv = list[i];
-        const rc = cv.getBoundingClientRect();
-        const area = rc.width * rc.height;
-        if (area > bestArea) { bestArea = area; best = cv; }
-      }
-      if (best) {
-        const rc = best.getBoundingClientRect();
-        if (rc.width > 16 && rc.height > 16 && bestArea > w * h * 0.05) {
-          rx = rc.left; ry = rc.top; rw = rc.width; rh = rc.height;
+    let perf = null;
+    try { perf = host.__pbgPerf || null; } catch (e) {}
+    if (!perf) {
+      perf = { rect: null, rectAt: 0, bones: new WeakMap(), boneMaps: new WeakMap() };
+      try { Object.defineProperty(host, "__pbgPerf", { value: perf, enumerable: false, configurable: true, writable: true }); } catch (e) {}
+    }
+    const nowMs = (typeof performance !== "undefined" && performance && typeof performance.now === "function") ? performance.now() : Date.now();
+    let cr = perf.rect;
+    if (!cr || nowMs - perf.rectAt > 750 || cr.vw !== w || cr.vh !== h) {
+      let rx0 = 0, ry0 = 0, rw0 = w, rh0 = h;
+      try {
+        const list = host.document ? host.document.querySelectorAll("canvas") : [];
+        let best = null, bestArea = 0;
+        for (let i = 0; i < list.length; i++) {
+          const cv = list[i];
+          const rc = cv.getBoundingClientRect();
+          const area = rc.width * rc.height;
+          if (area > bestArea) { bestArea = area; best = cv; }
         }
-      }
-    } catch (e) {}
+        if (best) {
+          const rc = best.getBoundingClientRect();
+          if (rc.width > 16 && rc.height > 16 && bestArea > w * h * 0.05) {
+            rx0 = rc.left; ry0 = rc.top; rw0 = rc.width; rh0 = rc.height;
+          }
+        }
+      } catch (e) {}
+      cr = { x: rx0, y: ry0, w: rw0, h: rh0, vw: w, vh: h };
+      perf.rect = cr; perf.rectAt = nowMs;
+    }
+    const rx = cr.x, ry = cr.y, rw = cr.w, rh = cr.h;
 
     const cam = pb.camera || (pb.player && pb.player.camera) || null;
     const vmi = cam && cam.matrixWorldInverse && cam.matrixWorldInverse.elements;
@@ -236,6 +314,9 @@ function probeMain() {
     function finite3(x, y, z) {
       return typeof x === "number" && typeof y === "number" && typeof z === "number" &&
         isFinite(x) && isFinite(y) && isFinite(z);
+    }
+    function finiteNum(v) {
+      return (typeof v === "number" && isFinite(v)) ? v : null;
     }
     function proj(x, y, z) {
       if (!vmi || !pm) return null;
@@ -250,6 +331,7 @@ function probeMain() {
       if (!(b3 > 0.0001)) return { x: 0, y: 0, vis: false, behind: true };
       const nx = b0 / b3;
       const ny = b1 / b3;
+      if (!isFinite(nx) || !isFinite(ny)) return { x: 0, y: 0, vis: false, behind: true };
       return {
         x: rx + (nx * 0.5 + 0.5) * rw,
         y: ry + (-ny * 0.5 + 0.5) * rh,
@@ -258,7 +340,7 @@ function probeMain() {
     }
 
     // Bone names used by PBStealth PC AimJs/TriggerJs (Bip01_ prefix or plain names).
-    const BONE_GROUPS = [
+    const BONE_GROUPS = perf.boneGroups || (perf.boneGroups = [
       ['Head'],
       ['Neck'],
       ['Spine3', 'Spine2', 'Spine', 'Chest'],
@@ -267,33 +349,40 @@ function probeMain() {
       ['R_UpperArm'], ['R_Forearm'], ['R_Hand'],
       ['L_Thigh'], ['L_Calf'], ['L_Foot'],
       ['R_Thigh'], ['R_Calf'], ['R_Foot']
-    ];
+    ]);
+    const boneCache = perf.bones;
     function bonePoints(a) {
       const out = new Array(BONE_GROUPS.length).fill(null);
       let r = null;
       try { r = a.visualRoot || (a.visual && a.visual.root); } catch (e) {}
       if (!r || typeof r.traverse !== "function") return out;
       try {
-        const found = {};
-        r.traverse(function (n) {
-          if (!n || n.isBone !== true) return;
-          const nm = n.name || "";
-          if (!nm) return;
-          if (!found[nm]) found[nm] = n;
-          if (nm.indexOf("Bip01_") === 0) {
-            const short = nm.slice(6);
-            if (!found[short]) found[short] = n;
+        let entry = null;
+        try { entry = boneCache.get(r); } catch (e) {}
+        if (!entry || nowMs - entry.t > 5000) {
+          const found = {};
+          r.traverse(function (n) {
+            if (!n || n.isBone !== true) return;
+            const nm = n.name || "";
+            if (!nm) return;
+            if (!found[nm]) found[nm] = n;
+            if (nm.indexOf("Bip01_") === 0) {
+              const short = nm.slice(6);
+              if (!found[short]) found[short] = n;
+            }
+          });
+          const picked = new Array(BONE_GROUPS.length).fill(null);
+          let any = false;
+          for (let g = 0; g < BONE_GROUPS.length; g++) {
+            const group = BONE_GROUPS[g];
+            for (let k = 0; k < group.length; k++) {
+              if (found[group[k]]) { picked[g] = found[group[k]]; any = true; break; }
+            }
           }
-        });
-        const picked = new Array(BONE_GROUPS.length).fill(null);
-        let any = false;
-        for (let g = 0; g < BONE_GROUPS.length; g++) {
-          const group = BONE_GROUPS[g];
-          for (let k = 0; k < group.length; k++) {
-            if (found[group[k]]) { picked[g] = found[group[k]]; any = true; break; }
-          }
+          entry = { t: nowMs, picked: picked, any: any };
+          try { boneCache.set(r, entry); } catch (e) {}
         }
-        if (!any) return out;
+        if (!entry.any) return out;
         // Only refresh matrices manually when the game paused auto-updates (PVS-culled actors).
         const gated = r.matrixWorldAutoUpdate === false;
         if (gated) {
@@ -304,6 +393,7 @@ function probeMain() {
             r.matrixWorldAutoUpdate = false;
           }
         }
+        const picked = entry.picked;
         for (let g = 0; g < picked.length; g++) {
           const b = picked[g];
           if (!b) continue;
@@ -368,8 +458,8 @@ function probeMain() {
       const rec = {
         n: String(a.name || a.nick || a.id || "").slice(0, 32),
         t: (a.team === 0 || a.team === 1) ? a.team : null,
-        hp: a.hp == null ? null : a.hp,
-        mx: a.maxHp == null ? null : a.maxHp,
+        hp: finiteNum(a.hp),
+        mx: finiteNum(a.maxHp),
         al: true,
         fx: feet.x,
         fy: feet.y,
@@ -397,8 +487,8 @@ function probeMain() {
       meOut = {
         t: (me.team === 0 || me.team === 1) ? me.team : null,
         al: me.alive !== false,
-        hp: me.hp == null ? null : me.hp,
-        mx: me.maxHp == null ? null : me.maxHp
+        hp: finiteNum(me.hp),
+        mx: finiteNum(me.maxHp)
       };
     }
     return { ok: true, w, h, rx, ry, rw, rh, fov: (cam && typeof cam.fov === "number") ? cam.fov : 0, me: meOut, players };
@@ -411,12 +501,16 @@ async function pollOnce() {
   if (polling) return;
   if (tabId === null) { pollTimer = null; return; }
   polling = true;
+  const targetTab = tabId;
   try {
-    const results = await browser.scripting.executeScript({
-      target: { tabId },
+    // Guard preflight gate: never read the page until the expected guard is patched.
+    if (!guardPassed) return;
+    const results = await withTimeout(browser.scripting.executeScript({
+      target: { tabId: targetTab },
       world: "MAIN",
       func: probeMain
-    });
+    }), EXEC_TIMEOUT_MS);
+    if (tabId !== targetTab) return;
     const first = results && results[0];
     if (!first) return;
     if (first.error) {
@@ -424,7 +518,7 @@ async function pollOnce() {
       return;
     }
     const value = first.result;
-    if (value && typeof value === "object") {
+    if (value && typeof value === "object" && guardPassed) {
       if (typeof value.fov === "number" && value.fov > 1 && value.fov <= 140 && value.fov > aimBaseFov) {
         aimBaseFov = value.fov;
       }
@@ -438,27 +532,85 @@ async function pollOnce() {
     }
   } finally {
     polling = false;
-    if (tabId !== null) pollTimer = setTimeout(pollOnce, POLL_MS);
-    else pollTimer = null;
+    if (tabId !== null && pollEnabled && pollTimer !== null) {
+      pollTimer = setTimeout(pollOnce, guardPassed ? POLL_MS : 100);
+    } else {
+      pollTimer = null;
+    }
   }
 }
 
 function startPolling() {
-  if (pollTimer !== null) return;
-  pollTimer = 1;
+  if (!pollEnabled || pollTimer !== null) return;
+  pollTimer = PENDING_TIMER;
   pollOnce();
 }
 
-browser.runtime.onMessage.addListener((message, sender) => {
-  if (!message || message.type !== "pb-gecko-page-ready") return;
-  if (sender && sender.tab && typeof sender.tab.id === "number") {
-    tabId = sender.tab.id;
-    aimHist = {};
-    reportStatus("page_ready", { tabId });
-    startPolling();
-    if (aimCfg && aimCfg.enabled && aimCfg.active) startAimLoop();
-    if (ctrlCfg && ctrlCfg.enabled) startCtrlLoop();
+function stopPolling() {
+  if (pollTimer !== null && pollTimer !== PENDING_TIMER) clearTimeout(pollTimer);
+  pollTimer = null;
+}
+
+function applyPollConfig(msg) {
+  pollEnabled = !(msg && msg.enabled === false);
+  if (!pollEnabled) stopPolling();
+  else if (tabId !== null) startPolling();
+}
+
+function resetPageState(stopConfig) {
+  stopPolling();
+  stopAimLoop(false);
+  stopCtrlLoop();
+  aimHist = {};
+  aimBaseFov = 0;
+  aimPrefer = "";
+  aimLockAt = 0;
+  aimLastAt = 0;
+  aimLastSig = "";
+  aimLastReportAt = 0;
+  ctrlLastAt = 0;
+  ctrlLastSig = "";
+  ctrlLastReportAt = 0;
+  lastExecErrAt = 0;
+  if (stopConfig) {
+    aimCfg = null;
+    ctrlCfg = null;
   }
+}
+
+browser.runtime.onMessage.addListener((message, sender) => {
+  if (!message || typeof message !== "object") return;
+  if (sender && sender.id && browser.runtime && browser.runtime.id && sender.id !== browser.runtime.id) return;
+  const tab = (sender && sender.tab && typeof sender.tab.id === "number") ? sender.tab.id : null;
+  if (tab === null) return;
+
+  if (message.type === "pb-gecko-page-ready") {
+    const pid = message.id == null ? null : String(message.id);
+    const isNewPage = tabId !== tab || (pid === null ? activePageId !== null : pid !== activePageId);
+    if (isNewPage) {
+      resetPageState(true);
+      guardPassed = false;
+    }
+    activePageId = pid;
+    tabId = tab;
+    reportStatus("page_ready", { tabId: tab });
+    startPolling();
+    if (guardPassed && aimCfg && aimCfg.enabled && aimCfg.active) startAimLoop();
+    if (guardPassed && ctrlCfg && ctrlCfg.enabled) startCtrlLoop();
+    return Promise.resolve({ ok: true, type: "page_ready" });
+  }
+
+  if (message.type === "pb-gecko-page-gone") {
+    const pid = message.id == null ? null : String(message.id);
+    if (tabId !== null && tabId !== tab) return Promise.resolve({ ok: false });
+    if (pid !== null && activePageId !== null && pid !== activePageId) return Promise.resolve({ ok: false });
+    resetPageState(true);
+    tabId = null;
+    activePageId = null;
+    guardPassed = false;
+    return Promise.resolve({ ok: true, type: "page_gone" });
+  }
+  return;
 });
 
 function clampNum(v, lo, hi, dflt) {
@@ -491,6 +643,13 @@ function aimStep(cfg, dtMs) {
     const h = findPb(window, 0);
     if (!h || !h.__pb) return JSON.stringify({ ok: false, why: "no-pb" });
     const pb = h.__pb;
+    let perf = null;
+    try { perf = h.__pbgPerf || null; } catch (e) {}
+    if (!perf) {
+      perf = { rect: null, rectAt: 0, bones: new WeakMap(), boneMaps: new WeakMap() };
+      try { Object.defineProperty(h, "__pbgPerf", { value: perf, enumerable: false, configurable: true, writable: true }); } catch (e) {}
+    }
+    const nowMs = (typeof performance !== "undefined" && performance && typeof performance.now === "function") ? performance.now() : Date.now();
     if (!pb.player || typeof pb.player.addLook !== "function") return JSON.stringify({ ok: false, why: "no-addLook" });
     if (!pb.me || pb.me.alive === false) return JSON.stringify({ ok: false, why: "dead" });
     const cam = pb.camera || pb.player.camera;
@@ -514,23 +673,29 @@ function aimStep(cfg, dtMs) {
     const histObj = (cfg.history && typeof cfg.history === "object") ? cfg.history : {};
     const vw = h.innerWidth || 1, vh = h.innerHeight || 1;
 
-    let rect = { x: 0, y: 0, w: vw, h: vh };
-    try {
-      const doc = h.document;
-      const list = doc ? doc.querySelectorAll("canvas") : [];
-      let bestCv = null, bestArea = 0;
-      for (const cv of list) {
-        const rc = cv.getBoundingClientRect();
-        const area = rc.width * rc.height;
-        if (area > bestArea) { bestArea = area; bestCv = cv; }
-      }
-      if (bestCv) {
-        const rc = bestCv.getBoundingClientRect();
-        if (rc.width > 16 && rc.height > 16 && bestArea > vw * vh * 0.05) {
-          rect = { x: rc.left, y: rc.top, w: rc.width, h: rc.height };
+    let cr = perf.rect;
+    if (!cr || nowMs - perf.rectAt > 750 || cr.vw !== vw || cr.vh !== vh) {
+      let rx0 = 0, ry0 = 0, rw0 = vw, rh0 = vh;
+      try {
+        const doc = h.document;
+        const list = doc ? doc.querySelectorAll("canvas") : [];
+        let bestCv = null, bestArea = 0;
+        for (const cv of list) {
+          const rc = cv.getBoundingClientRect();
+          const area = rc.width * rc.height;
+          if (area > bestArea) { bestArea = area; bestCv = cv; }
         }
-      }
-    } catch (e) {}
+        if (bestCv) {
+          const rc = bestCv.getBoundingClientRect();
+          if (rc.width > 16 && rc.height > 16 && bestArea > vw * vh * 0.05) {
+            rx0 = rc.left; ry0 = rc.top; rw0 = rc.width; rh0 = rc.height;
+          }
+        }
+      } catch (e) {}
+      cr = { x: rx0, y: ry0, w: rw0, h: rh0, vw: vw, vh: vh };
+      perf.rect = cr; perf.rectAt = nowMs;
+    }
+    const rect = cr;
     const centerX = rect.x + rect.w / 2, centerY = rect.y + rect.h / 2;
 
     const fovCss = Number(cfg.fov) || 8;
@@ -557,22 +722,20 @@ function aimStep(cfg, dtMs) {
     const PART_HEIGHT = { head: 1.63, neck: 1.48, chest: 1.25, pelvis: 0.98, upperarm: 1.35, forearm: 1.12, hand: 0.98, thigh: 0.78, shin: 0.45, foot: 0.12 };
     const AUTO_ORDER = ["head", "neck", "chest", "pelvis", "thigh", "shin", "foot", "upperarm", "forearm", "hand"];
 
+    const vmi = cam.matrixWorldInverse && cam.matrixWorldInverse.elements;
+    const pm = cam.projectionMatrix && cam.projectionMatrix.elements;
     function proj(x, y, z) {
-      const vmi = cam.matrixWorldInverse && cam.matrixWorldInverse.elements;
-      const pm = cam.projectionMatrix && cam.projectionMatrix.elements;
       if (!vmi || !pm) return null;
-      const v = [x, y, z, 1];
-      function mul(m, a) {
-        return [
-          m[0] * a[0] + m[4] * a[1] + m[8] * a[2] + m[12] * a[3],
-          m[1] * a[0] + m[5] * a[1] + m[9] * a[2] + m[13] * a[3],
-          m[2] * a[0] + m[6] * a[1] + m[10] * a[2] + m[14] * a[3],
-          m[3] * a[0] + m[7] * a[1] + m[11] * a[2] + m[15] * a[3]
-        ];
-      }
-      const vv = mul(pm, mul(vmi, v));
-      if (!(vv[3] > 0.0001)) return null;
-      const ndx = vv[0] / vv[3], ndy = vv[1] / vv[3], ndz = vv[2] / vv[3];
+      const a0 = vmi[0] * x + vmi[4] * y + vmi[8] * z + vmi[12];
+      const a1 = vmi[1] * x + vmi[5] * y + vmi[9] * z + vmi[13];
+      const a2 = vmi[2] * x + vmi[6] * y + vmi[10] * z + vmi[14];
+      const a3 = vmi[3] * x + vmi[7] * y + vmi[11] * z + vmi[15];
+      const b0 = pm[0] * a0 + pm[4] * a1 + pm[8] * a2 + pm[12] * a3;
+      const b1 = pm[1] * a0 + pm[5] * a1 + pm[9] * a2 + pm[13] * a3;
+      const b2 = pm[2] * a0 + pm[6] * a1 + pm[10] * a2 + pm[14] * a3;
+      const b3 = pm[3] * a0 + pm[7] * a1 + pm[11] * a2 + pm[15] * a3;
+      if (!(b3 > 0.0001)) return null;
+      const ndx = b0 / b3, ndy = b1 / b3, ndz = b2 / b3;
       if (ndz < -1 || ndz > 1) return null;
       return { x: rect.x + (ndx * 0.5 + 0.5) * rect.w, y: rect.y + (-ndy * 0.5 + 0.5) * rect.h };
     }
@@ -583,11 +746,37 @@ function aimStep(cfg, dtMs) {
       if (gated) r.matrixWorldAutoUpdate = true;
       try { node.updateWorldMatrix(true, false); } finally { if (gated) r.matrixWorldAutoUpdate = false; }
     }
+    const boneCache = perf.boneMaps;
+    function boneMapOf(r) {
+      if (!r) return null;
+      let e = null;
+      try { e = boneCache.get(r); } catch (e1) {}
+      if (e && nowMs - e.t <= 5000) return e;
+      if (typeof r.traverse !== "function") return null;
+      const map = {};
+      try {
+        r.traverse(function (n) {
+          if (!n || n.isBone !== true) return;
+          const nm = n.name || "";
+          if (!nm) return;
+          if (!map[nm]) map[nm] = n;
+          if (nm.indexOf("Bip01_") === 0) {
+            const short = nm.slice(6);
+            if (!map[short]) map[short] = n;
+          }
+        });
+      } catch (e2) {}
+      e = { t: nowMs, map: map };
+      try { boneCache.set(r, e); } catch (e3) {}
+      return e;
+    }
     function boneWorld(r, name) {
       if (!r) return null;
       let b = null;
       try {
-        if (r.getObjectByName) b = r.getObjectByName("Bip01_" + name) || r.getObjectByName(name);
+        const e = boneMapOf(r);
+        if (e && e.map) b = e.map["Bip01_" + name] || e.map[name] || null;
+        if (!b && r.getObjectByName) b = r.getObjectByName("Bip01_" + name) || r.getObjectByName(name);
         if (!b && r.traverse) r.traverse(function (n) {
           if (!b && n.isBone === true && (n.name === name || n.name === "Bip01_" + name)) b = n;
         });
@@ -879,8 +1068,16 @@ function startAimLoop() {
 async function aimTick() {
   if (aimBusy || !aimCfg || !aimCfg.enabled || !aimCfg.active || tabId === null) return;
   aimBusy = true;
+  const targetTab = tabId;
   try {
     const now = Date.now();
+    if (!guardPassed) {
+      if (now - aimLastReportAt > 500) {
+        aimLastReportAt = now;
+        reportAim({ ok: false, why: "guard", active: false });
+      }
+      return;
+    }
     const dt = Math.max(4, Math.min(50, aimLastAt ? now - aimLastAt : 16));
     aimLastAt = now;
     const cfg = {
@@ -896,19 +1093,19 @@ async function aimTick() {
       prefer: (now - aimLockAt < 500) ? aimPrefer : "",
       history: aimHist
     };
-    const results = await browser.scripting.executeScript({
-      target: { tabId },
+    const results = await withTimeout(browser.scripting.executeScript({
+      target: { tabId: targetTab },
       world: "MAIN",
       func: aimStep,
       args: [cfg, dt]
-    });
+    }), EXEC_TIMEOUT_MS);
+    if (tabId !== targetTab) return;
     const first = results && results[0];
     if (!first || first.error) {
       reportAim({ ok: false, why: "exec-error", active: true });
       return;
     }
-    let r;
-    try { r = JSON.parse(first.result); } catch (e) { r = { ok: false, why: "parse" }; }
+    const r = parseStepResult(first.result, "empty");
     // Diagnostics must come from this tick only; stale centres misplace the FOV ring.
     const curCx = (typeof r.cx === "number" && Number.isFinite(r.cx)) ? r.cx : null;
     const curCy = (typeof r.cy === "number" && Number.isFinite(r.cy)) ? r.cy : null;
@@ -921,9 +1118,11 @@ async function aimTick() {
         for (const id of Object.keys(r.heads)) {
           const h = r.heads[id];
           if (!Array.isArray(h) || h.length < 3) continue;
+          const hx = Number(h[0]), hy = Number(h[1]), hz = Number(h[2]);
+          if (!Number.isFinite(hx) || !Number.isFinite(hy) || !Number.isFinite(hz)) continue;
           let list = aimHist[id];
           if (!list) { list = []; aimHist[id] = list; }
-          list.push([Number(h[0]), Number(h[1]), Number(h[2])]);
+          list.push([hx, hy, hz]);
           if (list.length > 8) list.splice(0, list.length - 8);
         }
       }
@@ -959,8 +1158,13 @@ function applyGuardPolicy(msg) {
   const f = String((msg && msg.file) || "");
   const s = String((msg && msg.sha256) || "").toLowerCase();
   if (/^pb-guard-[A-Za-z0-9_-]+\.js$/.test(f) && /^[0-9a-f]{64}$/.test(s)) {
-    activeGuardFile = f;
-    activeGuardSha256 = s;
+    if (f !== activeGuardFile || s !== activeGuardSha256) {
+      activeGuardFile = f;
+      activeGuardSha256 = s;
+      guardPassed = false;
+      stopAimLoop(false);
+      stopCtrlLoop();
+    }
   }
 }
 
@@ -994,6 +1198,13 @@ function ctrlStep(cfg, dtMs) {
     const h = findPb(window, 0);
     if (!h || !h.__pb) return JSON.stringify({ ok: false, why: "no-pb" });
     const pb = h.__pb;
+    let perf = null;
+    try { perf = h.__pbgPerf || null; } catch (e) {}
+    if (!perf) {
+      perf = { rect: null, rectAt: 0, bones: new WeakMap(), boneMaps: new WeakMap() };
+      try { Object.defineProperty(h, "__pbgPerf", { value: perf, enumerable: false, configurable: true, writable: true }); } catch (e) {}
+    }
+    const nowMs = (typeof performance !== "undefined" && performance && typeof performance.now === "function") ? performance.now() : Date.now();
     const inp = pb.input || null;
     if (!inp) return JSON.stringify({ ok: false, why: "no-input" });
     let ist = null;
@@ -1319,20 +1530,26 @@ function ctrlStep(cfg, dtMs) {
             }
             const vp = mul4(pe, ve);
             const vw = h.innerWidth || 1, vh = h.innerHeight || 1;
-            let rect = { x: 0, y: 0, w: vw, h: vh };
-            try {
-              const cvs = h.document ? h.document.querySelectorAll("canvas") : [];
-              let bestCv = null, bestArea = 0;
-              for (let i = 0; i < cvs.length; i++) {
-                const rc = cvs[i].getBoundingClientRect();
-                const area = rc.width * rc.height;
-                if (area > bestArea) { bestArea = area; bestCv = cvs[i]; }
-              }
-              if (bestCv) {
-                const rc = bestCv.getBoundingClientRect();
-                if (rc.width > 16 && rc.height > 16 && bestArea > vw * vh * 0.05) rect = { x: rc.left, y: rc.top, w: rc.width, h: rc.height };
-              }
-            } catch (eC1) {}
+            let cr = perf.rect;
+            if (!cr || nowMs - perf.rectAt > 750 || cr.vw !== vw || cr.vh !== vh) {
+              let rx0 = 0, ry0 = 0, rw0 = vw, rh0 = vh;
+              try {
+                const cvs = h.document ? h.document.querySelectorAll("canvas") : [];
+                let bestCv = null, bestArea = 0;
+                for (let i = 0; i < cvs.length; i++) {
+                  const rc = cvs[i].getBoundingClientRect();
+                  const area = rc.width * rc.height;
+                  if (area > bestArea) { bestArea = area; bestCv = cvs[i]; }
+                }
+                if (bestCv) {
+                  const rc = bestCv.getBoundingClientRect();
+                  if (rc.width > 16 && rc.height > 16 && bestArea > vw * vh * 0.05) { rx0 = rc.left; ry0 = rc.top; rw0 = rc.width; rh0 = rc.height; }
+                }
+              } catch (eC1) {}
+              cr = { x: rx0, y: ry0, w: rw0, h: rh0, vw: vw, vh: vh };
+              perf.rect = cr; perf.rectAt = nowMs;
+            }
+            const rect = cr;
             const centerX = rect.x + rect.w / 2, centerY = rect.y + rect.h / 2;
             function proj(x, y, z) {
               const cx0 = vp[0] * x + vp[4] * y + vp[8] * z + vp[12];
@@ -1350,11 +1567,31 @@ function ctrlStep(cfg, dtMs) {
               if (gated) root.matrixWorldAutoUpdate = true;
               try { node.updateWorldMatrix(true, false); } finally { if (gated) root.matrixWorldAutoUpdate = false; }
             }
+            const boneMapCache = perf.boneMaps;
             function boneW(root, name) {
               if (!root) return null;
               let b = null;
               try {
-                if (root.getObjectByName) b = root.getObjectByName("Bip01_" + name) || root.getObjectByName(name);
+                let e = null;
+                try { e = boneMapCache.get(root); } catch (e1) {}
+                if (!e || nowMs - e.t > 5000) {
+                  if (typeof root.traverse === "function") {
+                    const map = {};
+                    root.traverse(function (n) {
+                      if (!n || n.isBone !== true) return;
+                      const nm = n.name || "";
+                      if (!nm) return;
+                      if (!map[nm]) map[nm] = n;
+                      if (nm.indexOf("Bip01_") === 0) { const short = nm.slice(6); if (!map[short]) map[short] = n; }
+                    });
+                    e = { t: nowMs, map: map };
+                  } else {
+                    e = { t: nowMs, map: null };
+                  }
+                  try { boneMapCache.set(root, e); } catch (e2) {}
+                }
+                if (e.map) b = e.map["Bip01_" + name] || e.map[name] || null;
+                if (!b && root.getObjectByName) b = root.getObjectByName("Bip01_" + name) || root.getObjectByName(name);
                 if (!b && root.traverse) root.traverse(function (n) {
                   if (!b && n.isBone === true && (n.name === name || n.name === "Bip01_" + name)) b = n;
                 });
@@ -1509,10 +1746,23 @@ function ctrlStep(cfg, dtMs) {
 let ctrlCfg = null;
 let ctrlTimer = null;
 let ctrlBusy = false;
+let ctrlLoopOn = false;
 let ctrlLastAt = 0;
 let ctrlLastSig = "";
 let ctrlLastReportAt = 0;
 let ctrlStopAfterTick = false;
+
+function clearCtrlTimer() {
+  if (ctrlTimer !== null && ctrlTimer !== PENDING_TIMER) clearTimeout(ctrlTimer);
+  ctrlTimer = null;
+}
+
+function scheduleCtrlNext() {
+  clearCtrlTimer();
+  if (!ctrlLoopOn || !ctrlCfg || !ctrlCfg.enabled || !ctrlCfg.active || ctrlStopAfterTick || tabId === null) return;
+  const fast = !!(ctrlCfg.fireOn || ctrlCfg.triggerOn || ctrlCfg.aimFireOn);
+  ctrlTimer = setTimeout(ctrlTick, fast ? CTRL_MS : CTRL_SLOW_MS);
+}
 
 function applyCtrlConfig(msg) {
   const enabled = !!(msg && msg.enabled);
@@ -1528,9 +1778,13 @@ function applyCtrlConfig(msg) {
       active: false
     };
     ctrlStopAfterTick = true;
-    if (tabId !== null && ctrlTimer === null) {
-      ctrlStopAfterTick = true;
-      ctrlTick();
+    if (tabId !== null) {
+      clearCtrlTimer();
+      if (!ctrlBusy) {
+        ctrlTimer = PENDING_TIMER;
+        ctrlLoopOn = true;
+        ctrlTick();
+      }
     }
     return;
   }
@@ -1561,33 +1815,46 @@ function applyCtrlConfig(msg) {
 }
 
 function startCtrlLoop() {
-  if (ctrlTimer !== null) return;
-  ctrlLastAt = 0;
-  ctrlLastSig = "";
-  ctrlTimer = setInterval(ctrlTick, CTRL_MS);
+  ctrlLoopOn = true;
+  if (ctrlBusy) return;
+  const fresh = ctrlTimer === null;
+  clearCtrlTimer();
+  if (fresh) {
+    ctrlLastAt = 0;
+    ctrlLastSig = "";
+  }
+  ctrlTimer = PENDING_TIMER;
   ctrlTick();
 }
 
 function stopCtrlLoop() {
-  if (ctrlTimer !== null) {
-    clearInterval(ctrlTimer);
-    ctrlTimer = null;
-  }
+  ctrlLoopOn = false;
+  clearCtrlTimer();
   ctrlBusy = false;
   ctrlStopAfterTick = false;
 }
 
 async function ctrlTick() {
-  if (ctrlBusy || tabId === null) return;
+  if (ctrlBusy) return;
+  if (tabId === null) { ctrlTimer = null; return; }
   const cfg = ctrlCfg;
   if (!cfg) { stopCtrlLoop(); return; }
+  const wasEnabled = !!(cfg.enabled && cfg.active);
+  const targetTab = tabId;
   ctrlBusy = true;
   try {
     const now = Date.now();
+    if (!guardPassed) {
+      if (now - ctrlLastReportAt > 500) {
+        ctrlLastReportAt = now;
+        report("ctrl", { ok: false, active: false, why: "guard" });
+      }
+      return;
+    }
     const dt = Math.max(4, Math.min(60, ctrlLastAt ? now - ctrlLastAt : 16));
     ctrlLastAt = now;
     const arg = {
-      enabled: !!cfg.enabled && !!cfg.active,
+      enabled: wasEnabled,
       fireOn: !!cfg.fireOn,
       triggerOn: !!cfg.triggerOn,
       turboOn: !!cfg.turboOn,
@@ -1606,17 +1873,16 @@ async function ctrlTick() {
       spreadPct: cfg.spreadPct,
       block: cfg.block || ""
     };
-    const results = await browser.scripting.executeScript({
-      target: { tabId },
+    const results = await withTimeout(browser.scripting.executeScript({
+      target: { tabId: targetTab },
       world: "MAIN",
       func: ctrlStep,
       args: [arg, dt]
-    });
+    }), EXEC_TIMEOUT_MS);
+    if (tabId !== targetTab) return;
     const first = results && results[0];
     let r = { ok: false, why: "exec" };
-    if (first && !first.error) {
-      try { r = JSON.parse(first.result); } catch (e) { r = { ok: false, why: "parse" }; }
-    }
+    if (first && !first.error) r = parseStepResult(first.result, "exec");
     const sig = (r.ok ? "1" : "0") + "|" + (r.mode || "") + "|" + (r.fire ? "1" : "0") + "|" + (r.gameFire ? "1" : "0") + "|" + (r.trig ? "1" : "0") + "|" + (r.fm || "") + "|" + (r.why || "");
     if (sig !== ctrlLastSig || now - ctrlLastReportAt > 200) {
       ctrlLastSig = sig;
@@ -1629,18 +1895,41 @@ async function ctrlTick() {
         turbo: !!r.turbo, why: String(r.why || "")
       });
     }
-    if (ctrlStopAfterTick || !arg.enabled) {
-      stopCtrlLoop();
-    }
   } catch (e) {
     if (Date.now() - ctrlLastReportAt > 500) {
       ctrlLastReportAt = Date.now();
       report("ctrl", { ok: false, active: false, why: String((e && e.message) || e) });
     }
-    if (ctrlStopAfterTick) stopCtrlLoop();
   } finally {
     ctrlBusy = false;
+    if (ctrlTimer === PENDING_TIMER) ctrlTimer = null;
+    if (!ctrlLoopOn) return;
+    if (ctrlStopAfterTick || !ctrlCfg || !ctrlCfg.enabled || !ctrlCfg.active || tabId === null) {
+      if (wasEnabled && ctrlCfg && !ctrlCfg.enabled && tabId !== null) {
+        ctrlTimer = PENDING_TIMER;
+        ctrlTick();
+      } else {
+        stopCtrlLoop();
+      }
+      return;
+    }
+    scheduleCtrlNext();
   }
 }
+
+try {
+  browser.runtime.onSuspend.addListener(() => {
+    stopPolling();
+    stopAimLoop(false);
+    stopCtrlLoop();
+  });
+} catch (e) {}
+try {
+  addEventListener("pagehide", () => {
+    stopPolling();
+    stopAimLoop(false);
+    stopCtrlLoop();
+  });
+} catch (e) {}
 
 ensurePort();

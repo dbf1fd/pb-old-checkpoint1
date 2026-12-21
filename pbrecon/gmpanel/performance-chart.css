@@ -1,0 +1,73 @@
+/* [RECRIADO] Calm analytics surfaces, shared by Dashboard and Performance. */
+.perf-chart { --series:#7baff8; min-width:0; }
+.perf-toolbar,.perf-actions,.perf-tabs,.perf-ranges { display:flex;align-items:center;gap:6px; }
+.perf-toolbar { justify-content:space-between;gap:16px;flex-wrap:wrap;margin-bottom:25px; }
+.perf-tabs { flex-wrap:wrap;gap:4px; }
+.perf-tabs button,.perf-ranges button,.perf-pause,.perf-export { display:inline-flex;align-items:center;justify-content:center;gap:7px;height:32px;padding:0 11px;border:1px solid transparent;border-radius:6px;background:none;color:var(--muted);font:500 11px var(--font);transition:background .15s,color .15s; }
+.perf-tabs button:hover,.perf-pause:hover,.perf-export:hover { background:var(--panel-2);color:var(--bright); }
+.perf-tabs button[aria-pressed=true] { color:var(--bright);background:var(--panel-2);border-color:var(--line); }
+.perf-tabs i { width:6px;height:6px;border-radius:50%;background:var(--series); }
+.perf-ranges { padding:3px;background:var(--field-bg);border-radius:7px;gap:2px; }
+.perf-ranges button { height:25px;padding:0 9px; }
+.perf-ranges button[aria-pressed=true] { background:var(--panel-3);color:var(--bright); }
+.perf-pause,.perf-export { width:32px;padding:0;border-color:var(--line); }
+.perf-pause[aria-pressed=true] { background:var(--panel-3);color:var(--bright); }
+.perf-pause svg,.perf-export svg { width:14px;height:14px;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round; }
+.perf-export:disabled { opacity:.35; }
+.perf-series-label { color:var(--muted);font-size:12px; }
+.perf-headline { display:flex;align-items:center;justify-content:space-between;gap:16px;margin-bottom:20px; }
+.perf-metric-title { color:var(--muted);font-size:12px; }
+.perf-current { display:flex;align-items:baseline;gap:8px;flex-wrap:wrap;line-height:1.5;margin-top:3px; }
+.perf-current strong { font-size:38px;font-weight:500;letter-spacing:-1.6px;color:var(--bright); }
+.perf-current>span { color:var(--muted);font-size:16px; }
+.perf-delta { color:var(--muted);font-size:10px;margin-left:10px; }
+.perf-live { display:inline-flex;align-items:center;gap:7px;padding:5px 8px;border:1px solid var(--line);border-radius:5px;font-size:9px;font-weight:500;color:var(--ok);white-space:nowrap; }
+.perf-live i { width:5px;height:5px;background:currentColor;border-radius:50%; }
+.is-paused .perf-live,.is-stale .perf-live { color:var(--warn); }
+.perf-plot { position:relative;height:264px;outline-offset:5px;border-radius:4px;touch-action:pan-y; }
+.perf-plot .perf-svg { display:block;width:100%;height:100%;fill:none;overflow:visible; }
+.perf-grid line { stroke:var(--line);stroke-width:1;stroke-dasharray:3 5;opacity:.65; }
+.perf-grid text { fill:var(--muted);font:10px var(--font); }
+.perf-line { fill:none;stroke:var(--series);stroke-width:2.2;stroke-linecap:round;stroke-linejoin:round; }
+.perf-end { fill:var(--series);stroke:var(--panel);stroke-width:2; }
+.perf-halo { fill:var(--series);opacity:.12; }
+.perf-average { stroke:var(--series);opacity:.28;stroke-width:1;stroke-dasharray:4 6; }
+.perf-average-label { fill:var(--series);opacity:.65;font:9px var(--font);letter-spacing:.5px; }
+.perf-crosshair line { stroke:var(--muted);stroke-width:1;stroke-dasharray:3 4; }
+.perf-crosshair circle { fill:var(--series);stroke:var(--panel);stroke-width:2; }
+.perf-tooltip { position:absolute;z-index:2;pointer-events:none;min-width:145px;padding:12px 14px;border:1px solid var(--line-2);border-radius:8px;background:var(--panel);box-shadow:0 8px 24px #0003; }
+.perf-tooltip span,.perf-tooltip small { display:block;color:var(--muted);font-size:10px; }
+.perf-tooltip strong { display:block;color:var(--bright);font-size:19px;font-weight:500;margin:4px 0; }
+.perf-empty { position:absolute;inset:0;display:grid;place-items:center;color:var(--muted);font-size:12px; }
+.perf-empty[hidden],.perf-tooltip[hidden] { display:none; }
+.perf-statistics { display:grid;grid-template-columns:repeat(4,minmax(0,1fr));margin-top:24px;padding:18px 0 0;border-top:1px solid var(--line);gap:12px; }
+.perf-statistics>div { padding-left:18px;border-left:1px solid var(--line); }
+.perf-statistics>div:first-child { padding-left:0;border:0; }
+.perf-statistics span { display:block;font-size:10px;color:var(--muted);margin-bottom:5px; }
+.perf-statistics b { font-size:14px;font-weight:500;color:var(--text);white-space:nowrap; }
+.perf-foot { display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap;font-size:9px;color:var(--faint);margin-top:20px; }
+.perf-a11y { position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%); }
+.perf-compact .perf-toolbar { margin-bottom:18px; }
+.perf-compact .perf-plot { height:205px; }
+.perf-compact .perf-current strong { font-size:30px; }
+.perf-compact .perf-headline { margin-bottom:12px; }
+.perf-compact .perf-delta { display:none; }
+.perf-compact .perf-statistics { margin-top:16px; }
+.perf-compact .perf-statistics>div { padding-left:10px; }
+.perf-compact .perf-statistics>div:first-child { padding-left:0; }
+.perf-compact .perf-statistics b { font-size:12px; }
+.perf-analysis-grid { display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:20px;margin-top:20px; }
+.perf-analysis-grid .card-h { padding:16px 20px; }
+.perf-analysis-grid .card-b { padding:18px; }
+.perf-analysis-note { display:flex;gap:12px;align-items:flex-start;padding:16px 20px;margin-top:20px;border:1px solid var(--line);border-radius:8px;color:var(--muted);font-size:12px;line-height:1.8; }
+.perf-analysis-note svg { color:var(--muted);margin-top:3px; }
+.perf-analysis-note b { color:var(--text);font-weight:500; }
+@media(min-width:1600px) { #performanceMain .perf-plot { height:320px; } }
+@media(max-width:1350px) { .perf-analysis-grid { grid-template-columns:minmax(0,1fr); }.perf-analysis-grid .perf-compact .perf-plot { height:220px; } }
+@media(max-width:600px) {
+ .perf-toolbar { gap:12px;margin-bottom:20px; }.perf-tabs { width:100%; }.perf-tabs button { padding:0 9px;font-size:10px; }
+ .perf-plot { height:215px; }.perf-current strong { font-size:32px; }.perf-current>span { font-size:13px; }.perf-delta { margin:0;flex-basis:100%; }
+ .perf-headline { align-items:flex-start;gap:8px; }.perf-live { margin-top:7px; }
+ .perf-statistics { gap:8px; }.perf-statistics>div { padding-left:8px; }.perf-statistics b { font-size:11px; }.perf-foot { font-size:9px; }
+ .perf-analysis-note { padding:14px;font-size:11px; }.perf-tooltip { min-width:125px; }
+}

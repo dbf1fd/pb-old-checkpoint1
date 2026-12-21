@@ -57,6 +57,19 @@ public sealed class Snapshot
     public float ScaleY { get; set; } = 1f;
     public Me Me { get; set; }
     public List<Actor> Actors { get; set; } = new();
+    /// <summary>Game mouse sensitivity in radians per input pixel (from pb.settings).</summary>
+    public float Sens { get; set; } = 0.0025f;
+    public bool InvertMouse { get; set; }
+    /// <summary>Camera view offset relative to the player yaw/pitch (recoil offset).</summary>
+    public float RecoilPitchOffset { get; set; }
+    public float RecoilYawOffset { get; set; }
+    /// <summary>Absolute camera view angles from cam.matrixWorld (radians).</summary>
+    public float ViewPitch { get; set; }
+    public float ViewYaw { get; set; }
+    /// <summary>Game recoil state in radians (mouse-independent): weapon recoil pitch/yaw + player recoilPitch.</summary>
+    public float WeaponRecoilPitch { get; set; }
+    public float WeaponRecoilYaw { get; set; }
+    public float PlayerRecoilPitch { get; set; }
 
     /// <summary>Game CSS x -> physical screen x.</summary>
     public float Sx(float gameX) => Ox + gameX * ScaleX;
@@ -88,4 +101,5 @@ public sealed class Actor
     public float? Hy { get; set; }
     public bool Visible { get; set; }
     public float Dist { get; set; }
+    public string Weapon { get; set; } = "";
 }

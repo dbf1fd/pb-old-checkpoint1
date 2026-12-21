@@ -333,15 +333,21 @@ challenge loops). Toggle is live: add/remove script on the target and `Page.relo
   - customer: `scripts\release.ps1` -> ensure native license core -> build-old
     -> sanity check dev DLL has `GuardGate` -> Obfuscar (`protect.ps1`,
     `RenameFields`, `HideStrings`, `KeepPublicApi`) -> sanity check protected
-    DLL differs -> self-contained RID build -> `protect-single.ps1` -> single-file
-    compressed publish (`PublishSingleFile`, `EnableCompressionInSingleFile`,
+    DLL differs -> `node scripts\pack-pc.mjs` gzip + AES-256-GCM encrypts
+    `bin\Release-old-protected\PBStealth.dll` into
+    `PBStealthHost\payload.bin` (`PBVAULT1` + 12-byte IV + ciphertext +
+    16-byte tag) -> self-contained single-file publish of `PBStealthHost`
+    (`PublishSingleFile`, `EnableCompressionInSingleFile`,
     `IncludeNativeLibrariesForSelfExtract`, `DebugType=none`) ->
-    `bin\Release-single\PBStealth.exe` -> copy to
+    `bin\Release-packed\PBStealthHost.exe` (loader decrypts payload in memory
+    and loads the assembly with `AssemblyLoadContext`) -> copy/rename to
     `dist\YORUR5R5 Pc v<version>.exe`.
-  - Bump `Program.Version` + `PBStealth.csproj <Version>` together; update
-    README/REPORT SHA-256.
-  - Obfuscation is not native packing; real gating is server license + signed
-    update/guard policy + guard hash pin.
+  - Bump `Program.Version` + `PBStealth.csproj <Version>` together; release.ps1
+    passes the version into `PBStealthHost` publish; update README/REPORT SHA-256.
+  - Obfuscation + AES-256-GCM payload is not a commercial native packer; the
+    key is client-side in the loader and the decrypted assembly exists in memory
+    at runtime. Real gating is server license + signed update/guard policy +
+    guard hash pin.
 - Never commit `dist/`, keystores, `license.dat`, `dump/`.
 
 ---

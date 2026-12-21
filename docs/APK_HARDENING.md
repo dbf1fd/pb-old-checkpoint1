@@ -1,8 +1,17 @@
 # APK anti-crack / anti-CDP hardening reference
 
-Reference implementation: **PBStealthMobile** (`PBStealthMobile/`, branch `webview-ab`,
-WebView/Chromium variant). Sections 1-5 describe the v4.1 baseline; **Section 6 records
-the current v4.5/v4.6 hot-pin + hardening state** (`versionCode = 27`, `versionName = 4.6`).
+> **Current Android port (2026-12-21): `PBStealthGecko` v0.3.4**
+> (`com.yorur.pbstealthgecko`, `versionCode 36`, release-signed v2+v3, GeckoView 162).
+> JS `background.js` is obfuscated then AES-256-GCM encrypted in `assets/pbgecko_ext/bg.dat`
+> and decrypted in memory by `AssetVault.java` for the loader background script.
+> See **Section 14** and `PBStealthGecko/PORTING.md` / `PBStealthGecko/README.md`.
+> Sections 1-13 below are kept as historical reference for the removed `PBStealthMobile`
+> WebView/Chromium app (`webview-ab`, through v4.8.5/vc148); its paths and artifacts are
+> no longer in the working tree.
+
+Legacy reference implementation: **PBStealthMobile** (`PBStealthMobile/`, branch `webview-ab`,
+WebView/Chromium variant). Sections 1-5 describe the v4.1 baseline; Section 6 documented
+the v4.5/v4.6 hot-pin + hardening state (`versionCode = 27`, `versionName = 4.6`).
 This document states what the APK ships, what it does **not** ship, and how to build a
 thicker anti-crack / anti-CDP-dump stack when applying the same pattern to another app.
 
@@ -715,3 +724,61 @@ reader/aim/assist design onto the existing Android WebView/license shell.
     `5728e69dcec5f0da9a049cc98bc4893352b4a7155b9a83deb2c407bbe20e23c8`
   - `assets/webview.bin`: 203,493 bytes, SHA-256
     `66f6dcf6211a4f773c18a7ce45bf2d8a7d578cce6902a6e770c2c08a58ef868e`
+
+
+---
+
+## 7. v4.8.5 (vc148) — Android WebView Anti-Ban & PC-Parity Milestone (2026-12-21)
+
+Verified clean (no lobby/match ban) on Android System WebView (`PBStealthMobile/dist/YORUR5R5 PB-Mobile v4.8.5 release.apk`, `3,699,045` bytes, SHA-256 `DB09857D0A80195AAA9A40A4947BA28C04140A7A8EF56CB990EA5237A1A5B27D`).
+
+Key fixes closing all Android-specific detection vectors vs PC:
+
+1. **Console DevTools timing trap (`CONSOLE_PROBE_RE` in `RuntimeSupport.kt`):** Android WebView serializes `console.log` object arrays to strings every second even with DevTools closed, tripping `pb-guard`'s console timing probe (`sendCheatSelfReport("devtools")`). Patched the 1s probe loop (`I++,i.probe(),Q||a.probe()` -> `I++`) while keeping `__pbGuardN` heartbeat intact and `pb.attest` untouched.
+2. **Strip `X-Requested-With` (`MainActivity.kt`):** Calls `WebSettingsCompat.setRequestedWithHeaderOriginAllowList(settings, emptySet())` so `X-Requested-With: com.yurur.pbstealth` is never sent to `shootingpoint.xyz`.
+3. **Zero leaked obfuscator globals (`scripts/obfuscate.mjs`):** Wraps `javascript-obfuscator` output in an outer IIFE `(()=>{ ... })();` so hoisted `_0x...` string-array helpers never leak onto `window` (`unknown-global`).
+4. **Whitelisted bridge & zero DOM nodes (`MainActivity.kt`, `page.js`, `webview_bridge.js`):** Renamed Android WebMessageListener from `PB_BRIDGE` to `__pbBridge` (matched by `__pb.*` in `GLOBAL_ALLOW`), added `isMainFrame` + `window !== window.top` guards, and switched perf CSS to `document.adoptedStyleSheets`.
+5. **Absent `Sec-Fetch-Dest` fallback (`MainActivity.kt`):** Uses `AtomicReference` (`guardScriptPatchedForUrl`) so first script load is patched and subsequent `fetch()` integrity checks receive verified unmodified `rawBytes`.
+6. **PC-parity Aim/Assist/Turbo (`page.js`, `MainActivity.kt`):** Ported exact `Probe.cs` `AssistJs` (`addLook`/`addRecoil`/`recoilPitch`/`xhPrev`), `ItemBoostJs` (`w.abilities`/`w.switchTotal`), and `AimJs` (`addLook(stepP, stepY)` via `lookOrig`, smooth 1..100 default 35, `maxDegPerSec` cap, deadzone `0.0012`).
+
+---
+
+## 14. Current Android port — PBStealthGecko v0.3.4 (2026-12-21)
+
+> ใช้ GeckoView 162 + embedded WebExtension (`pbgecko@local`) แทน Android System WebView;
+> source อยู่ใน `PBStealthGecko/` (ดู `PBStealthGecko/PORTING.md` สำหรับ handoff/contracts)
+
+- **Package / version:** `com.yorur.pbstealthgecko`, `minSdk 26`, `targetSdk 35`, `compileSdk 37.2`
+  - มือถือ ARM: `versionCode 36`, `versionName 0.3.4`, 169,482,299 bytes, SHA-256
+    `ea74c61197535d15ff7b83a3855cc03bf2036b150f5d12d747e56d77f214db0e`
+  - v0.3.3: `versionCode 34`, 169,363,444 bytes, SHA-256 `1b5f6238a63b4ce6472d844a37390fe5a0d23fa9abac27d7d2ad2d7dae772e0f`
+  - v0.3.2: `versionCode 32`, 169,310,196 bytes, SHA-256 `7031d618adb78bc9e0ab27b56cc5548476e09d1bde4f3dbe856555db76aed480`
+- **v0.3.4 encryption/pack:** obfuscate `background.js` + `content.js` with `javascript-obfuscator` (RC4 string array + hex identifiers + control-flow flattening) → encrypt obfuscated `background.js` with AES-256-GCM (`PBVAULT1` + 12-byte IV + ciphertext + 16-byte tag, random IV) into `assets/pbgecko_ext/bg.dat`; tiny loader `assets/pbgecko_ext/background.js` requests `pb_boot` over native port, `AssetVault.java` decrypts in memory, loader evaluates it under CSP `script-src 'self' 'unsafe-eval'`; key = SHA-256(cert SHA-256 + salt). APK has no plaintext background implementation. Signature: release cert `c35128116f2cfb553c5006c507ffd1ac010194e2df01b1dd4694017bfa8062eb`, v2+v3 verified, zipalign 16KB; lint 0 errors.
+- **Honest limit:** this is encryption-at-rest plus obfuscation, not a commercial APK packer; the AES key derivation is in client DEX and the decrypted JS exists in memory/extension context at runtime. Not live-tested on Android 15/17 after v0.3.2 fix (v0.3.2 customer-confirmed openable on real Android 15/17).
+- **v0.3.2 startup fix:** moved `applyImmersive()` after `setContentView()` and wrapped it + `addFlags()` in try/catch; customer confirmed the app opens on real Android 15/17.
+- **Build 9 fix:** upgrade GeckoView `140.0.20250707120347` → `162.0.20261214154921` for Android 16/17 (16KB page support v144+, Android 17 MessageQueue fix v151+), `minSdk 26`, compileSdk 37.2, AGP 9.2.0, Gradle 9.4.1; ARM APK has all 15 libs per ABI matching the AAR, arm64 PT_LOAD align `0x4000`; lint 0 errors. Still not live-tested on Android 17+.
+- **Build 8 fix:** defer `GeckoRuntime.create` until after license key, add crash report screen + uncaught handler (`pbgecko_crash`), wrap prefs loads (`EspSettings.load`, `GuardPolicyClient.loadCached`) to survive old/corrupt prefs; lint 0 errors.
+- **Build 7 fix:** launch crash on Android 7.0/7.1 (API 24/25): guarded `setImportantForAutofill` (API 26) and replaced `java.util.Base64` (API 26) with `android.util.Base64` in `GuardPolicy.java`; added `POST_NOTIFICATIONS`; lint 0 errors.
+- **Launcher:** label `YORUR5R5 PBMTH-v0.3.1 (MOBILE)` + adaptive/legacy icon `@mipmap/ic_launcher`
+  (`gamepanel_logo` เป็นโลโก้)
+- **Signing / packaging:** release keystore (secrets local, gitignored), v2+v3 verified by
+  `apksigner verify`; release build เปิด `minifyEnabled true` + `shrinkResources true`; ไม่มี `Integrity.kt`
+  หรือ `webview.bin` แบบ legacy แล้ว
+- **Guard:** `background.js` ดัก stream `https://shootingpoint.xyz/bundle/pb-guard-*.js` ผ่าน
+  `webRequest.filterResponseData`, ตรวจชื่อไฟล์ + SHA-256 กับ pin/policy
+  (`pb-guard-hF8O43YM.js` / `aeddb0effbc994ee4cf5ee9c9acff8089fb5b2a4286887b4cadf68194eae73e2`),
+  patch top-level แบบ digest-neutral, ไม่แตะ `pb.attest`; `GuardPolicyClient.java` ดึง signed
+  policy จาก `/api/v1/guard-policy` (ECDSA P-256, cache `SharedPreferences`, refresh 5 นาที/resume/ปุ่ม),
+  รายงาน `/api/v1/guard-report`; ไม่ตรง pin/policy -> ส่งไฟล์ต้นฉบับและ `guardPassed=false` (ฟีเจอร์รอ)
+- **License:** `LicenseClient.java` เรียก `/api/v1/activate`, `/api/v1/heartbeat` ทุก 60 วิ;
+  หน้าใส่คีย์ซ่อนข้อความ license server และบังคับกรอกใหม่ทุกครั้งที่เปิดแอป
+- **ฟีเจอร์:** GeckoView WebExtension รัน `probeMain`/`aimStep`/`ctrlStep` ใน `MAIN` world ผ่าน
+  `browser.scripting.executeScript`; native overlay `EspOverlayView.java`; AIM มีโหมดปุ่มยิงเกม
+  (ค่าเริ่มต้น)/ปุ่ม AIM ค้าง + FIRE macro (`sequenceKeys(-104, ["Digit3","Digit1"])`) + TRIG +
+  TURBO (reload/swap/no recoil/no spread); `ctrlStep` รายงาน `gameFire: !!gameFire || !!finalFire`
+- **ตรวจแล้ว (static/synthetic):** build Release ทั้งสอง ABI, `node --check` + bun minify,
+  `test_ctrl.js` / `test_fire_aim.js` / `test_probe.js`, `aapt dump badging`, ตรวจ `background.js`
+  ภายใน APK, `apksigner verify` ผ่าน v2+v3
+- **ยังไม่ได้ทดสอบ:** มือถือ/BlueStacks/ในแมตช์จริงหลัง build 6 (ผู้ใช้เทสเอง) — FIRE→AIM, ESP,
+  guard patch, launcher icon/name ยังไม่ยืนยันสด
+- **Source commit:** `0123374` (`origin/ios-v1.4.0-test`); APK อยู่ใน `dist/` local เท่านั้น (ไม่อยู่ใน git)

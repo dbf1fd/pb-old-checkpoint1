@@ -1,0 +1,250 @@
+{
+  "nodes": [
+    {
+      "id": "1000000000000001",
+      "type": "group",
+      "x": -620,
+      "y": -560,
+      "width": 1340,
+      "height": 240,
+      "color": "1",
+      "label": "Game Server & Anti-Cheat Layer (shootingpoint.xyz)"
+    },
+    {
+      "id": "1000000000000002",
+      "type": "group",
+      "x": -620,
+      "y": -240,
+      "width": 1340,
+      "height": 540,
+      "color": "4",
+      "label": "Core Stealth, License & Gameplay Modules"
+    },
+    {
+      "id": "1000000000000003",
+      "type": "group",
+      "x": -620,
+      "y": 380,
+      "width": 1340,
+      "height": 280,
+      "color": "5",
+      "label": "Client Platforms (4 Targets)"
+    },
+    {
+      "id": "2000000000000001",
+      "type": "text",
+      "x": -560,
+      "y": -500,
+      "width": 380,
+      "height": 150,
+      "color": "1",
+      "text": "### pb-guard-hF8O43YM.js\n- ClientSentinel (9007 HMAC)\n- Bundle SHA-256 (9094/9095)\n- Live Function Attestation (9097/9098, 100 fns)"
+    },
+    {
+      "id": "2000000000000002",
+      "type": "text",
+      "x": -120,
+      "y": -500,
+      "width": 380,
+      "height": 150,
+      "color": "1",
+      "text": "### Server PVS (MatchVisibility)\n- ส่ง posRot สดเฉพาะตัวใน PVS\n- ตัวไกลส่ง lightPvs 13B + เสียงเดิน/ยิง/ปาระเบิด/โดนยิง\n- hideFromNetwork() ล้าง (0,0,0) ที่ 250ms, ลบที่ 4s"
+    },
+    {
+      "id": "2000000000000003",
+      "type": "text",
+      "x": 320,
+      "y": -500,
+      "width": 340,
+      "height": 150,
+      "color": "6",
+      "text": "### License & Guard-Policy Worker\n- `/api/v1/activate` (Ed25519 + asset_key)\n- `/api/v1/guard-policy` (ECDSA P-256 Hot-Pin)\n- Fail-Closed ถ้า guard เปลี่ยน"
+    },
+    {
+      "id": "3000000000000001",
+      "type": "file",
+      "file": "05-License-and-OTA.md",
+      "x": -560,
+      "y": -180,
+      "width": 360,
+      "height": 200,
+      "color": "6"
+    },
+    {
+      "id": "3000000000000002",
+      "type": "file",
+      "file": "04-Guard-and-Stealth.md",
+      "x": -120,
+      "y": -180,
+      "width": 380,
+      "height": 200,
+      "color": "4"
+    },
+    {
+      "id": "3000000000000003",
+      "type": "file",
+      "file": "01-ESP-and-PVS.md",
+      "x": 320,
+      "y": -180,
+      "width": 340,
+      "height": 200,
+      "color": "5"
+    },
+    {
+      "id": "3000000000000004",
+      "type": "file",
+      "file": "03-Weapon-Mods.md",
+      "x": -120,
+      "y": 70,
+      "width": 380,
+      "height": 190,
+      "color": "3"
+    },
+    {
+      "id": "3000000000000005",
+      "type": "file",
+      "file": "02-Aim-and-Trigger.md",
+      "x": 320,
+      "y": 70,
+      "width": 340,
+      "height": 190,
+      "color": "1"
+    },
+    {
+      "id": "3000000000000006",
+      "type": "file",
+      "file": "00-Home-Map.md",
+      "x": -560,
+      "y": 70,
+      "width": 360,
+      "height": 190,
+      "color": "5"
+    },
+    {
+      "id": "4000000000000001",
+      "type": "file",
+      "file": "06-Platform-PC.md",
+      "x": -560,
+      "y": 440,
+      "width": 280,
+      "height": 180
+    },
+    {
+      "id": "4000000000000002",
+      "type": "file",
+      "file": "07-Platform-Android.md",
+      "x": -230,
+      "y": 440,
+      "width": 280,
+      "height": 180
+    },
+    {
+      "id": "4000000000000003",
+      "type": "file",
+      "file": "08-Platform-iOS.md",
+      "x": 100,
+      "y": 440,
+      "width": 280,
+      "height": 180
+    },
+    {
+      "id": "4000000000000004",
+      "type": "file",
+      "file": "09-Platform-Extension.md",
+      "x": 430,
+      "y": 440,
+      "width": 240,
+      "height": 180
+    }
+  ],
+  "edges": [
+    {
+      "id": "e000000000000001",
+      "fromNode": "2000000000000003",
+      "fromSide": "bottom",
+      "toNode": "3000000000000001",
+      "toSide": "top",
+      "label": "Ed25519 + ECDSA Pin"
+    },
+    {
+      "id": "e000000000000002",
+      "fromNode": "2000000000000001",
+      "fromSide": "bottom",
+      "toNode": "3000000000000002",
+      "toSide": "top",
+      "label": "4-Point Digest-Neutral Patch"
+    },
+    {
+      "id": "e000000000000003",
+      "fromNode": "2000000000000002",
+      "fromSide": "bottom",
+      "toNode": "3000000000000003",
+      "toSide": "top",
+      "label": "Live + lightPvs / audible / hit / throw"
+    },
+    {
+      "id": "e000000000000004",
+      "fromNode": "3000000000000001",
+      "fromSide": "right",
+      "toNode": "3000000000000002",
+      "toSide": "left",
+      "label": "Signed Policy"
+    },
+    {
+      "id": "e000000000000005",
+      "fromNode": "3000000000000002",
+      "fromSide": "right",
+      "toNode": "3000000000000003",
+      "toSide": "left",
+      "label": "window.__pb"
+    },
+    {
+      "id": "e000000000000006",
+      "fromNode": "3000000000000003",
+      "fromSide": "bottom",
+      "toNode": "3000000000000005",
+      "toSide": "top",
+      "label": "17 Bones + Raycast"
+    },
+    {
+      "id": "e000000000000007",
+      "fromNode": "3000000000000002",
+      "fromSide": "bottom",
+      "toNode": "3000000000000004",
+      "toSide": "top",
+      "label": "Instance Shadow Safe"
+    },
+    {
+      "id": "e000000000000008",
+      "fromNode": "4000000000000001",
+      "fromSide": "top",
+      "toNode": "3000000000000002",
+      "toSide": "bottom",
+      "label": "CDP Fetch"
+    },
+    {
+      "id": "e000000000000009",
+      "fromNode": "4000000000000002",
+      "fromSide": "top",
+      "toNode": "3000000000000002",
+      "toSide": "bottom",
+      "label": "GeckoView stream intercept"
+    },
+    {
+      "id": "e000000000000010",
+      "fromNode": "4000000000000003",
+      "fromSide": "top",
+      "toNode": "3000000000000002",
+      "toSide": "bottom",
+      "label": "CryptoKit SHA Pin"
+    },
+    {
+      "id": "e000000000000011",
+      "fromNode": "4000000000000004",
+      "fromSide": "top",
+      "toNode": "3000000000000002",
+      "toSide": "bottom",
+      "label": "DNR + guard-loader"
+    }
+  ]
+}

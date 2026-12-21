@@ -1,0 +1,42 @@
+/* [RECRIADO] Shop front order page (pages-shop-front.js) and the pin button of the item table (pages-game.js).
+   The shared original PB cursor owns every control; nothing here sets a cursor. */
+.shop-pin { color: #9b9da5; flex-shrink: 0; }
+.shop-pin svg { fill: currentColor; opacity: .55; }
+.shop-pin.is-pinned { color: var(--violet); background: var(--violet-soft); }
+.shop-pin.is-pinned svg { opacity: 1; }
+.shop-pin:focus-visible { outline: 2px solid var(--violet); outline-offset: 2px; }
+
+.front-summary { padding: 12px 16px; margin-bottom: 16px; border: 1px solid var(--line); border-left: 3px solid var(--ok); border-radius: var(--radius-sm); color: var(--text); line-height: 1.7; }
+.front-summary.dirty { border-left-color: var(--warn); }
+.front-summary b { color: var(--bright); }
+
+.front-layout { display: grid; grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr); gap: 18px; align-items: start; }
+.front-list-card .card-b, .front-add .card-b { padding: 0; }
+.front-add .toolbar { padding: 12px 14px; margin: 0; border-bottom: 1px solid var(--line); }
+.front-add .toolbar .search { flex: 1; min-width: 160px; }
+.front-add .toolbar select { width: auto; min-width: 140px; }
+.front-add .hint { padding: 10px 14px; margin: 0; }
+.front-add .empty, .front-list-card .empty { padding: 28px 16px; }
+
+.front-list, .front-hits { list-style: none; margin: 0; padding: 0; max-height: 72vh; overflow-y: auto; }
+.front-row, .front-hit { display: grid; grid-template-columns: 62px minmax(0, 1fr) auto auto; align-items: center; gap: 12px; padding: 9px 14px; border-bottom: 1px solid var(--line); }
+.front-hit { grid-template-columns: minmax(0, 1fr) auto auto; }
+.front-row:last-child, .front-hit:last-child { border-bottom: 0; }
+.front-row.just, .front-hit.just { background: var(--violet-soft); }
+.front-row.gone { box-shadow: inset 3px 0 0 var(--bad); }
+.front-row.dim .who b, .front-hit.dim .who b { color: var(--muted); }
+.front-pos { width: 56px; text-align: center; }
+.front-tags { display: flex; gap: 6px; flex-wrap: wrap; justify-content: flex-end; }
+.front-btns { display: flex; gap: 4px; justify-content: flex-end; flex-wrap: wrap; }
+.front-btns .btn.sm.sq { width: 32px; }
+
+@media (max-width: 1100px) { .front-layout { grid-template-columns: minmax(0, 1fr); } }
+@media (max-width: 640px) {
+  .front-list-card .card-h { flex-wrap: wrap; }
+  .front-list-card .card-h .words { flex: 1 1 60%; }
+  .front-list-card .card-h .acts { flex: 1 1 100%; padding-bottom: 4px; }
+  .front-row { grid-template-columns: 56px minmax(0, 1fr); }
+  .front-hit { grid-template-columns: minmax(0, 1fr); }
+  .front-row .front-tags, .front-row .front-btns { grid-column: 2; justify-content: flex-start; }
+  .front-hit .front-tags, .front-hit .front-btns { justify-content: flex-start; }
+}

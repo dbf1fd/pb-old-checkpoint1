@@ -1,0 +1,41 @@
+/* [RECRIADO] Announcement artwork library and compact on-page preview. */
+.ann-manual-grid{display:grid;grid-template-columns:minmax(0,1fr) minmax(360px,1fr);gap:16px;align-items:stretch}
+.ann-manual-grid.single{grid-template-columns:minmax(0,1fr)}
+.ann-manual-compose{display:flex;flex-direction:column;min-width:0}
+.ann-manual-compose>.card-b{display:flex;flex:1;min-height:0}
+.ann-compose-fields{display:flex;flex-direction:column;gap:14px;flex:1;min-width:0}
+.ann-compose-message{display:flex;flex-direction:column;flex:1;min-height:180px}
+.ann-compose-message #ann{flex:1;min-height:150px}
+.ann-manual-side{display:flex;flex-direction:column;gap:16px;min-width:0}
+.ann-manual-side .card-h{padding:14px 16px}
+.ann-manual-side .card-b{padding:16px}
+.ann-manual-side .stack.s>*+*{margin-top:8px}
+.ann-tools-card{flex:1;min-width:0}
+.ann-tools-card .ann-badge-grid{grid-template-columns:repeat(2,minmax(0,1fr));max-height:180px;gap:8px;margin-top:4px}
+.ann-tools-card .ann-badge-choice img{height:48px}
+.ann-tools-card .ann-badge-choice{padding:7px;gap:5px;min-width:0}
+.ann-tools-card .ann-badge-choice span{overflow-wrap:anywhere}
+.ann-tools-card .ann-badge-crop{flex-basis:120px}
+.ann-tools-card .ann-badge-upload{margin-top:8px}
+.ann-tools-card .ann-badge-preview{min-height:44px;margin:8px 0;padding:5px 10px}
+.ann-tools-card .hint{font-size:11px;line-height:1.6}
+.ann-tools-card #annPresets .btn{white-space:normal;text-align:left}
+.ann-badge-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:10px;max-height:280px;overflow-y:auto;margin-top:7px;padding:2px}
+.ann-badge-tile{position:relative;min-width:0}
+.ann-badge-tile .ann-badge-choice{width:100%;height:100%}
+.ann-badge-delete{position:absolute;right:8px;top:8px;z-index:1;min-height:28px;padding:4px 9px!important;background:#321b22!important;color:#ff9aac!important;border-color:#a1475b!important}
+.ann-badge-choice{display:flex;flex-direction:column;align-items:center;gap:8px;padding:12px;border:1px solid #44474d;border-radius:4px;background:#15171b;color:#d9dce2;font:inherit;text-align:center}
+.ann-badge-choice img{display:block;width:100%;height:76px;object-fit:contain}
+.ann-badge-choice span{font-size:12px}
+.ann-badge-choice[aria-pressed=true]{border-color:#fb5066;box-shadow:inset 0 0 0 1px #fb5066;background:#29191e}
+.ann-badge-choice:focus-visible{outline:2px solid #fff;outline-offset:2px}
+.ann-badge-upload{display:flex;gap:8px;margin-top:12px}
+.ann-badge-upload input[type=text],.ann-badge-upload input:not([type]){flex:1;min-width:0}
+.ann-badge-upload input[type=file]{display:none!important}
+.ann-badge-preview{display:flex;align-items:center;gap:14px;min-height:52px;margin:12px 0;padding:8px 14px;border:1px solid #a72c41;border-left:4px solid #ff4a56;background:#11161e;color:#fff}
+.ann-badge-crop{position:relative;display:block;flex:0 0 156px;height:32px;overflow:hidden}
+.ann-badge-crop img{display:block;width:100%;height:100%;object-fit:contain}
+.ann-badge-crop.builtin img{position:absolute;top:50%;height:auto;transform:translateY(-50%)}
+#annBadgePreviewText{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font:400 14px/1.5 Tahoma,Arial,sans-serif}
+@media(max-width:600px){.ann-badge-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.ann-badge-choice{padding:7px}.ann-badge-choice img{height:58px}.ann-badge-crop{flex-basis:110px}.ann-badge-preview{gap:9px;padding:8px}}
+@media(max-width:1100px){.ann-manual-grid{grid-template-columns:minmax(0,1fr)}.ann-compose-message{flex:none;min-height:150px}.ann-compose-message #ann{min-height:150px}.ann-manual-compose>.card-h{flex-wrap:wrap}}

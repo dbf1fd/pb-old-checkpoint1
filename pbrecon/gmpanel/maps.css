@@ -1,0 +1,72 @@
+/* [RECRIADO] Map rotation page (pages-maps.js): mode list on the left, the chosen mode's maps as picture cards on the right.
+   The shared original PB cursor owns every control. */
+.maps-page [hidden] { display: none !important; }
+.maps-summary { padding: 12px 16px; margin-bottom: 16px; border: 1px solid var(--line); border-left: 3px solid var(--ok); border-radius: var(--radius-sm); color: var(--text); }
+.maps-summary.dirty { border-left-color: var(--warn); }
+.maps-summary.bad { border-left-color: var(--bad); color: var(--bad); }
+.maps-summary b { color: var(--bright); }
+.maps-layout { display: grid; grid-template-columns: 270px minmax(0, 1fr); gap: 18px; align-items: start; }
+
+.maps-rail { position: sticky; top: 76px; padding: 8px; max-height: calc(100vh - 100px); overflow-y: auto; }
+.maps-rail-h { padding: 12px 10px 6px; font-size: 11px; font-weight: 700; letter-spacing: .04em; color: var(--faint); }
+.maps-rail-h:first-child { padding-top: 4px; }
+.maps-mode { display: flex; align-items: center; gap: 10px; width: 100%; padding: 9px 10px; border: 1px solid transparent; border-radius: var(--radius-sm); background: transparent; color: var(--text); font: inherit; text-align: left; }
+.maps-mode:hover { background: var(--panel-2); }
+.maps-mode.on { background: var(--panel-2); border-color: var(--line-2); box-shadow: inset 3px 0 0 var(--accent); }
+.maps-mode:focus-visible { outline: 2px solid var(--focus); outline-offset: 1px; }
+.maps-mode-t { display: grid; gap: 2px; flex: 1; min-width: 0; }
+.maps-mode-t b { font-size: 13px; font-weight: 600; color: var(--bright); }
+.maps-mode-t small { font-size: 11.5px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.maps-mode.off .maps-mode-t b { color: var(--muted); }
+.maps-dot { flex: none; width: 8px; height: 8px; border-radius: 50%; background: var(--faint); }
+.maps-dot.ok { background: var(--ok); }
+.maps-dot.bad { background: var(--bad); }
+.maps-edited { flex: none; padding: 2px 6px; border-radius: 4px; background: var(--warn-soft); color: var(--warn); font-size: 10.5px; font-weight: 600; }
+
+.maps-editor { padding: 20px 22px 24px; min-width: 0; }
+.maps-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 16px; flex-wrap: wrap; margin-bottom: 14px; }
+.maps-head h2 { margin: 0 0 4px; font-size: 20px; color: var(--bright); }
+.maps-head p { margin: 0; }
+.maps-head p b { color: var(--bright); }
+.maps-open { display: flex; align-items: center; gap: 12px; padding: 8px 12px; border: 1px solid var(--line-2); border-radius: var(--radius-sm); font-weight: 600; }
+.maps-note { margin-bottom: 14px; padding: 10px 14px; border-radius: var(--radius-sm); background: var(--panel-2); color: var(--muted); }
+.maps-editor .err-box { margin-bottom: 14px; }
+.maps-source { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+.maps-source + .hint { margin: 8px 0 16px; }
+.maps-tools { margin-bottom: 16px; }
+.maps-tools .search { min-width: 200px; }
+.maps-tools select { width: auto; min-width: 170px; }
+
+.maps-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(180px, 1fr)); gap: 12px; }
+.maps-grid > .empty { grid-column: 1 / -1; }
+.maps-card { position: relative; display: flex; flex-direction: column; overflow: hidden; padding: 0; border: 1px solid var(--line-2); border-radius: var(--radius-sm); background: var(--panel-2); color: var(--text); font: inherit; text-align: left; transition: border-color .12s, opacity .12s; }
+.maps-card:hover { border-color: var(--focus); }
+.maps-card:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+.maps-pic { position: relative; display: block; aspect-ratio: 166 / 88; background: #000; }
+.maps-pic img { display: block; width: 100%; height: 100%; object-fit: cover; filter: grayscale(1) brightness(.45); transition: filter .12s; }
+.maps-card.on .maps-pic img { filter: none; }
+.maps-tick { position: absolute; top: 7px; right: 7px; display: grid; place-items: center; width: 24px; height: 24px; border-radius: 50%; border: 2px solid #fff9; background: #0008; color: transparent; }
+.maps-tick svg { width: 14px; height: 14px; }
+.maps-card.on .maps-tick { border-color: var(--ok); background: var(--ok); color: #0c1a10; }
+.maps-card.on { border-color: color-mix(in srgb, var(--ok) 55%, var(--line-2)); }
+.maps-name { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; padding: 8px 10px; }
+.maps-name b { font-size: 13px; font-weight: 600; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.maps-card.on .maps-name b { color: var(--bright); }
+.maps-name small { flex: none; font-size: 11px; color: var(--faint); }
+/* what the map costs a player to download (pages-maps.js sizeChip): bottom-left of the picture, amber from 12 MB, red from 25 MB */
+.maps-size { position: absolute; left: 7px; bottom: 7px; padding: 1px 8px; border-radius: 999px; background: #000c; box-shadow: inset 0 0 0 1px #ffffff2e; color: #e3e8ee; font-size: 12px; font-weight: 600; line-height: 1.55; font-variant-numeric: tabular-nums; }
+.maps-size.large { color: var(--warn); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--warn) 55%, transparent); }
+.maps-size.huge { color: var(--bad); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--bad) 60%, transparent); }
+.maps-size.none { color: var(--faint); }
+.maps-head .maps-sizeline { margin-top: 4px; font-size: 12.5px; line-height: 1.5; }
+.maps-sizeline b { color: var(--bright); font-weight: 600; }
+.maps-sizeline .large { color: var(--warn); }
+.maps-sizeline .huge { color: var(--bad); }
+
+@media (max-width: 900px) {
+  .maps-layout { grid-template-columns: 1fr; }
+  .maps-rail { position: static; max-height: none; display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 2px; }
+  .maps-rail-h { grid-column: 1 / -1; }
+  .maps-editor { padding: 16px; }
+  .maps-grid { grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: 10px; }
+}

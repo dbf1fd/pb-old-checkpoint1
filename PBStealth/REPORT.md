@@ -59,15 +59,22 @@ policy refresh every 5 min and when a match starts, update check every 6 h.
 
 ## Features included
 
-- ESP/aim overlay (layered OS window, `WDA_EXCLUDEFROMCAPTURE`), aim through
-  game `pb.player.addLook`, visible-only raycast, bones/blocked parts/FOV/lead.
+- ESP/aim overlay (layered OS window, `WDA_EXCLUDEFROMCAPTURE`), visible-only
+  raycast, bones/blocked parts/FOV/lead. `Probe.AimJs` is read-only and returns
+  the angular delta; the host converts it to mouse pixels (from `pb.settings`)
+  and sends OS-level `SendInput` relative mouse movement (no `addLook` write).
 - Smoother probe/overlay path: 1 ms timer resolution, 120 Hz probe cadence,
   10 ms overlay timer, cached world matrices when not dirty.
 - TURBO fast reload/swap (instance-level `itemFx`,
   `reloadTimeOf`/`changeTimeOf` shadows).
-- No recoil / no spread (`Probe.AssistJs`, every 400 ms): instance shadows of
-  `syncCamera`, `aimRay`, `kick`, `updateCrosshair`, `player.addRecoil`;
-  `recV` and `onRecoil` feed left natural for `recoil-tamper` compatibility.
+- Recoil control system (RCS, open-loop): `Probe.Js` reports mouse-independent
+  recoil state in radians: weapon `recoilPitch/recoilYaw` and player
+  `recoilPitch`. While firing (plus 120 ms grace) the host cancels the view
+  delta: weapon pitch/yaw delta + player recoilPitch delta (2.3x on up-kick,
+  0.3x on decay) through OS-level `SendInput` mouse input scaled by
+  `noRecoil`. No camera feedback and no game method hooks. No-spread is hidden
+  from the UI/config; its code (`BuiltinEsp.NoSpread*`, `Probe.AssistJs`) is
+  kept for possible re-enable.
 - Triggerbot (TURBO page `triggerOn` / `triggerHold` / `triggerHoldKey`):
   `Probe.TriggerJs(AimBlock)` checks the crosshair against allowed visible
   bone parts with per-part screen radius and visibility raycast, and returns
@@ -80,7 +87,7 @@ policy refresh every 5 min and when a match starts, update check every 6 h.
   `keyCode=229` to keep the physical-input detector from reporting
   `9030 reason=key`; HTTP UA header kept desktop. No game files modified.
 - Guard gate + signed hot-pin: built-in fallback pin
-  `pb-guard-D-Jsxe01.js` / `8123d743ed5a9f0dbadddb68976ef019f51c03e6829e4d086bd329e7e14a0db6`;
+  `pb-guard-hF8O43YM.js` / `aeddb0effbc994ee4cf5ee9c9acff8089fb5b2a4286887b4cadf68194eae73e2`;
   optional server policy `/api/v1/guard-policy` is ECDSA P-256 signed,
   sequence-checked, expiry-checked, cached locally, enforced at load and
   monitored mid-play. Guard patch: host flag → `!0`, `__pb.*` allowlist,

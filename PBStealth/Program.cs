@@ -37,14 +37,20 @@ public static class Program
     static long _lastAimLog;
     static long _lastCenterLog;
     static long _lastItemBoost;
-    static long _lastAssist;
     static int _aimOkN, _aimMissN, _aimBlockedN, _aimErrN;   // 5-second aim summary
     static bool _trigDown;
     static long _trigUpAt;
     static long _trigNextTap;
+    static int _swapPhase;
+    static long _swapNextAt;
+    static bool _swapFiring;
+    static ushort _swapDownVk;
+    static bool _mobileArmed;
+    const int SwapShotMs = 20;
+    const int SwapKeyMs = 12;
 
     public static string Status { get; private set; } = "starting";
-    public const string Version = "0.8.26";
+    public const string Version = "0.8.37";
     public static string ProfileDir { get; private set; } = "";
     public static string LogPath => _logPath;
     /// <summary>Evaluate a JS snippet in the game page (read-only callers only). Null until CDP attaches.</summary>
@@ -56,6 +62,14 @@ public static class Program
     public static string LicenseStatus = "not activated";
     public static bool FeaturesLocked;
     public static bool TrialMode;
+    // License/version gate bypass. Compiled in ONLY when built with -p:DefineConstants=PBTEST
+    // (local test build). The customer release build has none of this and TestMode is a
+    // constant false, so every `if (TestMode)` branch is dead code that never runs.
+#if PBTEST
+    public static bool TestMode = Environment.GetEnvironmentVariable("PBSTEALTH_TEST") == "1";
+#else
+    public const bool TestMode = false;
+#endif
     public static string BrowserPath = "";
     public static bool MobileBypass = false;
     static readonly object _mobileLock = new object();
@@ -145,6 +159,7 @@ public static class Program
 
     public static void RequestExit()
     {
+        ReleaseSwap();
         ReleaseTrigger();
         SaveConfig();
         _exiting = true;
@@ -218,6 +233,7 @@ public static class Program
                 ["showHp"] = BuiltinEsp.ShowHp,
                 ["showName"] = BuiltinEsp.ShowName,
                 ["showDist"] = BuiltinEsp.ShowDist,
+                ["showWeapon"] = BuiltinEsp.ShowWeapon,
                 ["enemyColor"] = BuiltinEsp.EnemyColor.ToArgb(),
                 ["teamColor"] = BuiltinEsp.TeamColor.ToArgb(),
                 ["aimDrawFov"] = BuiltinEsp.AimDrawFov,
@@ -248,6 +264,10 @@ public static class Program
                 ["triggerOn"] = BuiltinEsp.TriggerOn,
                 ["triggerHold"] = BuiltinEsp.TriggerHold,
                 ["triggerHoldKey"] = BuiltinEsp.TriggerHoldKey,
+                ["knifeSwapOn"] = BuiltinEsp.KnifeSwapOn,
+                ["knifeSwapKey"] = BuiltinEsp.KnifeSwapKey,
+                ["knifeSwapGun"] = BuiltinEsp.KnifeSwapGun,
+                ["knifeSwapDelayMs"] = BuiltinEsp.KnifeSwapDelayMs,
                 ["overlay"] = _overlay?.DrawEnabled ?? true
             };
             /* clearing the attributes first: a Hidden/ReadOnly leftover makes
@@ -298,11 +318,13 @@ public static class Program
     {
         MobileBypass = on;
         SaveConfig();
-        Log("mobile bypass: " + (on ? "ON" : "OFF") + " — reloading game page");
+        Log("mobile bypass: " + (on ? "ON" : "OFF") + (on && !GuardGate.Passed ? " — waiting for guard check" : " — reloading game page"));
         Task.Run(() =>
         {
             try
             {
+                if (on && !GuardGate.Passed) return;   /* ProbeLoop arms it after GuardGate.Passed */
+                _mobileArmed = on;
                 ApplyMobileBypass(on);
                 var cdp = _cdp;
                 if (cdp != null && cdp.Connected)
@@ -392,12 +414,13 @@ public static class Program
     public static bool KeyHeld(int vk)
     {
         if (vk == 0) return false;
-        /* GetAsyncKeyState covers left/right/middle; only the side buttons need
-           the hook, so keep the common path cheap and hook-free */
-        if (vk == 0x05 || vk == 0x06)
+        /* Mouse binds use the physical hook, not GetAsyncKeyState: SendInput
+           clicks from our own macro must not clear a held swap/aim key. */
+        int mouse = MouseWatch.IndexForVk(vk);
+        if (mouse >= 0)
         {
             MouseWatch.Start();
-            return MouseWatch.IsDown(vk == 0x05 ? 3 : 4);
+            return MouseWatch.IsDown(mouse);
         }
         return (GetAsyncKeyState(vk) & 0x8000) != 0;
     }
@@ -421,12 +444,35 @@ public static class Program
         return KeyHeld(vk);
     }
 
+    static void SendMouse(int dx, int dy)
+    {
+        if (dx == 0 && dy == 0) return;
+        _input.MoveRel(dx, dy);
+    }
+
     static void ReleaseTrigger()
     {
         if (!_trigDown) { _trigNextTap = 0; return; }
         _trigDown = false;
         _trigNextTap = 0;
         try { _input?.LeftUp(); } catch { }
+    }
+
+    static void ReleaseSwap()
+    {
+        if (_swapDownVk != 0)
+        {
+            ushort vk = _swapDownVk;
+            _swapDownVk = 0;
+            try { _input?.Key(vk, false); } catch { }
+        }
+        if (_swapFiring)
+        {
+            _swapFiring = false;
+            try { _input?.LeftUp(); } catch { }
+        }
+        _swapPhase = 0;
+        _swapNextAt = 0;
     }
 
     static readonly object _aimHistLock = new();
@@ -503,6 +549,7 @@ public static class Program
         if (Get("showHp") is { } sh) BuiltinEsp.ShowHp = Truthy(sh);
         if (Get("showName") is { } sn) BuiltinEsp.ShowName = Truthy(sn);
         if (Get("showDist") is { } sd) BuiltinEsp.ShowDist = Truthy(sd);
+        if (Get("showWeapon") is { } sw) BuiltinEsp.ShowWeapon = Truthy(sw);
         if (Get("enemyColor") is { } ec && int.TryParse(ec, out var eci)) BuiltinEsp.EnemyColor = Color.FromArgb(eci);
         if (Get("teamColor") is { } tc && int.TryParse(tc, out var tci)) BuiltinEsp.TeamColor = Color.FromArgb(tci);
         if (Get("aimDrawFov") is { } df) BuiltinEsp.AimDrawFov = Truthy(df);
@@ -517,10 +564,10 @@ public static class Program
         BuiltinEsp.ItemReload = ItemPct("itemBoostReload", BuiltinEsp.ItemReload);
         BuiltinEsp.ItemSwap = ItemPct("itemBoostSwap", BuiltinEsp.ItemSwap);
         if (Get("noRecoilOn") is { } nron) BuiltinEsp.NoRecoilOn = Truthy(nron);
-        if (Get("noSpreadOn") is { } nson) BuiltinEsp.NoSpreadOn = Truthy(nson);
         float Pct100(string k, float dflt) =>
             Get(k) is { } v && float.TryParse(v, out var pv) ? Math.Clamp(pv, 0f, 100f) / 100f : dflt;
         BuiltinEsp.NoRecoilLevel = Pct100("noRecoil", BuiltinEsp.NoRecoilLevel);
+        if (Get("noSpreadOn") is { } nson) BuiltinEsp.NoSpreadOn = Truthy(nson);
         BuiltinEsp.NoSpreadLevel = Pct100("noSpread", BuiltinEsp.NoSpreadLevel);
         if (Get("showTeam") is { } stt) BuiltinEsp.ShowTeam = Truthy(stt);
         // licenseKey is never loaded from config — session-only, gate runs every launch
@@ -537,6 +584,10 @@ public static class Program
         if (Get("triggerOn") is { } ton) BuiltinEsp.TriggerOn = Truthy(ton);
         if (Get("triggerHold") is { } th) BuiltinEsp.TriggerHold = Truthy(th);
         if (Get("triggerHoldKey") is { } thk && !string.IsNullOrWhiteSpace(thk)) BuiltinEsp.TriggerHoldKey = thk;
+        if (Get("knifeSwapOn") is { } kson) BuiltinEsp.KnifeSwapOn = Truthy(kson);
+        if (Get("knifeSwapKey") is { } ksk && !string.IsNullOrWhiteSpace(ksk)) BuiltinEsp.KnifeSwapKey = ksk;
+        if (Get("knifeSwapGun") is { } ksg && (ksg == "primary" || ksg == "secondary")) BuiltinEsp.KnifeSwapGun = ksg;
+        if (Get("knifeSwapDelayMs") is { } ksd && int.TryParse(ksd, out var ksdi)) BuiltinEsp.KnifeSwapDelayMs = Math.Clamp(ksdi, 0, 2000);
         BuiltinEsp.AimFovMode = BuiltinEsp.AimFovMode == "deg" ? "deg" : "px";
     }
 
@@ -628,6 +679,8 @@ public static class Program
         BuiltinEsp.EspOn = false;
         BuiltinEsp.AimOn = false;
         BuiltinEsp.TriggerOn = false;
+        BuiltinEsp.KnifeSwapOn = false;
+        ReleaseSwap();
         try { ReleaseTrigger(); } catch { }
     }
 
@@ -643,6 +696,7 @@ public static class Program
     /// <summary>Re-check the server key every 5 minutes; lock features if it fails.</summary>
     public static void RevalidateIfDue()
     {
+        if (TestMode) return;
         if (string.IsNullOrWhiteSpace(LicenseKey))
         {
             if (!TrialMode) LockFeatures();
@@ -863,6 +917,72 @@ public static class Program
             return;
         }
 
+        /* --leakprobe: repeatedly sample the live game (debug browser on 9222) and report
+           whether the current role receives uncullled far-actor positions. Run it once while
+           alive in a normal match and once while spectating/observer, then compare.
+           farPos>0 (live enemies with a real position beyond ~45m) = that role leaks full
+           positions -> live full-map ESP is possible there. farPos stays 0 = server culls. */
+        if (args.Length >= 1 && args[0] == "--leakprobe")
+        {
+            int p = 9222, secs = 90;
+            for (int i = 1; i < args.Length - 1; i++)
+            {
+                if (args[i] == "--port") int.TryParse(args[i + 1], out p);
+                else if (args[i] == "--secs") int.TryParse(args[i + 1], out secs);
+            }
+            var sb = new System.Text.StringBuilder();
+            var maxFar = new Dictionary<string, int>();
+            try
+            {
+                var tg = CdpClient.ListTargetsAsync(p).GetAwaiter().GetResult();
+                var pg = tg.FirstOrDefault(t => t.Type == "page" && !string.IsNullOrEmpty(t.WebSocketUrl));
+                if (pg == null) throw new Exception("no target on port " + p + " (is the game open via the app?)");
+                using var c = new CdpClient();
+                c.ConnectAsync(pg.WebSocketUrl).GetAwaiter().GetResult();
+                for (int k = 0; k < secs; k++)
+                {
+                    string j;
+                    try { j = c.EvalAsync(Probe.LeakProbeJs, 2500).GetAwaiter().GetResult(); }
+                    catch (Exception e) { j = "{\"ok\":false,\"why\":\"" + e.Message.Replace("\"", "") + "\"}"; }
+                    sb.Append(j).Append('\n');
+                    try
+                    {
+                        using var doc = System.Text.Json.JsonDocument.Parse(j);
+                        var r = doc.RootElement;
+                        if (r.TryGetProperty("role", out var role) && r.TryGetProperty("farPos", out var fp))
+                        {
+                            bool obs = role.TryGetProperty("obs", out var o) && o.ValueKind == System.Text.Json.JsonValueKind.True;
+                            bool spec = role.TryGetProperty("spectating", out var sp) && sp.ValueKind == System.Text.Json.JsonValueKind.True;
+                            bool auth = role.TryGetProperty("auth", out var au) && au.ValueKind == System.Text.Json.JsonValueKind.True;
+                            bool leader = role.TryGetProperty("leader", out var ld) && ld.ValueKind == System.Text.Json.JsonValueKind.True;
+                            string key = (obs || spec) ? "OBSERVER" : (auth ? "SERVER-V1" : (leader ? "PLAYER-HOST" : "PLAYER-LIGHT"));
+                            int v = fp.GetInt32();
+                            if (!maxFar.TryGetValue(key, out var mv) || v > mv) maxFar[key] = v;
+                        }
+                    }
+                    catch { }
+                    Thread.Sleep(1000);
+                }
+                sb.Append("\n== VERDICT (max far-actor live position per role) ==\n");
+                if (maxFar.Count == 0) sb.Append("no samples parsed\n");
+                foreach (var kv in maxFar)
+                    sb.Append(kv.Key).Append(": maxFarPos=").Append(kv.Value)
+                      .Append(kv.Value > 0 ? "   <== LEAK: uncullled positions arrive in this role" : "   culled (PVS active)")
+                      .Append('\n');
+                sb.Append("\nHow to read:\n");
+                sb.Append("  Run while ALIVE normally -> PLAYER-LIGHT maxFarPos. Expect 0 (that is the whole problem).\n");
+                sb.Append("  Die + spectate, run again -> OBSERVER maxFarPos. If >0, spectate is the full-map path.\n");
+                sb.Append("  If a match is server-authoritative, role shows SERVER-V1. >0 there = join such matches.\n");
+                sb.Append("  If you are room leader (vote host / create room), role shows PLAYER-HOST. >0 there = P2P host sim has all positions.\n");
+                sb.Append("  All 0 across roles -> live full-map is impossible; only ghost+hit/throw/sound remains.\n");
+            }
+            catch (Exception e) { sb.Append("fail: " + e.Message); }
+            string outp = Path.Combine(AppContext.BaseDirectory, "leakprobe.txt");
+            try { File.WriteAllText(outp, sb.ToString()); } catch { }
+            try { Console.WriteLine("leakprobe -> " + outp); } catch { }
+            return;
+        }
+
         if (args.Length >= 3 && args[0] == "--windowtest")
         {
             int w = int.Parse(args[1]), h = int.Parse(args[2]);
@@ -895,6 +1015,13 @@ public static class Program
         // activation window (key + browser picker) always shows first.
         // (CLI test modes above are exempt.)
         Log("license gate: showing activation window");
+        if (TestMode)
+        {
+            FeaturesLocked = false;
+            Log("license gate: SKIPPED (PBSTEALTH_TEST=1, test build)");
+        }
+        else
+        {
         using var gate = new LicenseForm();
         gate.ShowDialog();
         string licGate = "";
@@ -908,11 +1035,12 @@ public static class Program
         }
         FeaturesLocked = false;
         Log("license gate: ok — " + licGate);
+        }
 
         /* rollout control: a release the maintainer marks as required gates play,
            so nobody is left running a build the current guard breaks. Offline or
            a worker error must never lock customers out, so this fails open. */
-        if (LicenseClient.MinVersion(LicenseServer, 4000) is { } minVer && Outdated(minVer, out string currentVer))
+        if (!TestMode && LicenseClient.MinVersion(LicenseServer, 4000) is { } minVer && Outdated(minVer, out string currentVer))
         {
             Log($"version gate: BLOCKED running {currentVer}, required {minVer}");
             using var notice = new NoticeForm(
@@ -928,7 +1056,7 @@ public static class Program
            Network failure falls back to cache / built-in pin and never locks play. */
         GuardPolicy.Initialize(Log);
         GuardPolicy.StartAutoRefresh(Log);
-        if (GuardPolicy.Outdated(out string policyMin))
+        if (!TestMode && GuardPolicy.Outdated(out string policyMin))
         {
             Log("guard policy: BLOCKED app " + Version + " requires " + policyMin);
             using var policyNotice = new NoticeForm(
@@ -972,6 +1100,7 @@ public static class Program
         }
 
         ProfileDir = profile;
+        MobileBypass = mobile;
 
         _config = LoadConfig(ConfigPath);
         ApplyConfig(JsonSerializer.SerializeToElement(_config));
@@ -994,7 +1123,7 @@ public static class Program
             {
                 case 1: ToggleSettings(); break;
                 case 2: BuiltinEsp.AimOn = !BuiltinEsp.AimOn; Log("aim " + (BuiltinEsp.AimOn ? "ON" : "OFF")); break;
-                case 3: BuiltinEsp.EspOn = false; BuiltinEsp.AimOn = false; BuiltinEsp.TriggerOn = false; ReleaseTrigger(); _overlay.DrawEnabled = false; Log("panic"); break;
+                case 3: BuiltinEsp.EspOn = false; BuiltinEsp.AimOn = false; BuiltinEsp.TriggerOn = false; BuiltinEsp.KnifeSwapOn = false; ReleaseSwap(); ReleaseTrigger(); _overlay.DrawEnabled = false; Log("panic"); break;
                 case 4: Log("exit"); RequestExit(); break;
                 case 5: ToggleSettings(); break;
                 case 6: _overlay.DrawEnabled = !_overlay.DrawEnabled; Log("overlay " + (_overlay.DrawEnabled ? "on" : "off")); break;
@@ -1046,19 +1175,16 @@ public static class Program
 
             if (!noFetch)
             {
+                /* guard must come over the network so Fetch sees it: a profile
+                   cache hit skips Fetch.requestPaused and trips the 60s gate */
+                try { _cdp.CommandAsync("Network.setCacheDisabled", new { cacheDisabled = true }, 1500).GetAwaiter().GetResult(); } catch { }
                 var gp = new GuardPatcher(_cdp, Log);
                 gp.EnableAsync().GetAwaiter().GetResult();
             }
 
-            if (mobile)
-            {
-                try
-                {
-                    ApplyMobileBypass(true);
-                    Log("mobile bypass: spoof armed");
-                }
-                catch (Exception e) { Log("mobile bypass: arm failed: " + e.Message); }
-            }
+            /* Mobile spoof is a document-start script. Do not arm it before the
+               page has loaded and GuardGate has verified the live guard bundle;
+               ProbeLoop arms it (and reloads) only after GuardGate.Passed. */
 
             if (!noNav && !string.IsNullOrEmpty(url))
             {
@@ -1123,8 +1249,9 @@ public static class Program
             try
             {
                 string json = null;
-                try { json = eval(Probe.Js); } catch { }
-                snap = Probe.Parse(json);
+                string evalErr = null;
+                try { json = eval(Probe.Js); } catch (Exception e0) { evalErr = e0.Message; }
+                snap = evalErr != null ? new Snapshot { Ok = false, Why = "eval: " + evalErr } : Probe.Parse(json);
             }
             catch (Exception e)
             {
@@ -1137,7 +1264,7 @@ public static class Program
 
             bool playing = snap.Ok && snap.Me != null;
             if (playing && !wasPlaying)
-                _ = GuardPolicy.RefreshAsync(Log, 2000);
+                _ = GuardPolicy.RefreshAsync(Log, 8000);
             if (Environment.TickCount64 - lastGuardMon >= 1000)
             {
                 lastGuardMon = Environment.TickCount64;
@@ -1149,6 +1276,23 @@ public static class Program
                 try { LockFeatures(); } catch { }
                 Thread.Sleep(150);
                 continue;
+            }
+
+            /* Arm the document-start mobile spoof only after the guard bundle is
+               verified (and patched). It runs on the next reload, never before. */
+            if (GuardGate.Passed && MobileBypass && !_mobileArmed)
+            {
+                _mobileArmed = true;
+                try
+                {
+                    ApplyMobileBypass(true);
+                    Log("mobile bypass: spoof armed after guard ok, reloading");
+                    if (_cdp != null && _cdp.Connected)
+                    {
+                        try { _cdp.CommandAsync("Page.reload", new { ignoreCache = true }, 4000).GetAwaiter().GetResult(); } catch { }
+                    }
+                }
+                catch (Exception e) { Log("mobile bypass: arm failed: " + e.Message); }
             }
 
             if (snap.Ok && WindowMap.Resolve(snap.W, snap.H, out var wx, out var wy, out var wsx, out var wsy))
@@ -1196,10 +1340,11 @@ public static class Program
                 Thread.Sleep(20);
                 continue;
             }
-            if (GuardGate.IsBlocked)
+            if (GuardGate.IsBlocked || !GuardGate.Passed)
             {
+                ReleaseSwap();
                 try { ReleaseTrigger(); } catch { }
-                Thread.Sleep(100);
+                Thread.Sleep(50);
                 continue;
             }
 
@@ -1207,7 +1352,7 @@ public static class Program
             {
                 long nowAimGate = Environment.TickCount64;
                 if (BuiltinEsp.AimOn && snap.Ok && !Program.FeaturesLocked && AimHeldNow() &&
-                    nowAimGate - lastAimEval >= 33)
+                    nowAimGate - lastAimEval >= 4)
                 {
                     lastAimEval = nowAimGate;
                     try
@@ -1218,7 +1363,9 @@ public static class Program
                         string prefer = Environment.TickCount64 - BuiltinEsp.AimLockAt < 500 ? BuiltinEsp.AimLockId : "";
                         if (snap.CamFov > 1f && snap.CamFov > BuiltinEsp.AimBaseFov)
                             BuiltinEsp.AimBaseFov = Math.Min(120f, snap.CamFov);
-                        var ar = Probe.ParseAim(EvalCdp(Probe.AimJs(BuiltinEsp.ActiveFov, BuiltinEsp.AimSmooth, snap.ScaleX, dtMs, BuiltinEsp.AimVisibleOnly, prefer, BuiltinEsp.AimBone, BuiltinEsp.AimBlock, BuiltinEsp.AimFovMode, BuiltinEsp.AimBaseFov, (int)BuiltinEsp.AimPredictMs, BuiltinEsp.AimTrack, AimHistoryJson())));
+                        /* aim step is applied inside AimJs via the game's own
+                           player.addLook (angular radians, smooth rate there). */
+                        var ar = Probe.ParseAim(EvalCdp(Probe.AimJs(BuiltinEsp.ActiveFov, BuiltinEsp.AimSmooth, snap.ScaleX, dtMs, BuiltinEsp.AimVisibleOnly, prefer, BuiltinEsp.AimBone, BuiltinEsp.AimBlock, BuiltinEsp.AimFovMode, BuiltinEsp.AimBaseFov, (int)BuiltinEsp.AimPredictMs, BuiltinEsp.AimTrack, AimHistoryJson(), dryRun: false)));
                         BuiltinEsp.LastAim = ar;
                         AimHistoryUpdate(ar.Heads, nowMs);
                         if (ar.Ok) { BuiltinEsp.AimLockId = ar.Id; BuiltinEsp.AimLockAt = Environment.TickCount64; }
@@ -1252,11 +1399,13 @@ public static class Program
                 /* triggerbot: OS-level left click while a visible enemy body is under
                    the crosshair; auto weapons hold, other fire modes pulse-click so the
                    game's triggerLatched resets between shots */
+                int swapVk = BuiltinEsp.KnifeSwapOn ? VkForAimKey(BuiltinEsp.KnifeSwapKey) : 0;
+                bool swapHeld = !FeaturesLocked && WindowMap.IsForeground && swapVk != 0 && KeyHeld(swapVk);
                 bool wantFire = false;
                 bool autoWeapon = false;
                 try
                 {
-                    if (BuiltinEsp.TriggerOn && snap.Ok && !Program.FeaturesLocked &&
+                    if (BuiltinEsp.TriggerOn && snap.Ok && !Program.FeaturesLocked && !swapHeld &&
                         TriggerHeldNow() && WindowMap.IsForeground &&
                         Environment.TickCount64 - lastTrigEval >= 16)
                     {
@@ -1294,27 +1443,83 @@ public static class Program
                 }
                 else ReleaseTrigger();
 
-                /* item boost: re-apply the instance-level ability writes every 500 ms
-                   (weapon objects are recreated on respawn / swap) */
-                if ((BuiltinEsp.ItemReloadOn || BuiltinEsp.ItemSwapOn) && snap.Ok && Program.PageEval != null &&
+                /* quick knife swap (APK FIRE swap): hold bound key -> fire one shot
+                   -> 3 (knife) -> 1/2 (gun) -> delay -> repeat. Non-blocking phases
+                   keep the knife->gun gap at 12 ms instead of blocking Tap sleeps.
+                   Mouse binds are read from the physical hook so our own LeftUp
+                   does not cancel the cycle before the gun key is sent. */
+                long nowSwap = Environment.TickCount64;
+                if (!swapHeld)
+                {
+                    ReleaseSwap();
+                }
+                else if (nowSwap >= _swapNextAt)
+                {
+                    try
+                    {
+                        if (_swapPhase == 0)
+                        {
+                            _input?.LeftDown();
+                            _swapFiring = true;
+                            _swapPhase = 1;
+                            _swapNextAt = nowSwap + SwapShotMs;
+                        }
+                        else if (_swapPhase == 1)
+                        {
+                            if (_swapFiring) { _swapFiring = false; _input?.LeftUp(); }
+                            _input?.Key(0x33, true);   // Digit3 = knife
+                            _swapDownVk = 0x33;
+                            _swapPhase = 2;
+                            _swapNextAt = nowSwap + SwapKeyMs;
+                        }
+                        else if (_swapPhase == 2)
+                        {
+                            if (_swapDownVk != 0) { ushort kv = _swapDownVk; _swapDownVk = 0; _input?.Key(kv, false); }
+                            ushort gunVk = (ushort)(BuiltinEsp.KnifeSwapGun == "secondary" ? 0x32 : 0x31);
+                            _input?.Key(gunVk, true);
+                            _swapDownVk = gunVk;
+                            _swapPhase = 3;
+                            _swapNextAt = nowSwap + SwapKeyMs;
+                        }
+                        else
+                        {
+                            if (_swapDownVk != 0) { ushort kv = _swapDownVk; _swapDownVk = 0; _input?.Key(kv, false); }
+                            _swapPhase = 0;
+                            _swapNextAt = nowSwap + Math.Clamp(BuiltinEsp.KnifeSwapDelayMs, 0, 2000);
+                        }
+                    }
+                    catch (Exception e) { Log("knife swap: " + e.Message); ReleaseSwap(); }
+                }
+
+                /* TURBO/assist: re-apply instance-state hooks every 500 ms
+                   (weapon/player objects are recreated on respawn / swap).
+                   Reload/swap use the game's own abilities/switchTotal fields;
+                   recoil/spread hook the writable local-player methods and
+                   weapon state fields, never the locked weapon methods. */
+                if (snap.Ok && Program.PageEval != null &&
                     Environment.TickCount64 - _lastItemBoost > 500)
                 {
                     _lastItemBoost = Environment.TickCount64;
-                    try { Program.PageEval(Probe.ItemBoostJs(BuiltinEsp.ItemReloadOn ? BuiltinEsp.ItemReload : 0f, BuiltinEsp.ItemSwapOn ? BuiltinEsp.ItemSwap : 0f, null)); } catch { }
-                }
-
-                /* recoil/spread: instance shadows re-applied after respawn/weapon recreate */
-                if ((BuiltinEsp.NoRecoilOn || BuiltinEsp.NoSpreadOn) && snap.Ok && Program.PageEval != null &&
-                    Environment.TickCount64 - _lastAssist > 400)
-                {
-                    _lastAssist = Environment.TickCount64;
-                    try { Program.PageEval(Probe.AssistJs(BuiltinEsp.NoRecoilOn, BuiltinEsp.NoRecoilLevel, BuiltinEsp.NoSpreadOn, BuiltinEsp.NoSpreadLevel)); } catch { }
+                    try
+                    {
+                        Program.PageEval(Probe.ItemBoostJs(
+                            BuiltinEsp.ItemReloadOn ? BuiltinEsp.ItemReload : 0f,
+                            BuiltinEsp.ItemSwapOn ? BuiltinEsp.ItemSwap : 0f, null));
+                    }
+                    catch { }
+                    try
+                    {
+                        Program.PageEval(Probe.AssistJs(
+                            BuiltinEsp.NoRecoilOn, BuiltinEsp.NoRecoilLevel,
+                            BuiltinEsp.NoSpreadOn, BuiltinEsp.NoSpreadLevel));
+                    }
+                    catch { }
                 }
             }
             catch (Exception e) { Log("assist: " + e.Message); }
 
-            bool active = BuiltinEsp.AimOn || BuiltinEsp.TriggerOn || BuiltinEsp.ItemReloadOn || BuiltinEsp.ItemSwapOn || BuiltinEsp.NoRecoilOn || BuiltinEsp.NoSpreadOn;
-            if (active) PaceLoop(pace, 8.0);
+            bool active = BuiltinEsp.AimOn || BuiltinEsp.TriggerOn || BuiltinEsp.ItemReloadOn || BuiltinEsp.ItemSwapOn || BuiltinEsp.NoRecoilOn || BuiltinEsp.NoSpreadOn || BuiltinEsp.KnifeSwapOn;
+            if (active) PaceLoop(pace, 4.0);
             else Thread.Sleep(50);
         }
     }

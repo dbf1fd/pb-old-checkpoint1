@@ -1,0 +1,18 @@
+/* [RECRIADO] Population editor within the existing GM theme; the shared original PB cursor owns every control. */
+.population-page fieldset { border:0; margin:0; padding:0; min-width:0; }
+.population-page [hidden] { display:none !important; }
+.population-summary { padding:12px 16px; margin-bottom:16px; border:1px solid var(--line); border-left:3px solid var(--green); border-radius:4px; font-weight:600; }
+.population-page .setting { margin-bottom:16px; }
+.population-page .card + .card { margin-top:18px; }
+.population-page .tbl input { min-width:140px; width:100%; }
+.population-page .population-names { min-width:230px; }
+.population-page .population-owner { display:flex; align-items:center; gap:8px; margin-top:7px; }
+.population-page .population-owner small { white-space:nowrap; color:var(--muted); }
+.population-page .population-owner input { min-width:100px; }
+.population-page .population-rank { display:flex; align-items:center; gap:10px; }
+.population-page .population-rank select { min-width:160px; }
+.population-page .tbl td { vertical-align:top; }
+.population-page .tbl select { max-width:none; }
+.population-page .population-owner select { min-width:80px; }
+.population-page .pager { flex-wrap:wrap; }
+@media(max-width:700px) { .population-page .toolbar { align-items:stretch; } .population-page .toolbar .search { flex:1 1 100%; } }
