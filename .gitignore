@@ -28,6 +28,17 @@ dump/pbmobile-*/
 # local release binaries (rebuildable, keep repo small)
 PBStealth/dist/
 
+# PBStealthGecko local build outputs and signing secrets
+PBStealthGecko/.gradle/
+PBStealthGecko/build/
+PBStealthGecko/app/build/
+PBStealthGecko/local.properties
+PBStealthGecko/keystore.properties
+PBStealthGecko/release.keystore
+PBStealthGecko/dist/
+/PBStealthGecko-*.apk
+/PBStealthGecko-*.idsig
+
 # iOS build output (macOS only)
 PBStealthIOS/build/
 PBStealthIOS/dist/
