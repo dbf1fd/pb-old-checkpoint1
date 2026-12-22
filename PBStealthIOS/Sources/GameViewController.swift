@@ -1369,7 +1369,7 @@ final class GameViewController: UIViewController, WKScriptMessageHandler, WKNavi
         t2.numberOfLines = 0
 
         let t3 = UILabel()
-        t3.text = "Shield: อัปเดตระบบป้องกัน"
+        t3.text = "ตัวตรวจของเกมมีอัปเดต / กรุณาแจ้งแอดมินหรือเข้าเกมใหม่อีกครั้ง"
         t3.font = .monospacedSystemFont(ofSize: 12, weight: .regular)
         t3.textColor = rgb(138, 147, 166)
         t3.textAlignment = .center
