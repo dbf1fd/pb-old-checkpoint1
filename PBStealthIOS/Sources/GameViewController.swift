@@ -21,7 +21,7 @@ final class PaddedLabel: UILabel {
    runs in the page main world before game scripts. Frames come up through
    webkit.messageHandlers.pb, cfg goes back through evaluateJavaScript into the
    window.PB_BRIDGE.onmessage shim. No game-file edits. */
-final class GameViewController: UIViewController, WKScriptMessageHandler, WKNavigationDelegate, WKUIDelegate {
+final class GameViewController: UIViewController, WKScriptMessageHandler, WKNavigationDelegate, WKUIDelegate, UITextFieldDelegate {
     private static let bridgeShim = """
     (function(){
       if (window.PB_BRIDGE) return;
@@ -148,6 +148,8 @@ final class GameViewController: UIViewController, WKScriptMessageHandler, WKNavi
         key.autocorrectionType = .no
         key.leftView = UIView(frame: CGRect(x: 0, y: 0, width: 10, height: 1))
         key.leftViewMode = .always
+        key.returnKeyType = .go
+        key.delegate = self
         key.heightAnchor.constraint(equalToConstant: 40).isActive = true
 
         let go = UIButton(type: .system)
@@ -170,9 +172,24 @@ final class GameViewController: UIViewController, WKScriptMessageHandler, WKNavi
         keyField = key
         statusLabel = status
         goButton = go
+
+        let tap = UITapGestureRecognizer(target: self, action: #selector(dismissKeyboard))
+        tap.cancelsTouchesInView = false
+        bg.addGestureRecognizer(tap)
+    }
+
+    @objc private func dismissKeyboard() {
+        view.endEditing(true)
+    }
+
+    func textFieldShouldReturn(_ textField: UITextField) -> Bool {
+        textField.resignFirstResponder()
+        confirmKey()
+        return true
     }
 
     private func confirmKey() {
+        view.endEditing(true)
         let k = keyField?.text?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
         if k.isEmpty {
             statusLabel?.text = "กรุณาใส่คีย์"
