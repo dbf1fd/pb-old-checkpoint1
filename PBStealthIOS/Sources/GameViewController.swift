@@ -52,9 +52,10 @@ final class GameViewController: UIViewController, WKScriptMessageHandler, WKNavi
     private var capturing = false
     private var physKeyHeld = false
     private var gearOffset = CGPoint.zero
+    private var allowPortrait = true
 
     override var prefersStatusBarHidden: Bool { true }
-    override var supportedInterfaceOrientations: UIInterfaceOrientationMask { .landscape }
+    override var supportedInterfaceOrientations: UIInterfaceOrientationMask { allowPortrait ? .portrait : .landscape }
     override var prefersHomeIndicatorAutoHidden: Bool { true }
     override var canBecomeFirstResponder: Bool { true }
 
@@ -109,7 +110,22 @@ final class GameViewController: UIViewController, WKScriptMessageHandler, WKNavi
 
     private func gate() { showKeyScreen() }
 
+    private func applyOrientation(_ mask: UIInterfaceOrientationMask) {
+        setNeedsUpdateOfSupportedInterfaceOrientations()
+        if #available(iOS 16.0, *) {
+            if let scene = view.window?.windowScene {
+                scene.requestGeometryUpdate(.iOS(interfaceOrientations: mask))
+            }
+        } else {
+            let raw = mask == .portrait ? UIInterfaceOrientation.portrait.rawValue : UIInterfaceOrientation.landscapeRight.rawValue
+            UIDevice.current.setValue(raw, forKey: "orientation")
+            UIViewController.attemptRotationToDeviceOrientation()
+        }
+    }
+
     private func showKeyScreen() {
+        allowPortrait = true
+        applyOrientation(.portrait)
         view.subviews.forEach { $0.removeFromSuperview() }
         let bg = UIView()
         bg.backgroundColor = rgb(24, 30, 38)
@@ -314,6 +330,8 @@ final class GameViewController: UIViewController, WKScriptMessageHandler, WKNavi
     // MARK: - Game WebView
 
     private func buildGame() {
+        allowPortrait = false
+        applyOrientation(.landscape)
         guardBlocked = false
         replyReady = false
         view.subviews.forEach { $0.removeFromSuperview() }
