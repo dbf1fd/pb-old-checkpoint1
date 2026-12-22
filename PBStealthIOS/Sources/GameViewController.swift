@@ -2,6 +2,7 @@ import UIKit
 import WebKit
 import CryptoKit
 import Darwin
+import AudioToolbox
 
 final class PaddedLabel: UILabel {
     var insets = UIEdgeInsets(top: 7, left: 16, bottom: 7, right: 16)
@@ -61,6 +62,13 @@ final class GameViewController: UIViewController, WKScriptMessageHandler, WKNavi
     private var btnAim: FloatingControlView?
     private var btnSwap: FloatingControlView?
     private var btnTrig: FloatingControlView?
+    private var editBar: UIView?
+    private var editSel = "aim"
+    private var editSizeSlider: UISlider?
+    private var editAlphaSlider: UISlider?
+    private var editSizeLbl: UILabel?
+    private var editAlphaLbl: UILabel?
+    private var editChips: [UIButton] = []
     private var gearOffset = CGPoint.zero
     private var allowPortrait = true
 
@@ -138,32 +146,72 @@ final class GameViewController: UIViewController, WKScriptMessageHandler, WKNavi
         applyOrientation(.portrait)
         view.subviews.forEach { $0.removeFromSuperview() }
         let bg = UIView()
-        bg.backgroundColor = rgb(24, 26, 31)
+        bg.backgroundColor = rgb(14, 17, 26)
         bg.frame = view.bounds
         bg.autoresizingMask = [.flexibleWidth, .flexibleHeight]
         view.addSubview(bg)
 
+        // Apple/macOS frosted glass login window
         let card = UIView()
-        card.backgroundColor = rgb(34, 37, 44)
-        card.layer.cornerRadius = 16
-        card.layer.borderWidth = 1
-        card.layer.borderColor = rgb(52, 57, 69).cgColor
+        card.backgroundColor = UIColor(red: 28.0 / 255.0, green: 28.0 / 255.0, blue: 34.0 / 255.0, alpha: 0.86)
+        card.layer.cornerRadius = 20
+        card.layer.borderWidth = 0.8
+        card.layer.borderColor = UIColor(white: 1.0, alpha: 0.14).cgColor
+        card.layer.masksToBounds = true
         card.translatesAutoresizingMaskIntoConstraints = false
         bg.addSubview(card)
-
-        let stack = UIStackView()
-        stack.axis = .vertical
-        stack.spacing = 12
-        stack.translatesAutoresizingMaskIntoConstraints = false
-        card.addSubview(stack)
         NSLayoutConstraint.activate([
             card.centerXAnchor.constraint(equalTo: bg.centerXAnchor),
             card.centerYAnchor.constraint(equalTo: bg.centerYAnchor),
-            card.widthAnchor.constraint(equalToConstant: 360),
-            stack.topAnchor.constraint(equalTo: card.topAnchor, constant: 24),
-            stack.bottomAnchor.constraint(equalTo: card.bottomAnchor, constant: -24),
+            card.widthAnchor.constraint(lessThanOrEqualToConstant: 370),
+            card.leadingAnchor.constraint(greaterThanOrEqualTo: bg.leadingAnchor, constant: 20),
+            card.trailingAnchor.constraint(lessThanOrEqualTo: bg.trailingAnchor, constant: -20),
+        ])
+
+        // macOS traffic-light titlebar
+        let macBar = UIView()
+        macBar.backgroundColor = UIColor(white: 1.0, alpha: 0.04)
+        macBar.translatesAutoresizingMaskIntoConstraints = false
+        card.addSubview(macBar)
+        let dots = UIStackView()
+        dots.axis = .horizontal
+        dots.spacing = 7
+        dots.translatesAutoresizingMaskIntoConstraints = false
+        for col in [rgb(255, 95, 86), rgb(255, 189, 46), rgb(39, 201, 63)] {
+            let d = UIView()
+            d.backgroundColor = col
+            d.layer.cornerRadius = 5.5
+            d.widthAnchor.constraint(equalToConstant: 11).isActive = true
+            d.heightAnchor.constraint(equalToConstant: 11).isActive = true
+            dots.addArrangedSubview(d)
+        }
+        macBar.addSubview(dots)
+        let barLbl = UILabel()
+        barLbl.text = "YORUR5R5 · Login"
+        barLbl.font = .systemFont(ofSize: 11, weight: .semibold)
+        barLbl.textColor = rgb(152, 152, 159)
+        barLbl.translatesAutoresizingMaskIntoConstraints = false
+        macBar.addSubview(barLbl)
+
+        let stack = UIStackView()
+        stack.axis = .vertical
+        stack.spacing = 10
+        stack.translatesAutoresizingMaskIntoConstraints = false
+        card.addSubview(stack)
+        NSLayoutConstraint.activate([
+            macBar.topAnchor.constraint(equalTo: card.topAnchor),
+            macBar.leadingAnchor.constraint(equalTo: card.leadingAnchor),
+            macBar.trailingAnchor.constraint(equalTo: card.trailingAnchor),
+            macBar.heightAnchor.constraint(equalToConstant: 36),
+            dots.leadingAnchor.constraint(equalTo: macBar.leadingAnchor, constant: 14),
+            dots.centerYAnchor.constraint(equalTo: macBar.centerYAnchor),
+            barLbl.trailingAnchor.constraint(equalTo: macBar.trailingAnchor, constant: -14),
+            barLbl.centerYAnchor.constraint(equalTo: macBar.centerYAnchor),
+
+            stack.topAnchor.constraint(equalTo: macBar.bottomAnchor, constant: 20),
             stack.leadingAnchor.constraint(equalTo: card.leadingAnchor, constant: 22),
             stack.trailingAnchor.constraint(equalTo: card.trailingAnchor, constant: -22),
+            stack.bottomAnchor.constraint(equalTo: card.bottomAnchor, constant: -20),
         ])
 
         let logoWrap = UIView()
@@ -176,7 +224,7 @@ final class GameViewController: UIViewController, WKScriptMessageHandler, WKNavi
             iv.layer.cornerRadius = 18
             iv.layer.masksToBounds = true
             iv.layer.borderWidth = 1.5
-            iv.layer.borderColor = rgb(54, 92, 245).cgColor
+            iv.layer.borderColor = UIColor(white: 1.0, alpha: 0.22).cgColor
             logoView = iv
         } else {
             let logo = UILabel()
@@ -184,7 +232,7 @@ final class GameViewController: UIViewController, WKScriptMessageHandler, WKNavi
             logo.font = .systemFont(ofSize: 28, weight: .heavy)
             logo.textColor = .white
             logo.textAlignment = .center
-            logo.backgroundColor = rgb(54, 92, 245)
+            logo.backgroundColor = rgb(10, 132, 255)
             logo.layer.cornerRadius = 18
             logo.layer.masksToBounds = true
             logoView = logo
@@ -195,45 +243,46 @@ final class GameViewController: UIViewController, WKScriptMessageHandler, WKNavi
             logoView.centerXAnchor.constraint(equalTo: logoWrap.centerXAnchor),
             logoView.topAnchor.constraint(equalTo: logoWrap.topAnchor),
             logoView.bottomAnchor.constraint(equalTo: logoWrap.bottomAnchor),
-            logoView.widthAnchor.constraint(equalToConstant: 84),
-            logoView.heightAnchor.constraint(equalToConstant: 84),
+            logoView.widthAnchor.constraint(equalToConstant: 76),
+            logoView.heightAnchor.constraint(equalToConstant: 76),
         ])
         let logoRow = logoWrap
 
         let ver = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "1.7.5"
-        let bld = Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String ?? ""
         let brand = UILabel()
         brand.text = "YORUR5R5 IOS-v\(ver)"
         brand.font = .systemFont(ofSize: 20, weight: .heavy)
-        brand.textColor = rgb(243, 244, 246)
+        brand.textColor = rgb(245, 245, 247)
         brand.textAlignment = .center
 
-        let verLabel = UILabel()
-        verLabel.text = "Build \(bld) · 90Hz Overlay · Guard Ready"
-        verLabel.font = .monospacedSystemFont(ofSize: 11.5, weight: .semibold)
-        verLabel.textColor = rgb(52, 211, 153)
+        let verLabel = PaddedLabel()
+        verLabel.insets = UIEdgeInsets(top: 3, left: 10, bottom: 3, right: 10)
+        verLabel.text = "shootingpoint(PBMTH)"
+        verLabel.font = .systemFont(ofSize: 11, weight: .bold)
+        verLabel.textColor = rgb(48, 209, 88)
+        verLabel.backgroundColor = rgb(48, 209, 88).withAlphaComponent(0.16)
+        verLabel.layer.cornerRadius = 10
+        verLabel.layer.masksToBounds = true
         verLabel.textAlignment = .center
 
         let status = UILabel()
         status.text = "ใส่คีย์เพื่อยืนยันสิทธิ์ใช้งาน"
-        status.font = .systemFont(ofSize: 13.5)
-        status.textColor = rgb(156, 163, 175)
+        status.font = .systemFont(ofSize: 13)
+        status.textColor = rgb(152, 152, 159)
         status.textAlignment = .center
         status.numberOfLines = 0
 
         let key = UITextField()
         key.placeholder = "XXXX-XXXX-XXXX"
         key.textColor = .white
-        key.font = .monospacedSystemFont(ofSize: 15, weight: .bold)
         key.textAlignment = .center
-        key.backgroundColor = rgb(43, 47, 56)
+        key.font = .monospacedSystemFont(ofSize: 15, weight: .bold)
+        key.backgroundColor = UIColor(white: 1.0, alpha: 0.08)
         key.layer.cornerRadius = 10
-        key.layer.borderWidth = 1
-        key.layer.borderColor = rgb(52, 57, 69).cgColor
+        key.layer.borderWidth = 0.6
+        key.layer.borderColor = UIColor(white: 1.0, alpha: 0.14).cgColor
         key.autocapitalizationType = .allCharacters
         key.autocorrectionType = .no
-        key.leftView = UIView(frame: CGRect(x: 0, y: 0, width: 10, height: 1))
-        key.leftViewMode = .always
         key.returnKeyType = .go
         key.delegate = self
         key.enablesReturnKeyAutomatically = false
@@ -244,29 +293,42 @@ final class GameViewController: UIViewController, WKScriptMessageHandler, WKNavi
         ]
         bar.sizeToFit()
         key.inputAccessoryView = bar
-        key.heightAnchor.constraint(equalToConstant: 40).isActive = true
+        key.heightAnchor.constraint(equalToConstant: 44).isActive = true
 
         let go = UIButton(type: .system)
         go.setTitle("ยืนยันและเข้าสู่เกม", for: .normal)
         go.setTitleColor(.white, for: .normal)
         go.titleLabel?.font = .systemFont(ofSize: 15, weight: .bold)
-        go.backgroundColor = rgb(54, 92, 245)
+        go.backgroundColor = rgb(10, 132, 255)
         go.layer.cornerRadius = 10
-        go.heightAnchor.constraint(equalToConstant: 46).isActive = true
+        go.heightAnchor.constraint(equalToConstant: 44).isActive = true
         go.addAction(UIAction { [weak self] _ in self?.confirmKey() }, for: .touchUpInside)
 
         let clear = UIButton(type: .system)
         clear.setTitle("ล้างแคช / ข้อมูลเว็บ (UNBAN BROWSER)", for: .normal)
-        clear.setTitleColor(rgb(209, 213, 219), for: .normal)
-        clear.titleLabel?.font = .systemFont(ofSize: 13, weight: .semibold)
-        clear.backgroundColor = rgb(43, 47, 56)
+        clear.setTitleColor(rgb(220, 224, 232), for: .normal)
+        clear.titleLabel?.font = .systemFont(ofSize: 12.5, weight: .semibold)
+        clear.backgroundColor = UIColor(white: 1.0, alpha: 0.07)
         clear.layer.cornerRadius = 10
-        clear.layer.borderWidth = 1
-        clear.layer.borderColor = rgb(52, 57, 69).cgColor
-        clear.heightAnchor.constraint(equalToConstant: 42).isActive = true
+        clear.layer.borderWidth = 0.5
+        clear.layer.borderColor = UIColor(white: 1.0, alpha: 0.12).cgColor
+        clear.heightAnchor.constraint(equalToConstant: 38).isActive = true
         clear.addAction(UIAction { [weak self] _ in self?.confirmWipe() }, for: .touchUpInside)
 
-        [logoRow, brand, verLabel, status, key, go, clear].forEach { stack.addArrangedSubview($0) }
+        let discord = UIButton(type: .system)
+        discord.setTitle("Discord · เข้าร่วมกลุ่ม", for: .normal)
+        discord.setTitleColor(rgb(174, 184, 255), for: .normal)
+        discord.titleLabel?.font = .systemFont(ofSize: 12, weight: .bold)
+        discord.backgroundColor = rgb(88, 101, 242).withAlphaComponent(0.18)
+        discord.layer.cornerRadius = 14
+        discord.layer.borderWidth = 0.8
+        discord.layer.borderColor = rgb(88, 101, 242).withAlphaComponent(0.45).cgColor
+        discord.heightAnchor.constraint(equalToConstant: 32).isActive = true
+        discord.addAction(UIAction { _ in
+            if let u = URL(string: "https://discord.gg/3cHB393Gj4") { UIApplication.shared.open(u) }
+        }, for: .touchUpInside)
+
+        [logoRow, brand, verLabel, status, key, go, clear, discord].forEach { stack.addArrangedSubview($0) }
         keyField = key
         statusLabel = status
         goButton = go
@@ -573,8 +635,9 @@ final class GameViewController: UIViewController, WKScriptMessageHandler, WKNavi
         ])
         scrim = sc
 
-        let p = PanelView()
-        p.translatesAutoresizingMaskIntoConstraints = false
+        let pw = min(500, max(320, root.bounds.width - 28))
+        let ph = min(360, max(260, root.bounds.height - 40))
+        let p = PanelView(frame: CGRect(x: (root.bounds.width - pw) / 2, y: (root.bounds.height - ph) / 2, width: pw, height: ph))
         p.isHidden = true
         p.host = self
         p.onCfg = { [weak self] in self?.sendCfg() }
@@ -583,43 +646,167 @@ final class GameViewController: UIViewController, WKScriptMessageHandler, WKNavi
         p.onBindTap = { [weak self] in self?.beginBindCapture() }
         p.onClose = { [weak self] in self?.togglePanel() }
         p.onFloatUpdate = { [weak self] in self?.refreshFloatButtons() }
-        p.onStartEditButtons = { [weak self] in self?.enterFloatEditMode() }
+        p.onStartEditButtons = { [weak self] in self?.enterButtonEditMode() }
+        p.onExitGame = { exit(0) }
         p.pickColor = { [weak self] key, label, def, sw in self?.pickColor(key: key, label: label, def: def, swatch: sw) }
         buildFloatButtons(root: root, below: sc)
+        buildEditBar(root: root)
         root.addSubview(p)
-        NSLayoutConstraint.activate([
-            p.topAnchor.constraint(equalTo: root.safeAreaLayoutGuide.topAnchor, constant: 48),
-            p.trailingAnchor.constraint(equalTo: root.safeAreaLayoutGuide.trailingAnchor, constant: -10),
-            p.widthAnchor.constraint(equalToConstant: 330),
-            p.bottomAnchor.constraint(equalTo: root.bottomAnchor, constant: -10),
-        ])
         panel = p
         p.render()
 
-        // Draggable dark-gray MENU pill with Royal Blue accent
+        // Apple/macOS draggable frosted MENU pill
         let gear = PaddedLabel()
-        gear.insets = UIEdgeInsets(top: 7, left: 16, bottom: 7, right: 16)
-        gear.text = "เมนู"
+        gear.insets = UIEdgeInsets(top: 7, left: 15, bottom: 7, right: 15)
+        gear.text = "● เมนู"
         gear.font = .systemFont(ofSize: 13, weight: .bold)
-        gear.textColor = rgb(243, 244, 246)
-        gear.backgroundColor = UIColor(red: 34.0 / 255.0, green: 37.0 / 255.0, blue: 44.0 / 255.0, alpha: 0.95)
+        gear.textColor = rgb(245, 245, 247)
+        gear.backgroundColor = UIColor(red: 36.0 / 255.0, green: 36.0 / 255.0, blue: 40.0 / 255.0, alpha: 0.90)
         gear.layer.cornerRadius = 16
-        gear.layer.borderWidth = 1.5
-        gear.layer.borderColor = rgb(54, 92, 245).cgColor
+        gear.layer.borderWidth = 0.8
+        gear.layer.borderColor = UIColor(white: 1.0, alpha: 0.18).cgColor
         gear.layer.masksToBounds = false
-        gear.layer.shadowColor = rgb(54, 92, 245).cgColor
-        gear.layer.shadowOpacity = 0.35
-        gear.layer.shadowRadius = 8
-        gear.layer.shadowOffset = .zero
+        gear.layer.shadowColor = UIColor.black.cgColor
+        gear.layer.shadowOpacity = 0.40
+        gear.layer.shadowRadius = 10
+        gear.layer.shadowOffset = CGSize(width: 0, height: 4)
         gear.isUserInteractionEnabled = true
         gear.translatesAutoresizingMaskIntoConstraints = false
         root.addSubview(gear)
         NSLayoutConstraint.activate([
             gear.topAnchor.constraint(equalTo: root.safeAreaLayoutGuide.topAnchor, constant: 8),
-            gear.trailingAnchor.constraint(equalTo: root.safeAreaLayoutGuide.trailingAnchor, constant: -10),
+            gear.trailingAnchor.constraint(equalTo: root.safeAreaLayoutGuide.trailingAnchor, constant: -12),
         ])
         gear.addGestureRecognizer(UITapGestureRecognizer(target: self, action: #selector(onGearTap)))
         gear.addGestureRecognizer(UIPanGestureRecognizer(target: self, action: #selector(onGearPan(_:))))
+    }
+
+    private func buildEditBar(root: UIView) {
+        let bar = UIView()
+        bar.backgroundColor = UIColor(red: 28.0 / 255.0, green: 28.0 / 255.0, blue: 32.0 / 255.0, alpha: 0.92)
+        bar.layer.cornerRadius = 16
+        bar.layer.borderWidth = 1
+        bar.layer.borderColor = rgb(10, 132, 255).cgColor
+        bar.isHidden = true
+        bar.translatesAutoresizingMaskIntoConstraints = false
+        root.addSubview(bar)
+        NSLayoutConstraint.activate([
+            bar.centerXAnchor.constraint(equalTo: root.centerXAnchor),
+            bar.bottomAnchor.constraint(equalTo: root.safeAreaLayoutGuide.bottomAnchor, constant: -10),
+            bar.widthAnchor.constraint(equalToConstant: min(400, max(300, root.bounds.width - 24))),
+        ])
+
+        let st = UIStackView()
+        st.axis = .vertical
+        st.spacing = 6
+        st.translatesAutoresizingMaskIntoConstraints = false
+        bar.addSubview(st)
+        NSLayoutConstraint.activate([
+            st.topAnchor.constraint(equalTo: bar.topAnchor, constant: 10),
+            st.leadingAnchor.constraint(equalTo: bar.leadingAnchor, constant: 12),
+            st.trailingAnchor.constraint(equalTo: bar.trailingAnchor, constant: -12),
+            st.bottomAnchor.constraint(equalTo: bar.bottomAnchor, constant: -10),
+        ])
+
+        let topRow = UIStackView()
+        topRow.axis = .horizontal
+        topRow.spacing = 6
+        editChips = []
+        for (key, lbl) in [("aim", "AIM"), ("swap", "FIRE"), ("trig", "TRIG")] {
+            let b = UIButton(type: .system)
+            b.setTitle(lbl, for: .normal)
+            b.titleLabel?.font = .systemFont(ofSize: 12, weight: .bold)
+            b.layer.cornerRadius = 8
+            b.contentEdgeInsets = UIEdgeInsets(top: 5, left: 10, bottom: 5, right: 10)
+            b.addAction(UIAction { [weak self] _ in
+                self?.editSel = key
+                self?.syncEditBar()
+            }, for: .touchUpInside)
+            editChips.append(b)
+            topRow.addArrangedSubview(b)
+        }
+        let spacer = UIView()
+        topRow.addArrangedSubview(spacer)
+        let done = UIButton(type: .system)
+        done.setTitle("เสร็จสิ้น ✓", for: .normal)
+        done.setTitleColor(.black, for: .normal)
+        done.titleLabel?.font = .systemFont(ofSize: 12, weight: .bold)
+        done.backgroundColor = rgb(48, 209, 88)
+        done.layer.cornerRadius = 8
+        done.contentEdgeInsets = UIEdgeInsets(top: 5, left: 12, bottom: 5, right: 12)
+        done.addAction(UIAction { [weak self] _ in self?.exitButtonEditMode() }, for: .touchUpInside)
+        topRow.addArrangedSubview(done)
+        st.addArrangedSubview(topRow)
+
+        let sLbl = UILabel()
+        sLbl.font = .monospacedDigitSystemFont(ofSize: 11.5, weight: .bold)
+        sLbl.textColor = rgb(10, 132, 255)
+        let sSl = UISlider()
+        sSl.minimumValue = 40; sSl.maximumValue = 100
+        sSl.minimumTrackTintColor = rgb(10, 132, 255)
+        sSl.addAction(UIAction { [weak self] _ in
+            guard let self = self else { return }
+            let v = Int(sSl.value.rounded())
+            Prefs.set("float_\(self.editSel)_size", v)
+            sLbl.text = "ขนาด \(v)pt"
+            self.refreshFloatButtons()
+        }, for: .valueChanged)
+        let r1 = UIStackView(arrangedSubviews: [sLbl, sSl])
+        r1.axis = .horizontal; r1.spacing = 8
+        st.addArrangedSubview(r1)
+
+        let aLbl = UILabel()
+        aLbl.font = .monospacedDigitSystemFont(ofSize: 11.5, weight: .bold)
+        aLbl.textColor = rgb(10, 132, 255)
+        let aSl = UISlider()
+        aSl.minimumValue = 20; aSl.maximumValue = 100
+        aSl.minimumTrackTintColor = rgb(10, 132, 255)
+        aSl.addAction(UIAction { [weak self] _ in
+            guard let self = self else { return }
+            let v = Int(aSl.value.rounded())
+            Prefs.set("float_\(self.editSel)_alpha", v)
+            aLbl.text = "ความใส \(v)%"
+            self.refreshFloatButtons()
+        }, for: .valueChanged)
+        let r2 = UIStackView(arrangedSubviews: [aLbl, aSl])
+        r2.axis = .horizontal; r2.spacing = 8
+        st.addArrangedSubview(r2)
+
+        editSizeSlider = sSl; editAlphaSlider = aSl
+        editSizeLbl = sLbl; editAlphaLbl = aLbl
+        editBar = bar
+    }
+
+    private func enterButtonEditMode() {
+        Prefs.set("editFloatBtns", true)
+        panel?.isHidden = true
+        scrim?.isHidden = true
+        editBar?.isHidden = false
+        syncEditBar()
+        refreshFloatButtons()
+    }
+
+    private func exitButtonEditMode() {
+        Prefs.set("editFloatBtns", false)
+        editBar?.isHidden = true
+        panel?.isHidden = false
+        scrim?.isHidden = false
+        refreshFloatButtons()
+    }
+
+    private func syncEditBar() {
+        let keys = ["aim", "swap", "trig"]
+        for (i, b) in editChips.enumerated() {
+            let on = keys[i] == editSel
+            b.backgroundColor = on ? rgb(10, 132, 255) : UIColor(white: 1.0, alpha: 0.1)
+            b.setTitleColor(on ? .white : rgb(180, 180, 188), for: .normal)
+        }
+        let sz = Prefs.int("float_\(editSel)_size", 62)
+        let al = Prefs.int("float_\(editSel)_alpha", 92)
+        editSizeSlider?.value = Float(sz)
+        editAlphaSlider?.value = Float(al)
+        editSizeLbl?.text = "ขนาด \(sz)pt"
+        editAlphaLbl?.text = "ความใส \(al)%"
     }
 
     private func buildFloatButtons(root: UIView, below: UIView) {
@@ -662,19 +849,17 @@ final class GameViewController: UIViewController, WKScriptMessageHandler, WKNavi
         btnAim?.isHidden = !Prefs.bool("floatAimOn", false)
         btnSwap?.isHidden = !Prefs.bool("fireSwapOn", false)
         btnTrig?.isHidden = !Prefs.bool("triggerOn", false)
-        btnAim?.editMode = edit
-        btnSwap?.editMode = edit
-        btnTrig?.editMode = edit
-    }
-
-    private func enterFloatEditMode() {
-        Prefs.set("editFloatBtns", true)
-        panel?.isHidden = true
-        scrim?.isHidden = true
-        refreshFloatButtons()
-        let ac = UIAlertController(title: "โหมดย้ายตำแหน่งปุ่ม", message: "ลากปุ่ม AIM / SWAP / TRIG บนจอได้เลย เมื่อจัดวางเสร็จแล้วกดปุ่ม เมนู เพื่อปิดโหมดย้าย", preferredStyle: .alert)
-        ac.addAction(UIAlertAction(title: "ตกลง", style: .default))
-        present(ac, animated: true)
+        for (btn, key) in [(btnAim, "aim"), (btnSwap, "swap"), (btnTrig, "trig")] {
+            guard let b = btn else { continue }
+            let sz = CGFloat(Prefs.int("float_\(key)_size", 62))
+            let al = CGFloat(Prefs.int("float_\(key)_alpha", 92)) / 100.0
+            let c = b.center
+            b.bounds = CGRect(x: 0, y: 0, width: sz, height: sz)
+            b.center = c
+            b.alpha = al
+            b.editMode = edit
+            b.setNeedsDisplay()
+        }
     }
 
     @objc private func onGearPan(_ g: UIPanGestureRecognizer) {
@@ -696,10 +881,6 @@ final class GameViewController: UIViewController, WKScriptMessageHandler, WKNavi
     private func togglePanel() {
         guard let p = panel, let s = scrim else { return }
         let show = p.isHidden
-        if show && Prefs.bool("editFloatBtns", false) {
-            Prefs.set("editFloatBtns", false)
-            refreshFloatButtons()
-        }
         p.isHidden = !show
         s.isHidden = !show
     }
