@@ -202,7 +202,7 @@ let activeGuardFile = GUARD_FILE;
 let activeGuardSha256 = GUARD_SHA256;
 const POLL_MS = 11;
 const CTRL_MS = 25;
-const CTRL_SLOW_MS = 150;
+const CTRL_SLOW_MS = 50;
 
 let nativePort = null;
 let tabId = null;
@@ -1602,50 +1602,34 @@ function ctrlStep(cfg, dtMs) {
     pst.sk = sprOn ? 1 - sprPct / 100 : 1;
     wst.rk = pst.rk;
     wst.sk = pst.sk;
+    ast.swK = swOn ? 1 - swDef : 1;
+    wst.swK = ast.swK;
     try {
       const abActive = ast.abApplied && w.abilities === ast.abApplied;
       const wantRel = relOn && relDef > 0.0001;
-      const wantSw = swOn && swDef > 0.0001;
-      if (wantRel || wantSw) {
-        const relTarget = wantRel ? relDef : 0;
-        const swTarget = wantSw ? swDef : 0;
-        if (!(abActive && ast.abReloadOn === wantRel && ast.abSwapOn === wantSw &&
-              Math.abs(num(ast.abRelDef, -1) - relTarget) < 0.0001 &&
-              Math.abs(num(ast.abSwDef, -1) - swTarget) < 0.0001)) {
+      if (wantRel) {
+        if (!(abActive && ast.abReloadOn && Math.abs(num(ast.abRelDef, -1) - relDef) < 0.0001)) {
           const base = abActive ? ast.abBase : w.abilities;
           const ab = Object.assign({}, base || {});
-          if (wantRel) {
-            const fr = Object.assign({}, ab.fastReload || {});
-            const keys = ["AR", "MG", "HG", "SG", "SMG", "SR"];
-            for (let i = 0; i < keys.length; i++) if (!(fr[keys[i]] > 0)) fr[keys[i]] = 0.0001;
-            ab.fastReload = fr;
-            const baseRel = (typeof ab.reloadTime === "number" && isFinite(ab.reloadTime)) ? ab.reloadTime : 0;
-            ab.reloadTime = Math.min(0.9, Math.max(0, baseRel + relDef));
-          }
-          if (wantSw) {
-            if (!(ab.quickChange > 0)) ab.quickChange = 0.0001;
-            const baseSw = (typeof ab.swapTime === "number" && isFinite(ab.swapTime)) ? ab.swapTime : 0;
-            ab.swapTime = Math.min(0.9, Math.max(0, baseSw + swDef));
-          }
+          const fr = Object.assign({}, ab.fastReload || {});
+          const keys = ["AR", "MG", "HG", "SG", "SMG", "SR"];
+          for (let i = 0; i < keys.length; i++) if (!(fr[keys[i]] > 0)) fr[keys[i]] = 0.0001;
+          ab.fastReload = fr;
+          const baseRel = (typeof ab.reloadTime === "number" && isFinite(ab.reloadTime)) ? ab.reloadTime : 0;
+          ab.reloadTime = Math.min(0.9, Math.max(0, baseRel + relDef));
           ast.abBase = base;
           ast.abApplied = ab;
-          ast.abReloadOn = wantRel;
-          ast.abSwapOn = wantSw;
-          ast.abRelDef = relTarget;
-          ast.abSwDef = swTarget;
+          ast.abReloadOn = true;
+          ast.abRelDef = relDef;
           w.abilities = ab;
         }
       } else if (abActive) {
         w.abilities = ast.abBase;
         ast.abApplied = null;
         ast.abReloadOn = false;
-        ast.abSwapOn = false;
         ast.abRelDef = 0;
-        ast.abSwDef = 0;
       }
     } catch (eR) {}
-    ast.swK = (swOn && !ast.abSwapOn) ? 1 - swDef : 1;
-    wst.swK = ast.swK;
     if (pb.me && pb.me.alive === false) {
       ist.forceFire = false;
       ist.swState = "start";
