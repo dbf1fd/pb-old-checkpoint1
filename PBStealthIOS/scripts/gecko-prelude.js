@@ -1,0 +1,183 @@
+(function () {
+  "use strict";
+  if (window.__pbGeckoBooted) return;
+  window.__pbGeckoBooted = true;
+
+  var _pbPortListeners = [];
+  var _pbRuntimeListeners = [];
+  var _pbPageId = "ios-" + Date.now().toString(36) + "-" + Math.random().toString(36).slice(2, 8);
+  var _pbGuardSeen = "";
+
+  function _pbHex(str) {
+    try {
+      var bytes = new TextEncoder().encode(String(str == null ? "" : str));
+      var out = "";
+      for (var i = 0; i < bytes.length && i < 64; i++) out += bytes[i].toString(16).padStart(2, "0");
+      return out;
+    } catch (e) { return ""; }
+  }
+
+  // probeMain frame (screen px, 16 bone groups) -> legacy pipe frame consumed by
+  // EspOverlayView.parse (identity VP, normalized coords).
+  function _pbFrameToLegacy(data) {
+    try {
+      if (!data || typeof data !== "object" || data.ok === false) return "ERR";
+      var w = Number(data.w) || 1;
+      var h = Number(data.h) || 1;
+      var meTeam = (data.me && data.me.t != null) ? data.me.t : null;
+      var map = [0, 2, 3, 1, 2, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15];
+      var rows = [];
+      var list = Array.isArray(data.players) ? data.players : [];
+      for (var i = 0; i < list.length; i++) {
+        var p = list[i];
+        if (!p) continue;
+        var aff = 1;
+        if (p.t === 0 || p.t === 1) aff = (meTeam !== null && p.t === meTeam) ? 0 : 1;
+        else aff = 2;
+        var fields = [
+          String(i), _pbHex(p.n), "0", "0", "0",
+          p.vis ? "1" : "0", String(aff), String(Math.round(Number(p.hp) || 0))
+        ];
+        var pts = String(p.bn || "").split(";");
+        for (var b = 0; b < 17; b++) {
+          var raw = pts[map[b]];
+          var ok = false, nx = 0, ny = 0;
+          if (raw) {
+            var xy = raw.split(",");
+            if (xy.length === 2) {
+              var px = Number(xy[0]), py = Number(xy[1]);
+              if (isFinite(px) && isFinite(py)) {
+                nx = (px / w) * 2 - 1;
+                ny = 1 - (py / h) * 2;
+                ok = true;
+              }
+            }
+          }
+          fields.push(ok ? "1" : "0", String(nx), String(ny), "0");
+        }
+        rows.push(fields.join(","));
+      }
+      return "0|1,0,0,0,0,1,0,0,0,0,1,0,0,0,0,1|0,0,0,0,0|" + rows.join(";") + ";";
+    } catch (e) { return "ERR"; }
+  }
+
+  function postNative(payload) {
+    try {
+      var out = payload;
+      if (payload && payload.type === "frame") {
+        out = { type: "frame", data: _pbFrameToLegacy(payload.data) };
+      }
+      window.webkit.messageHandlers.pb.postMessage(JSON.stringify(out));
+    } catch (e) {}
+  }
+
+  var _pbPort = {
+    onMessage: { addListener: function (fn) { if (typeof fn === "function") _pbPortListeners.push(fn); } },
+    onDisconnect: { addListener: function () {} },
+    postMessage: postNative
+  };
+
+  function dispatchRuntimeMessage(message, sender) {
+    var s = sender || { id: "pbgecko@ios", tab: { id: 1 } };
+    var out = undefined;
+    for (var i = 0; i < _pbRuntimeListeners.length; i++) {
+      try {
+        var r = _pbRuntimeListeners[i](message, s);
+        if (r && typeof r.then === "function") out = r;
+      } catch (e) {}
+    }
+    return out;
+  }
+
+  var browser = {
+    runtime: {
+      id: "pbgecko@ios",
+      connectNative: function () { return _pbPort; },
+      sendMessage: function (msg, sender) { return Promise.resolve(dispatchRuntimeMessage(msg, sender)); },
+      onMessage: { addListener: function (fn) { if (typeof fn === "function") _pbRuntimeListeners.push(fn); } },
+      onSuspend: { addListener: function () {} }
+    },
+    scripting: {
+      executeScript: function (opts) {
+        try {
+          var fn = opts && opts.func;
+          var args = (opts && opts.args) || [];
+          var value = fn.apply(null, args);
+          return Promise.resolve(value).then(
+            function (v) { return [{ result: v }]; },
+            function (e) { return [{ error: { message: String((e && e.message) || e) } }]; }
+          );
+        } catch (e) {
+          return Promise.resolve([{ error: { message: String((e && e.message) || e) } }]);
+        }
+      }
+    },
+    webRequest: {
+      onBeforeRequest: { addListener: function () {} },
+      filterResponseData: function () { throw new Error("webRequest unavailable in WKWebView"); }
+    }
+  };
+
+  window.__pbGeckoBridge = {
+    recv: function (msg) {
+      var m = msg;
+      if (typeof m === "string") { try { m = JSON.parse(m); } catch (e) { return; } }
+      if (!m || typeof m !== "object") return;
+      for (var i = 0; i < _pbPortListeners.length; i++) {
+        try { _pbPortListeners[i](m); } catch (e) {}
+      }
+    },
+    ready: function () { try { dispatchRuntimeMessage({ type: "pb-gecko-page-ready", id: _pbPageId }); } catch (e) {} },
+    gone: function () { try { dispatchRuntimeMessage({ type: "pb-gecko-page-gone", id: _pbPageId }); } catch (e) {} },
+    guardOk: function (file, sha) {
+      try {
+        activeGuardFile = String(file || activeGuardFile);
+        activeGuardSha256 = String(sha || activeGuardSha256).toLowerCase();
+        guardPassed = true;
+        reportStatus("guard_patched", { file: activeGuardFile, bytes: 0, sha: activeGuardSha256.slice(0, 12), fullSha: activeGuardSha256 });
+        if (tabId !== null) {
+          startPolling();
+          if (aimCfg && aimCfg.enabled && aimCfg.active) startAimLoop();
+          if (ctrlCfg && ctrlCfg.enabled) startCtrlLoop();
+        }
+      } catch (e) {}
+    },
+    guardFail: function (code, file, sha) {
+      try {
+        guardPassed = false;
+        stopAimLoop(false);
+        stopCtrlLoop();
+        reportStatus(String(code || "guard_unverified"), {
+          file: String(file || activeGuardFile || ""),
+          sha: String(sha || "").slice(0, 12),
+          fullSha: String(sha || "")
+        });
+      } catch (e) {}
+    },
+    scanGuard: function () {
+      try {
+        var name = "";
+        var scripts = document.querySelectorAll("script[src]");
+        for (var i = 0; i < scripts.length; i++) {
+          var src = String(scripts[i].src || "");
+          var m = src.match(/\/bundle\/(pb-guard-[A-Za-z0-9_-]+\.js)/);
+          if (m) { name = m[1]; break; }
+        }
+        if (!name) {
+          try {
+            var entries = performance.getEntriesByType("resource") || [];
+            for (var j = entries.length - 1; j >= 0; j--) {
+              var nm = String(entries[j].name || "");
+              var m2 = nm.match(/\/bundle\/(pb-guard-[A-Za-z0-9_-]+\.js)/);
+              if (m2) { name = m2[1]; break; }
+            }
+          } catch (e2) {}
+        }
+        if (name && name !== _pbGuardSeen) {
+          _pbGuardSeen = name;
+          try { window.webkit.messageHandlers.pb.postMessage(JSON.stringify({ type: "guard", msg: name })); } catch (e3) {}
+        }
+        return name;
+      } catch (e) { return ""; }
+    }
+  };

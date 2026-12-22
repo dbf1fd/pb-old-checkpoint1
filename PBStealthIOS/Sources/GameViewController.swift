@@ -33,6 +33,7 @@ final class GameViewController: UIViewController, WKScriptMessageHandler, WKNavi
     """
 
     private var guardBlocked = false
+    private var geckoMode = false
     private var guardRefreshing = false
     private var guardBadge: PaddedLabel?
     private var webView: WKWebView?
@@ -269,14 +270,25 @@ final class GameViewController: UIViewController, WKScriptMessageHandler, WKNavi
         replyReady = false
         view.subviews.forEach { $0.removeFromSuperview() }
 
-        guard let url = Bundle.main.url(forResource: "webview", withExtension: "bin"),
-              let enc = try? Data(contentsOf: url) else { showBlocked(); return }
-        let sha = SHA256.hash(data: enc).map { String(format: "%02x", $0) }.joined()
-        let pin = (Bundle.main.object(forInfoDictionaryKey: "PBWebviewSHA256") as? String ?? "").lowercased()
-        if !pin.isEmpty && sha != pin { showBlocked(); return }
-        guard let plain = WebviewCrypto.decrypt(enc), let script = String(data: plain, encoding: .utf8) else {
-            showBlocked()
-            return
+        var injectScripts: [String] = []
+        if let gurl = Bundle.main.url(forResource: "gecko_runtime", withExtension: "js"),
+           let gjs = try? String(contentsOf: gurl, encoding: .utf8),
+           gjs.contains("__pbGeckoBridge") {
+            geckoMode = true
+            injectScripts.append(gjs)
+        } else {
+            geckoMode = false
+            guard let url = Bundle.main.url(forResource: "webview", withExtension: "bin"),
+                  let enc = try? Data(contentsOf: url) else { showBlocked(); return }
+            let sha = SHA256.hash(data: enc).map { String(format: "%02x", $0) }.joined()
+            let pin = (Bundle.main.object(forInfoDictionaryKey: "PBWebviewSHA256") as? String ?? "").lowercased()
+            if !pin.isEmpty && sha != pin { showBlocked(); return }
+            guard let plain = WebviewCrypto.decrypt(enc), let script = String(data: plain, encoding: .utf8) else {
+                showBlocked()
+                return
+            }
+            injectScripts.append(GameViewController.bridgeShim)
+            injectScripts.append(script)
         }
 
         let root = UIView()
@@ -288,10 +300,10 @@ final class GameViewController: UIViewController, WKScriptMessageHandler, WKNavi
         let cfg = WKWebViewConfiguration()
         let ucc = cfg.userContentController
         ucc.add(self, name: "pb")
-        ucc.addUserScript(WKUserScript(source: GameViewController.bridgeShim,
-                                       injectionTime: .atDocumentStart, forMainFrameOnly: true))
-        ucc.addUserScript(WKUserScript(source: script,
-                                       injectionTime: .atDocumentStart, forMainFrameOnly: true))
+        for js in injectScripts {
+            ucc.addUserScript(WKUserScript(source: js,
+                                           injectionTime: .atDocumentStart, forMainFrameOnly: true))
+        }
         cfg.allowsInlineMediaPlayback = true
         cfg.mediaTypesRequiringUserActionForPlayback = []
         cfg.preferences.javaScriptCanOpenWindowsAutomatically = false
@@ -336,7 +348,8 @@ final class GameViewController: UIViewController, WKScriptMessageHandler, WKNavi
 
         buildPanel(root: root)
 
-        NSLog("PBS webview inject ok (%ld chars)", script.count)
+        let injCount = injectScripts.reduce(0) { $0 + $1.count }
+        NSLog("PBS inject ok (%@, %ld chars)", geckoMode ? "gecko" : "legacy", injCount)
         wv.load(URLRequest(url: URL(string: "https://shootingpoint.xyz/")!))
     }
 
@@ -512,8 +525,30 @@ final class GameViewController: UIViewController, WKScriptMessageHandler, WKNavi
             NSLog("PBS_WV page: %@", o["msg"] as? String ?? "")
         case "ready", "getcfg":
             sendCfg()
+        case "status":
+            let code = o["code"] as? String ?? ""
+            if code == "page_ready" {
+                sendCfg()
+                DispatchQueue.main.async { [weak self] in
+                    self?.webView?.evaluateJavaScript(
+                        "window.__pbGeckoBridge && window.__pbGeckoBridge.scanGuard && window.__pbGeckoBridge.scanGuard()",
+                        completionHandler: nil)
+                }
+            } else if code.hasPrefix("guard_") || code.hasPrefix("probe_") || code.hasPrefix("filter_") || code.hasPrefix("webrequest_") {
+                NSLog("PBS_GECKO status: %@", raw)
+            }
         case "guard":
-            blockGuardUpdate(o["msg"] as? String ?? "", "")
+            let name = o["msg"] as? String ?? ""
+            if geckoMode {
+                if GuardPolicy.isApproved(name) {
+                    updateGuardStatus(name)
+                    verifyGuardContent(name)
+                } else {
+                    blockGuardUpdate(name, "")
+                }
+            } else {
+                blockGuardUpdate(name, "")
+            }
         case "guardok":
             let name = o["msg"] as? String ?? ""
             if GuardPolicy.isApproved(name) {
@@ -527,8 +562,81 @@ final class GameViewController: UIViewController, WKScriptMessageHandler, WKNavi
         }
     }
 
+    private func geckoBone(_ raw: String) -> String {
+        switch raw {
+        case "0": return "head"
+        case "3": return "neck"
+        case "4": return "chest"
+        case "2": return "pelvis"
+        case "7", "10": return "hand"
+        case "13", "16": return "foot"
+        default: return "head"
+        }
+    }
+
+    private func geckoBlock() -> String {
+        let map: [String: String] = [
+            "0": "head", "3": "neck", "4": "chest", "1": "chest", "2": "pelvis",
+            "5": "upperarm", "8": "upperarm", "6": "forearm", "9": "forearm",
+            "7": "hand", "10": "hand", "11": "thigh", "14": "thigh",
+            "12": "shin", "15": "shin", "13": "foot", "16": "foot",
+        ]
+        var seen = Set<String>()
+        var out: [String] = []
+        for raw in Prefs.strings("aimExclude") {
+            if let p = map[raw], seen.insert(p).inserted { out.append(p) }
+        }
+        return out.joined(separator: ",")
+    }
+
+    private func sendGeckoCfg() {
+        var msgs: [[String: Any]] = []
+        let gf = GuardPolicy.activeFile
+        let gs = GuardPolicy.activeSha
+        if gf.range(of: "^pb-guard-[A-Za-z0-9_-]+[.]js$", options: .regularExpression) != nil,
+           gs.range(of: "^[0-9a-f]{64}$", options: .regularExpression) != nil {
+            msgs.append(["type": "guard_policy", "file": gf, "sha256": gs])
+        }
+        msgs.append(["type": "poll_config", "enabled": true,
+                     "esp": Prefs.bool("espOn", true), "bones": true, "maxDist": 0])
+        let aimOn = Prefs.bool("aimOn", false)
+        let aimHold = Prefs.string("aimHold", "always")
+        let aimActive = aimOn && (aimHold == "always" || physKeyHeld)
+        let aimMode = Prefs.string("aimMode", "auto")
+        msgs.append([
+            "type": "aim_config", "enabled": aimOn, "active": aimActive,
+            "smooth": min(100, max(1, Prefs.int("aimSmooth", 8) * 5)),
+            "fovDegMode": false, "fovDeg": 8, "fovPx": Prefs.int("aimFovPx", 240),
+            "bone": aimMode == "bone" ? geckoBone(Prefs.string("aimBone", "0")) : "auto",
+            "block": geckoBlock(), "visibleOnly": Prefs.bool("aimVisibleOnly", true),
+            "predictMs": 30, "track": 100, "hideLock": false,
+        ])
+        let fr = Prefs.bool("fastReloadOn", false)
+        let fs = Prefs.bool("fastSwapOn", false)
+        let nr = Prefs.bool("noRecoilOn", false)
+        let ns = Prefs.bool("noSpreadOn", false)
+        msgs.append([
+            "type": "ctrl_config", "enabled": true, "fireOn": false, "fireSwap": false,
+            "fireGun": "primary", "fireGunDelayMs": 100, "triggerOn": false, "trigger": false,
+            "turboOn": fr || fs || nr || ns, "aimFireOn": false,
+            "turboReload": fr, "turboSwitch": fs, "noRecoil": nr, "noSpread": ns,
+            "reloadPct": Prefs.int("fastReloadLevel", 40), "swapPct": Prefs.int("fastSwapLevel", 60),
+            "recoilPct": Prefs.int("noRecoilLevel", 100), "spreadPct": Prefs.int("noSpreadLevel", 100),
+            "block": geckoBlock(),
+        ])
+        for m in msgs {
+            guard let d = try? JSONSerialization.data(withJSONObject: m),
+                  let js = String(data: d, encoding: .utf8) else { continue }
+            let call = "window.__pbGeckoBridge && window.__pbGeckoBridge.recv && window.__pbGeckoBridge.recv(\(jsQuote(js)))"
+            DispatchQueue.main.async { [weak self] in
+                self?.webView?.evaluateJavaScript(call, completionHandler: nil)
+            }
+        }
+    }
+
     private func sendCfg() {
         if guardBlocked { return }
+        if geckoMode { sendGeckoCfg(); return }
         var m: [String: Any] = ["type": "cfg"]
         for k in ["espOn", "box", "skeleton", "name", "hp"] { m[k] = Prefs.bool(k, true) }
         for k in ["aimOn", "fastReloadOn", "fastSwapOn", "noRecoilOn", "noSpreadOn"] { m[k] = Prefs.bool(k, false) }
@@ -616,6 +724,10 @@ final class GameViewController: UIViewController, WKScriptMessageHandler, WKNavi
                 if sha.caseInsensitiveCompare(GuardPolicy.activeSha) != .orderedSame {
                     NSLog("PBS_GUARD guard sha mismatch: %@ %@", name, sha)
                     self.blockGuardUpdate(name + " sha=" + String(sha.prefix(12)), sha)
+                } else if self.geckoMode {
+                    self.updateGuardStatus(name)
+                    let call = "window.__pbGeckoBridge && window.__pbGeckoBridge.guardOk && window.__pbGeckoBridge.guardOk(\(self.jsQuote(name)), \(self.jsQuote(sha)))"
+                    self.webView?.evaluateJavaScript(call, completionHandler: nil)
                 }
             }
         }.resume()
