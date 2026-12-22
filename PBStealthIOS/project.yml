@@ -7,8 +7,8 @@ options:
 settings:
   base:
     SWIFT_VERSION: "5.0"
-    MARKETING_VERSION: "1.7.2"
-    CURRENT_PROJECT_VERSION: "20"
+    MARKETING_VERSION: "1.7.3"
+    CURRENT_PROJECT_VERSION: "21"
 targets:
   PBStealthIOS:
     type: application
@@ -22,6 +22,7 @@ targets:
         PRODUCT_BUNDLE_IDENTIFIER: com.yurur.pbstealth
         PRODUCT_NAME: PBStealthIOS
         INFOPLIST_FILE: Info.plist
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
         TARGETED_DEVICE_FAMILY: "1,2"
         CODE_SIGN_STYLE: Automatic
         ENABLE_BITCODE: NO

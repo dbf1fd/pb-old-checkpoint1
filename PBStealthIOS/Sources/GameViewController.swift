@@ -154,19 +154,39 @@ final class GameViewController: UIViewController, WKScriptMessageHandler, WKNavi
             stack.widthAnchor.constraint(equalToConstant: 380),
         ])
 
-        let logo = UILabel()
-        logo.text = "PB"
-        logo.font = .systemFont(ofSize: 28, weight: .heavy)
-        logo.textColor = .white
-        logo.textAlignment = .center
-        logo.backgroundColor = rgb(60, 120, 220)
-        logo.layer.cornerRadius = 14
-        logo.layer.masksToBounds = true
-        logo.widthAnchor.constraint(equalToConstant: 64).isActive = true
-        logo.heightAnchor.constraint(equalToConstant: 64).isActive = true
-        let logoRow = UIStackView(arrangedSubviews: [logo])
-        logoRow.axis = .horizontal
-        logoRow.alignment = .center
+        let logoWrap = UIView()
+        logoWrap.translatesAutoresizingMaskIntoConstraints = false
+        let logoView: UIView
+        if let path = Bundle.main.path(forResource: "brand_logo", ofType: "png"),
+           let img = UIImage(contentsOfFile: path) {
+            let iv = UIImageView(image: img)
+            iv.contentMode = .scaleAspectFill
+            iv.layer.cornerRadius = 18
+            iv.layer.masksToBounds = true
+            iv.layer.borderWidth = 1.5
+            iv.layer.borderColor = rgb(0, 229, 255).cgColor
+            logoView = iv
+        } else {
+            let logo = UILabel()
+            logo.text = "PB"
+            logo.font = .systemFont(ofSize: 28, weight: .heavy)
+            logo.textColor = .white
+            logo.textAlignment = .center
+            logo.backgroundColor = rgb(0, 140, 185)
+            logo.layer.cornerRadius = 18
+            logo.layer.masksToBounds = true
+            logoView = logo
+        }
+        logoView.translatesAutoresizingMaskIntoConstraints = false
+        logoWrap.addSubview(logoView)
+        NSLayoutConstraint.activate([
+            logoView.centerXAnchor.constraint(equalTo: logoWrap.centerXAnchor),
+            logoView.topAnchor.constraint(equalTo: logoWrap.topAnchor),
+            logoView.bottomAnchor.constraint(equalTo: logoWrap.bottomAnchor),
+            logoView.widthAnchor.constraint(equalToConstant: 84),
+            logoView.heightAnchor.constraint(equalToConstant: 84),
+        ])
+        let logoRow = logoWrap
 
         let brand = UILabel()
         brand.text = "YORUR5R5 Mobile"
