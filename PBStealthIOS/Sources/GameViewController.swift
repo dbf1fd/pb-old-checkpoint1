@@ -35,6 +35,9 @@ final class GameViewController: UIViewController, WKScriptMessageHandler, WKNavi
     private var guardBlocked = false
     private var geckoMode = false
     private var guardRefreshing = false
+    private var prefetchedGuardFile = ""
+    private var prefetchedGuardSha = ""
+    private var prefetchedGuardSrc = ""
     private var guardBadge: PaddedLabel?
     private var webView: WKWebView?
     private var overlay: EspOverlayView?
@@ -332,7 +335,58 @@ final class GameViewController: UIViewController, WKScriptMessageHandler, WKNavi
     private func enterGame() {
         allowPortrait = false
         applyOrientation(.landscape)
-        waitForLandscapeAndBuild(0)
+        prefetchGuardAndBuild()
+    }
+
+    private func prefetchGuardAndBuild(_ attempt: Int = 0) {
+        let snap = GuardPolicy.snapshot
+        if !snap.file.isEmpty,
+           snap.file.caseInsensitiveCompare(prefetchedGuardFile) == .orderedSame,
+           snap.sha.caseInsensitiveCompare(prefetchedGuardSha) == .orderedSame,
+           !prefetchedGuardSrc.isEmpty {
+            waitForLandscapeAndBuild(0)
+            return
+        }
+        guard !snap.file.isEmpty, let url = URL(string: "https://shootingpoint.xyz/bundle/\(snap.file)") else {
+            waitForLandscapeAndBuild(0)
+            return
+        }
+        var req = URLRequest(url: url, cachePolicy: .reloadIgnoringLocalAndRemoteCacheData, timeoutInterval: 6)
+        req.setValue(safariUA(), forHTTPHeaderField: "User-Agent")
+        req.setValue("*/*", forHTTPHeaderField: "Accept")
+        req.setValue("no-cache", forHTTPHeaderField: "Cache-Control")
+        URLSession.shared.dataTask(with: req) { [weak self] data, resp, _ in
+            guard let self = self else { return }
+            if let data = data, let http = resp as? HTTPURLResponse, (200...299).contains(http.statusCode),
+               let src = String(data: data, encoding: .utf8) {
+                let sha = GuardPolicy.sha256Hex(data)
+                DispatchQueue.main.async {
+                    if sha.caseInsensitiveCompare(snap.sha) == .orderedSame {
+                        self.prefetchedGuardFile = snap.file
+                        self.prefetchedGuardSha = sha
+                        self.prefetchedGuardSrc = src
+                        NSLog("PBS_GUARD prefetched ok: %@ (%ld bytes)", snap.file, data.count)
+                    } else {
+                        self.prefetchedGuardFile = ""
+                        self.prefetchedGuardSha = ""
+                        self.prefetchedGuardSrc = ""
+                        NSLog("PBS_GUARD prefetch sha mismatch: %@", snap.file)
+                    }
+                    self.waitForLandscapeAndBuild(0)
+                }
+                return
+            }
+            if attempt < 2 {
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) { [weak self] in
+                    self?.prefetchGuardAndBuild(attempt + 1)
+                }
+            } else {
+                NSLog("PBS_GUARD prefetch failed: %@", snap.file)
+                DispatchQueue.main.async { [weak self] in
+                    self?.waitForLandscapeAndBuild(0)
+                }
+            }
+        }.resume()
     }
 
     private func waitForLandscapeAndBuild(_ attempt: Int) {
@@ -356,6 +410,13 @@ final class GameViewController: UIViewController, WKScriptMessageHandler, WKNavi
            let gjs = try? String(contentsOf: gurl, encoding: .utf8),
            gjs.contains("__pbGeckoBridge") {
             geckoMode = true
+            let snap = GuardPolicy.snapshot
+            if !prefetchedGuardSrc.isEmpty,
+               prefetchedGuardFile.caseInsensitiveCompare(snap.file) == .orderedSame,
+               prefetchedGuardSha.caseInsensitiveCompare(snap.sha) == .orderedSame {
+                let preload = "window.__pbGuardPreload={file:\(jsQuote(prefetchedGuardFile)),sha:\(jsQuote(prefetchedGuardSha)),src:\(jsQuote(prefetchedGuardSrc))};"
+                injectScripts.append(preload)
+            }
             injectScripts.append(gjs)
         } else {
             geckoMode = false
@@ -781,8 +842,10 @@ final class GameViewController: UIViewController, WKScriptMessageHandler, WKNavi
             guard let self = self else { return }
             self.guardBadge?.text = "Guard: updating..."
             self.overlay?.update("")
-            self.sendCfg()
-            self.webView?.load(URLRequest(url: URL(string: "https://shootingpoint.xyz/")!))
+            self.prefetchedGuardFile = ""
+            self.prefetchedGuardSha = ""
+            self.prefetchedGuardSrc = ""
+            self.enterGame()
         }
     }
 
@@ -840,8 +903,10 @@ final class GameViewController: UIViewController, WKScriptMessageHandler, WKNavi
                         self.guardBlocked = false
                         self.guardBadge?.text = "Guard: updating..."
                         self.overlay?.update("")
-                        self.sendCfg()
-                        self.webView?.load(URLRequest(url: URL(string: "https://shootingpoint.xyz/")!))
+                        self.prefetchedGuardFile = ""
+                        self.prefetchedGuardSha = ""
+                        self.prefetchedGuardSrc = ""
+                        self.enterGame()
                     } else {
                         self.blockGuardHard(actual, guardSha)
                     }

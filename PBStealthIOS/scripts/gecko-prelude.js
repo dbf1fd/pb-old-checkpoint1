@@ -164,6 +164,14 @@
           if (m) { name = m[1]; break; }
         }
         if (!name) {
+          var links = document.querySelectorAll("link[href]");
+          for (var l = 0; l < links.length; l++) {
+            var href = String(links[l].href || "");
+            var ml = href.match(/\/bundle\/(pb-guard-[A-Za-z0-9_-]+\.js)/);
+            if (ml) { name = ml[1]; break; }
+          }
+        }
+        if (!name) {
           try {
             var entries = performance.getEntriesByType("resource") || [];
             for (var j = entries.length - 1; j >= 0; j--) {
@@ -172,6 +180,9 @@
               if (m2) { name = m2[1]; break; }
             }
           } catch (e2) {}
+        }
+        if (!name && typeof window.__pbGuardPatched === "string" && window.__pbGuardPatched) {
+          name = window.__pbGuardPatched;
         }
         if (name && name !== _pbGuardSeen) {
           _pbGuardSeen = name;
