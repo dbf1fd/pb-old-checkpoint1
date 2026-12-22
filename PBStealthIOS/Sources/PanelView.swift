@@ -581,48 +581,24 @@ final class PanelView: UIView {
 
         let ebox = rowBox()
         ebox.isHidden = curMode != "auto"
+        let bm = BodyMapView()
+        bm.excludedIndices = Prefs.strings("aimExclude")
+        bm.translatesAutoresizingMaskIntoConstraints = false
+        bm.heightAnchor.constraint(equalToConstant: 244).isActive = true
         let el = UILabel()
-        el.text = I18n.t("exclude")
-        el.font = .systemFont(ofSize: 11.5, weight: .semibold)
-        el.textColor = PanelView.cMuted
-        ebox.addArrangedSubview(el)
-        let sv = UIScrollView()
-        sv.showsHorizontalScrollIndicator = false
-        let exRow = UIStackView()
-        exRow.axis = .horizontal
-        exRow.spacing = 6
-        exRow.translatesAutoresizingMaskIntoConstraints = false
-        sv.addSubview(exRow)
-        NSLayoutConstraint.activate([
-            exRow.topAnchor.constraint(equalTo: sv.contentLayoutGuide.topAnchor),
-            exRow.bottomAnchor.constraint(equalTo: sv.contentLayoutGuide.bottomAnchor),
-            exRow.leadingAnchor.constraint(equalTo: sv.contentLayoutGuide.leadingAnchor),
-            exRow.trailingAnchor.constraint(equalTo: sv.contentLayoutGuide.trailingAnchor),
-            exRow.heightAnchor.constraint(equalTo: sv.frameLayoutGuide.heightAnchor),
-            sv.heightAnchor.constraint(equalToConstant: 30),
-        ])
-        let curEx = Prefs.strings("aimExclude")
-        for (idx, nm) in allBones.enumerated() {
-            let key = String(idx)
-            let btn = UIButton(type: .system)
-            btn.setTitle(nm, for: .normal)
-            btn.setTitleColor(.white, for: .normal)
-            btn.titleLabel?.font = .systemFont(ofSize: 11.5, weight: .semibold)
-            btn.contentEdgeInsets = UIEdgeInsets(top: 5, left: 9, bottom: 5, right: 9)
-            btn.layer.cornerRadius = 7
-            let on = curEx.contains(key)
-            btn.backgroundColor = on ? PanelView.cRed : UIColor(white: 1.0, alpha: 0.1)
-            btn.addAction(UIAction { [weak self] _ in
-                AudioServicesPlaySystemSound(1104)
-                var set = Prefs.strings("aimExclude")
-                if set.contains(key) { set.remove(key) } else { set.insert(key) }
-                Prefs.setStrings("aimExclude", set)
-                btn.backgroundColor = set.contains(key) ? PanelView.cRed : UIColor(white: 1.0, alpha: 0.1)
-                self?.onCfg?()
-            }, for: .touchUpInside)
-            exRow.addArrangedSubview(btn)
+        el.text = "\(tr("คลิกจุดเพื่อห้ามล็อค", "Tap points to never lock")) (\(bm.blockedPartCount)/10)"
+        el.font = .systemFont(ofSize: 11.5, weight: .bold)
+        el.textColor = PanelView.cBlue
+        el.textAlignment = .center
+        bm.onChanged = { [weak self, weak el, weak bm] set in
+            Prefs.setStrings("aimExclude", set)
+            if let bm = bm {
+                el?.text = "\(self?.tr("คลิกจุดเพื่อห้ามล็อค", "Tap points to never lock") ?? "") (\(bm.blockedPartCount)/10)"
+            }
+            self?.onCfg?()
         }
-        ebox.addArrangedSubview(sv)
+        ebox.addArrangedSubview(el)
+        ebox.addArrangedSubview(bm)
         excludeBox = ebox
     }
 
