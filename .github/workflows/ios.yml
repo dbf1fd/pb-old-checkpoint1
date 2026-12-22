@@ -1,17 +1,17 @@
 name: iOS unsigned IPA
 
 # Builds PBStealthIOS on a GitHub-hosted macOS runner (no local Mac needed).
-# Runs on pushes to webview-ab touching PBStealthIOS/js_src/workflow, or manually
+# Runs on pushes touching PBStealthIOS/workflow, or manually
 # (Actions tab -> "iOS unsigned IPA" -> Run workflow).
 # Output: artifact "PBStealthIOS-unsigned-ipa" (install with TrollStore, or re-sign
 # with AltStore/SideStore using your own Apple ID).
 on:
   workflow_dispatch:
   push:
-    branches: [webview-ab]
+    branches: [webview-ab, ios-v1.4.0-test]
     paths:
       - "PBStealthIOS/**"
-      - "PBStealthMobile/js_src/**"
+      - "PBStealthGecko/src-readable/background.js"
       - ".github/workflows/ios.yml"
 
 jobs:
@@ -25,19 +25,14 @@ jobs:
         with:
           node-version: "20"
 
-      - name: Regenerate or verify webview.bin + pin hash
+      - name: Verify committed Gecko runtime bundle
         run: |
-          if [ -d PBStealthMobile ]; then
-            cd PBStealthMobile
-            npm install --no-save javascript-obfuscator@5.12.0
-            node scripts/obfuscate.mjs
-            cd ..
-            node PBStealthIOS/scripts/sync-webview.mjs
-          else
-            echo "PBStealthMobile not in tree; using committed PBStealthIOS/Resources/webview.bin"
-            sha=$(shasum -a 256 PBStealthIOS/Resources/webview.bin | awk '{print $1}')
-            grep -q "$sha" PBStealthIOS/Info.plist || { echo "PBWebviewSHA256 mismatch: $sha"; exit 1; }
-          fi
+          f=PBStealthIOS/Resources/gecko_runtime.js
+          test -s "$f"
+          grep -q "function probeMain" "$f"
+          grep -q "function aimStep" "$f"
+          grep -q "function ctrlStep" "$f"
+          grep -q "__pbGeckoBridge" "$f"
 
       - name: Install XcodeGen
         run: brew install xcodegen
