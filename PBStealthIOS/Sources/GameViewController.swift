@@ -138,20 +138,32 @@ final class GameViewController: UIViewController, WKScriptMessageHandler, WKNavi
         applyOrientation(.portrait)
         view.subviews.forEach { $0.removeFromSuperview() }
         let bg = UIView()
-        bg.backgroundColor = rgb(24, 30, 38)
+        bg.backgroundColor = rgb(24, 26, 31)
         bg.frame = view.bounds
         bg.autoresizingMask = [.flexibleWidth, .flexibleHeight]
         view.addSubview(bg)
+
+        let card = UIView()
+        card.backgroundColor = rgb(34, 37, 44)
+        card.layer.cornerRadius = 16
+        card.layer.borderWidth = 1
+        card.layer.borderColor = rgb(52, 57, 69).cgColor
+        card.translatesAutoresizingMaskIntoConstraints = false
+        bg.addSubview(card)
 
         let stack = UIStackView()
         stack.axis = .vertical
         stack.spacing = 12
         stack.translatesAutoresizingMaskIntoConstraints = false
-        bg.addSubview(stack)
+        card.addSubview(stack)
         NSLayoutConstraint.activate([
-            stack.centerXAnchor.constraint(equalTo: bg.centerXAnchor),
-            stack.centerYAnchor.constraint(equalTo: bg.centerYAnchor),
-            stack.widthAnchor.constraint(equalToConstant: 380),
+            card.centerXAnchor.constraint(equalTo: bg.centerXAnchor),
+            card.centerYAnchor.constraint(equalTo: bg.centerYAnchor),
+            card.widthAnchor.constraint(equalToConstant: 360),
+            stack.topAnchor.constraint(equalTo: card.topAnchor, constant: 24),
+            stack.bottomAnchor.constraint(equalTo: card.bottomAnchor, constant: -24),
+            stack.leadingAnchor.constraint(equalTo: card.leadingAnchor, constant: 22),
+            stack.trailingAnchor.constraint(equalTo: card.trailingAnchor, constant: -22),
         ])
 
         let logoWrap = UIView()
@@ -164,7 +176,7 @@ final class GameViewController: UIViewController, WKScriptMessageHandler, WKNavi
             iv.layer.cornerRadius = 18
             iv.layer.masksToBounds = true
             iv.layer.borderWidth = 1.5
-            iv.layer.borderColor = rgb(0, 229, 255).cgColor
+            iv.layer.borderColor = rgb(54, 92, 245).cgColor
             logoView = iv
         } else {
             let logo = UILabel()
@@ -172,7 +184,7 @@ final class GameViewController: UIViewController, WKScriptMessageHandler, WKNavi
             logo.font = .systemFont(ofSize: 28, weight: .heavy)
             logo.textColor = .white
             logo.textAlignment = .center
-            logo.backgroundColor = rgb(0, 140, 185)
+            logo.backgroundColor = rgb(54, 92, 245)
             logo.layer.cornerRadius = 18
             logo.layer.masksToBounds = true
             logoView = logo
@@ -188,31 +200,36 @@ final class GameViewController: UIViewController, WKScriptMessageHandler, WKNavi
         ])
         let logoRow = logoWrap
 
+        let ver = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "1.7.5"
+        let bld = Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String ?? ""
         let brand = UILabel()
-        brand.text = "YORUR5R5 Mobile"
-        brand.font = .systemFont(ofSize: 22)
-        brand.textColor = rgb(140, 200, 255)
+        brand.text = "YORUR5R5 IOS-v\(ver)"
+        brand.font = .systemFont(ofSize: 20, weight: .heavy)
+        brand.textColor = rgb(243, 244, 246)
         brand.textAlignment = .center
 
-        let ver = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? ""
-        let bld = Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String ?? ""
         let verLabel = UILabel()
-        verLabel.text = "v\(ver) (\(bld))"
-        verLabel.font = .monospacedSystemFont(ofSize: 12, weight: .regular)
-        verLabel.textColor = rgb(138, 147, 166)
+        verLabel.text = "Build \(bld) · 90Hz Overlay · Guard Ready"
+        verLabel.font = .monospacedSystemFont(ofSize: 11.5, weight: .semibold)
+        verLabel.textColor = rgb(52, 211, 153)
         verLabel.textAlignment = .center
 
         let status = UILabel()
         status.text = "ใส่คีย์เพื่อยืนยันสิทธิ์ใช้งาน"
-        status.font = .systemFont(ofSize: 15)
-        status.textColor = .white
+        status.font = .systemFont(ofSize: 13.5)
+        status.textColor = rgb(156, 163, 175)
+        status.textAlignment = .center
         status.numberOfLines = 0
 
         let key = UITextField()
         key.placeholder = "XXXX-XXXX-XXXX"
         key.textColor = .white
-        key.backgroundColor = rgb(36, 42, 54)
-        key.layer.cornerRadius = 8
+        key.font = .monospacedSystemFont(ofSize: 15, weight: .bold)
+        key.textAlignment = .center
+        key.backgroundColor = rgb(43, 47, 56)
+        key.layer.cornerRadius = 10
+        key.layer.borderWidth = 1
+        key.layer.borderColor = rgb(52, 57, 69).cgColor
         key.autocapitalizationType = .allCharacters
         key.autocorrectionType = .no
         key.leftView = UIView(frame: CGRect(x: 0, y: 0, width: 10, height: 1))
@@ -230,19 +247,23 @@ final class GameViewController: UIViewController, WKScriptMessageHandler, WKNavi
         key.heightAnchor.constraint(equalToConstant: 40).isActive = true
 
         let go = UIButton(type: .system)
-        go.setTitle("ยืนยัน", for: .normal)
+        go.setTitle("ยืนยันและเข้าสู่เกม", for: .normal)
         go.setTitleColor(.white, for: .normal)
-        go.backgroundColor = rgb(60, 120, 220)
-        go.layer.cornerRadius = 8
-        go.heightAnchor.constraint(equalToConstant: 44).isActive = true
+        go.titleLabel?.font = .systemFont(ofSize: 15, weight: .bold)
+        go.backgroundColor = rgb(54, 92, 245)
+        go.layer.cornerRadius = 10
+        go.heightAnchor.constraint(equalToConstant: 46).isActive = true
         go.addAction(UIAction { [weak self] _ in self?.confirmKey() }, for: .touchUpInside)
 
         let clear = UIButton(type: .system)
-        clear.setTitle("ล้างแคช / ข้อมูลทั้งหมด", for: .normal)
-        clear.setTitleColor(rgb(200, 210, 230), for: .normal)
-        clear.backgroundColor = rgb(45, 50, 64)
-        clear.layer.cornerRadius = 8
-        clear.heightAnchor.constraint(equalToConstant: 40).isActive = true
+        clear.setTitle("ล้างแคช / ข้อมูลเว็บ (UNBAN BROWSER)", for: .normal)
+        clear.setTitleColor(rgb(209, 213, 219), for: .normal)
+        clear.titleLabel?.font = .systemFont(ofSize: 13, weight: .semibold)
+        clear.backgroundColor = rgb(43, 47, 56)
+        clear.layer.cornerRadius = 10
+        clear.layer.borderWidth = 1
+        clear.layer.borderColor = rgb(52, 57, 69).cgColor
+        clear.heightAnchor.constraint(equalToConstant: 42).isActive = true
         clear.addAction(UIAction { [weak self] _ in self?.confirmWipe() }, for: .touchUpInside)
 
         [logoRow, brand, verLabel, status, key, go, clear].forEach { stack.addArrangedSubview($0) }
@@ -562,6 +583,7 @@ final class GameViewController: UIViewController, WKScriptMessageHandler, WKNavi
         p.onBindTap = { [weak self] in self?.beginBindCapture() }
         p.onClose = { [weak self] in self?.togglePanel() }
         p.onFloatUpdate = { [weak self] in self?.refreshFloatButtons() }
+        p.onStartEditButtons = { [weak self] in self?.enterFloatEditMode() }
         p.pickColor = { [weak self] key, label, def, sw in self?.pickColor(key: key, label: label, def: def, swatch: sw) }
         buildFloatButtons(root: root, below: sc)
         root.addSubview(p)
@@ -574,20 +596,20 @@ final class GameViewController: UIViewController, WKScriptMessageHandler, WKNavi
         panel = p
         p.render()
 
-        // Android-style draggable neon-cyan MENU pill
+        // Draggable dark-gray MENU pill with Royal Blue accent
         let gear = PaddedLabel()
-        gear.insets = UIEdgeInsets(top: 6, left: 14, bottom: 6, right: 14)
-        gear.text = "MENU"
-        gear.font = .systemFont(ofSize: 12, weight: .bold)
-        gear.textColor = rgb(124, 247, 255)
-        gear.backgroundColor = UIColor(red: 7.0 / 255.0, green: 23.0 / 255.0, blue: 44.0 / 255.0, alpha: 0.92)
-        gear.layer.cornerRadius = 14
-        gear.layer.borderWidth = 1.2
-        gear.layer.borderColor = rgb(0, 229, 255).cgColor
+        gear.insets = UIEdgeInsets(top: 7, left: 16, bottom: 7, right: 16)
+        gear.text = "เมนู"
+        gear.font = .systemFont(ofSize: 13, weight: .bold)
+        gear.textColor = rgb(243, 244, 246)
+        gear.backgroundColor = UIColor(red: 34.0 / 255.0, green: 37.0 / 255.0, blue: 44.0 / 255.0, alpha: 0.95)
+        gear.layer.cornerRadius = 16
+        gear.layer.borderWidth = 1.5
+        gear.layer.borderColor = rgb(54, 92, 245).cgColor
         gear.layer.masksToBounds = false
-        gear.layer.shadowColor = rgb(0, 229, 255).cgColor
-        gear.layer.shadowOpacity = 0.45
-        gear.layer.shadowRadius = 6
+        gear.layer.shadowColor = rgb(54, 92, 245).cgColor
+        gear.layer.shadowOpacity = 0.35
+        gear.layer.shadowRadius = 8
         gear.layer.shadowOffset = .zero
         gear.isUserInteractionEnabled = true
         gear.translatesAutoresizingMaskIntoConstraints = false
@@ -645,6 +667,16 @@ final class GameViewController: UIViewController, WKScriptMessageHandler, WKNavi
         btnTrig?.editMode = edit
     }
 
+    private func enterFloatEditMode() {
+        Prefs.set("editFloatBtns", true)
+        panel?.isHidden = true
+        scrim?.isHidden = true
+        refreshFloatButtons()
+        let ac = UIAlertController(title: "โหมดย้ายตำแหน่งปุ่ม", message: "ลากปุ่ม AIM / SWAP / TRIG บนจอได้เลย เมื่อจัดวางเสร็จแล้วกดปุ่ม เมนู เพื่อปิดโหมดย้าย", preferredStyle: .alert)
+        ac.addAction(UIAlertAction(title: "ตกลง", style: .default))
+        present(ac, animated: true)
+    }
+
     @objc private func onGearPan(_ g: UIPanGestureRecognizer) {
         guard let gear = g.view else { return }
         let t = g.translation(in: gear.superview)
@@ -664,6 +696,10 @@ final class GameViewController: UIViewController, WKScriptMessageHandler, WKNavi
     private func togglePanel() {
         guard let p = panel, let s = scrim else { return }
         let show = p.isHidden
+        if show && Prefs.bool("editFloatBtns", false) {
+            Prefs.set("editFloatBtns", false)
+            refreshFloatButtons()
+        }
         p.isHidden = !show
         s.isHidden = !show
     }

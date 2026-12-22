@@ -9,17 +9,18 @@ final class PanelView: UIView {
     var onBindTap: (() -> Void)?
     var onClose: (() -> Void)?
     var onFloatUpdate: (() -> Void)?
+    var onStartEditButtons: (() -> Void)?
     var pickColor: ((String, String, Int, UIButton) -> Void)?
     weak var host: UIViewController?
 
-    private static let cBg = UIColor(red: 7.0 / 255.0, green: 23.0 / 255.0, blue: 44.0 / 255.0, alpha: 0.95)
-    private static let cCard = UIColor(red: 10.0 / 255.0, green: 30.0 / 255.0, blue: 56.0 / 255.0, alpha: 0.92)
-    private static let cCyan = rgb(0, 229, 255)
-    private static let cBright = rgb(124, 247, 255)
-    private static let cText = rgb(234, 248, 255)
-    private static let cMuted = rgb(140, 180, 204)
-    private static let cChipOff = UIColor(red: 16.0 / 255.0, green: 40.0 / 255.0, blue: 70.0 / 255.0, alpha: 0.95)
-    private static let cChipOn = UIColor(red: 0.0 / 255.0, green: 140.0 / 255.0, blue: 185.0 / 255.0, alpha: 0.95)
+    private static let cBg = UIColor(red: 24.0 / 255.0, green: 26.0 / 255.0, blue: 31.0 / 255.0, alpha: 0.96)
+    private static let cCard = UIColor(red: 34.0 / 255.0, green: 37.0 / 255.0, blue: 44.0 / 255.0, alpha: 0.96)
+    private static let cCyan = rgb(54, 92, 245)
+    private static let cBright = rgb(243, 244, 246)
+    private static let cText = rgb(243, 244, 246)
+    private static let cMuted = rgb(156, 163, 175)
+    private static let cChipOff = UIColor(red: 43.0 / 255.0, green: 47.0 / 255.0, blue: 56.0 / 255.0, alpha: 0.98)
+    private static let cChipOn = rgb(54, 92, 245)
 
     private var activeTab = 0 // 0=ESP, 1=AIM, 2=TURBO, 3=MISC
     private let tabNames = ["ESP", "AIM", "TURBO", "MISC"]
@@ -55,8 +56,8 @@ final class PanelView: UIView {
         addSubview(header)
 
         let titleLbl = UILabel()
-        titleLbl.text = "YORUR5R5 · GAME PANEL"
-        titleLbl.font = .systemFont(ofSize: 13, weight: .bold)
+        titleLbl.text = "YORUR5R5 IOS"
+        titleLbl.font = .systemFont(ofSize: 13.5, weight: .bold)
         titleLbl.textColor = PanelView.cBright
         titleLbl.translatesAutoresizingMaskIntoConstraints = false
         header.addSubview(titleLbl)
@@ -511,7 +512,15 @@ final class PanelView: UIView {
             self?.render()
         }
         addCheck(lic, key: "showGuard", label: I18n.t("showGuard"), def: true) { [weak self] in self?.onGuardToggle?() }
-        addCheck(lic, key: "editFloatBtns", label: "ย้ายตำแหน่งปุ่มลอย (ลากจัดวาง)", def: false) { [weak self] in self?.onFloatUpdate?() }
+        let editBtn = UIButton(type: .system)
+        editBtn.setTitle("ตั้งค่าปุ่ม (ปิดแผงเพื่อลาก / ขนาด / ความใส)", for: .normal)
+        editBtn.setTitleColor(.white, for: .normal)
+        editBtn.titleLabel?.font = .systemFont(ofSize: 13, weight: .bold)
+        editBtn.backgroundColor = PanelView.cChipOn
+        editBtn.layer.cornerRadius = 8
+        editBtn.contentEdgeInsets = UIEdgeInsets(top: 9, left: 10, bottom: 9, right: 10)
+        editBtn.addAction(UIAction { [weak self] _ in self?.onStartEditButtons?() }, for: .touchUpInside)
+        lic.addArrangedSubview(editBtn)
 
         let data = card(I18n.t("dataTitle"))
         let cleanBtn = UIButton(type: .system)
