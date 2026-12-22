@@ -14,6 +14,9 @@ let tabId = null;
 let pollTimer = null;
 let polling = false;
 let pollEnabled = true;
+let pollEspOn = true;
+let pollBones = true;
+let pollMaxDist = 0;
 let lastExecErrAt = 0;
 let lastPortFailAt = 0;
 let guardPassed = false;
@@ -248,9 +251,11 @@ try {
 }
 
 // Runs in the page's MAIN world. Read-only: only reads __pb/actors/camera/canvas rect.
-function probeMain() {
+function probeMain(opts) {
   "use strict";
   try {
+    const wantBones = !opts || opts.bones !== false;
+    const maxDist = (opts && opts.maxDist > 0) ? opts.maxDist : 0;
     function findPb(w, d) {
       if (!w || d > 3) return null;
       try { if (w.__pb) return w; } catch (e) {}
@@ -455,6 +460,8 @@ function probeMain() {
       const dx = p[0] - camX;
       const dy = p[1] + 1.0 - camY;
       const dz = p[2] - camZ;
+      const dist = Math.sqrt(dx * dx + dy * dy + dz * dz);
+      if (maxDist > 0 && dist > maxDist) continue;
       const rec = {
         n: String(a.name || a.nick || a.id || "").slice(0, 32),
         t: (a.team === 0 || a.team === 1) ? a.team : null,
@@ -466,18 +473,20 @@ function probeMain() {
         hx: head.x,
         hy: head.y,
         vis: !!(feet.vis && head.vis),
-        d: Math.sqrt(dx * dx + dy * dy + dz * dz)
+        d: dist
       };
-      const bn = bonePoints(a);
-      let hasBones = false;
-      for (let b = 0; b < bn.length; b++) { if (bn[b]) { hasBones = true; break; } }
-      if (hasBones) {
-        // GeckoView native ports reject nested arrays (Bug 1681638), so encode as a flat string.
-        const packed = [];
-        for (let b = 0; b < bn.length; b++) {
-          packed.push(bn[b] ? Math.round(bn[b][0]) + "," + Math.round(bn[b][1]) : "");
+      if (wantBones) {
+        const bn = bonePoints(a);
+        let hasBones = false;
+        for (let b = 0; b < bn.length; b++) { if (bn[b]) { hasBones = true; break; } }
+        if (hasBones) {
+          // GeckoView native ports reject nested arrays (Bug 1681638), so encode as a flat string.
+          const packed = [];
+          for (let b = 0; b < bn.length; b++) {
+            packed.push(bn[b] ? Math.round(bn[b][0]) + "," + Math.round(bn[b][1]) : "");
+          }
+          rec.bn = packed.join(";");
         }
-        rec.bn = packed.join(";");
       }
       players.push(rec);
     }
@@ -504,11 +513,12 @@ async function pollOnce() {
   const targetTab = tabId;
   try {
     // Guard preflight gate: never read the page until the expected guard is patched.
-    if (!guardPassed) return;
+    if (!guardPassed || !pollEspOn) return;
     const results = await withTimeout(browser.scripting.executeScript({
       target: { tabId: targetTab },
       world: "MAIN",
-      func: probeMain
+      func: probeMain,
+      args: [{ bones: pollBones, maxDist: pollMaxDist }]
     }), EXEC_TIMEOUT_MS);
     if (tabId !== targetTab) return;
     const first = results && results[0];
@@ -532,7 +542,7 @@ async function pollOnce() {
     }
   } finally {
     polling = false;
-    if (tabId !== null && pollEnabled && pollTimer !== null) {
+    if (tabId !== null && pollEnabled && pollEspOn && pollTimer !== null) {
       pollTimer = setTimeout(pollOnce, guardPassed ? POLL_MS : 100);
     } else {
       pollTimer = null;
@@ -552,8 +562,13 @@ function stopPolling() {
 }
 
 function applyPollConfig(msg) {
-  pollEnabled = !(msg && msg.enabled === false);
-  if (!pollEnabled) stopPolling();
+  const m = msg || {};
+  if (typeof m.esp === "boolean") pollEspOn = m.esp;
+  if (typeof m.bones === "boolean") pollBones = m.bones;
+  const md = Number(m.maxDist);
+  if (Number.isFinite(md) && md >= 0) pollMaxDist = md;
+  pollEnabled = m.enabled !== false;
+  if (!pollEnabled || !pollEspOn) stopPolling();
   else if (tabId !== null) startPolling();
 }
 
@@ -902,6 +917,36 @@ function aimStep(cfg, dtMs) {
       }
     }
 
+    function aimBasePos(a, r) {
+      if (r) {
+        try {
+          const e = r.matrixWorld && r.matrixWorld.elements;
+          if (e && Number.isFinite(e[12]) && Number.isFinite(e[13]) && Number.isFinite(e[14]) && !(e[12] === 0 && e[14] === 0)) {
+            return [e[12], e[13], e[14]];
+          }
+        } catch (eP0) {}
+        try {
+          const pp = r.position;
+          if (pp && Number.isFinite(pp.x) && Number.isFinite(pp.y) && Number.isFinite(pp.z) && !(pp.x === 0 && pp.z === 0)) {
+            return [pp.x, pp.y, pp.z];
+          }
+        } catch (eP1) {}
+      }
+      const p2 = a.pos || a.position || a.curFeet || a.visualFeet;
+      if (!p2) return null;
+      if (Array.isArray(p2)) return (Number.isFinite(p2[0]) && Number.isFinite(p2[1]) && Number.isFinite(p2[2])) ? p2 : null;
+      return (Number.isFinite(p2.x) && Number.isFinite(p2.y) && Number.isFinite(p2.z)) ? [p2.x, p2.y, p2.z] : null;
+    }
+    function segDist2(px, py, ax, ay, bx, by) {
+      const vx = bx - ax, vy = by - ay;
+      const wx = px - ax, wy = py - ay;
+      const l2 = vx * vx + vy * vy;
+      let t = l2 > 1e-6 ? (wx * vx + wy * vy) / l2 : 0;
+      if (t < 0) t = 0; else if (t > 1) t = 1;
+      const ddx = px - (ax + vx * t), ddy = py - (ay + vy * t);
+      return ddx * ddx + ddy * ddy;
+    }
+
     const me = pb.me;
     let list = [];
     try { list = (pb.actors && pb.actors()) || []; } catch (e) {}
@@ -917,6 +962,22 @@ function aimStep(cfg, dtMs) {
       const id = String(a.name || a.nick || a.id || ("#" + ai));
       const preferThis = prefer && id === prefer;
       const limit2 = preferThis ? R2 * 1.5625 : R2;
+      // Cheap screen-box cull before touching bone matrices (dominant cost with many actors).
+      if (!preferThis && !(r && r.matrixWorldAutoUpdate === false)) {
+        const bp = aimBasePos(a, r);
+        if (!bp) continue;
+        let cr0 = false;
+        try { cr0 = !!(a.crouch != null ? a.crouch : (typeof a.isCrouching === "function" ? a.isCrouching() : false)); } catch (eCr) {}
+        const pFeet = proj(bp[0], bp[1], bp[2]);
+        const pHead = proj(bp[0], bp[1] + 1.63 * (cr0 ? 0.66 : 1), bp[2]);
+        if (!pFeet && !pHead) continue;
+        let d2;
+        if (pFeet && pHead) d2 = segDist2(centerX, centerY, pFeet.x, pFeet.y, pHead.x, pHead.y);
+        else { const q = pFeet || pHead; const qdx = q.x - centerX, qdy = q.y - centerY; d2 = qdx * qdx + qdy * qdy; }
+        const hgtPx = (pFeet && pHead) ? Math.abs(pFeet.y - pHead.y) : 40;
+        const reach = Math.sqrt(limit2) + hgtPx * 0.45 + 16;
+        if (d2 > reach * reach) continue;
+      }
       const cands = [];
       for (const part of parts) {
         for (const t of partPoints(r, a, part)) {
@@ -1115,16 +1176,22 @@ async function aimTick() {
       aimPrefer = String(r.id || "");
       aimLockAt = now;
       if (r.heads && typeof r.heads === "object") {
-        for (const id of Object.keys(r.heads)) {
-          const h = r.heads[id];
+        const heads = r.heads;
+        const nextHist = {};
+        let kept = 0;
+        for (const id of Object.keys(heads)) {
+          if (kept >= 24) break;
+          const h = heads[id];
           if (!Array.isArray(h) || h.length < 3) continue;
           const hx = Number(h[0]), hy = Number(h[1]), hz = Number(h[2]);
           if (!Number.isFinite(hx) || !Number.isFinite(hy) || !Number.isFinite(hz)) continue;
-          let list = aimHist[id];
-          if (!list) { list = []; aimHist[id] = list; }
+          const prev = aimHist[id] || [];
+          const list = prev.length > 7 ? prev.slice(prev.length - 7) : prev.slice();
           list.push([hx, hy, hz]);
-          if (list.length > 8) list.splice(0, list.length - 8);
+          nextHist[id] = list;
+          kept++;
         }
+        aimHist = nextHist;
       }
     } else if (aimPrefer && now - aimLockAt > 500) {
       aimPrefer = "";
@@ -1335,37 +1402,55 @@ function ctrlStep(cfg, dtMs) {
     const recPct = Math.max(0, Math.min(100, num(cfg.recoilPct, 85)));
     const sprPct = Math.max(0, Math.min(100, num(cfg.spreadPct, 85)));
     const relDef = relPct / 100;
+    const swDef = swPct / 100;
     pst.rk = recOn ? 1 - recPct / 100 : 1;
     pst.sk = sprOn ? 1 - sprPct / 100 : 1;
     wst.rk = pst.rk;
     wst.sk = pst.sk;
-    ast.swK = swOn ? 1 - swPct / 100 : 1;
-    wst.swK = ast.swK;
     try {
       const abActive = ast.abApplied && w.abilities === ast.abApplied;
-      if (relOn && relDef > 0.0001) {
-        if (!(abActive && ast.abReloadOn && Math.abs(num(ast.abRelDef, -1) - relDef) < 0.0001)) {
+      const wantRel = relOn && relDef > 0.0001;
+      const wantSw = swOn && swDef > 0.0001;
+      if (wantRel || wantSw) {
+        const relTarget = wantRel ? relDef : 0;
+        const swTarget = wantSw ? swDef : 0;
+        if (!(abActive && ast.abReloadOn === wantRel && ast.abSwapOn === wantSw &&
+              Math.abs(num(ast.abRelDef, -1) - relTarget) < 0.0001 &&
+              Math.abs(num(ast.abSwDef, -1) - swTarget) < 0.0001)) {
           const base = abActive ? ast.abBase : w.abilities;
           const ab = Object.assign({}, base || {});
-          const fr = Object.assign({}, ab.fastReload || {});
-          const keys = ["AR", "MG", "HG", "SG", "SMG", "SR"];
-          for (let i = 0; i < keys.length; i++) if (!(fr[keys[i]] > 0)) fr[keys[i]] = 0.0001;
-          ab.fastReload = fr;
-          const baseRel = (typeof ab.reloadTime === "number" && isFinite(ab.reloadTime)) ? ab.reloadTime : 0;
-          ab.reloadTime = Math.min(0.9, Math.max(0, baseRel + relDef));
+          if (wantRel) {
+            const fr = Object.assign({}, ab.fastReload || {});
+            const keys = ["AR", "MG", "HG", "SG", "SMG", "SR"];
+            for (let i = 0; i < keys.length; i++) if (!(fr[keys[i]] > 0)) fr[keys[i]] = 0.0001;
+            ab.fastReload = fr;
+            const baseRel = (typeof ab.reloadTime === "number" && isFinite(ab.reloadTime)) ? ab.reloadTime : 0;
+            ab.reloadTime = Math.min(0.9, Math.max(0, baseRel + relDef));
+          }
+          if (wantSw) {
+            if (!(ab.quickChange > 0)) ab.quickChange = 0.0001;
+            const baseSw = (typeof ab.swapTime === "number" && isFinite(ab.swapTime)) ? ab.swapTime : 0;
+            ab.swapTime = Math.min(0.9, Math.max(0, baseSw + swDef));
+          }
           ast.abBase = base;
           ast.abApplied = ab;
-          ast.abReloadOn = true;
-          ast.abRelDef = relDef;
+          ast.abReloadOn = wantRel;
+          ast.abSwapOn = wantSw;
+          ast.abRelDef = relTarget;
+          ast.abSwDef = swTarget;
           w.abilities = ab;
         }
       } else if (abActive) {
         w.abilities = ast.abBase;
         ast.abApplied = null;
         ast.abReloadOn = false;
+        ast.abSwapOn = false;
         ast.abRelDef = 0;
+        ast.abSwDef = 0;
       }
     } catch (eR) {}
+    ast.swK = (swOn && !ast.abSwapOn) ? 1 - swDef : 1;
+    wst.swK = ast.swK;
     if (pb.me && pb.me.alive === false) {
       ist.forceFire = false;
       ist.swState = "start";
@@ -1673,6 +1758,42 @@ function ctrlStep(cfg, dtMs) {
               if (!a || a === me || a.alive === false || a.networkVisible === false) continue;
               if (a.team != null && me && me.team != null && a.team === me.team) continue;
               const root = a.visualRoot || (a.visual && a.visual.root);
+              // Cheap screen-box cull before touching bone matrices on every trigger tick.
+              if (!(root && root.matrixWorldAutoUpdate === false)) {
+                let bp = null;
+                try {
+                  const re0 = root && root.matrixWorld && root.matrixWorld.elements;
+                  if (re0 && isFinite(re0[12]) && isFinite(re0[13]) && isFinite(re0[14]) && !(re0[12] === 0 && re0[14] === 0)) {
+                    bp = [re0[12], re0[13], re0[14]];
+                  } else {
+                    const p2 = a.pos || a.position || a.curFeet || a.visualFeet;
+                    if (p2) bp = Array.isArray(p2) ? [p2[0], p2[1], p2[2]] : [p2.x, p2.y, p2.z];
+                  }
+                } catch (eCp0) {}
+                if (bp) {
+                  let crp = false;
+                  try { crp = !!(a.crouch != null ? a.crouch : (typeof a.isCrouching === "function" ? a.isCrouching() : false)); } catch (eCp1) {}
+                  const pf = proj(bp[0], bp[1], bp[2]);
+                  const ph = proj(bp[0], bp[1] + 1.63 * (crp ? 0.66 : 1), bp[2]);
+                  if (!pf && !ph) continue;
+                  let d2;
+                  if (pf && ph) {
+                    const vx = ph.x - pf.x, vy = ph.y - pf.y;
+                    const wx = centerX - pf.x, wy = centerY - pf.y;
+                    const l2 = vx * vx + vy * vy;
+                    let tt = l2 > 1e-6 ? (wx * vx + wy * vy) / l2 : 0;
+                    if (tt < 0) tt = 0; else if (tt > 1) tt = 1;
+                    const qx = centerX - (pf.x + vx * tt), qy = centerY - (pf.y + vy * tt);
+                    d2 = qx * qx + qy * qy;
+                  } else {
+                    const q = pf || ph;
+                    d2 = (q.x - centerX) * (q.x - centerX) + (q.y - centerY) * (q.y - centerY);
+                  }
+                  const hgtPx = (pf && ph) ? Math.abs(pf.y - ph.y) : 40;
+                  const reach = (hgtPx * 0.17 + 2) + hgtPx * 0.45 + 16;
+                  if (d2 > reach * reach) continue;
+                }
+              }
               const feet = feetW(root, a);
               if (!feet) continue;
               let head = boneW(root, "Head");

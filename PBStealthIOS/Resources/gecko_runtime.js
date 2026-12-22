@@ -1597,37 +1597,55 @@ function ctrlStep(cfg, dtMs) {
     const recPct = Math.max(0, Math.min(100, num(cfg.recoilPct, 85)));
     const sprPct = Math.max(0, Math.min(100, num(cfg.spreadPct, 85)));
     const relDef = relPct / 100;
+    const swDef = swPct / 100;
     pst.rk = recOn ? 1 - recPct / 100 : 1;
     pst.sk = sprOn ? 1 - sprPct / 100 : 1;
     wst.rk = pst.rk;
     wst.sk = pst.sk;
-    ast.swK = swOn ? 1 - swPct / 100 : 1;
-    wst.swK = ast.swK;
     try {
       const abActive = ast.abApplied && w.abilities === ast.abApplied;
-      if (relOn && relDef > 0.0001) {
-        if (!(abActive && ast.abReloadOn && Math.abs(num(ast.abRelDef, -1) - relDef) < 0.0001)) {
+      const wantRel = relOn && relDef > 0.0001;
+      const wantSw = swOn && swDef > 0.0001;
+      if (wantRel || wantSw) {
+        const relTarget = wantRel ? relDef : 0;
+        const swTarget = wantSw ? swDef : 0;
+        if (!(abActive && ast.abReloadOn === wantRel && ast.abSwapOn === wantSw &&
+              Math.abs(num(ast.abRelDef, -1) - relTarget) < 0.0001 &&
+              Math.abs(num(ast.abSwDef, -1) - swTarget) < 0.0001)) {
           const base = abActive ? ast.abBase : w.abilities;
           const ab = Object.assign({}, base || {});
-          const fr = Object.assign({}, ab.fastReload || {});
-          const keys = ["AR", "MG", "HG", "SG", "SMG", "SR"];
-          for (let i = 0; i < keys.length; i++) if (!(fr[keys[i]] > 0)) fr[keys[i]] = 0.0001;
-          ab.fastReload = fr;
-          const baseRel = (typeof ab.reloadTime === "number" && isFinite(ab.reloadTime)) ? ab.reloadTime : 0;
-          ab.reloadTime = Math.min(0.9, Math.max(0, baseRel + relDef));
+          if (wantRel) {
+            const fr = Object.assign({}, ab.fastReload || {});
+            const keys = ["AR", "MG", "HG", "SG", "SMG", "SR"];
+            for (let i = 0; i < keys.length; i++) if (!(fr[keys[i]] > 0)) fr[keys[i]] = 0.0001;
+            ab.fastReload = fr;
+            const baseRel = (typeof ab.reloadTime === "number" && isFinite(ab.reloadTime)) ? ab.reloadTime : 0;
+            ab.reloadTime = Math.min(0.9, Math.max(0, baseRel + relDef));
+          }
+          if (wantSw) {
+            if (!(ab.quickChange > 0)) ab.quickChange = 0.0001;
+            const baseSw = (typeof ab.swapTime === "number" && isFinite(ab.swapTime)) ? ab.swapTime : 0;
+            ab.swapTime = Math.min(0.9, Math.max(0, baseSw + swDef));
+          }
           ast.abBase = base;
           ast.abApplied = ab;
-          ast.abReloadOn = true;
-          ast.abRelDef = relDef;
+          ast.abReloadOn = wantRel;
+          ast.abSwapOn = wantSw;
+          ast.abRelDef = relTarget;
+          ast.abSwDef = swTarget;
           w.abilities = ab;
         }
       } else if (abActive) {
         w.abilities = ast.abBase;
         ast.abApplied = null;
         ast.abReloadOn = false;
+        ast.abSwapOn = false;
         ast.abRelDef = 0;
+        ast.abSwDef = 0;
       }
     } catch (eR) {}
+    ast.swK = (swOn && !ast.abSwapOn) ? 1 - swDef : 1;
+    wst.swK = ast.swK;
     if (pb.me && pb.me.alive === false) {
       ist.forceFire = false;
       ist.swState = "start";
