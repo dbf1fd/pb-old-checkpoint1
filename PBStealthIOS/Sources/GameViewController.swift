@@ -111,8 +111,8 @@ final class GameViewController: UIViewController, WKScriptMessageHandler, WKNavi
     private func gate() { showKeyScreen() }
 
     private func applyOrientation(_ mask: UIInterfaceOrientationMask) {
-        setNeedsUpdateOfSupportedInterfaceOrientations()
         if #available(iOS 16.0, *) {
+            setNeedsUpdateOfSupportedInterfaceOrientations()
             if let scene = view.window?.windowScene {
                 scene.requestGeometryUpdate(.iOS(interfaceOrientations: mask))
             }
