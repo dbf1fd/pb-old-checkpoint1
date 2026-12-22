@@ -103,7 +103,9 @@ final class EspOverlayView: UIView {
     private var pAimOn = false
     private var pShowFov = false
     private var pTextSize: CGFloat = 12
-    private var pFovPx: CGFloat = 240
+    private var pFovDegMode = false
+    private var pFovDeg: CGFloat = 18
+    private var pFovPx: CGFloat = 140
     private var pCEnemy = rgb(255, 70, 70)
     private var pCAlly = rgb(120, 160, 255)
     private var pCSkel = rgb(255, 255, 255)
@@ -140,7 +142,9 @@ final class EspOverlayView: UIView {
         pAimOn = Prefs.bool("aimOn", false)
         pShowFov = Prefs.bool("showFov", false)
         pTextSize = max(10, min(20, CGFloat(Prefs.int("textSize", 12))))
-        pFovPx = CGFloat(Prefs.int("aimFovPx", 240))
+        pFovDegMode = Prefs.bool("aimFovDegMode", false)
+        pFovDeg = CGFloat(Prefs.int("aimFovDeg", 18))
+        pFovPx = CGFloat(Prefs.int("aimFovPx", 140))
         pCEnemy = colorFromArgb(Prefs.int("colorEnemy", 0xFF4646))
         pCAlly = colorFromArgb(Prefs.int("colorAlly", 0x78A0FF))
         pCSkel = colorFromArgb(Prefs.int("colorSkel", 0xFFFFFF))
@@ -244,11 +248,20 @@ final class EspOverlayView: UIView {
             }
         }
 
-        // Android-style subtle white translucent FOV circle
+        // Android-style subtle white translucent FOV circle (supports both deg and px)
         if pAimOn && pShowFov {
-            ctx.setStrokeColor(UIColor(white: 1, alpha: 0.40).cgColor)
-            ctx.setLineWidth(1.0)
-            ctx.strokeEllipse(in: CGRect(x: w / 2 - pFovPx, y: h / 2 - pFovPx, width: pFovPx * 2, height: pFovPx * 2))
+            let rad: CGFloat
+            if pFovDegMode {
+                let d = max(1, min(179, pFovDeg))
+                rad = d >= 175 ? hypot(w, h) : CGFloat(tan(Double(d) * .pi / 360.0) / tan(35.0 * .pi / 180.0)) * (h * 0.5)
+            } else {
+                rad = max(5, pFovPx)
+            }
+            if !(pFovDegMode && pFovDeg >= 175) {
+                ctx.setStrokeColor(UIColor(white: 1, alpha: 0.40).cgColor)
+                ctx.setLineWidth(1.0)
+                ctx.strokeEllipse(in: CGRect(x: w / 2 - rad, y: h / 2 - rad, width: rad * 2, height: rad * 2))
+            }
         }
     }
 }

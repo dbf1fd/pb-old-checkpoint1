@@ -10,7 +10,10 @@ final class PanelView: UIView {
     var onClose: (() -> Void)?
     var onFloatUpdate: (() -> Void)?
     var onStartEditButtons: (() -> Void)?
+    var onPanelStyleChanged: (() -> Void)?
     var onExitGame: (() -> Void)?
+    var activeKeyText: String = ""
+    var guardStatusText: String = "Guard OK"
     var pickColor: ((String, String, Int, UIButton) -> Void)?
     weak var host: UIViewController?
 
@@ -549,33 +552,50 @@ final class PanelView: UIView {
     private func renderAim() {
         sectionHeader("AIMBOT")
         addCheck("aimOn", label: I18n.t("aimOn"), sub: tr("เชื่อมปุ่มยิงในเกมหรือปุ่มลอย AIM", "Links to game fire or floating AIM"), def: false) { [weak self] in self?.onCfg?() }
-        addCheck("aimVisibleOnly", label: I18n.t("visOnly"), sub: tr("ไม่ล็อกทะลุกำแพง", "No wall lock"), def: true) { [weak self] in self?.onCfg?() }
-        addSlider(label: I18n.t("fov"), max: 600, min: 30, cur: Prefs.int("aimFovPx", 240),
-                  onChange: { Prefs.set("aimFovPx", $0) }, onDone: { [weak self] in self?.onCfg?() },
-                  fmt: { "\($0)px" })
-        addSlider(label: I18n.t("smooth"), max: 20, min: 1, cur: Prefs.int("aimSmooth", 8),
-                  onChange: { Prefs.set("aimSmooth", $0) }, onDone: { [weak self] in self?.onCfg?() },
-                  fmt: { "\($0)" })
 
         let curHold = Prefs.string("aimHold", "hold")
-        addChips(label: I18n.t("actMode"), items: ["hold", "always"], cur: curHold,
+        addChips(label: tr("ปุ่มที่ใช้สั่ง Aim", "Aim trigger"), items: ["hold", "always"], cur: curHold,
                  displays: [tr("ปุ่มยิง / กดค้าง", "Fire / Hold"), tr("ตลอดเวลา", "Always")]) { [weak self] v in
             Prefs.set("aimHold", v)
             self?.onCfg?()
         }
 
+        addSlider(label: tr("ความลื่น (Smooth)", "Smooth"), max: 100, min: 0, cur: Prefs.int("aimSmooth", 35),
+                  onChange: { Prefs.set("aimSmooth", $0) }, onDone: { [weak self] in self?.onCfg?() },
+                  fmt: { "\($0)" })
+
+        let degMode = Prefs.bool("aimFovDegMode", false)
+        addChips(label: tr("โหมด FOV", "FOV mode"), items: ["deg", "px"], cur: degMode ? "deg" : "px",
+                 displays: [tr("องศา (deg)", "Degrees (deg)"), tr("พิกเซล (px)", "Pixels (px)")]) { [weak self] v in
+            Prefs.set("aimFovDegMode", v == "deg")
+            self?.onCfg?()
+            self?.renderTab()
+        }
+        if degMode {
+            addSlider(label: "FOV (deg)", max: 180, min: 1, cur: Prefs.int("aimFovDeg", 18),
+                      onChange: { Prefs.set("aimFovDeg", $0) }, onDone: { [weak self] in self?.onCfg?() },
+                      fmt: { "\($0)°" })
+        } else {
+            addSlider(label: "FOV (px)", max: 800, min: 10, cur: Prefs.int("aimFovPx", 140),
+                      onChange: { Prefs.set("aimFovPx", $0) }, onDone: { [weak self] in self?.onCfg?() },
+                      fmt: { "\($0) px" })
+        }
+
+        // Merged Aim Mode + Target Bone into one dropdown (1:1 with preview)
         let curMode = Prefs.string("aimMode", "auto")
         let curBone = Prefs.string("aimBone", "0")
-        let boneIdxNum = bones.firstIndex { String(boneIdx[$0] ?? 0) == curBone } ?? 0
-        addDropdown(label: I18n.t("aimMode"), items: ["auto", "bone"], displays: [I18n.t("auto"), I18n.t("bone")],
-                    curIdx: curMode == "bone" ? 1 : 0) { [weak self] v in
-            Prefs.set("aimMode", v)
+        let mergedItems = ["auto"] + bones.map { String(boneIdx[$0] ?? 0) }
+        let mergedDisplays = ["Auto"] + bones
+        let curMergedIdx: Int = (curMode == "auto") ? 0 : (mergedItems.firstIndex(of: curBone) ?? 0)
+        addDropdown(label: tr("กระดูกเป้า", "Target bone"), items: mergedItems, displays: mergedDisplays,
+                    curIdx: curMergedIdx) { [weak self] v in
+            if v == "auto" {
+                Prefs.set("aimMode", "auto")
+            } else {
+                Prefs.set("aimMode", "bone")
+                Prefs.set("aimBone", v)
+            }
             self?.excludeBox?.isHidden = v != "auto"
-            self?.onCfg?()
-        }
-        let boneVals = bones.map { String(boneIdx[$0] ?? 0) }
-        addDropdown(label: I18n.t("targetBone"), items: boneVals, displays: bones, curIdx: boneIdxNum) { [weak self] v in
-            Prefs.set("aimBone", v)
             self?.onCfg?()
         }
 
@@ -600,6 +620,14 @@ final class PanelView: UIView {
         ebox.addArrangedSubview(el)
         ebox.addArrangedSubview(bm)
         excludeBox = ebox
+
+        addCheck("aimVisibleOnly", label: I18n.t("visOnly"), sub: tr("ไม่ล็อกทะลุกำแพง", "No wall lock"), def: true) { [weak self] in self?.onCfg?() }
+        addSlider(label: tr("นำเป้า (Lead)", "Lead"), max: 250, min: 0, cur: Prefs.int("aimPredictMs", 30),
+                  onChange: { Prefs.set("aimPredictMs", $0) }, onDone: { [weak self] in self?.onCfg?() },
+                  fmt: { "\($0) ms" })
+        addSlider(label: "Track", max: 150, min: 0, cur: Prefs.int("aimTrack", 100),
+                  onChange: { Prefs.set("aimTrack", $0) }, onDone: { [weak self] in self?.onCfg?() },
+                  fmt: { "\($0)%" })
     }
 
     private func renderTurbo() {
@@ -663,24 +691,58 @@ final class PanelView: UIView {
         content.addArrangedSubview(btn)
     }
 
+    private func infoRow(title: String, sub: String, badge: String, badgeColor: UIColor) {
+        let box = rowBox()
+        let row = UIStackView()
+        row.axis = .horizontal
+        row.alignment = .center
+        row.spacing = 8
+        let txt = UIStackView()
+        txt.axis = .vertical
+        txt.spacing = 1
+        let t = UILabel()
+        t.text = title
+        t.font = .systemFont(ofSize: 12.5, weight: .semibold)
+        t.textColor = PanelView.cText
+        let s = UILabel()
+        s.text = sub
+        s.font = .systemFont(ofSize: 11)
+        s.textColor = PanelView.cMuted
+        txt.addArrangedSubview(t)
+        txt.addArrangedSubview(s)
+        let b = PaddedLabel()
+        b.insets = UIEdgeInsets(top: 3, left: 8, bottom: 3, right: 8)
+        b.text = badge
+        b.font = .systemFont(ofSize: 10.5, weight: .bold)
+        b.textColor = badgeColor
+        b.backgroundColor = badgeColor.withAlphaComponent(0.16)
+        b.layer.cornerRadius = 9
+        b.layer.masksToBounds = true
+        b.setContentHuggingPriority(.required, for: .horizontal)
+        row.addArrangedSubview(txt)
+        row.addArrangedSubview(b)
+        box.addArrangedSubview(row)
+    }
+
     private func renderInfo() {
         sectionHeader(tr("ข้อมูลลิขสิทธิ์ (LICENSE)", "LICENSE INFO"))
         let plan = Prefs.string("plan", "")
         let exp = Prefs.string("expires", "")
-        let ver = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "1.7.5"
-        let info1 = rowBox()
-        let l1 = UILabel()
-        l1.text = "\(plan.isEmpty ? "VIP" : plan) · \(exp.isEmpty ? I18n.t("notlic") : exp)"
-        l1.font = .systemFont(ofSize: 13, weight: .bold)
-        l1.textColor = PanelView.cGreen
-        info1.addArrangedSubview(l1)
-        let l2 = UILabel()
-        l2.text = "YORUR5R5 IOS-v\(ver) · 90Hz ESP"
-        l2.font = .systemFont(ofSize: 11.5)
-        l2.textColor = PanelView.cMuted
-        info1.addArrangedSubview(l2)
+        let ver = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "1.7.7"
+        infoRow(title: tr("คีย์ที่ใช้งาน", "Active Key"), sub: activeKeyText.isEmpty ? "-" : activeKeyText, badge: "ACTIVE", badgeColor: PanelView.cGreen)
+        infoRow(title: tr("แพ็กเกจ / วันหมดอายุ", "Plan / Expiry"), sub: "\(plan.isEmpty ? "VIP" : plan) · \(exp.isEmpty ? I18n.t("notlic") : exp)", badge: plan.isEmpty ? "VIP" : plan, badgeColor: PanelView.cBlue)
+        infoRow(title: tr("สถานะ Guard / เวอร์ชัน", "Guard / Version"), sub: "\(guardStatusText) · v\(ver)", badge: "90Hz", badgeColor: PanelView.cGreen)
 
-        sectionHeader(I18n.t("dataTitle"))
+        sectionHeader(tr("แผงเมนู & ล้างข้อมูล", "PANEL & CLEANUP"))
+        addChips(label: tr("ขนาดแผงเมนู", "Panel size"), items: ["0", "1", "2"], cur: String(Prefs.int("panelSize", 1)),
+                 displays: [tr("เล็ก", "Small"), tr("กลาง", "Medium"), tr("ใหญ่", "Large")]) { [weak self] v in
+            Prefs.set("panelSize", Int(v) ?? 1)
+            self?.onPanelStyleChanged?()
+        }
+        addSlider(label: tr("ความทึบแผงเมนู", "Panel opacity"), max: 100, min: 50, cur: Prefs.int("panelOpacity", 100),
+                  onChange: { [weak self] v in Prefs.set("panelOpacity", v); self?.onPanelStyleChanged?() },
+                  onDone: {}, fmt: { "\($0)%" })
+
         let cleanBtn = UIButton(type: .system)
         cleanBtn.setTitle(I18n.t("cleanAll"), for: .normal)
         cleanBtn.setTitleColor(.white, for: .normal)

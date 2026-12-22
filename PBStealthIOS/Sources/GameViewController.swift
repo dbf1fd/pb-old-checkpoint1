@@ -647,38 +647,83 @@ final class GameViewController: UIViewController, WKScriptMessageHandler, WKNavi
         p.onClose = { [weak self] in self?.togglePanel() }
         p.onFloatUpdate = { [weak self] in self?.refreshFloatButtons() }
         p.onStartEditButtons = { [weak self] in self?.enterButtonEditMode() }
+        p.onPanelStyleChanged = { [weak self] in self?.applyPanelStyle() }
         p.onExitGame = { exit(0) }
+        p.activeKeyText = sessionKey
         p.pickColor = { [weak self] key, label, def, sw in self?.pickColor(key: key, label: label, def: def, swatch: sw) }
         buildFloatButtons(root: root, below: sc)
         buildEditBar(root: root)
         root.addSubview(p)
         panel = p
+        applyPanelStyle()
         p.render()
 
-        // Apple/macOS draggable frosted MENU pill
-        let gear = PaddedLabel()
-        gear.insets = UIEdgeInsets(top: 7, left: 15, bottom: 7, right: 15)
-        gear.text = "● เมนู"
-        gear.font = .systemFont(ofSize: 13, weight: .bold)
-        gear.textColor = rgb(245, 245, 247)
-        gear.backgroundColor = UIColor(red: 36.0 / 255.0, green: 36.0 / 255.0, blue: 40.0 / 255.0, alpha: 0.90)
-        gear.layer.cornerRadius = 16
-        gear.layer.borderWidth = 0.8
-        gear.layer.borderColor = UIColor(white: 1.0, alpha: 0.18).cgColor
-        gear.layer.masksToBounds = false
-        gear.layer.shadowColor = UIColor.black.cgColor
-        gear.layer.shadowOpacity = 0.40
-        gear.layer.shadowRadius = 10
-        gear.layer.shadowOffset = CGSize(width: 0, height: 4)
-        gear.isUserInteractionEnabled = true
-        gear.translatesAutoresizingMaskIntoConstraints = false
-        root.addSubview(gear)
+        // Clean rounded frosted MENU pill (clipped inside container so no rectangular border artifact)
+        let gearWrap = UIView()
+        gearWrap.backgroundColor = UIColor(red: 36.0 / 255.0, green: 36.0 / 255.0, blue: 40.0 / 255.0, alpha: 0.92)
+        gearWrap.layer.cornerRadius = 18
+        gearWrap.layer.borderWidth = 0.8
+        gearWrap.layer.borderColor = UIColor(white: 1.0, alpha: 0.18).cgColor
+        gearWrap.clipsToBounds = true
+        gearWrap.isUserInteractionEnabled = true
+        gearWrap.translatesAutoresizingMaskIntoConstraints = false
+        root.addSubview(gearWrap)
+
+        let gearRow = UIStackView()
+        gearRow.axis = .horizontal
+        gearRow.alignment = .center
+        gearRow.spacing = 7
+        gearRow.isUserInteractionEnabled = false
+        gearRow.translatesAutoresizingMaskIntoConstraints = false
+        gearWrap.addSubview(gearRow)
+
+        let gLogo = UIImageView()
+        gLogo.contentMode = .scaleAspectFill
+        gLogo.layer.cornerRadius = 11
+        gLogo.clipsToBounds = true
+        gLogo.widthAnchor.constraint(equalToConstant: 22).isActive = true
+        gLogo.heightAnchor.constraint(equalToConstant: 22).isActive = true
+        if let path = Bundle.main.path(forResource: "brand_logo", ofType: "png"), let img = UIImage(contentsOfFile: path) {
+            gLogo.image = img
+        } else {
+            gLogo.backgroundColor = rgb(10, 132, 255)
+        }
+        let gLbl = UILabel()
+        gLbl.text = "เมนู"
+        gLbl.font = .systemFont(ofSize: 13, weight: .bold)
+        gLbl.textColor = rgb(245, 245, 247)
+        let gDot = UIView()
+        gDot.backgroundColor = rgb(10, 132, 255)
+        gDot.layer.cornerRadius = 4
+        gDot.widthAnchor.constraint(equalToConstant: 8).isActive = true
+        gDot.heightAnchor.constraint(equalToConstant: 8).isActive = true
+        gearRow.addArrangedSubview(gLogo)
+        gearRow.addArrangedSubview(gLbl)
+        gearRow.addArrangedSubview(gDot)
+
         NSLayoutConstraint.activate([
-            gear.topAnchor.constraint(equalTo: root.safeAreaLayoutGuide.topAnchor, constant: 8),
-            gear.trailingAnchor.constraint(equalTo: root.safeAreaLayoutGuide.trailingAnchor, constant: -12),
+            gearWrap.topAnchor.constraint(equalTo: root.safeAreaLayoutGuide.topAnchor, constant: 8),
+            gearWrap.trailingAnchor.constraint(equalTo: root.safeAreaLayoutGuide.trailingAnchor, constant: -12),
+            gearRow.topAnchor.constraint(equalTo: gearWrap.topAnchor, constant: 7),
+            gearRow.bottomAnchor.constraint(equalTo: gearWrap.bottomAnchor, constant: -7),
+            gearRow.leadingAnchor.constraint(equalTo: gearWrap.leadingAnchor, constant: 9),
+            gearRow.trailingAnchor.constraint(equalTo: gearWrap.trailingAnchor, constant: -13),
         ])
-        gear.addGestureRecognizer(UITapGestureRecognizer(target: self, action: #selector(onGearTap)))
-        gear.addGestureRecognizer(UIPanGestureRecognizer(target: self, action: #selector(onGearPan(_:))))
+        gearWrap.addGestureRecognizer(UITapGestureRecognizer(target: self, action: #selector(onGearTap)))
+        gearWrap.addGestureRecognizer(UIPanGestureRecognizer(target: self, action: #selector(onGearPan(_:))))
+    }
+
+    private func applyPanelStyle() {
+        guard let p = panel, let sv = p.superview else { return }
+        let presets: [(CGFloat, CGFloat)] = [(420, 310), (500, 360), (580, 410)]
+        let idx = max(0, min(2, Prefs.int("panelSize", 1)))
+        let pw = min(presets[idx].0, max(310, sv.bounds.width - 24))
+        let ph = min(presets[idx].1, max(250, sv.bounds.height - 32))
+        let c = p.center
+        p.bounds = CGRect(x: 0, y: 0, width: pw, height: ph)
+        p.center = CGPoint(x: max(pw / 2 + 4, min(sv.bounds.width - pw / 2 - 4, c.x)),
+                           y: max(ph / 2 + 4, min(sv.bounds.height - ph / 2 - 4, c.y)))
+        p.alpha = CGFloat(max(50, min(100, Prefs.int("panelOpacity", 100)))) / 100.0
     }
 
     private func buildEditBar(root: UIView) {
@@ -971,7 +1016,7 @@ final class GameViewController: UIViewController, WKScriptMessageHandler, WKNavi
             let gf = (o["gameFire"] as? Bool) ?? false
             if gf != gameFireHeld {
                 gameFireHeld = gf
-                if geckoMode && Prefs.bool("aimOn", false) && Prefs.string("aimHold", "always") == "hold" {
+                if geckoMode && Prefs.bool("aimOn", false) && Prefs.string("aimHold", "hold") == "hold" {
                     sendGeckoAimOnly()
                 }
             }
@@ -1045,22 +1090,25 @@ final class GameViewController: UIViewController, WKScriptMessageHandler, WKNavi
 
     private func geckoAimMsg() -> [String: Any] {
         let aimOn = Prefs.bool("aimOn", false)
-        let aimHold = Prefs.string("aimHold", "always")
+        let aimHold = Prefs.string("aimHold", "hold")
         let aimActive = aimOn && (aimHold == "always" || physKeyHeld || gameFireHeld || floatAimHeld)
         let aimMode = Prefs.string("aimMode", "auto")
+        let degMode = Prefs.bool("aimFovDegMode", false)
         return [
             "type": "aim_config", "enabled": aimOn, "active": aimActive,
-            "smooth": min(100, max(1, Prefs.int("aimSmooth", 8) * 5)),
-            "fovDegMode": false, "fovDeg": 8, "fovPx": Prefs.int("aimFovPx", 240),
+            "smooth": max(1, min(100, Prefs.int("aimSmooth", 35))),
+            "fovDegMode": degMode, "fovDeg": max(1, min(180, Prefs.int("aimFovDeg", 18))),
+            "fovPx": max(10, min(800, Prefs.int("aimFovPx", 140))),
             "bone": aimMode == "bone" ? geckoBone(Prefs.string("aimBone", "0")) : "auto",
             "block": geckoBlock(), "visibleOnly": Prefs.bool("aimVisibleOnly", true),
-            "predictMs": 30, "track": 100, "hideLock": false,
+            "predictMs": max(0, min(250, Prefs.int("aimPredictMs", 30))),
+            "track": max(0, min(150, Prefs.int("aimTrack", 100))), "hideLock": false,
         ]
     }
 
     private func geckoCtrlMsg() -> [String: Any] {
         let aimOn = Prefs.bool("aimOn", false)
-        let aimHold = Prefs.string("aimHold", "always")
+        let aimHold = Prefs.string("aimHold", "hold")
         let aimFireOn = aimOn && aimHold == "hold"
         let fr = Prefs.bool("fastReloadOn", false)
         let fs = Prefs.bool("fastSwapOn", false)
@@ -1167,6 +1215,7 @@ final class GameViewController: UIViewController, WKScriptMessageHandler, WKNavi
             guard let self = self else { return }
             self.guardBadge?.text = "Guard OK: \(short)"
             self.guardBadge?.textColor = rgb(120, 240, 150)
+            self.panel?.guardStatusText = "Guard OK (\(short))"
             self.refreshGuardBadge()
         }
     }
