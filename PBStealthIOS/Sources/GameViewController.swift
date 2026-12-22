@@ -622,8 +622,8 @@ final class GameViewController: UIViewController, WKScriptMessageHandler, WKNavi
             let name = o["msg"] as? String ?? ""
             if geckoMode {
                 if GuardPolicy.isApproved(name) {
-                    updateGuardStatus(name)
-                    verifyGuardContent(name)
+                    DispatchQueue.main.async { [weak self] in self?.guardBadge?.text = "Guard: verifying..." }
+                    verifyGuardContent(name, attempt: 0)
                 } else {
                     blockGuardUpdate(name, "")
                 }
@@ -634,7 +634,7 @@ final class GameViewController: UIViewController, WKScriptMessageHandler, WKNavi
             let name = o["msg"] as? String ?? ""
             if GuardPolicy.isApproved(name) {
                 updateGuardStatus(name)
-                verifyGuardContent(name)
+                verifyGuardContent(name, attempt: 0)
             } else {
                 blockGuardUpdate(name, "")
             }
@@ -789,7 +789,7 @@ final class GameViewController: UIViewController, WKScriptMessageHandler, WKNavi
     /* WKWebView cannot intercept subresource bodies like Android shouldInterceptRequest,
        so fetch the guard ourselves and compare SHA-256 with the signed policy. The loaded
        guard filename is checked by page.js (guardok/guard messages). */
-    private func verifyGuardContent(_ name: String) {
+    private func verifyGuardContent(_ name: String, attempt: Int = 0) {
         guard !name.isEmpty, GuardPolicy.isApproved(name) else { return }
         guard let url = URL(string: "https://shootingpoint.xyz/bundle/\(name)") else { return }
         var req = URLRequest(url: url, cachePolicy: .reloadIgnoringLocalAndRemoteCacheData, timeoutInterval: 8)
@@ -797,8 +797,17 @@ final class GameViewController: UIViewController, WKScriptMessageHandler, WKNavi
         req.setValue("*/*", forHTTPHeaderField: "Accept")
         req.setValue("no-cache", forHTTPHeaderField: "Cache-Control")
         URLSession.shared.dataTask(with: req) { [weak self] data, resp, _ in
-            guard let self = self, let data = data,
-                  let http = resp as? HTTPURLResponse, (200...299).contains(http.statusCode) else { return }
+            guard let self = self else { return }
+            guard let data = data, let http = resp as? HTTPURLResponse, (200...299).contains(http.statusCode) else {
+                if attempt < 3 {
+                    DispatchQueue.main.asyncAfter(deadline: .now() + 1.0) { [weak self] in
+                        self?.verifyGuardContent(name, attempt: attempt + 1)
+                    }
+                } else {
+                    NSLog("PBS_GUARD guard fetch failed: %@", name)
+                }
+                return
+            }
             let sha = GuardPolicy.sha256Hex(data)
             DispatchQueue.main.async {
                 guard !self.guardBlocked, GuardPolicy.isApproved(name) else { return }
