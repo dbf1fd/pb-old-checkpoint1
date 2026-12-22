@@ -7,6 +7,7 @@ enum Prefs {
     static func string(_ k: String, _ def: String) -> String { d.string(forKey: k) ?? def }
     static func set(_ k: String, _ v: Any) { d.set(v, forKey: k) }
     static func strings(_ k: String) -> Set<String> { Set(d.stringArray(forKey: k) ?? []) }
+    static func setStrings(_ k: String, _ v: Set<String>) { d.set(Array(v).sorted(), forKey: k) }
 }
 
 func rgb(_ r: Int, _ g: Int, _ b: Int) -> UIColor {
