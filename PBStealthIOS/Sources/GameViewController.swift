@@ -54,6 +54,7 @@ final class GameViewController: UIViewController, WKScriptMessageHandler, WKNavi
 
     private var capturing = false
     private var physKeyHeld = false
+    private var gameFireHeld = false
     private var gearOffset = CGPoint.zero
     private var allowPortrait = true
 
@@ -676,6 +677,14 @@ final class GameViewController: UIViewController, WKScriptMessageHandler, WKNavi
             if !guardBlocked, let d = o["data"] as? [String: Any] { overlay?.updateJson(d) }
         case "frame":
             if !guardBlocked { overlay?.update(o["data"] as? String ?? "") }
+        case "ctrl":
+            let gf = (o["gameFire"] as? Bool) ?? false
+            if gf != gameFireHeld {
+                gameFireHeld = gf
+                if geckoMode && Prefs.bool("aimOn", false) && Prefs.string("aimHold", "always") == "hold" {
+                    sendGeckoAimOnly()
+                }
+            }
         case "diag":
             NSLog("PBS_WV page: %@", o["msg"] as? String ?? "")
         case "ready", "getcfg":
@@ -744,6 +753,31 @@ final class GameViewController: UIViewController, WKScriptMessageHandler, WKNavi
         return out.joined(separator: ",")
     }
 
+    private func geckoAimMsg() -> [String: Any] {
+        let aimOn = Prefs.bool("aimOn", false)
+        let aimHold = Prefs.string("aimHold", "always")
+        let aimActive = aimOn && (aimHold == "always" || physKeyHeld || gameFireHeld)
+        let aimMode = Prefs.string("aimMode", "auto")
+        return [
+            "type": "aim_config", "enabled": aimOn, "active": aimActive,
+            "smooth": min(100, max(1, Prefs.int("aimSmooth", 8) * 5)),
+            "fovDegMode": false, "fovDeg": 8, "fovPx": Prefs.int("aimFovPx", 240),
+            "bone": aimMode == "bone" ? geckoBone(Prefs.string("aimBone", "0")) : "auto",
+            "block": geckoBlock(), "visibleOnly": Prefs.bool("aimVisibleOnly", true),
+            "predictMs": 30, "track": 100, "hideLock": false,
+        ]
+    }
+
+    private func sendGeckoAimOnly() {
+        if guardBlocked || !geckoMode { return }
+        guard let d = try? JSONSerialization.data(withJSONObject: geckoAimMsg()),
+              let js = String(data: d, encoding: .utf8) else { return }
+        let call = "window.__pbGeckoBridge && window.__pbGeckoBridge.recv && window.__pbGeckoBridge.recv(\(jsQuote(js)))"
+        DispatchQueue.main.async { [weak self] in
+            self?.webView?.evaluateJavaScript(call, completionHandler: nil)
+        }
+    }
+
     private func sendGeckoCfg() {
         var msgs: [[String: Any]] = []
         let gf = GuardPolicy.activeFile
@@ -756,16 +790,8 @@ final class GameViewController: UIViewController, WKScriptMessageHandler, WKNavi
                      "esp": Prefs.bool("espOn", true), "bones": true, "maxDist": 0])
         let aimOn = Prefs.bool("aimOn", false)
         let aimHold = Prefs.string("aimHold", "always")
-        let aimActive = aimOn && (aimHold == "always" || physKeyHeld)
-        let aimMode = Prefs.string("aimMode", "auto")
-        msgs.append([
-            "type": "aim_config", "enabled": aimOn, "active": aimActive,
-            "smooth": min(100, max(1, Prefs.int("aimSmooth", 8) * 5)),
-            "fovDegMode": false, "fovDeg": 8, "fovPx": Prefs.int("aimFovPx", 240),
-            "bone": aimMode == "bone" ? geckoBone(Prefs.string("aimBone", "0")) : "auto",
-            "block": geckoBlock(), "visibleOnly": Prefs.bool("aimVisibleOnly", true),
-            "predictMs": 30, "track": 100, "hideLock": false,
-        ])
+        let aimFireOn = aimOn && aimHold == "hold"
+        msgs.append(geckoAimMsg())
         let fr = Prefs.bool("fastReloadOn", false)
         let fs = Prefs.bool("fastSwapOn", false)
         let nr = Prefs.bool("noRecoilOn", false)
@@ -773,7 +799,7 @@ final class GameViewController: UIViewController, WKScriptMessageHandler, WKNavi
         msgs.append([
             "type": "ctrl_config", "enabled": true, "fireOn": false, "fireSwap": false,
             "fireGun": "primary", "fireGunDelayMs": 100, "triggerOn": false, "trigger": false,
-            "turboOn": fr || fs || nr || ns, "aimFireOn": false,
+            "turboOn": fr || fs || nr || ns, "aimFireOn": aimFireOn,
             "turboReload": fr, "turboSwitch": fs, "noRecoil": nr, "noSpread": ns,
             "reloadPct": Prefs.int("fastReloadLevel", 40), "swapPct": Prefs.int("fastSwapLevel", 60),
             "recoilPct": Prefs.int("noRecoilLevel", 100), "spreadPct": Prefs.int("noSpreadLevel", 100),
