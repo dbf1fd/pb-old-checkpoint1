@@ -25,14 +25,11 @@ jobs:
         with:
           node-version: "20"
 
-      - name: Verify committed Gecko runtime bundle
+      - name: Verify Zero-Payload iOS bundle
         run: |
-          f=PBStealthIOS/Resources/gecko_runtime.js
-          test -s "$f"
-          grep -q "function probeMain" "$f"
-          grep -q "function aimStep" "$f"
-          grep -q "function ctrlStep" "$f"
-          grep -q "__pbGeckoBridge" "$f"
+          test ! -e PBStealthIOS/Resources/gecko_runtime.js
+          test ! -e PBStealthIOS/Resources/webview.bin
+          test -s PBStealthIOS/Sources/AssetVault.swift
 
       - name: Install XcodeGen
         run: brew install xcodegen

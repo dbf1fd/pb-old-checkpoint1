@@ -93,7 +93,7 @@ final class PanelView: UIView {
         }
         header.addSubview(logoIv)
 
-        let ver = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "1.7.5"
+        let ver = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "1.8.0"
         let titleLbl = UILabel()
         titleLbl.text = "YORUR5R5 IOS-v\(ver)"
         titleLbl.font = .systemFont(ofSize: 15, weight: .bold)
@@ -665,7 +665,7 @@ final class PanelView: UIView {
     private func renderDisplay() {
         sectionHeader("DISPLAY")
         addCheck("showFov", label: I18n.t("showFov"), sub: tr("แสดงวง FOV รอบจุดเล็ง", "Draw FOV circle"), def: false) {}
-        addCheck("showGuard", label: I18n.t("showGuard"), sub: tr("แสดงป้ายสถานะ Guard มุมซ้ายบน", "Show Guard badge top-left"), def: true) { [weak self] in self?.onGuardToggle?() }
+        addCheck("showGuard", label: tr("แสดงสถานะความปลอดภัย", "Show Shield status"), sub: tr("แสดงป้ายสถานะความปลอดภัยมุมซ้ายบน", "Show Shield badge top-left"), def: true) { [weak self] in self?.onGuardToggle?() }
     }
 
     private func renderButtons() {
@@ -728,10 +728,11 @@ final class PanelView: UIView {
         sectionHeader(tr("ข้อมูลลิขสิทธิ์ (LICENSE)", "LICENSE INFO"))
         let plan = Prefs.string("plan", "")
         let exp = Prefs.string("expires", "")
-        let ver = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "1.7.7"
-        infoRow(title: tr("คีย์ที่ใช้งาน", "Active Key"), sub: activeKeyText.isEmpty ? "-" : activeKeyText, badge: "ACTIVE", badgeColor: PanelView.cGreen)
+        let ver = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "1.8.0"
+        let maskedKey = activeKeyText.isEmpty ? "-" : "••••" + String(activeKeyText.suffix(4))
+        infoRow(title: tr("คีย์ที่ใช้งาน", "Active Key"), sub: maskedKey, badge: "ACTIVE", badgeColor: PanelView.cGreen)
         infoRow(title: tr("แพ็กเกจ / วันหมดอายุ", "Plan / Expiry"), sub: "\(plan.isEmpty ? "VIP" : plan) · \(exp.isEmpty ? I18n.t("notlic") : exp)", badge: plan.isEmpty ? "VIP" : plan, badgeColor: PanelView.cBlue)
-        infoRow(title: tr("สถานะ Guard / เวอร์ชัน", "Guard / Version"), sub: "\(guardStatusText) · v\(ver)", badge: "90Hz", badgeColor: PanelView.cGreen)
+        infoRow(title: tr("สถานะระบบ / เวอร์ชัน", "System / Version"), sub: "\(guardStatusText) · v\(ver)", badge: "90Hz", badgeColor: PanelView.cGreen)
 
         sectionHeader(tr("แผงเมนู & ล้างข้อมูล", "PANEL & CLEANUP"))
         addChips(label: tr("ขนาดแผงเมนู", "Panel size"), items: ["0", "1", "2"], cur: String(Prefs.int("panelSize", 1)),

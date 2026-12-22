@@ -10,14 +10,11 @@ workflows:
       node: latest
       xcode: latest
     scripts:
-      - name: Verify committed Gecko runtime bundle
+      - name: Verify Zero-Payload iOS bundle
         script: |
-          f=PBStealthIOS/Resources/gecko_runtime.js
-          test -s "$f"
-          grep -q "function probeMain" "$f"
-          grep -q "function aimStep" "$f"
-          grep -q "function ctrlStep" "$f"
-          grep -q "__pbGeckoBridge" "$f"
+          test ! -e PBStealthIOS/Resources/gecko_runtime.js
+          test ! -e PBStealthIOS/Resources/webview.bin
+          test -s PBStealthIOS/Sources/AssetVault.swift
       - name: Install XcodeGen
         script: brew install xcodegen
       - name: Generate Xcode project

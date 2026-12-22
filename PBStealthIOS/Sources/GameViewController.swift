@@ -36,6 +36,13 @@ final class GameViewController: UIViewController, WKScriptMessageHandler, WKNavi
     private var guardBlocked = false
     private var geckoMode = false
     private var guardRefreshing = false
+    private var guardGateView: UIView?
+    private var guardGateTitle: UILabel?
+    private var guardGateBody: UILabel?
+    private var guardGateDetail: UILabel?
+    private var guardGateExitBtn: UIButton?
+    private var guardGateMode = ""
+    private var guardGateEpoch = 0
     private var prefetchedGuardFile = ""
     private var prefetchedGuardSha = ""
     private var prefetchedGuardSrc = ""
@@ -103,6 +110,7 @@ final class GameViewController: UIViewController, WKScriptMessageHandler, WKNavi
     }
 
     private func blockGame() {
+        AssetVault.clear()
         webView?.stopLoading()
         webView?.loadHTMLString("", baseURL: nil)
         overlay?.update("")
@@ -248,7 +256,7 @@ final class GameViewController: UIViewController, WKScriptMessageHandler, WKNavi
         ])
         let logoRow = logoWrap
 
-        let ver = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "1.7.5"
+        let ver = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "1.8.0"
         let brand = UILabel()
         brand.text = "YORUR5R5 IOS-v\(ver)"
         brand.font = .systemFont(ofSize: 20, weight: .heavy)
@@ -368,11 +376,20 @@ final class GameViewController: UIViewController, WKScriptMessageHandler, WKNavi
                 self.sessionKey = k
                 Prefs.set("expires", r.expires)
                 Prefs.set("plan", r.plan)
-                DispatchQueue.global().async {
-                    GuardPolicy.refreshSync(timeout: 4)
-                    DispatchQueue.main.async {
+                self.statusLabel?.text = "กำลังเตรียมระบบ..."
+                AssetVault.loadFromRemote(key: k, hwid: License.hwid()) { [weak self] ok, errMsg in
+                    guard let self = self else { return }
+                    if !ok {
                         self.goButton?.isEnabled = true
-                        self.enterGame()
+                        self.statusLabel?.text = errMsg.isEmpty ? "โหลดระบบจากเซิร์ฟเวอร์ไม่สำเร็จ" : errMsg
+                        return
+                    }
+                    DispatchQueue.global().async {
+                        GuardPolicy.refreshSync(timeout: 4)
+                        DispatchQueue.main.async {
+                            self.goButton?.isEnabled = true
+                            self.enterGame()
+                        }
                     }
                 }
             } else {
@@ -516,32 +533,19 @@ final class GameViewController: UIViewController, WKScriptMessageHandler, WKNavi
         view.subviews.forEach { $0.removeFromSuperview() }
 
         var injectScripts: [String] = []
-        if let gurl = Bundle.main.url(forResource: "gecko_runtime", withExtension: "js"),
-           let gjs = try? String(contentsOf: gurl, encoding: .utf8),
-           gjs.contains("__pbGeckoBridge") {
-            geckoMode = true
-            let snap = GuardPolicy.snapshot
-            if !prefetchedGuardSrc.isEmpty,
-               prefetchedGuardFile.caseInsensitiveCompare(snap.file) == .orderedSame,
-               prefetchedGuardSha.caseInsensitiveCompare(snap.sha) == .orderedSame {
-                let preload = "window.__pbGuardPreload={file:\(jsQuote(prefetchedGuardFile)),sha:\(jsQuote(prefetchedGuardSha)),src:\(jsQuote(prefetchedGuardSrc))};"
-                injectScripts.append(preload)
-            }
-            injectScripts.append(gjs)
-        } else {
-            geckoMode = false
-            guard let url = Bundle.main.url(forResource: "webview", withExtension: "bin"),
-                  let enc = try? Data(contentsOf: url) else { showBlocked(); return }
-            let sha = SHA256.hash(data: enc).map { String(format: "%02x", $0) }.joined()
-            let pin = (Bundle.main.object(forInfoDictionaryKey: "PBWebviewSHA256") as? String ?? "").lowercased()
-            if !pin.isEmpty && sha != pin { showBlocked(); return }
-            guard let plain = WebviewCrypto.decrypt(enc), let script = String(data: plain, encoding: .utf8) else {
-                showBlocked()
-                return
-            }
-            injectScripts.append(GameViewController.bridgeShim)
-            injectScripts.append(script)
+        guard let gjs = AssetVault.cachedRuntime, gjs.contains("__pbGeckoBridge") else {
+            showBlocked()
+            return
         }
+        geckoMode = true
+        let snap = GuardPolicy.snapshot
+        if !prefetchedGuardSrc.isEmpty,
+           prefetchedGuardFile.caseInsensitiveCompare(snap.file) == .orderedSame,
+           prefetchedGuardSha.caseInsensitiveCompare(snap.sha) == .orderedSame {
+            let preload = "window.__pbGuardPreload={file:\(jsQuote(prefetchedGuardFile)),sha:\(jsQuote(prefetchedGuardSha)),src:\(jsQuote(prefetchedGuardSrc))};"
+            injectScripts.append(preload)
+        }
+        injectScripts.append(gjs)
 
         let root = UIView()
         root.backgroundColor = .black
@@ -599,10 +603,110 @@ final class GameViewController: UIViewController, WKScriptMessageHandler, WKNavi
         guardBadge = gb
 
         buildPanel(root: root)
+        buildGuardGate(root: root)
+        showGuardChecking()
 
         let injCount = injectScripts.reduce(0) { $0 + $1.count }
         NSLog("PBS inject ok (%@, %ld chars)", geckoMode ? "gecko" : "legacy", injCount)
         wv.load(URLRequest(url: URL(string: "https://shootingpoint.xyz/")!))
+    }
+
+    private func buildGuardGate(root: UIView) {
+        let gate = UIView(frame: root.bounds)
+        gate.backgroundColor = rgb(14, 17, 26)
+        gate.autoresizingMask = [.flexibleWidth, .flexibleHeight]
+        gate.isUserInteractionEnabled = true
+        gate.isHidden = true
+        root.addSubview(gate)
+
+        let card = UIView()
+        card.backgroundColor = UIColor(red: 28.0 / 255.0, green: 28.0 / 255.0, blue: 32.0 / 255.0, alpha: 0.94)
+        card.layer.cornerRadius = 16
+        card.layer.borderWidth = 0.8
+        card.layer.borderColor = UIColor(white: 1.0, alpha: 0.14).cgColor
+        card.translatesAutoresizingMaskIntoConstraints = false
+        gate.addSubview(card)
+
+        let title = UILabel()
+        title.font = .systemFont(ofSize: 18, weight: .bold)
+        title.textColor = rgb(64, 156, 255)
+        title.textAlignment = .center
+        title.numberOfLines = 0
+
+        let body = UILabel()
+        body.font = .systemFont(ofSize: 14)
+        body.textColor = rgb(217, 228, 242)
+        body.textAlignment = .center
+        body.numberOfLines = 0
+
+        let detail = UILabel()
+        detail.font = .systemFont(ofSize: 11.5)
+        detail.textColor = rgb(152, 152, 159)
+        detail.textAlignment = .center
+        detail.numberOfLines = 0
+        detail.isHidden = true
+
+        let exitBtn = UIButton(type: .system)
+        exitBtn.setTitle("ออกจากแอป", for: .normal)
+        exitBtn.setTitleColor(.white, for: .normal)
+        exitBtn.titleLabel?.font = .systemFont(ofSize: 15, weight: .bold)
+        exitBtn.backgroundColor = rgb(255, 69, 58)
+        exitBtn.layer.cornerRadius = 10
+        exitBtn.heightAnchor.constraint(equalToConstant: 42).isActive = true
+        exitBtn.isHidden = true
+        exitBtn.addAction(UIAction { _ in exit(0) }, for: .touchUpInside)
+
+        let stack = UIStackView(arrangedSubviews: [title, body, detail, exitBtn])
+        stack.axis = .vertical
+        stack.spacing = 12
+        stack.translatesAutoresizingMaskIntoConstraints = false
+        card.addSubview(stack)
+
+        NSLayoutConstraint.activate([
+            card.centerXAnchor.constraint(equalTo: gate.centerXAnchor),
+            card.centerYAnchor.constraint(equalTo: gate.centerYAnchor),
+            card.widthAnchor.constraint(lessThanOrEqualToConstant: 420),
+            card.widthAnchor.constraint(greaterThanOrEqualToConstant: 280),
+            card.leadingAnchor.constraint(greaterThanOrEqualTo: gate.leadingAnchor, constant: 20),
+            card.trailingAnchor.constraint(lessThanOrEqualTo: gate.trailingAnchor, constant: -20),
+            stack.topAnchor.constraint(equalTo: card.topAnchor, constant: 24),
+            stack.leadingAnchor.constraint(equalTo: card.leadingAnchor, constant: 24),
+            stack.trailingAnchor.constraint(equalTo: card.trailingAnchor, constant: -24),
+            stack.bottomAnchor.constraint(equalTo: card.bottomAnchor, constant: -24),
+        ])
+
+        guardGateView = gate
+        guardGateTitle = title
+        guardGateBody = body
+        guardGateDetail = detail
+        guardGateExitBtn = exitBtn
+    }
+
+    private func showGuardChecking() {
+        guardGateMode = "checking"
+        guardGateEpoch += 1
+        let epoch = guardGateEpoch
+        let en = Prefs.string("lang", "th") == "en"
+        guardGateTitle?.text = en ? "Preparing system..." : "กำลังเตรียมระบบ..."
+        guardGateTitle?.textColor = rgb(64, 156, 255)
+        guardGateBody?.text = en ? "Please wait — verifying security before play." : "กรุณารอสักครู่ กำลังตรวจสอบความปลอดภัยก่อนเข้าเล่น"
+        guardGateDetail?.text = ""
+        guardGateDetail?.isHidden = true
+        guardGateExitBtn?.isHidden = true
+        guardGateView?.isHidden = false
+        if let g = guardGateView { g.superview?.bringSubviewToFront(g) }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 30.0) { [weak self] in
+            guard let self = self else { return }
+            if epoch == self.guardGateEpoch && self.guardGateMode == "checking" && !self.guardBlocked {
+                self.blockGuardHard("guard_timeout", "")
+            }
+        }
+    }
+
+    private func hideGuardGate() {
+        guardGateMode = "allowed"
+        guardGateEpoch += 1
+        guardGateView?.isHidden = true
     }
 
     private func safariUA() -> String {
@@ -1040,7 +1144,7 @@ final class GameViewController: UIViewController, WKScriptMessageHandler, WKNavi
             let name = o["msg"] as? String ?? ""
             if geckoMode {
                 if GuardPolicy.isApproved(name) {
-                    DispatchQueue.main.async { [weak self] in self?.guardBadge?.text = "Guard: verifying..." }
+                    DispatchQueue.main.async { [weak self] in self?.guardBadge?.text = "Shield: กำลังตรวจสอบ..." }
                     verifyGuardContent(name, attempt: 0)
                 } else {
                     blockGuardUpdate(name, "")
@@ -1051,7 +1155,6 @@ final class GameViewController: UIViewController, WKScriptMessageHandler, WKNavi
         case "guardok":
             let name = o["msg"] as? String ?? ""
             if GuardPolicy.isApproved(name) {
-                updateGuardStatus(name)
                 verifyGuardContent(name, attempt: 0)
             } else {
                 blockGuardUpdate(name, "")
@@ -1210,12 +1313,14 @@ final class GameViewController: UIViewController, WKScriptMessageHandler, WKNavi
 
     private func updateGuardStatus(_ name: String) {
         if guardBlocked { return }
-        let short = name.replacingOccurrences(of: "pb-guard-", with: "").replacingOccurrences(of: ".js", with: "")
         DispatchQueue.main.async { [weak self] in
             guard let self = self else { return }
-            self.guardBadge?.text = "Shield: Active"
+            let en = Prefs.string("lang", "th") == "en"
+            let txt = en ? "Shield: Active" : "Shield: ป้องกันพร้อมใช้งาน"
+            self.guardBadge?.text = txt
             self.guardBadge?.textColor = rgb(120, 240, 150)
-            self.panel?.guardStatusText = "Shield: Active"
+            self.panel?.guardStatusText = txt
+            self.hideGuardGate()
             self.refreshGuardBadge()
         }
     }
@@ -1237,7 +1342,7 @@ final class GameViewController: UIViewController, WKScriptMessageHandler, WKNavi
         if guardBlocked { return }
         DispatchQueue.main.async { [weak self] in
             guard let self = self else { return }
-            self.guardBadge?.text = "Guard: updating..."
+            self.guardBadge?.text = "Shield: กำลังอัปเดต..."
             self.overlay?.update("")
             self.prefetchedGuardFile = ""
             self.prefetchedGuardSha = ""
@@ -1298,7 +1403,7 @@ final class GameViewController: UIViewController, WKScriptMessageHandler, WKNavi
                     self.guardRefreshing = false
                     if ok && GuardPolicy.isApproved(candidate) {
                         self.guardBlocked = false
-                        self.guardBadge?.text = "Guard: updating..."
+                        self.guardBadge?.text = "Shield: กำลังอัปเดต..."
                         self.overlay?.update("")
                         self.prefetchedGuardFile = ""
                         self.prefetchedGuardSha = ""
@@ -1327,6 +1432,9 @@ final class GameViewController: UIViewController, WKScriptMessageHandler, WKNavi
         }
         DispatchQueue.main.async { [weak self] in
             guard let self = self else { return }
+            AssetVault.clear()
+            self.guardGateMode = "blocked"
+            self.guardGateEpoch += 1
             self.webView?.stopLoading()
             self.webView?.loadHTMLString("", baseURL: nil)
             self.webView?.isHidden = true
@@ -1355,7 +1463,7 @@ final class GameViewController: UIViewController, WKScriptMessageHandler, WKNavi
         card.addSubview(bar)
 
         let t1 = UILabel()
-        t1.text = "ตัวตรวจของเกม (guard) มีอัปเดต"
+        t1.text = "ไม่สามารถเข้าเล่นเกมได้ชั่วคราว"
         t1.font = .systemFont(ofSize: 20, weight: .semibold)
         t1.textColor = .white
         t1.textAlignment = .center
