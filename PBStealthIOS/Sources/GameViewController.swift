@@ -128,10 +128,33 @@ final class GameViewController: UIViewController, WKScriptMessageHandler, WKNavi
             stack.widthAnchor.constraint(equalToConstant: 380),
         ])
 
+        let logo = UILabel()
+        logo.text = "PB"
+        logo.font = .systemFont(ofSize: 28, weight: .heavy)
+        logo.textColor = .white
+        logo.textAlignment = .center
+        logo.backgroundColor = rgb(60, 120, 220)
+        logo.layer.cornerRadius = 14
+        logo.layer.masksToBounds = true
+        logo.widthAnchor.constraint(equalToConstant: 64).isActive = true
+        logo.heightAnchor.constraint(equalToConstant: 64).isActive = true
+        let logoRow = UIStackView(arrangedSubviews: [logo])
+        logoRow.axis = .horizontal
+        logoRow.alignment = .center
+
         let brand = UILabel()
         brand.text = "YORUR5R5 Mobile"
         brand.font = .systemFont(ofSize: 22)
         brand.textColor = rgb(140, 200, 255)
+        brand.textAlignment = .center
+
+        let ver = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? ""
+        let bld = Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String ?? ""
+        let verLabel = UILabel()
+        verLabel.text = "v\(ver) (\(bld))"
+        verLabel.font = .monospacedSystemFont(ofSize: 12, weight: .regular)
+        verLabel.textColor = rgb(138, 147, 166)
+        verLabel.textAlignment = .center
 
         let status = UILabel()
         status.text = "ใส่คีย์เพื่อยืนยันสิทธิ์ใช้งาน"
@@ -150,6 +173,14 @@ final class GameViewController: UIViewController, WKScriptMessageHandler, WKNavi
         key.leftViewMode = .always
         key.returnKeyType = .go
         key.delegate = self
+        key.enablesReturnKeyAutomatically = false
+        let bar = UIToolbar(frame: CGRect(x: 0, y: 0, width: 0, height: 44))
+        bar.items = [
+            UIBarButtonItem(barButtonSystemItem: .flexibleSpace, target: nil, action: nil),
+            UIBarButtonItem(title: "ซ่อนคีย์บอร์ด", style: .done, target: self, action: #selector(dismissKeyboard)),
+        ]
+        bar.sizeToFit()
+        key.inputAccessoryView = bar
         key.heightAnchor.constraint(equalToConstant: 40).isActive = true
 
         let go = UIButton(type: .system)
@@ -168,7 +199,7 @@ final class GameViewController: UIViewController, WKScriptMessageHandler, WKNavi
         clear.heightAnchor.constraint(equalToConstant: 40).isActive = true
         clear.addAction(UIAction { [weak self] _ in self?.confirmWipe() }, for: .touchUpInside)
 
-        [brand, status, key, go, clear].forEach { stack.addArrangedSubview($0) }
+        [logoRow, brand, verLabel, status, key, go, clear].forEach { stack.addArrangedSubview($0) }
         keyField = key
         statusLabel = status
         goButton = go
