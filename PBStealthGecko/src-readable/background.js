@@ -5,7 +5,7 @@ const GUARD_FILE = "pb-guard-hF8O43YM.js";
 const GUARD_SHA256 = "aeddb0effbc994ee4cf5ee9c9acff8089fb5b2a4286887b4cadf68194eae73e2";
 let activeGuardFile = GUARD_FILE;
 let activeGuardSha256 = GUARD_SHA256;
-const POLL_MS = 33;
+const POLL_MS = 11;
 const CTRL_MS = 25;
 const CTRL_SLOW_MS = 150;
 

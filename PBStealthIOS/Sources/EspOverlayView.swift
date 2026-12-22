@@ -236,12 +236,12 @@ final class EspOverlayView: UIView {
                 let left = minX - pad, top = minY - pad, right = maxX + pad, bot = maxY + pad
                 if showBox {
                     ctx.setStrokeColor(pc.cgColor)
-                    ctx.setLineWidth(2)
+                    ctx.setLineWidth(1.2)
                     ctx.stroke(CGRect(x: left, y: top, width: right - left, height: bot - top))
                 }
                 if showSkel {
                     ctx.setStrokeColor(cSkel.cgColor)
-                    ctx.setLineWidth(3)
+                    ctx.setLineWidth(1.0)
                     var k = 0
                     while k < EspOverlayView.SKEL.count {
                         let a = EspOverlayView.SKEL[k], b2 = EspOverlayView.SKEL[k + 1]
@@ -249,10 +249,10 @@ final class EspOverlayView: UIView {
                             abs(sx[a] - sx[b2]) <= w * 0.45 && abs(sy[a] - sy[b2]) <= h * 0.45 {
                             ctx.move(to: CGPoint(x: sx[a], y: sy[a]))
                             ctx.addLine(to: CGPoint(x: sx[b2], y: sy[b2]))
-                            ctx.strokePath()
                         }
                         k += 2
                     }
+                    ctx.strokePath()
                 }
                 if showHp {
                     let bw: CGFloat = 6
