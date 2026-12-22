@@ -1,103 +1,99 @@
 import UIKit
 
-// Parses a page.js frame string and draws ESP on a full-screen transparent view.
-// Parsing runs on a single background queue; draw(_:) only draws a cached snapshot.
-// frame: 0|vp16|camx,camy,camz,team,...|player;player;
-// player: id,hexName,px,py,pz,visMask,aff,hp, then 17*(ok,x,y,z). aff 0=ally 1=enemy 2=unknown
+// Native ESP overlay ported from Android PBStealthGecko EspOverlayView.java.
+// Consumes probeMain JSON directly (60-90 Hz, no 30fps throttle).
+// Draws proportional Android-style box, 16-bone thin skeleton, HP bar, name + distance, and FOV circle.
 final class EspOverlayView: UIView {
-    private static let NB = 17
-    private static let SKEL: [Int] = [0, 3, 1, 2, 3, 4, 3, 5, 5, 6, 6, 7, 3, 8, 8, 9, 9, 10, 2, 11, 11, 12, 12, 13, 2, 14, 14, 15, 15, 16]
+    private static let BONE_COUNT = 16
+
+    // Indices match BONE_GROUPS in background.js.
+    private static let SKELETON_EDGES: [(Int, Int)] = [
+        (0, 1), (1, 2), (2, 3),
+        (2, 4), (4, 5), (5, 6),
+        (2, 7), (7, 8), (8, 9),
+        (3, 10), (10, 11), (11, 12),
+        (3, 13), (13, 14), (14, 15),
+    ]
+
+    private struct Player {
+        let name: String
+        let team: Int
+        let hp: Int
+        let maxHp: Int
+        let visible: Bool
+        let fx: CGFloat
+        let fy: CGFloat
+        let hx: CGFloat
+        let hy: CGFloat
+        let dist: CGFloat
+        let bx: [CGFloat]
+        let by: [CGFloat]
+        let hasBone: [Bool]
+    }
 
     private struct Snap {
-        let n: Int
-        let names: [String?]
-        let hp: [Int]
-        let ally: [Bool]
-        let bx: [Float]
-        let by: [Float]
-        let ok: [Bool]
+        let w: CGFloat
+        let h: CGFloat
+        let myTeam: Int
+        let players: [Player]
     }
 
-    private static func hex(_ s: String) -> String {
-        if s.isEmpty || s.count % 2 != 0 { return s }
-        let chars = Array(s)
-        var bytes: [UInt8] = []
-        bytes.reserveCapacity(chars.count / 2)
-        var i = 0
-        while i < chars.count {
-            let pair = String(chars[i...i + 1])
-            guard let v = UInt8(pair, radix: 16) else { return s }
-            bytes.append(v)
-            i += 2
-        }
-        return String(bytes: bytes, encoding: .utf8) ?? s
-    }
-
-    private static func parse(_ frame: String) -> Snap? {
-        if frame.isEmpty || frame.hasPrefix("ERR") || frame.hasPrefix("NO") || frame.hasPrefix("JSERR") { return nil }
-        let seg = frame.split(separator: "|", omittingEmptySubsequences: false).map(String.init)
-        if seg.count < 4 { return nil }
-        let vpParts = seg[1].split(separator: ",", omittingEmptySubsequences: false).map(String.init)
-        if vpParts.count != 16 { return nil }
-        var vp = [Float](repeating: 0, count: 16)
-        for i in 0..<16 {
-            guard let f = Float(vpParts[i]) else { return nil }
-            vp[i] = f
-        }
-        let rows = seg[3].split(separator: ";", omittingEmptySubsequences: false).map(String.init)
-        var names = [String?](repeating: nil, count: rows.count)
-        var hp = [Int](repeating: 100, count: rows.count)
-        var ally = [Bool](repeating: false, count: rows.count)
-        let NB = EspOverlayView.NB
-        var bx = [Float](repeating: 0, count: rows.count * NB)
-        var by = [Float](repeating: 0, count: rows.count * NB)
-        var ok = [Bool](repeating: false, count: rows.count * NB)
-        var n = 0
-        for ps in rows {
-            if ps.trimmingCharacters(in: .whitespaces).isEmpty { continue }
-            let f = ps.split(separator: ",", omittingEmptySubsequences: false).map(String.init)
-            if f.count < 8 { continue }
-            names[n] = hex(f[1])
-            hp[n] = Int(f[7]) ?? 100
-            ally[n] = f[6] == "0"
-            let base = n * NB
-            var bi = 8, b = 0
-            var sumX: Float = 0, sumY: Float = 0, cnt = 0
-            while bi + 3 < f.count && b < NB {
-                var vis = false
-                if f[bi] == "1", let x = Float(f[bi + 1]), let y = Float(f[bi + 2]), let z = Float(f[bi + 3]) {
-                    let cw = vp[3] * x + vp[7] * y + vp[11] * z + vp[15]
-                    if cw > 0.05 {
-                        let fx = (vp[0] * x + vp[4] * y + vp[8] * z + vp[12]) / cw * 0.5 + 0.5
-                        let fy = 0.5 - (vp[1] * x + vp[5] * y + vp[9] * z + vp[13]) / cw * 0.5
-                        if fx.isFinite && fy.isFinite && fx > -0.08 && fx < 1.08 && fy > -0.08 && fy < 1.08 {
-                            bx[base + b] = fx
-                            by[base + b] = fy
-                            vis = true
-                            sumX += fx
-                            sumY += fy
-                            cnt += 1
-                        }
-                    }
-                }
-                ok[base + b] = vis
-                bi += 4
-                b += 1
+    private static func parseBones(_ packed: String) -> ([CGFloat], [CGFloat], [Bool]) {
+        var bx = [CGFloat](repeating: 0, count: BONE_COUNT)
+        var by = [CGFloat](repeating: 0, count: BONE_COUNT)
+        var has = [Bool](repeating: false, count: BONE_COUNT)
+        if packed.isEmpty { return (bx, by, has) }
+        let parts = packed.split(separator: ";", omittingEmptySubsequences: false)
+        let lim = min(parts.count, BONE_COUNT)
+        for k in 0..<lim {
+            let p = parts[k]
+            if p.isEmpty { continue }
+            let xy = p.split(separator: ",", omittingEmptySubsequences: false)
+            if xy.count == 2, let x = Double(xy[0]), let y = Double(xy[1]), x.isFinite, y.isFinite {
+                bx[k] = CGFloat(x)
+                by[k] = CGFloat(y)
+                has[k] = true
             }
-            // drop stale/dropped bone outliers far from the body cluster
-            if cnt >= 2 {
-                let mx = sumX / Float(cnt), my = sumY / Float(cnt)
-                for bb in 0..<NB where ok[base + bb] {
-                    let dx = bx[base + bb] - mx, dy = by[base + bb] - my
-                    if dx > 0.22 || dx < -0.22 || dy > 0.28 || dy < -0.28 { ok[base + bb] = false }
-                }
-            }
-            n += 1
         }
-        return Snap(n: n, names: names, hp: hp, ally: ally, bx: bx, by: by, ok: ok)
+        return (bx, by, has)
     }
 
-    // draw toggles, cached from prefs (updated via notification, never read in draw(_:))
+    private static func parseJson(_ obj: [String: Any]) -> Snap? {
+        guard (obj["ok"] as? Bool) == true else { return nil }
+        let w = CGFloat((obj["w"] as? NSNumber)?.doubleValue ?? 0)
+        let h = CGFloat((obj["h"] as? NSNumber)?.doubleValue ?? 0)
+        guard w > 1, h > 1 else { return nil }
+        var myTeam = -1
+        if let me = obj["me"] as? [String: Any], let t = me["t"] as? NSNumber {
+            myTeam = t.intValue
+        }
+        var players: [Player] = []
+        if let arr = obj["players"] as? [[String: Any]] {
+            players.reserveCapacity(arr.count)
+            for p in arr {
+                let alive = (p["al"] as? Bool) ?? true
+                if !alive { continue }
+                guard let fxN = p["fx"] as? NSNumber, let fyN = p["fy"] as? NSNumber,
+                      let hxN = p["hx"] as? NSNumber, let hyN = p["hy"] as? NSNumber else { continue }
+                let fx = CGFloat(fxN.doubleValue), fy = CGFloat(fyN.doubleValue)
+                let hx = CGFloat(hxN.doubleValue), hy = CGFloat(hyN.doubleValue)
+                guard fx.isFinite && fy.isFinite && hx.isFinite && hy.isFinite else { continue }
+                let name = (p["n"] as? String) ?? ""
+                let team = (p["t"] as? NSNumber)?.intValue ?? -1
+                let hp = (p["hp"] as? NSNumber)?.intValue ?? -1
+                let maxHp = (p["mx"] as? NSNumber)?.intValue ?? 100
+                let vis = (p["vis"] as? Bool) ?? false
+                let dist = CGFloat((p["d"] as? NSNumber)?.doubleValue ?? 0)
+                let (bx, by, has) = parseBones((p["bn"] as? String) ?? "")
+                players.append(Player(name: name, team: team, hp: hp, maxHp: maxHp > 0 ? maxHp : 100,
+                                      visible: vis, fx: fx, fy: fy, hx: hx, hy: hy, dist: dist,
+                                      bx: bx, by: by, hasBone: has))
+            }
+        }
+        return Snap(w: w, h: h, myTeam: myTeam, players: players)
+    }
+
+    // draw toggles, cached from prefs
     private var pEspOn = true
     private var pBox = true
     private var pSkel = true
@@ -106,16 +102,12 @@ final class EspOverlayView: UIView {
     private var pAlly = true
     private var pAimOn = false
     private var pShowFov = false
-    private var pTextSize: CGFloat = 24
+    private var pTextSize: CGFloat = 12
     private var pFovPx: CGFloat = 240
     private var pCEnemy = rgb(255, 70, 70)
     private var pCAlly = rgb(120, 160, 255)
     private var pCSkel = rgb(255, 255, 255)
 
-    private let parseQueue = DispatchQueue(label: "pb.overlay.parse", qos: .userInitiated)
-    private let lock = NSLock()
-    private var pendingText: String?
-    private var parseBusy = false
     private var snap: Snap?
 
     override init(frame: CGRect) {
@@ -147,7 +139,7 @@ final class EspOverlayView: UIView {
         pAlly = Prefs.bool("showAlly", true)
         pAimOn = Prefs.bool("aimOn", false)
         pShowFov = Prefs.bool("showFov", false)
-        pTextSize = CGFloat(Prefs.int("textSize", 24))
+        pTextSize = max(10, min(20, CGFloat(Prefs.int("textSize", 12))))
         pFovPx = CGFloat(Prefs.int("aimFovPx", 240))
         pCEnemy = colorFromArgb(Prefs.int("colorEnemy", 0xFF4646))
         pCAlly = colorFromArgb(Prefs.int("colorAlly", 0x78A0FF))
@@ -156,125 +148,106 @@ final class EspOverlayView: UIView {
 
     func update(_ text: String) {
         if text.isEmpty {
-            lock.lock(); pendingText = nil; lock.unlock()
             DispatchQueue.main.async { [weak self] in
                 self?.snap = nil
                 self?.setNeedsDisplay()
             }
-            return
         }
-        lock.lock()
-        pendingText = text
-        if parseBusy { lock.unlock(); return }
-        parseBusy = true
-        lock.unlock()
-        parseQueue.async { [weak self] in self?.drain() }
     }
 
-    private func drain() {
-        while true {
-            lock.lock()
-            let t = pendingText
-            pendingText = nil
-            lock.unlock()
-            guard let t = t else { break }
-            let s = EspOverlayView.parse(t)
-            DispatchQueue.main.async { [weak self] in
-                self?.snap = s
-                self?.setNeedsDisplay()
-            }
+    func updateJson(_ obj: [String: Any]) {
+        let s = EspOverlayView.parseJson(obj)
+        DispatchQueue.main.async { [weak self] in
+            self?.snap = s
+            self?.setNeedsDisplay()
         }
-        lock.lock()
-        parseBusy = false
-        let again = pendingText != nil
-        if again { parseBusy = true }
-        lock.unlock()
-        if again { parseQueue.async { [weak self] in self?.drain() } }
     }
 
     override func draw(_ rect: CGRect) {
-        guard let s = snap, let ctx = UIGraphicsGetCurrentContext() else { return }
+        guard let ctx = UIGraphicsGetCurrentContext() else { return }
         let w = bounds.width, h = bounds.height
         guard w > 0, h > 0 else { return }
-        let NB = EspOverlayView.NB
-        let showBox = pBox, showSkel = pSkel, showName = pName, showHp = pHp, showAlly = pAlly
-        let cEnemy = pCEnemy, cAlly = pCAlly, cSkel = pCSkel
-        let font = UIFont.systemFont(ofSize: pTextSize)
 
-        if pEspOn {
-            for i in 0..<s.n {
-                let ally = s.ally[i]
-                if !showAlly && ally { continue }
-                let pc = ally ? cAlly : cEnemy
-                let base = i * NB
-                var cnt = 0
-                var minX = CGFloat.greatestFiniteMagnitude
-                var maxX = -CGFloat.greatestFiniteMagnitude
-                var minY = CGFloat.greatestFiniteMagnitude
-                var maxY = -CGFloat.greatestFiniteMagnitude
-                var sx = [CGFloat](repeating: 0, count: NB)
-                var sy = [CGFloat](repeating: 0, count: NB)
-                var okB = [Bool](repeating: false, count: NB)
-                for b in 0..<NB {
-                    if !s.ok[base + b] { continue }
-                    let fx = CGFloat(s.bx[base + b]), fy = CGFloat(s.by[base + b])
-                    if !fx.isFinite || !fy.isFinite || fx < -0.08 || fx > 1.08 || fy < -0.08 || fy > 1.08 { continue }
-                    let px = fx * w, py = fy * h
-                    sx[b] = px
-                    sy[b] = py
-                    okB[b] = true
-                    cnt += 1
-                    if px < minX { minX = px }
-                    if px > maxX { maxX = px }
-                    if py < minY { minY = py }
-                    if py > maxY { maxY = py }
-                }
-                if cnt == 0 { continue }
-                // reject absurd box sizes (stale / near-camera bone spike)
-                if maxX - minX > w * 0.9 || maxY - minY > h * 0.9 { continue }
-                let pad = (maxY - minY) * 0.12
-                let left = minX - pad, top = minY - pad, right = maxX + pad, bot = maxY + pad
-                if showBox {
-                    ctx.setStrokeColor(pc.cgColor)
-                    ctx.setLineWidth(1.2)
-                    ctx.stroke(CGRect(x: left, y: top, width: right - left, height: bot - top))
-                }
-                if showSkel {
-                    ctx.setStrokeColor(cSkel.cgColor)
+        if pEspOn, let s = snap, s.w > 1, s.h > 1 {
+            let sx = w / s.w
+            let sy = h / s.h
+            let font = UIFont.boldSystemFont(ofSize: pTextSize)
+
+            ctx.setLineCap(.round)
+            ctx.setLineJoin(.round)
+
+            for p in s.players {
+                let enemy = s.myTeam < 0 || p.team < 0 || p.team != s.myTeam
+                if !enemy && !pAlly { continue }
+
+                let alpha: CGFloat = p.visible ? 1.0 : 0.42
+                let baseColor = enemy ? pCEnemy : pCAlly
+                let color = baseColor.withAlphaComponent(alpha)
+
+                // Skeleton (16-bone Android layout, thin 1.0pt lines)
+                if pSkel {
+                    ctx.setStrokeColor(pCSkel.withAlphaComponent(alpha).cgColor)
                     ctx.setLineWidth(1.0)
-                    var k = 0
-                    while k < EspOverlayView.SKEL.count {
-                        let a = EspOverlayView.SKEL[k], b2 = EspOverlayView.SKEL[k + 1]
-                        if okB[a] && okB[b2] &&
-                            abs(sx[a] - sx[b2]) <= w * 0.45 && abs(sy[a] - sy[b2]) <= h * 0.45 {
-                            ctx.move(to: CGPoint(x: sx[a], y: sy[a]))
-                            ctx.addLine(to: CGPoint(x: sx[b2], y: sy[b2]))
+                    for (a, b) in EspOverlayView.SKELETON_EDGES {
+                        if p.hasBone[a] && p.hasBone[b] {
+                            let x1 = p.bx[a] * sx, y1 = p.by[a] * sy
+                            let x2 = p.bx[b] * sx, y2 = p.by[b] * sy
+                            if abs(x1 - x2) <= w * 0.45 && abs(y1 - y2) <= h * 0.45 {
+                                ctx.move(to: CGPoint(x: x1, y: y1))
+                                ctx.addLine(to: CGPoint(x: x2, y: y2))
+                            }
                         }
-                        k += 2
                     }
                     ctx.strokePath()
                 }
-                if showHp {
-                    let bw: CGFloat = 6
-                    let bx0 = left - bw - 4
-                    let bh = bot - top
-                    ctx.setFillColor(UIColor(white: 0, alpha: 160.0 / 255.0).cgColor)
-                    ctx.fill(CGRect(x: bx0, y: top, width: bw, height: bh))
-                    let frac = CGFloat(max(0, min(100, s.hp[i]))) / 100
-                    ctx.setFillColor(rgb(60, 220, 90).cgColor)
-                    ctx.fill(CGRect(x: bx0, y: bot - bh * frac, width: bw, height: bh * frac))
+
+                // Android-style proportional ESP box centered on (fx + hx)/2
+                let top = min(p.fy * sy, p.hy * sy)
+                let bottom = max(p.fy * sy, p.hy * sy)
+                let boxH = max(bottom - top, 10)
+                let boxW = max(boxH * 0.45, 10)
+                if boxH > h * 0.92 || boxW > w * 0.92 { continue }
+                let left = (p.fx + p.hx) * 0.5 * sx - boxW * 0.5
+
+                if pBox {
+                    ctx.setStrokeColor(color.cgColor)
+                    ctx.setLineWidth(1.2)
+                    ctx.stroke(CGRect(x: left, y: top, width: boxW, height: boxH))
                 }
-                if showName, let nm = s.names[i] {
-                    let attrs: [NSAttributedString.Key: Any] = [.font: font, .foregroundColor: pc]
-                    let str = nm as NSString
-                    let sz = str.size(withAttributes: attrs)
-                    str.draw(at: CGPoint(x: (left + right) / 2 - sz.width / 2, y: top - 10 - sz.height), withAttributes: attrs)
+
+                // Android-style HP bar (left of box)
+                if pHp && p.hp >= 0 && p.maxHp > 0 {
+                    let ratio = max(0, min(1, CGFloat(p.hp) / CGFloat(p.maxHp)))
+                    let barW: CGFloat = 3.2
+                    let barX = left - 5
+                    ctx.setFillColor(UIColor(white: 0, alpha: min(1, alpha * 0.7)).cgColor)
+                    ctx.fill(CGRect(x: barX, y: top, width: barW, height: boxH))
+                    ctx.setFillColor(rgb(68, 255, 102).withAlphaComponent(min(1, alpha + 0.08)).cgColor)
+                    ctx.fill(CGRect(x: barX, y: top + boxH * (1 - ratio), width: barW, height: boxH * ratio))
+                }
+
+                // Android-style Name + Distance label
+                if pName {
+                    var label = p.name
+                    if p.dist > 0 {
+                        let dStr = "\(Int(p.dist.rounded()))m"
+                        label = label.isEmpty ? dStr : "\(label)  \(dStr)"
+                    }
+                    if !label.isEmpty {
+                        let attrs: [NSAttributedString.Key: Any] = [.font: font, .foregroundColor: color]
+                        let ns = label as NSString
+                        let sz = ns.size(withAttributes: attrs)
+                        let ly = max(4, top - sz.height - 3)
+                        ns.draw(at: CGPoint(x: left, y: ly), withAttributes: attrs)
+                    }
                 }
             }
         }
+
+        // Android-style subtle white translucent FOV circle
         if pAimOn && pShowFov {
-            ctx.setStrokeColor(UIColor(red: 1, green: 70.0 / 255.0, blue: 70.0 / 255.0, alpha: 120.0 / 255.0).cgColor)
-            ctx.setLineWidth(2)
+            ctx.setStrokeColor(UIColor(white: 1, alpha: 0.40).cgColor)
+            ctx.setLineWidth(1.0)
             ctx.strokeEllipse(in: CGRect(x: w / 2 - pFovPx, y: h / 2 - pFovPx, width: pFovPx * 2, height: pFovPx * 2))
         }
     }

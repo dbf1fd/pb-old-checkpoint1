@@ -1,14 +1,30 @@
 import UIKit
 
-// Settings panel (port of the Android buildPanel/panel content). Same pref keys as Android.
-final class PanelView: UIScrollView {
+// Tactical dark-cyan HUD panel ported from Android PBStealthGecko (HudUi.java).
+// Tabbed layout (ESP / AIM / TURBO / MISC) with same pref keys as Android.
+final class PanelView: UIView {
     var onCfg: (() -> Void)?
     var onGuardToggle: (() -> Void)?
     var onCleanAll: (() -> Void)?
     var onBindTap: (() -> Void)?
+    var onClose: (() -> Void)?
     var pickColor: ((String, String, Int, UIButton) -> Void)?
     weak var host: UIViewController?
 
+    private static let cBg = UIColor(red: 7.0 / 255.0, green: 23.0 / 255.0, blue: 44.0 / 255.0, alpha: 0.95)
+    private static let cCard = UIColor(red: 10.0 / 255.0, green: 30.0 / 255.0, blue: 56.0 / 255.0, alpha: 0.92)
+    private static let cCyan = rgb(0, 229, 255)
+    private static let cBright = rgb(124, 247, 255)
+    private static let cText = rgb(234, 248, 255)
+    private static let cMuted = rgb(140, 180, 204)
+    private static let cChipOff = UIColor(red: 16.0 / 255.0, green: 40.0 / 255.0, blue: 70.0 / 255.0, alpha: 0.95)
+    private static let cChipOn = UIColor(red: 0.0 / 255.0, green: 140.0 / 255.0, blue: 185.0 / 255.0, alpha: 0.95)
+
+    private var activeTab = 0 // 0=ESP, 1=AIM, 2=TURBO, 3=MISC
+    private let tabNames = ["ESP", "AIM", "TURBO", "MISC"]
+    private var tabButtons: [UIButton] = []
+
+    private let scroll = UIScrollView()
     private let content = UIStackView()
     private var excludeBox: UIStackView?
     private var bindButton: UIButton?
@@ -23,22 +39,111 @@ final class PanelView: UIScrollView {
 
     override init(frame: CGRect) {
         super.init(frame: frame)
-        showsVerticalScrollIndicator = false
-        backgroundColor = .clear
+        backgroundColor = PanelView.cBg
+        layer.cornerRadius = 14
+        layer.borderWidth = 1.2
+        layer.borderColor = PanelView.cCyan.withAlphaComponent(0.65).cgColor
+        layer.shadowColor = PanelView.cCyan.cgColor
+        layer.shadowOpacity = 0.25
+        layer.shadowRadius = 10
+        layer.shadowOffset = .zero
+
+        // Header bar
+        let header = UIView()
+        header.translatesAutoresizingMaskIntoConstraints = false
+        addSubview(header)
+
+        let titleLbl = UILabel()
+        titleLbl.text = "YORUR5R5 · GAME PANEL"
+        titleLbl.font = .systemFont(ofSize: 13, weight: .bold)
+        titleLbl.textColor = PanelView.cBright
+        titleLbl.translatesAutoresizingMaskIntoConstraints = false
+        header.addSubview(titleLbl)
+
+        let closeBtn = UIButton(type: .system)
+        closeBtn.setTitle("✕", for: .normal)
+        closeBtn.setTitleColor(PanelView.cMuted, for: .normal)
+        closeBtn.titleLabel?.font = .systemFont(ofSize: 16, weight: .bold)
+        closeBtn.translatesAutoresizingMaskIntoConstraints = false
+        closeBtn.addAction(UIAction { [weak self] _ in self?.onClose?() }, for: .touchUpInside)
+        header.addSubview(closeBtn)
+
+        // Tab bar
+        let tabBar = UIStackView()
+        tabBar.axis = .horizontal
+        tabBar.distribution = .fillEqually
+        tabBar.spacing = 4
+        tabBar.translatesAutoresizingMaskIntoConstraints = false
+        addSubview(tabBar)
+
+        for (i, nm) in tabNames.enumerated() {
+            let b = UIButton(type: .system)
+            b.setTitle(nm, for: .normal)
+            b.titleLabel?.font = .systemFont(ofSize: 12, weight: .bold)
+            b.layer.cornerRadius = 8
+            b.layer.borderWidth = 1
+            b.addAction(UIAction { [weak self] _ in
+                self?.activeTab = i
+                self?.updateTabStyles()
+                self?.renderTab()
+            }, for: .touchUpInside)
+            tabButtons.append(b)
+            tabBar.addArrangedSubview(b)
+        }
+
+        // Scroll body
+        scroll.showsVerticalScrollIndicator = false
+        scroll.backgroundColor = .clear
+        scroll.translatesAutoresizingMaskIntoConstraints = false
+        addSubview(scroll)
+
         content.axis = .vertical
         content.spacing = 10
         content.translatesAutoresizingMaskIntoConstraints = false
-        addSubview(content)
+        scroll.addSubview(content)
+
         NSLayoutConstraint.activate([
-            content.topAnchor.constraint(equalTo: contentLayoutGuide.topAnchor, constant: 6),
-            content.leadingAnchor.constraint(equalTo: contentLayoutGuide.leadingAnchor, constant: 6),
-            content.trailingAnchor.constraint(equalTo: contentLayoutGuide.trailingAnchor, constant: -6),
-            content.bottomAnchor.constraint(equalTo: contentLayoutGuide.bottomAnchor, constant: -6),
-            content.widthAnchor.constraint(equalTo: frameLayoutGuide.widthAnchor, constant: -12),
+            header.topAnchor.constraint(equalTo: topAnchor, constant: 10),
+            header.leadingAnchor.constraint(equalTo: leadingAnchor, constant: 12),
+            header.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -10),
+            header.heightAnchor.constraint(equalToConstant: 26),
+
+            titleLbl.leadingAnchor.constraint(equalTo: header.leadingAnchor),
+            titleLbl.centerYAnchor.constraint(equalTo: header.centerYAnchor),
+
+            closeBtn.trailingAnchor.constraint(equalTo: header.trailingAnchor),
+            closeBtn.centerYAnchor.constraint(equalTo: header.centerYAnchor),
+            closeBtn.widthAnchor.constraint(equalToConstant: 30),
+
+            tabBar.topAnchor.constraint(equalTo: header.bottomAnchor, constant: 8),
+            tabBar.leadingAnchor.constraint(equalTo: leadingAnchor, constant: 10),
+            tabBar.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -10),
+            tabBar.heightAnchor.constraint(equalToConstant: 32),
+
+            scroll.topAnchor.constraint(equalTo: tabBar.bottomAnchor, constant: 8),
+            scroll.leadingAnchor.constraint(equalTo: leadingAnchor),
+            scroll.trailingAnchor.constraint(equalTo: trailingAnchor),
+            scroll.bottomAnchor.constraint(equalTo: bottomAnchor, constant: -8),
+
+            content.topAnchor.constraint(equalTo: scroll.contentLayoutGuide.topAnchor, constant: 4),
+            content.leadingAnchor.constraint(equalTo: scroll.contentLayoutGuide.leadingAnchor, constant: 10),
+            content.trailingAnchor.constraint(equalTo: scroll.contentLayoutGuide.trailingAnchor, constant: -10),
+            content.bottomAnchor.constraint(equalTo: scroll.contentLayoutGuide.bottomAnchor, constant: -8),
+            content.widthAnchor.constraint(equalTo: scroll.frameLayoutGuide.widthAnchor, constant: -20),
         ])
+        updateTabStyles()
     }
 
     required init?(coder: NSCoder) { fatalError() }
+
+    private func updateTabStyles() {
+        for (i, b) in tabButtons.enumerated() {
+            let on = i == activeTab
+            b.backgroundColor = on ? PanelView.cChipOn : PanelView.cChipOff
+            b.setTitleColor(on ? .white : PanelView.cMuted, for: .normal)
+            b.layer.borderColor = (on ? PanelView.cCyan : PanelView.cCyan.withAlphaComponent(0.22)).cgColor
+        }
+    }
 
     func bindLabelText() -> String {
         let savedKey = Prefs.int("aimKeyCode", -1)
@@ -54,8 +159,8 @@ final class PanelView: UIScrollView {
     private func smallLabel(_ text: String) -> UILabel {
         let l = UILabel()
         l.text = text
-        l.font = .systemFont(ofSize: 13)
-        l.textColor = rgb(200, 210, 230)
+        l.font = .systemFont(ofSize: 12.5)
+        l.textColor = PanelView.cMuted
         l.numberOfLines = 0
         return l
     }
@@ -63,17 +168,17 @@ final class PanelView: UIScrollView {
     private func card(_ title: String) -> UIStackView {
         let s = UIStackView()
         s.axis = .vertical
-        s.spacing = 6
+        s.spacing = 8
         s.isLayoutMarginsRelativeArrangement = true
-        s.layoutMargins = UIEdgeInsets(top: 12, left: 14, bottom: 14, right: 14)
-        s.backgroundColor = UIColor(red: 22.0 / 255.0, green: 26.0 / 255.0, blue: 36.0 / 255.0, alpha: 0.95)
-        s.layer.cornerRadius = 12
+        s.layoutMargins = UIEdgeInsets(top: 10, left: 12, bottom: 12, right: 12)
+        s.backgroundColor = PanelView.cCard
+        s.layer.cornerRadius = 10
         s.layer.borderWidth = 1
-        s.layer.borderColor = UIColor(red: 140.0 / 255.0, green: 200.0 / 255.0, blue: 255.0 / 255.0, alpha: 0.35).cgColor
+        s.layer.borderColor = PanelView.cCyan.withAlphaComponent(0.28).cgColor
         let t = UILabel()
         t.text = title
-        t.font = .systemFont(ofSize: 14)
-        t.textColor = rgb(140, 200, 255)
+        t.font = .systemFont(ofSize: 12.5, weight: .bold)
+        t.textColor = PanelView.cCyan
         s.addArrangedSubview(t)
         content.addArrangedSubview(s)
         return s
@@ -86,12 +191,14 @@ final class PanelView: UIScrollView {
         row.alignment = .center
         let l = UILabel()
         l.text = label
-        l.font = .systemFont(ofSize: 15)
-        l.textColor = .white
+        l.font = .systemFont(ofSize: 14)
+        l.textColor = PanelView.cText
         l.numberOfLines = 0
         l.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
         let sw = UISwitch()
         sw.isOn = Prefs.bool(key, def)
+        sw.onTintColor = PanelView.cCyan
+        sw.transform = CGAffineTransform(scaleX: 0.85, y: 0.85)
         sw.setContentHuggingPriority(.required, for: .horizontal)
         sw.addAction(UIAction { _ in
             Prefs.set(key, sw.isOn)
@@ -108,8 +215,8 @@ final class PanelView: UIScrollView {
         let lbl = smallLabel(label)
         let valLbl = UILabel()
         valLbl.text = fmt(cur)
-        valLbl.font = .systemFont(ofSize: 13)
-        valLbl.textColor = rgb(140, 200, 255)
+        valLbl.font = .monospacedDigitSystemFont(ofSize: 12.5, weight: .semibold)
+        valLbl.textColor = PanelView.cBright
         let row = UIStackView(arrangedSubviews: [lbl, valLbl])
         row.axis = .horizontal
         row.spacing = 8
@@ -118,6 +225,9 @@ final class PanelView: UIScrollView {
         s.minimumValue = Float(min)
         s.maximumValue = Float(max)
         s.value = Float(Swift.max(min, Swift.min(max, cur)))
+        s.minimumTrackTintColor = PanelView.cCyan
+        s.maximumTrackTintColor = PanelView.cChipOff
+        s.thumbTintColor = PanelView.cBright
         s.addAction(UIAction { _ in
             let v = Int(s.value.rounded())
             onChange(v)
@@ -139,13 +249,17 @@ final class PanelView: UIScrollView {
             let btn = UIButton(type: .system)
             btn.setTitle(i < ds.count ? ds[i] : nm, for: .normal)
             btn.setTitleColor(.white, for: .normal)
-            btn.titleLabel?.font = .systemFont(ofSize: 13)
+            btn.titleLabel?.font = .systemFont(ofSize: 12.5, weight: .semibold)
             btn.contentEdgeInsets = UIEdgeInsets(top: 6, left: 12, bottom: 6, right: 12)
-            btn.backgroundColor = nm == cur ? rgb(60, 120, 220) : rgb(45, 50, 64)
+            btn.backgroundColor = nm == cur ? PanelView.cChipOn : PanelView.cChipOff
             btn.layer.cornerRadius = 8
+            btn.layer.borderWidth = 1
+            btn.layer.borderColor = (nm == cur ? PanelView.cCyan : PanelView.cCyan.withAlphaComponent(0.2)).cgColor
             btn.addAction(UIAction { _ in
                 for (j, bb) in buttons.enumerated() {
-                    bb.backgroundColor = items[j] == nm ? rgb(60, 120, 220) : rgb(45, 50, 64)
+                    let sel = items[j] == nm
+                    bb.backgroundColor = sel ? PanelView.cChipOn : PanelView.cChipOff
+                    bb.layer.borderColor = (sel ? PanelView.cCyan : PanelView.cCyan.withAlphaComponent(0.2)).cgColor
                 }
                 onPick(nm)
             }, for: .touchUpInside)
@@ -160,11 +274,13 @@ final class PanelView: UIScrollView {
         parent.addArrangedSubview(smallLabel(label))
         let btn = UIButton(type: .system)
         btn.setTitle(displays[max(0, min(curIdx, displays.count - 1))], for: .normal)
-        btn.setTitleColor(.white, for: .normal)
-        btn.titleLabel?.font = .systemFont(ofSize: 14)
-        btn.backgroundColor = rgb(45, 50, 64)
+        btn.setTitleColor(PanelView.cText, for: .normal)
+        btn.titleLabel?.font = .systemFont(ofSize: 13.5)
+        btn.backgroundColor = PanelView.cChipOff
         btn.contentEdgeInsets = UIEdgeInsets(top: 8, left: 12, bottom: 8, right: 12)
         btn.layer.cornerRadius = 8
+        btn.layer.borderWidth = 1
+        btn.layer.borderColor = PanelView.cCyan.withAlphaComponent(0.28).cgColor
         btn.contentHorizontalAlignment = .leading
         btn.addAction(UIAction { [weak self] _ in
             let ac = UIAlertController(title: label, message: nil, preferredStyle: .actionSheet)
@@ -182,117 +298,127 @@ final class PanelView: UIScrollView {
         parent.addArrangedSubview(btn)
     }
 
-    // ---- panel content (re-rendered on language change) ----
     func render() {
+        updateTabStyles()
+        renderTab()
+    }
+
+    private func renderTab() {
         content.arrangedSubviews.forEach { $0.removeFromSuperview() }
         bindButton = nil
         excludeBox = nil
+        scroll.setContentOffset(.zero, animated: false)
 
-        // License + Language card
-        let lic = card(I18n.t("license"))
-        let plan = Prefs.string("plan", "")
-        let exp = Prefs.string("expires", "")
-        let licLbl = UILabel()
-        licLbl.text = "\(plan) · \(exp.isEmpty ? I18n.t("notlic") : exp)"
-        licLbl.font = .systemFont(ofSize: 14)
-        licLbl.textColor = rgb(140, 220, 160)
-        lic.addArrangedSubview(licLbl)
-        addChips(lic, label: I18n.t("language"), items: ["th", "en"], cur: Prefs.string("lang", "th")) { [weak self] v in
-            Prefs.set("lang", v)
-            self?.render()
+        switch activeTab {
+        case 0: renderEsp()
+        case 1: renderAim()
+        case 2: renderTurbo()
+        default: renderMisc()
         }
+    }
 
-        // ESP card
-        let esp = card(I18n.t("esp"))
-        for (k, l) in [("espOn", I18n.t("espOn")), ("box", I18n.t("box")), ("skeleton", I18n.t("skeleton")),
-                       ("name", I18n.t("name")), ("hp", I18n.t("hpBar"))] {
-            addCheck(esp, key: k, label: l, def: true) { [weak self] in self?.onCfg?() }
-        }
+    private func renderEsp() {
+        let esp = card("ESP")
+        addCheck(esp, key: "espOn", label: I18n.t("espOn"), def: true) { [weak self] in self?.onCfg?() }
+        addCheck(esp, key: "box", label: I18n.t("box"), def: true) { [weak self] in self?.onCfg?() }
+        addCheck(esp, key: "skeleton", label: I18n.t("skeleton"), def: true) { [weak self] in self?.onCfg?() }
+        addCheck(esp, key: "name", label: I18n.t("name"), def: true) { [weak self] in self?.onCfg?() }
+        addCheck(esp, key: "hp", label: I18n.t("hp"), def: true) { [weak self] in self?.onCfg?() }
+        addCheck(esp, key: "showAlly", label: I18n.t("ally"), def: true) {}
+        addSlider(esp, label: I18n.t("textSize"), max: 20, min: 10, cur: Prefs.int("textSize", 12),
+                  onChange: { Prefs.set("textSize", $0) }, onDone: {}, fmt: { "\($0)pt" })
 
-        // Appearance card
-        let look = card(I18n.t("appearance"))
-        addCheck(look, key: "showAlly", label: I18n.t("showAlly"), def: true) {}
-        addCheck(look, key: "showHud", label: I18n.t("showHud"), def: true) {}
-        addCheck(look, key: "showGuard", label: I18n.t("showGuard"), def: true) { [weak self] in self?.onGuardToggle?() }
-        addSlider(look, label: I18n.t("textSize"), max: 40, min: 14, cur: Prefs.int("textSize", 24),
-                  onChange: { Prefs.set("textSize", $0) }, onDone: {}, fmt: { "\($0)" })
-        look.addArrangedSubview(smallLabel(I18n.t("colors")))
-        let crow = UIStackView()
-        crow.axis = .horizontal
-        crow.spacing = 8
-        for (key, label, def) in [("colorEnemy", I18n.t("cEnemy"), 0xFFFF4646),
-                                  ("colorAlly", I18n.t("cAlly"), 0xFF78A0FF),
-                                  ("colorSkel", I18n.t("cSkel"), 0xFFFFFFFF)] {
-            let c = Prefs.int(key, def)
-            let sw = UIButton(type: .system)
-            sw.setTitle(label, for: .normal)
-            sw.setTitleColor(.black, for: .normal)
-            sw.titleLabel?.font = .systemFont(ofSize: 12)
-            sw.contentEdgeInsets = UIEdgeInsets(top: 8, left: 10, bottom: 8, right: 10)
-            sw.backgroundColor = colorFromArgb(c)
+        let colCard = card("COLORS")
+        let colorRow = UIStackView()
+        colorRow.axis = .horizontal
+        colorRow.spacing = 10
+        colorRow.distribution = .fillEqually
+        let defs: [(String, String, Int)] = [
+            ("colorEnemy", I18n.t("enemy"), 0xFF4646),
+            ("colorAlly", I18n.t("allyCol"), 0x78A0FF),
+            ("colorSkel", I18n.t("skelCol"), 0xFFFFFF),
+        ]
+        for (k, lbl, def) in defs {
+            let box = UIStackView()
+            box.axis = .vertical
+            box.alignment = .center
+            box.spacing = 4
+            let sw = UIButton(type: .custom)
+            sw.backgroundColor = colorFromArgb(Prefs.int(k, def))
             sw.layer.cornerRadius = 8
-            sw.addAction(UIAction { [weak self] _ in
-                self?.pickColor?(key, label, def, sw)
+            sw.layer.borderWidth = 1.2
+            sw.layer.borderColor = PanelView.cCyan.withAlphaComponent(0.5).cgColor
+            sw.widthAnchor.constraint(equalToConstant: 44).isActive = true
+            sw.heightAnchor.constraint(equalToConstant: 26).isActive = true
+            sw.addAction(UIAction { [weak self, weak sw] _ in
+                guard let sw = sw else { return }
+                self?.pickColor?(k, lbl, def, sw)
             }, for: .touchUpInside)
-            crow.addArrangedSubview(sw)
+            box.addArrangedSubview(sw)
+            box.addArrangedSubview(smallLabel(lbl))
+            colorRow.addArrangedSubview(box)
         }
-        look.addArrangedSubview(crow)
+        colCard.addArrangedSubview(colorRow)
+    }
 
-        // Aim card
-        let aim = card(I18n.t("aim"))
+    private func renderAim() {
+        let aim = card("AIM")
         addCheck(aim, key: "aimOn", label: I18n.t("aimOn"), def: false) { [weak self] in self?.onCfg?() }
+        addCheck(aim, key: "showFov", label: I18n.t("showFov"), def: false) {}
+        addCheck(aim, key: "aimVisibleOnly", label: I18n.t("visOnly"), def: true) { [weak self] in self?.onCfg?() }
+        addSlider(aim, label: I18n.t("fov"), max: 600, min: 30, cur: Prefs.int("aimFovPx", 240),
+                  onChange: { Prefs.set("aimFovPx", $0) }, onDone: { [weak self] in self?.onCfg?() },
+                  fmt: { "\($0)px" })
+        addSlider(aim, label: I18n.t("smooth"), max: 20, min: 1, cur: Prefs.int("aimSmooth", 8),
+                  onChange: { Prefs.set("aimSmooth", $0) }, onDone: { [weak self] in self?.onCfg?() },
+                  fmt: { "\($0)" })
+
+        let curHold = Prefs.string("aimHold", "always")
+        let bindBtn = UIButton(type: .system)
+        bindBtn.setTitle(bindLabelText(), for: .normal)
+        bindBtn.setTitleColor(PanelView.cText, for: .normal)
+        bindBtn.titleLabel?.font = .systemFont(ofSize: 13)
+        bindBtn.backgroundColor = PanelView.cChipOff
+        bindBtn.layer.cornerRadius = 8
+        bindBtn.layer.borderWidth = 1
+        bindBtn.layer.borderColor = PanelView.cCyan.withAlphaComponent(0.28).cgColor
+        bindBtn.contentEdgeInsets = UIEdgeInsets(top: 8, left: 10, bottom: 8, right: 10)
+        bindBtn.isHidden = curHold != "hold"
+        bindBtn.addAction(UIAction { [weak self] _ in self?.onBindTap?() }, for: .touchUpInside)
+        bindButton = bindBtn
+
+        addChips(aim, label: I18n.t("actMode"), items: ["always", "hold"], cur: curHold,
+                 displays: [I18n.t("always"), I18n.t("hold")]) { [weak self] v in
+            Prefs.set("aimHold", v)
+            bindBtn.isHidden = v != "hold"
+            self?.onCfg?()
+        }
+        aim.addArrangedSubview(bindBtn)
+
         let curMode = Prefs.string("aimMode", "auto")
-        let lockVals = ["auto"] + bones.map { String(boneIdx[$0] ?? 0) }
-        let lockShown = [I18n.t("aimLockAuto")] + bones
-        let lockSelRaw = curMode == "bone" ? (lockVals.firstIndex(of: Prefs.string("aimBone", "0")) ?? 0) : 0
-        addDropdown(aim, label: I18n.t("aimMode"), items: lockVals, displays: lockShown,
-                    curIdx: lockSelRaw < 0 ? 0 : lockSelRaw) { [weak self] v in
-            if v == "auto" {
-                Prefs.set("aimMode", "auto")
-            } else {
-                Prefs.set("aimMode", "bone")
-                Prefs.set("aimBone", v)
-            }
+        let curBone = Prefs.string("aimBone", "0")
+        let boneIdxNum = bones.firstIndex { String(boneIdx[$0] ?? 0) == curBone } ?? 0
+        let modeItems = ["auto", "bone"]
+        let modeDisplays = [I18n.t("auto"), I18n.t("bone")]
+        addDropdown(aim, label: I18n.t("aimMode"), items: modeItems, displays: modeDisplays,
+                    curIdx: curMode == "bone" ? 1 : 0) { [weak self] v in
+            Prefs.set("aimMode", v)
             self?.excludeBox?.isHidden = v != "auto"
             self?.onCfg?()
         }
-        addChips(aim, label: I18n.t("aimHold"), items: ["always", "fire", "key"],
-                 cur: Prefs.string("aimHold", "always"),
-                 displays: [I18n.t("holdAlways"), I18n.t("holdFire"), I18n.t("holdKey2")]) { [weak self] it in
-            Prefs.set("aimHold", it)
-            self?.bindButton?.isHidden = it != "key"
+        let boneVals = bones.map { String(boneIdx[$0] ?? 0) }
+        addDropdown(aim, label: I18n.t("targetBone"), items: boneVals, displays: bones, curIdx: boneIdxNum) { [weak self] v in
+            Prefs.set("aimBone", v)
             self?.onCfg?()
         }
-        let bind = UIButton(type: .system)
-        bind.setTitle(bindLabelText(), for: .normal)
-        bind.setTitleColor(.white, for: .normal)
-        bind.titleLabel?.font = .systemFont(ofSize: 13)
-        bind.backgroundColor = rgb(45, 50, 64)
-        bind.layer.cornerRadius = 8
-        bind.contentEdgeInsets = UIEdgeInsets(top: 8, left: 12, bottom: 8, right: 12)
-        bind.isHidden = Prefs.string("aimHold", "always") != "key"
-        bind.addAction(UIAction { [weak self] _ in self?.onBindTap?() }, for: .touchUpInside)
-        bindButton = bind
-        aim.addArrangedSubview(bind)
-        addSlider(aim, label: I18n.t("fov"), max: 500, min: 0, cur: Prefs.int("aimFovPx", 240),
-                  onChange: { Prefs.set("aimFovPx", $0) }, onDone: { [weak self] in self?.onCfg?() },
-                  fmt: { "\($0) px" })
-        addSlider(aim, label: I18n.t("speed"), max: 20, min: 1, cur: Prefs.int("aimSmooth", 8),
-                  onChange: { Prefs.set("aimSmooth", $0) }, onDone: { [weak self] in self?.onCfg?() },
-                  fmt: { "\($0)" })
-        addCheck(aim, key: "showFov", label: I18n.t("showFov"), def: false) {}
-        addCheck(aim, key: "aimVisibleOnly", label: I18n.t("noWall"), def: true) { [weak self] in self?.onCfg?() }
 
-        // Exclude bones (Auto mode only)
-        let exclSet = Prefs.strings("aimExclude")
         let ebox = UIStackView()
         ebox.axis = .vertical
         ebox.spacing = 4
         ebox.isHidden = curMode != "auto"
-        ebox.addArrangedSubview(smallLabel(I18n.t("excl")))
+        ebox.addArrangedSubview(smallLabel(I18n.t("exclude")))
         let sv = UIScrollView()
         sv.showsHorizontalScrollIndicator = false
-        sv.heightAnchor.constraint(equalToConstant: 36).isActive = true
         let exRow = UIStackView()
         exRow.axis = .horizontal
         exRow.spacing = 6
@@ -300,31 +426,28 @@ final class PanelView: UIScrollView {
         sv.addSubview(exRow)
         NSLayoutConstraint.activate([
             exRow.topAnchor.constraint(equalTo: sv.contentLayoutGuide.topAnchor),
+            exRow.bottomAnchor.constraint(equalTo: sv.contentLayoutGuide.bottomAnchor),
             exRow.leadingAnchor.constraint(equalTo: sv.contentLayoutGuide.leadingAnchor),
             exRow.trailingAnchor.constraint(equalTo: sv.contentLayoutGuide.trailingAnchor),
-            exRow.bottomAnchor.constraint(equalTo: sv.contentLayoutGuide.bottomAnchor),
             exRow.heightAnchor.constraint(equalTo: sv.frameLayoutGuide.heightAnchor),
+            sv.heightAnchor.constraint(equalToConstant: 32),
         ])
-        for (i, nm) in allBones.enumerated() {
+        let curEx = Prefs.strings("aimExclude")
+        for (idx, nm) in allBones.enumerated() {
+            let key = String(idx)
             let btn = UIButton(type: .system)
             btn.setTitle(nm, for: .normal)
             btn.setTitleColor(.white, for: .normal)
             btn.titleLabel?.font = .systemFont(ofSize: 12)
-            btn.contentEdgeInsets = UIEdgeInsets(top: 6, left: 10, bottom: 6, right: 10)
-            btn.layer.cornerRadius = 8
-            let s = String(i)
-            let selected = exclSet.contains(s)
-            btn.backgroundColor = selected ? rgb(180, 60, 60) : rgb(45, 50, 64)
+            btn.contentEdgeInsets = UIEdgeInsets(top: 5, left: 9, bottom: 5, right: 9)
+            btn.layer.cornerRadius = 6
+            let on = curEx.contains(key)
+            btn.backgroundColor = on ? rgb(200, 60, 75) : PanelView.cChipOff
             btn.addAction(UIAction { [weak self] _ in
-                var cur = Prefs.strings("aimExclude")
-                if cur.contains(s) {
-                    cur.remove(s)
-                    btn.backgroundColor = rgb(45, 50, 64)
-                } else {
-                    cur.insert(s)
-                    btn.backgroundColor = rgb(180, 60, 60)
-                }
-                Prefs.set("aimExclude", Array(cur))
+                var set = Prefs.strings("aimExclude")
+                if set.contains(key) { set.remove(key) } else { set.insert(key) }
+                Prefs.setStrings("aimExclude", set)
+                btn.backgroundColor = set.contains(key) ? rgb(200, 60, 75) : PanelView.cChipOff
                 self?.onCfg?()
             }, for: .touchUpInside)
             exRow.addArrangedSubview(btn)
@@ -332,8 +455,9 @@ final class PanelView: UIScrollView {
         ebox.addArrangedSubview(sv)
         aim.addArrangedSubview(ebox)
         excludeBox = ebox
+    }
 
-        // TURBO / RECOIL / SPREAD card
+    private func renderTurbo() {
         let turbo = card(I18n.t("turbo"))
         addCheck(turbo, key: "fastReloadOn", label: I18n.t("fastReload"), def: false) { [weak self] in self?.onCfg?() }
         addSlider(turbo, label: I18n.t("fastReloadLvl"), max: 90, min: 0, cur: Prefs.int("fastReloadLevel", 40),
@@ -351,23 +475,36 @@ final class PanelView: UIScrollView {
         addSlider(turbo, label: I18n.t("noSpreadLvl"), max: 100, min: 0, cur: Prefs.int("noSpreadLevel", 100),
                   onChange: { Prefs.set("noSpreadLevel", $0) }, onDone: { [weak self] in self?.onCfg?() },
                   fmt: { "\($0)%" })
+    }
 
-        // DATA / 1-click cleanup card (matches Android v1.5.0 / PC CLEANUP tools card)
+    private func renderMisc() {
+        let lic = card(I18n.t("license"))
+        let plan = Prefs.string("plan", "")
+        let exp = Prefs.string("expires", "")
+        let licLbl = UILabel()
+        licLbl.text = "\(plan) · \(exp.isEmpty ? I18n.t("notlic") : exp)"
+        licLbl.font = .systemFont(ofSize: 13.5, weight: .medium)
+        licLbl.textColor = rgb(100, 240, 160)
+        lic.addArrangedSubview(licLbl)
+        addChips(lic, label: I18n.t("language"), items: ["th", "en"], cur: Prefs.string("lang", "th")) { [weak self] v in
+            Prefs.set("lang", v)
+            self?.render()
+        }
+        addCheck(lic, key: "showGuard", label: I18n.t("showGuard"), def: true) { [weak self] in self?.onGuardToggle?() }
+
         let data = card(I18n.t("dataTitle"))
         let cleanBtn = UIButton(type: .system)
         cleanBtn.setTitle(I18n.t("cleanAll"), for: .normal)
         cleanBtn.setTitleColor(.white, for: .normal)
-        cleanBtn.titleLabel?.font = .systemFont(ofSize: 14)
+        cleanBtn.titleLabel?.font = .systemFont(ofSize: 13.5, weight: .semibold)
         cleanBtn.titleLabel?.numberOfLines = 0
         cleanBtn.titleLabel?.textAlignment = .center
-        cleanBtn.backgroundColor = rgb(37, 99, 235)
+        cleanBtn.backgroundColor = PanelView.cChipOn
         cleanBtn.layer.cornerRadius = 8
+        cleanBtn.layer.borderWidth = 1
+        cleanBtn.layer.borderColor = PanelView.cCyan.cgColor
         cleanBtn.contentEdgeInsets = UIEdgeInsets(top: 10, left: 10, bottom: 10, right: 10)
         cleanBtn.addAction(UIAction { [weak self] _ in self?.onCleanAll?() }, for: .touchUpInside)
         data.addArrangedSubview(cleanBtn)
-        let cleanDesc = smallLabel(I18n.t("cleanDesc"))
-        cleanDesc.font = .systemFont(ofSize: 12)
-        cleanDesc.textColor = rgb(200, 210, 230)
-        data.addArrangedSubview(cleanDesc)
     }
 }

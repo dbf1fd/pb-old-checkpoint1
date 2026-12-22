@@ -65,7 +65,7 @@
     try {
       var out = payload;
       if (payload && payload.type === "frame") {
-        out = { type: "frame", data: _pbFrameToLegacy(payload.data) };
+        out = { type: "frame_json", data: payload.data };
       }
       window.webkit.messageHandlers.pb.postMessage(JSON.stringify(out));
     } catch (e) {}

@@ -533,28 +533,39 @@ final class GameViewController: UIViewController, WKScriptMessageHandler, WKNavi
         p.onGuardToggle = { [weak self] in self?.refreshGuardBadge() }
         p.onCleanAll = { [weak self] in self?.confirmCleanAll() }
         p.onBindTap = { [weak self] in self?.beginBindCapture() }
+        p.onClose = { [weak self] in self?.togglePanel() }
         p.pickColor = { [weak self] key, label, def, sw in self?.pickColor(key: key, label: label, def: def, swatch: sw) }
         root.addSubview(p)
         NSLayoutConstraint.activate([
-            p.topAnchor.constraint(equalTo: root.safeAreaLayoutGuide.topAnchor, constant: 56),
-            p.trailingAnchor.constraint(equalTo: root.safeAreaLayoutGuide.trailingAnchor, constant: -8),
-            p.widthAnchor.constraint(equalToConstant: 340),
-            p.bottomAnchor.constraint(equalTo: root.bottomAnchor, constant: -8),
+            p.topAnchor.constraint(equalTo: root.safeAreaLayoutGuide.topAnchor, constant: 48),
+            p.trailingAnchor.constraint(equalTo: root.safeAreaLayoutGuide.trailingAnchor, constant: -10),
+            p.widthAnchor.constraint(equalToConstant: 330),
+            p.bottomAnchor.constraint(equalTo: root.bottomAnchor, constant: -10),
         ])
         panel = p
         p.render()
 
-        // draggable gear; a tap (no drag) toggles the panel
-        let gear = UILabel()
-        gear.text = "⚙"
-        gear.font = .systemFont(ofSize: 26)
-        gear.textColor = rgb(140, 200, 255)
+        // Android-style draggable neon-cyan MENU pill
+        let gear = PaddedLabel()
+        gear.insets = UIEdgeInsets(top: 6, left: 14, bottom: 6, right: 14)
+        gear.text = "MENU"
+        gear.font = .systemFont(ofSize: 12, weight: .bold)
+        gear.textColor = rgb(124, 247, 255)
+        gear.backgroundColor = UIColor(red: 7.0 / 255.0, green: 23.0 / 255.0, blue: 44.0 / 255.0, alpha: 0.92)
+        gear.layer.cornerRadius = 14
+        gear.layer.borderWidth = 1.2
+        gear.layer.borderColor = rgb(0, 229, 255).cgColor
+        gear.layer.masksToBounds = false
+        gear.layer.shadowColor = rgb(0, 229, 255).cgColor
+        gear.layer.shadowOpacity = 0.45
+        gear.layer.shadowRadius = 6
+        gear.layer.shadowOffset = .zero
         gear.isUserInteractionEnabled = true
         gear.translatesAutoresizingMaskIntoConstraints = false
         root.addSubview(gear)
         NSLayoutConstraint.activate([
             gear.topAnchor.constraint(equalTo: root.safeAreaLayoutGuide.topAnchor, constant: 8),
-            gear.trailingAnchor.constraint(equalTo: root.safeAreaLayoutGuide.trailingAnchor, constant: -8),
+            gear.trailingAnchor.constraint(equalTo: root.safeAreaLayoutGuide.trailingAnchor, constant: -10),
         ])
         gear.addGestureRecognizer(UITapGestureRecognizer(target: self, action: #selector(onGearTap)))
         gear.addGestureRecognizer(UIPanGestureRecognizer(target: self, action: #selector(onGearPan(_:))))
@@ -661,6 +672,8 @@ final class GameViewController: UIViewController, WKScriptMessageHandler, WKNavi
               let any = try? JSONSerialization.jsonObject(with: data),
               let o = any as? [String: Any] else { return }
         switch o["type"] as? String ?? "" {
+        case "frame_json":
+            if !guardBlocked, let d = o["data"] as? [String: Any] { overlay?.updateJson(d) }
         case "frame":
             if !guardBlocked { overlay?.update(o["data"] as? String ?? "") }
         case "diag":
