@@ -10,13 +10,19 @@ workflows:
       node: latest
       xcode: latest
     scripts:
-      - name: Regenerate webview.bin + pin hash
+      - name: Regenerate or verify webview.bin + pin hash
         script: |
-          cd PBStealthMobile
-          npm install --no-save javascript-obfuscator@5.12.0
-          node scripts/obfuscate.mjs
-          cd ..
-          node PBStealthIOS/scripts/sync-webview.mjs
+          if [ -d PBStealthMobile ]; then
+            cd PBStealthMobile
+            npm install --no-save javascript-obfuscator@5.12.0
+            node scripts/obfuscate.mjs
+            cd ..
+            node PBStealthIOS/scripts/sync-webview.mjs
+          else
+            echo "PBStealthMobile not in tree; using committed PBStealthIOS/Resources/webview.bin"
+            sha=$(shasum -a 256 PBStealthIOS/Resources/webview.bin | awk '{print $1}')
+            grep -q "$sha" PBStealthIOS/Info.plist || { echo "PBWebviewSHA256 mismatch: $sha"; exit 1; }
+          fi
       - name: Install XcodeGen
         script: brew install xcodegen
       - name: Generate Xcode project
