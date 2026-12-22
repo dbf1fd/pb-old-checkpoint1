@@ -259,7 +259,7 @@ final class GameViewController: UIViewController, WKScriptMessageHandler, WKNavi
                     GuardPolicy.refreshSync(timeout: 4)
                     DispatchQueue.main.async {
                         self.goButton?.isEnabled = true
-                        self.buildGame()
+                        self.enterGame()
                     }
                 }
             } else {
@@ -321,7 +321,7 @@ final class GameViewController: UIViewController, WKScriptMessageHandler, WKNavi
             self.present(toast, animated: true)
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.8) {
                 toast.dismiss(animated: true) {
-                    if self.sessionKey.isEmpty { self.showKeyScreen() } else { self.buildGame() }
+                    if self.sessionKey.isEmpty { self.showKeyScreen() } else { self.enterGame() }
                 }
             }
         }
@@ -329,9 +329,24 @@ final class GameViewController: UIViewController, WKScriptMessageHandler, WKNavi
 
     // MARK: - Game WebView
 
-    private func buildGame() {
+    private func enterGame() {
         allowPortrait = false
         applyOrientation(.landscape)
+        waitForLandscapeAndBuild(0)
+    }
+
+    private func waitForLandscapeAndBuild(_ attempt: Int) {
+        if view.bounds.width > view.bounds.height || attempt >= 12 {
+            buildGame()
+        } else {
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) { [weak self] in
+                self?.waitForLandscapeAndBuild(attempt + 1)
+            }
+        }
+    }
+
+    private func buildGame() {
+        allowPortrait = false
         guardBlocked = false
         replyReady = false
         view.subviews.forEach { $0.removeFromSuperview() }
