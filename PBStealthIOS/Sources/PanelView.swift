@@ -8,6 +8,7 @@ final class PanelView: UIView {
     var onCleanAll: (() -> Void)?
     var onBindTap: (() -> Void)?
     var onClose: (() -> Void)?
+    var onFloatUpdate: (() -> Void)?
     var pickColor: ((String, String, Int, UIButton) -> Void)?
     weak var host: UIViewController?
 
@@ -364,6 +365,7 @@ final class PanelView: UIView {
     private func renderAim() {
         let aim = card("AIM")
         addCheck(aim, key: "aimOn", label: I18n.t("aimOn"), def: false) { [weak self] in self?.onCfg?() }
+        addCheck(aim, key: "floatAimOn", label: "ปุ่มลอย AIM บนจอ", def: false) { [weak self] in self?.onFloatUpdate?() }
         addCheck(aim, key: "showFov", label: I18n.t("showFov"), def: false) {}
         addCheck(aim, key: "aimVisibleOnly", label: I18n.t("visOnly"), def: true) { [weak self] in self?.onCfg?() }
         addSlider(aim, label: I18n.t("fov"), max: 600, min: 30, cur: Prefs.int("aimFovPx", 240),
@@ -458,6 +460,24 @@ final class PanelView: UIView {
     }
 
     private func renderTurbo() {
+        let assist = card("ASSIST · ปุ่มลอย")
+        addCheck(assist, key: "fireSwapOn", label: "สับมีด-ยิง (ปุ่มลอย SWAP)", def: false) { [weak self] in
+            self?.onFloatUpdate?()
+            self?.onCfg?()
+        }
+        addChips(assist, label: "ปืนที่สับ", items: ["primary", "secondary"], cur: Prefs.string("fireGun", "primary"),
+                 displays: ["ปืนหลัก", "ปืนรอง"]) { [weak self] v in
+            Prefs.set("fireGun", v)
+            self?.onCfg?()
+        }
+        addSlider(assist, label: "ดีเลย์ยิงหลังสับ", max: 500, min: -500, cur: Prefs.int("fireGunDelayMs", 100),
+                  onChange: { Prefs.set("fireGunDelayMs", $0) }, onDone: { [weak self] in self?.onCfg?() },
+                  fmt: { "\($0)ms" })
+        addCheck(assist, key: "triggerOn", label: "ยิงอัตโนมัติ (ปุ่มลอย TRIG)", def: false) { [weak self] in
+            self?.onFloatUpdate?()
+            self?.onCfg?()
+        }
+
         let turbo = card(I18n.t("turbo"))
         addCheck(turbo, key: "fastReloadOn", label: I18n.t("fastReload"), def: false) { [weak self] in self?.onCfg?() }
         addSlider(turbo, label: I18n.t("fastReloadLvl"), max: 90, min: 0, cur: Prefs.int("fastReloadLevel", 40),
@@ -491,6 +511,7 @@ final class PanelView: UIView {
             self?.render()
         }
         addCheck(lic, key: "showGuard", label: I18n.t("showGuard"), def: true) { [weak self] in self?.onGuardToggle?() }
+        addCheck(lic, key: "editFloatBtns", label: "ย้ายตำแหน่งปุ่มลอย (ลากจัดวาง)", def: false) { [weak self] in self?.onFloatUpdate?() }
 
         let data = card(I18n.t("dataTitle"))
         let cleanBtn = UIButton(type: .system)

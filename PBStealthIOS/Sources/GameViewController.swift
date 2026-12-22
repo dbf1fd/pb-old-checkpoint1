@@ -55,6 +55,12 @@ final class GameViewController: UIViewController, WKScriptMessageHandler, WKNavi
     private var capturing = false
     private var physKeyHeld = false
     private var gameFireHeld = false
+    private var floatAimHeld = false
+    private var floatSwapHeld = false
+    private var floatTrigHeld = false
+    private var btnAim: FloatingControlView?
+    private var btnSwap: FloatingControlView?
+    private var btnTrig: FloatingControlView?
     private var gearOffset = CGPoint.zero
     private var allowPortrait = true
 
@@ -535,7 +541,9 @@ final class GameViewController: UIViewController, WKScriptMessageHandler, WKNavi
         p.onCleanAll = { [weak self] in self?.confirmCleanAll() }
         p.onBindTap = { [weak self] in self?.beginBindCapture() }
         p.onClose = { [weak self] in self?.togglePanel() }
+        p.onFloatUpdate = { [weak self] in self?.refreshFloatButtons() }
         p.pickColor = { [weak self] key, label, def, sw in self?.pickColor(key: key, label: label, def: def, swatch: sw) }
+        buildFloatButtons(root: root, below: sc)
         root.addSubview(p)
         NSLayoutConstraint.activate([
             p.topAnchor.constraint(equalTo: root.safeAreaLayoutGuide.topAnchor, constant: 48),
@@ -570,6 +578,51 @@ final class GameViewController: UIViewController, WKScriptMessageHandler, WKNavi
         ])
         gear.addGestureRecognizer(UITapGestureRecognizer(target: self, action: #selector(onGearTap)))
         gear.addGestureRecognizer(UIPanGestureRecognizer(target: self, action: #selector(onGearPan(_:))))
+    }
+
+    private func buildFloatButtons(root: UIView, below: UIView) {
+        let size: CGFloat = 62
+        let w = root.bounds.width, h = root.bounds.height
+
+        func makeBtn(_ label: String, color: UIColor, defX: CGFloat, defY: CGFloat, keyPrefix: String,
+                     onStart: @escaping () -> Void, onEnd: @escaping () -> Void) -> FloatingControlView {
+            let sx = Prefs.int("\(keyPrefix)X", Int(defX))
+            let sy = Prefs.int("\(keyPrefix)Y", Int(defY))
+            let x = max(4, min(max(4, w - size - 4), CGFloat(sx)))
+            let y = max(4, min(max(4, h - size - 4), CGFloat(sy)))
+            let b = FloatingControlView(frame: CGRect(x: x, y: y, width: size, height: size))
+            b.labelText = label
+            b.accentColor = color
+            b.onHoldStart = onStart
+            b.onHoldEnd = onEnd
+            b.onMoved = { pt in
+                Prefs.set("\(keyPrefix)X", Int(pt.x.rounded()))
+                Prefs.set("\(keyPrefix)Y", Int(pt.y.rounded()))
+            }
+            root.insertSubview(b, belowSubview: below)
+            return b
+        }
+
+        btnAim = makeBtn("AIM", color: rgb(57, 200, 232), defX: max(20, w - 160), defY: max(80, h * 0.42), keyPrefix: "floatAim",
+                         onStart: { [weak self] in self?.floatAimHeld = true; self?.sendGeckoAimOnly() },
+                         onEnd: { [weak self] in self?.floatAimHeld = false; self?.sendGeckoAimOnly() })
+        btnSwap = makeBtn("SWAP", color: rgb(255, 159, 28), defX: max(20, w - 90), defY: max(80, h * 0.42), keyPrefix: "floatSwap",
+                          onStart: { [weak self] in self?.floatSwapHeld = true; self?.sendGeckoCtrlOnly() },
+                          onEnd: { [weak self] in self?.floatSwapHeld = false; self?.sendGeckoCtrlOnly() })
+        btnTrig = makeBtn("TRIG", color: rgb(255, 93, 108), defX: max(20, w - 90), defY: max(150, h * 0.62), keyPrefix: "floatTrig",
+                          onStart: { [weak self] in self?.floatTrigHeld = true; self?.sendGeckoCtrlOnly() },
+                          onEnd: { [weak self] in self?.floatTrigHeld = false; self?.sendGeckoCtrlOnly() })
+        refreshFloatButtons()
+    }
+
+    private func refreshFloatButtons() {
+        let edit = Prefs.bool("editFloatBtns", false)
+        btnAim?.isHidden = !Prefs.bool("floatAimOn", false)
+        btnSwap?.isHidden = !Prefs.bool("fireSwapOn", false)
+        btnTrig?.isHidden = !Prefs.bool("triggerOn", false)
+        btnAim?.editMode = edit
+        btnSwap?.editMode = edit
+        btnTrig?.editMode = edit
     }
 
     @objc private func onGearPan(_ g: UIPanGestureRecognizer) {
@@ -756,7 +809,7 @@ final class GameViewController: UIViewController, WKScriptMessageHandler, WKNavi
     private func geckoAimMsg() -> [String: Any] {
         let aimOn = Prefs.bool("aimOn", false)
         let aimHold = Prefs.string("aimHold", "always")
-        let aimActive = aimOn && (aimHold == "always" || physKeyHeld || gameFireHeld)
+        let aimActive = aimOn && (aimHold == "always" || physKeyHeld || gameFireHeld || floatAimHeld)
         let aimMode = Prefs.string("aimMode", "auto")
         return [
             "type": "aim_config", "enabled": aimOn, "active": aimActive,
@@ -768,9 +821,43 @@ final class GameViewController: UIViewController, WKScriptMessageHandler, WKNavi
         ]
     }
 
+    private func geckoCtrlMsg() -> [String: Any] {
+        let aimOn = Prefs.bool("aimOn", false)
+        let aimHold = Prefs.string("aimHold", "always")
+        let aimFireOn = aimOn && aimHold == "hold"
+        let fr = Prefs.bool("fastReloadOn", false)
+        let fs = Prefs.bool("fastSwapOn", false)
+        let nr = Prefs.bool("noRecoilOn", false)
+        let ns = Prefs.bool("noSpreadOn", false)
+        let swapEnabled = Prefs.bool("fireSwapOn", false)
+        let trigEnabled = Prefs.bool("triggerOn", false)
+        return [
+            "type": "ctrl_config", "enabled": true,
+            "fireOn": swapEnabled && floatSwapHeld, "fireSwap": swapEnabled,
+            "fireGun": Prefs.string("fireGun", "primary"),
+            "fireGunDelayMs": Prefs.int("fireGunDelayMs", 100),
+            "triggerOn": trigEnabled && floatTrigHeld, "trigger": trigEnabled,
+            "turboOn": fr || fs || nr || ns, "aimFireOn": aimFireOn,
+            "turboReload": fr, "turboSwitch": fs, "noRecoil": nr, "noSpread": ns,
+            "reloadPct": Prefs.int("fastReloadLevel", 40), "swapPct": Prefs.int("fastSwapLevel", 60),
+            "recoilPct": Prefs.int("noRecoilLevel", 100), "spreadPct": Prefs.int("noSpreadLevel", 100),
+            "block": geckoBlock(),
+        ]
+    }
+
     private func sendGeckoAimOnly() {
         if guardBlocked || !geckoMode { return }
         guard let d = try? JSONSerialization.data(withJSONObject: geckoAimMsg()),
+              let js = String(data: d, encoding: .utf8) else { return }
+        let call = "window.__pbGeckoBridge && window.__pbGeckoBridge.recv && window.__pbGeckoBridge.recv(\(jsQuote(js)))"
+        DispatchQueue.main.async { [weak self] in
+            self?.webView?.evaluateJavaScript(call, completionHandler: nil)
+        }
+    }
+
+    private func sendGeckoCtrlOnly() {
+        if guardBlocked || !geckoMode { return }
+        guard let d = try? JSONSerialization.data(withJSONObject: geckoCtrlMsg()),
               let js = String(data: d, encoding: .utf8) else { return }
         let call = "window.__pbGeckoBridge && window.__pbGeckoBridge.recv && window.__pbGeckoBridge.recv(\(jsQuote(js)))"
         DispatchQueue.main.async { [weak self] in
@@ -788,23 +875,8 @@ final class GameViewController: UIViewController, WKScriptMessageHandler, WKNavi
         }
         msgs.append(["type": "poll_config", "enabled": true,
                      "esp": Prefs.bool("espOn", true), "bones": true, "maxDist": 0])
-        let aimOn = Prefs.bool("aimOn", false)
-        let aimHold = Prefs.string("aimHold", "always")
-        let aimFireOn = aimOn && aimHold == "hold"
         msgs.append(geckoAimMsg())
-        let fr = Prefs.bool("fastReloadOn", false)
-        let fs = Prefs.bool("fastSwapOn", false)
-        let nr = Prefs.bool("noRecoilOn", false)
-        let ns = Prefs.bool("noSpreadOn", false)
-        msgs.append([
-            "type": "ctrl_config", "enabled": true, "fireOn": false, "fireSwap": false,
-            "fireGun": "primary", "fireGunDelayMs": 100, "triggerOn": false, "trigger": false,
-            "turboOn": fr || fs || nr || ns, "aimFireOn": aimFireOn,
-            "turboReload": fr, "turboSwitch": fs, "noRecoil": nr, "noSpread": ns,
-            "reloadPct": Prefs.int("fastReloadLevel", 40), "swapPct": Prefs.int("fastSwapLevel", 60),
-            "recoilPct": Prefs.int("noRecoilLevel", 100), "spreadPct": Prefs.int("noSpreadLevel", 100),
-            "block": geckoBlock(),
-        ])
+        msgs.append(geckoCtrlMsg())
         for m in msgs {
             guard let d = try? JSONSerialization.data(withJSONObject: m),
                   let js = String(data: d, encoding: .utf8) else { continue }
