@@ -583,7 +583,7 @@ final class GameViewController: UIViewController, WKScriptMessageHandler, WKNavi
 
         // guard status badge (top-left) — same as Android
         let gb = PaddedLabel()
-        gb.text = "Guard: checking..."
+        gb.text = "Shield: กำลังตรวจสอบ..."
         gb.font = .systemFont(ofSize: 11)
         gb.textColor = rgb(170, 210, 230)
         gb.backgroundColor = UIColor(red: 10.0 / 255.0, green: 14.0 / 255.0, blue: 20.0 / 255.0, alpha: 0.67)
@@ -1213,9 +1213,9 @@ final class GameViewController: UIViewController, WKScriptMessageHandler, WKNavi
         let short = name.replacingOccurrences(of: "pb-guard-", with: "").replacingOccurrences(of: ".js", with: "")
         DispatchQueue.main.async { [weak self] in
             guard let self = self else { return }
-            self.guardBadge?.text = "Guard OK: \(short)"
+            self.guardBadge?.text = "Shield: Active"
             self.guardBadge?.textColor = rgb(120, 240, 150)
-            self.panel?.guardStatusText = "Guard OK (\(short))"
+            self.panel?.guardStatusText = "Shield: Active"
             self.refreshGuardBadge()
         }
     }
@@ -1369,7 +1369,7 @@ final class GameViewController: UIViewController, WKScriptMessageHandler, WKNavi
         t2.numberOfLines = 0
 
         let t3 = UILabel()
-        t3.text = "pb-guard: " + (actual.isEmpty ? "not-found" : actual)
+        t3.text = "Shield: อัปเดตระบบป้องกัน"
         t3.font = .monospacedSystemFont(ofSize: 12, weight: .regular)
         t3.textColor = rgb(138, 147, 166)
         t3.textAlignment = .center

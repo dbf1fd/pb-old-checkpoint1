@@ -13,7 +13,7 @@ final class PanelView: UIView {
     var onPanelStyleChanged: (() -> Void)?
     var onExitGame: (() -> Void)?
     var activeKeyText: String = ""
-    var guardStatusText: String = "Guard OK"
+    var guardStatusText: String = "Shield: Active"
     var pickColor: ((String, String, Int, UIButton) -> Void)?
     weak var host: UIViewController?
 
