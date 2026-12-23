@@ -7,13 +7,9 @@ cd "$(dirname "$0")/.."
 
 METHOD="${1:-development}"
 
-# 1. regenerate obfuscated + AES-encrypted webview.bin from PBStealthGecko-marcroIOS/js_src and pin its hash
-if [ -d ../PBStealthGecko-marcroIOS ]; then
-  ( cd ../PBStealthGecko-marcroIOS && node scripts/obfuscate.mjs )
-fi
-node scripts/sync-webview.mjs
-
-# 2. Xcode project
+# Zero-payload: runtime is fetched from the license server (payload:ios_macro:latest);
+# do not obfuscate/encrypt or bundle JS in this repo during the Xcode build.
+# Xcode project
 command -v xcodegen >/dev/null 2>&1 || { echo "xcodegen missing: brew install xcodegen"; exit 1; }
 xcodegen generate
 

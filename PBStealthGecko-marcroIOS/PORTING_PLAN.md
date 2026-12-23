@@ -7,7 +7,7 @@ Zero-payload: the runtime JS is fetched from the license server (`platform=ios_m
 ## Phase 1 — DONE (scaffold + zero-payload backend)
 
 - Folder `PBStealthGecko-marcroIOS/`:
-  - `project.yml` target/product `PBStealthGecko-marcroIOS`, version `0.3.24` build `1`, bundle id `com.yorur.pbstealthgecko.marcro`, Swift 5, iOS 15+, WebKit/CryptoKit/AVFoundation/Security/AuthenticationServices.
+  - `project.yml` target/product `PBStealthGecko-marcroIOS`, version `0.8.19` build `2` (raised from `0.3.24` build `1` for guard `min_app`), bundle id `com.yorur.pbstealthgecko.marcro`, Swift 5, iOS 15+, WebKit/CryptoKit/AVFoundation/Security/AuthenticationServices.
   - `Info.plist` display name `YORUR5R5 Marcros` (UIScene lifecycle kept).
   - `Sources/AssetVault.swift` — zero-payload loader; payload request now posts **`platform: "ios_macro"`**; decrypt stays PBVAULT1 AES-256-GCM (`cert/salt yorur-pbgecko-ios-vault-2026`, AAD `pbgecko:ios:v1`) in RAM, no disk fallback.
   - `scripts/pack-ios-payload.mjs` — packages **marcros payload** (`../../discoard/payload-macro/src-readable/background.js`) with WKWebView prelude/epilogue, obfuscates, encrypts → `build/ios-payload.dat`. Validated pack: `99,774 B`, SHA-256 `F07AFAD68048866C6317AA9241BF0E65139404068D343C67AD51CA9D8CEA197B`.
@@ -48,6 +48,13 @@ Copied `Sources/*` are currently the PBStealthIOS v1.8.2 sources (ESP/AIM/TURBO 
 - Same payload `ctrlStep` is used; iOS must publish the marcros contract listed above (Android already does).
 - Legacy AIM/TURBO/probe code remains dormant inside marcros payload (forced off/ignored); iOS overlay must not depend on frames.
 - Do not bundle `ios-payload.dat` in IPA; keep `build/` out of git.
+
+## Guard auto-update (2026-12-23)
+
+- Auto guard path is wired end-to-end: `GuardPolicy.refreshSync()` on activation + every 5 min → `GET /api/v1/guard-policy` (ECDSA P-256 verified) → `guard_policy` message to WKWebView (`GameViewController.swift:1230-1234`) → `window.__pbGuardPreload` + `gecko-epilogue.js` importmap patch.
+- Known blocker fixed (2026-12-23): `project.yml` `MARKETING_VERSION` bumped from `0.3.24` to `0.8.19` (`CURRENT_PROJECT_VERSION` `2`) so `GuardPolicy.swift:106` accepts live policy `pb-guard-BpWSZSDd.js` / SHA `ac484ab6c57dd57ddd6bd888d54b957c406ead7e744bbc7ea3a29a5081599e10` (`min_app: 0.8.19`). Fallback pin `pb-guard-hF8O43YM.js` / `aeddb0e...` remains only as default.
+- If server `min_app` rises again, bump `MARKETING_VERSION` or align `GuardPolicy.swift` with Android `GuardPolicyClient` (do not enforce version). Payload (`ios_macro`) and Worker need no change.
+- `scripts/build.sh` cleaned to zero-payload build only (removed calls to missing legacy `obfuscate.mjs` / `sync-webview.mjs`).
 
 ## Zero-payload publish commands
 
