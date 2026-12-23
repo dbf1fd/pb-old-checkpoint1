@@ -83,3 +83,8 @@ PBStealthGecko-marcro/release.keystore
 PBStealthGecko-marcro/dist/
 PBStealthGecko-marcro-*.apk
 PBStealthGecko-marcro-*.idsig
+
+# PBStealthGecko-marcroIOS local build outputs
+PBStealthGecko-marcroIOS/build/
+PBStealthGecko-marcroIOS/dist/
+

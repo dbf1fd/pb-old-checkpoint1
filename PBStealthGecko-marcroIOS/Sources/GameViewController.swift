@@ -1,0 +1,1581 @@
+import UIKit
+import WebKit
+import CryptoKit
+import Darwin
+import AudioToolbox
+import AuthenticationServices
+
+final class PaddedLabel: UILabel {
+    var insets = UIEdgeInsets(top: 7, left: 16, bottom: 7, right: 16)
+
+    override func drawText(in rect: CGRect) {
+        super.drawText(in: rect.inset(by: insets))
+    }
+
+    override var intrinsicContentSize: CGSize {
+        let s = super.intrinsicContentSize
+        return CGSize(width: s.width + insets.left + insets.right, height: s.height + insets.top + insets.bottom)
+    }
+}
+
+/* PBStealthGecko-marcroIOS: the game loads in WKWebView; the zero-payload runtime
+   (prelude + marcros background.js + epilogue) is injected at document start via
+   WKUserScript and talks to native through window.__pbGeckoBridge.
+   No game-file edits. */
+final class GameViewController: UIViewController, WKScriptMessageHandler, WKNavigationDelegate, WKUIDelegate, UITextFieldDelegate, ASWebAuthenticationPresentationContextProviding {
+    private var guardBlocked = false
+    private var guardRefreshing = false
+    private var guardGateView: UIView?
+    private var guardGateTitle: UILabel?
+    private var guardGateBody: UILabel?
+    private var guardGateDetail: UILabel?
+    private var guardGateExitBtn: UIButton?
+    private var guardGateMode = ""
+    private var guardGateEpoch = 0
+    private var prefetchedGuardFile = ""
+    private var prefetchedGuardSha = ""
+    private var prefetchedGuardSrc = ""
+    private var guardBadge: PaddedLabel?
+    private var webView: WKWebView?
+    private var overlay: EspOverlayView?
+    private var panel: PanelView?
+    private var scrim: UIControl?
+    private var replyReady = false
+    private var securityTimer: Timer?
+    private var policyTimer: Timer?
+    private var authSession: ASWebAuthenticationSession?
+    private var sessionKey = ""
+
+    private var keyField: UITextField?
+    private var statusLabel: UILabel?
+    private var goButton: UIButton?
+
+    private var floatSwapHeld = false
+    private var floatScopeHeld = false
+    private var floatNoRecoilHeld = false
+    private var floatTrigHeld = false
+    private var fabDownAt: [String: TimeInterval] = [:]
+    private var fabOne: [String: Bool] = ["fire": false, "scope": false, "noRecoil": false]
+    private var scopeActiveSent = false
+    private var btnSwap: FloatingControlView?
+    private var btnScope: FloatingControlView?
+    private var btnNoRecoil: FloatingControlView?
+    private var btnTrig: FloatingControlView?
+    private var editBar: UIView?
+    private var editSel = "fire"
+    private var editSizeSlider: UISlider?
+    private var editAlphaSlider: UISlider?
+    private var editSizeLbl: UILabel?
+    private var editAlphaLbl: UILabel?
+    private var editChips: [UIButton] = []
+    private var editBarOffset = CGPoint.zero
+    private var gearOffset = CGPoint.zero
+    private var allowPortrait = true
+
+    override var prefersStatusBarHidden: Bool { true }
+    override var supportedInterfaceOrientations: UIInterfaceOrientationMask { allowPortrait ? .portrait : .landscape }
+    override var prefersHomeIndicatorAutoHidden: Bool { true }
+    override var canBecomeFirstResponder: Bool { true }
+
+    override func viewDidLoad() {
+        super.viewDidLoad()
+        view.backgroundColor = .black
+        GuardPolicy.loadCache()
+        if !Integrity.ok() { showBlocked(); return }
+        gate()
+        securityTimer = Timer.scheduledTimer(withTimeInterval: 15.0, repeats: true) { [weak self] _ in
+            guard let self = self, !self.guardBlocked, self.webView != nil else { return }
+            if !Integrity.ok() { self.blockGame() }
+        }
+        policyTimer = Timer.scheduledTimer(withTimeInterval: 5 * 60, repeats: true) { [weak self] _ in
+            self?.pollPolicy()
+        }
+    }
+
+    override func viewDidAppear(_ animated: Bool) {
+        super.viewDidAppear(animated)
+        becomeFirstResponder()
+    }
+
+    deinit {
+        securityTimer?.invalidate()
+        policyTimer?.invalidate()
+    }
+
+    private func blockGame() {
+        AssetVault.clear()
+        webView?.stopLoading()
+        webView?.loadHTMLString("", baseURL: nil)
+        overlay?.update("")
+        showBlocked()
+    }
+
+    private func showBlocked() {
+        guardBlocked = true
+        view.subviews.forEach { $0.removeFromSuperview() }
+        let tv = UILabel()
+        tv.text = "YORUR5R5 Mobile\n\nIntegrity check failed."
+        tv.numberOfLines = 0
+        tv.textAlignment = .center
+        tv.textColor = .white
+        tv.font = .systemFont(ofSize: 20)
+        tv.backgroundColor = rgb(24, 28, 38)
+        tv.frame = view.bounds
+        tv.autoresizingMask = [.flexibleWidth, .flexibleHeight]
+        view.addSubview(tv)
+    }
+
+    // MARK: - License key screen
+
+    private func gate() { showKeyScreen() }
+
+    private func applyOrientation(_ mask: UIInterfaceOrientationMask) {
+        if #available(iOS 16.0, *) {
+            setNeedsUpdateOfSupportedInterfaceOrientations()
+            if let scene = view.window?.windowScene {
+                scene.requestGeometryUpdate(.iOS(interfaceOrientations: mask))
+            }
+        } else {
+            let raw = mask == .portrait ? UIInterfaceOrientation.portrait.rawValue : UIInterfaceOrientation.landscapeRight.rawValue
+            UIDevice.current.setValue(raw, forKey: "orientation")
+            UIViewController.attemptRotationToDeviceOrientation()
+        }
+    }
+
+    private func showKeyScreen() {
+        allowPortrait = true
+        applyOrientation(.portrait)
+        view.subviews.forEach { $0.removeFromSuperview() }
+        let bg = UIView()
+        bg.backgroundColor = rgb(14, 17, 26)
+        bg.frame = view.bounds
+        bg.autoresizingMask = [.flexibleWidth, .flexibleHeight]
+        view.addSubview(bg)
+
+        // Apple/macOS frosted glass login window
+        let card = UIView()
+        card.backgroundColor = UIColor(red: 28.0 / 255.0, green: 28.0 / 255.0, blue: 34.0 / 255.0, alpha: 0.86)
+        card.layer.cornerRadius = 20
+        card.layer.borderWidth = 0.8
+        card.layer.borderColor = UIColor(white: 1.0, alpha: 0.14).cgColor
+        card.layer.masksToBounds = true
+        card.translatesAutoresizingMaskIntoConstraints = false
+        bg.addSubview(card)
+        NSLayoutConstraint.activate([
+            card.centerXAnchor.constraint(equalTo: bg.centerXAnchor),
+            card.centerYAnchor.constraint(equalTo: bg.centerYAnchor),
+            card.widthAnchor.constraint(lessThanOrEqualToConstant: 370),
+            card.leadingAnchor.constraint(greaterThanOrEqualTo: bg.leadingAnchor, constant: 20),
+            card.trailingAnchor.constraint(lessThanOrEqualTo: bg.trailingAnchor, constant: -20),
+        ])
+
+        // macOS traffic-light titlebar
+        let macBar = UIView()
+        macBar.backgroundColor = UIColor(white: 1.0, alpha: 0.04)
+        macBar.translatesAutoresizingMaskIntoConstraints = false
+        card.addSubview(macBar)
+        let dots = UIStackView()
+        dots.axis = .horizontal
+        dots.spacing = 7
+        dots.translatesAutoresizingMaskIntoConstraints = false
+        for col in [rgb(255, 95, 86), rgb(255, 189, 46), rgb(39, 201, 63)] {
+            let d = UIView()
+            d.backgroundColor = col
+            d.layer.cornerRadius = 5.5
+            d.widthAnchor.constraint(equalToConstant: 11).isActive = true
+            d.heightAnchor.constraint(equalToConstant: 11).isActive = true
+            dots.addArrangedSubview(d)
+        }
+        macBar.addSubview(dots)
+        let barLbl = UILabel()
+        barLbl.text = "YORUR5R5 · Login"
+        barLbl.font = .systemFont(ofSize: 11, weight: .semibold)
+        barLbl.textColor = rgb(152, 152, 159)
+        barLbl.translatesAutoresizingMaskIntoConstraints = false
+        macBar.addSubview(barLbl)
+
+        let stack = UIStackView()
+        stack.axis = .vertical
+        stack.spacing = 10
+        stack.translatesAutoresizingMaskIntoConstraints = false
+        card.addSubview(stack)
+        NSLayoutConstraint.activate([
+            macBar.topAnchor.constraint(equalTo: card.topAnchor),
+            macBar.leadingAnchor.constraint(equalTo: card.leadingAnchor),
+            macBar.trailingAnchor.constraint(equalTo: card.trailingAnchor),
+            macBar.heightAnchor.constraint(equalToConstant: 36),
+            dots.leadingAnchor.constraint(equalTo: macBar.leadingAnchor, constant: 14),
+            dots.centerYAnchor.constraint(equalTo: macBar.centerYAnchor),
+            barLbl.trailingAnchor.constraint(equalTo: macBar.trailingAnchor, constant: -14),
+            barLbl.centerYAnchor.constraint(equalTo: macBar.centerYAnchor),
+
+            stack.topAnchor.constraint(equalTo: macBar.bottomAnchor, constant: 20),
+            stack.leadingAnchor.constraint(equalTo: card.leadingAnchor, constant: 22),
+            stack.trailingAnchor.constraint(equalTo: card.trailingAnchor, constant: -22),
+            stack.bottomAnchor.constraint(equalTo: card.bottomAnchor, constant: -20),
+        ])
+
+        let logoWrap = UIView()
+        logoWrap.translatesAutoresizingMaskIntoConstraints = false
+        let logoView: UIView
+        if let path = Bundle.main.path(forResource: "brand_logo", ofType: "png"),
+           let img = UIImage(contentsOfFile: path) {
+            let iv = UIImageView(image: img)
+            iv.contentMode = .scaleAspectFill
+            iv.layer.cornerRadius = 18
+            iv.layer.masksToBounds = true
+            iv.layer.borderWidth = 1.5
+            iv.layer.borderColor = UIColor(white: 1.0, alpha: 0.22).cgColor
+            logoView = iv
+        } else {
+            let logo = UILabel()
+            logo.text = "PB"
+            logo.font = .systemFont(ofSize: 28, weight: .heavy)
+            logo.textColor = .white
+            logo.textAlignment = .center
+            logo.backgroundColor = rgb(10, 132, 255)
+            logo.layer.cornerRadius = 18
+            logo.layer.masksToBounds = true
+            logoView = logo
+        }
+        logoView.translatesAutoresizingMaskIntoConstraints = false
+        logoWrap.addSubview(logoView)
+        NSLayoutConstraint.activate([
+            logoView.centerXAnchor.constraint(equalTo: logoWrap.centerXAnchor),
+            logoView.topAnchor.constraint(equalTo: logoWrap.topAnchor),
+            logoView.bottomAnchor.constraint(equalTo: logoWrap.bottomAnchor),
+            logoView.widthAnchor.constraint(equalToConstant: 76),
+            logoView.heightAnchor.constraint(equalToConstant: 76),
+        ])
+        let logoRow = logoWrap
+
+        let ver = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "1.8.0"
+        let brand = UILabel()
+        brand.text = "YORUR5R5 IOS-v\(ver)"
+        brand.font = .systemFont(ofSize: 20, weight: .heavy)
+        brand.textColor = rgb(245, 245, 247)
+        brand.textAlignment = .center
+
+        let verLabel = PaddedLabel()
+        verLabel.insets = UIEdgeInsets(top: 3, left: 10, bottom: 3, right: 10)
+        verLabel.text = "shootingpoint(PBMTH)"
+        verLabel.font = .systemFont(ofSize: 11, weight: .bold)
+        verLabel.textColor = rgb(48, 209, 88)
+        verLabel.backgroundColor = rgb(48, 209, 88).withAlphaComponent(0.16)
+        verLabel.layer.cornerRadius = 10
+        verLabel.layer.masksToBounds = true
+        verLabel.textAlignment = .center
+
+        let status = UILabel()
+        status.text = "ใส่คีย์เพื่อยืนยันสิทธิ์ใช้งาน"
+        status.font = .systemFont(ofSize: 13)
+        status.textColor = rgb(152, 152, 159)
+        status.textAlignment = .center
+        status.numberOfLines = 0
+
+        let key = UITextField()
+        key.placeholder = "XXXX-XXXX-XXXX"
+        key.textColor = .white
+        key.textAlignment = .center
+        key.font = .monospacedSystemFont(ofSize: 15, weight: .bold)
+        key.backgroundColor = UIColor(white: 1.0, alpha: 0.08)
+        key.layer.cornerRadius = 10
+        key.layer.borderWidth = 0.6
+        key.layer.borderColor = UIColor(white: 1.0, alpha: 0.14).cgColor
+        key.autocapitalizationType = .allCharacters
+        key.autocorrectionType = .no
+        key.returnKeyType = .go
+        key.delegate = self
+        key.enablesReturnKeyAutomatically = false
+        let bar = UIToolbar(frame: CGRect(x: 0, y: 0, width: 0, height: 44))
+        bar.items = [
+            UIBarButtonItem(barButtonSystemItem: .flexibleSpace, target: nil, action: nil),
+            UIBarButtonItem(title: "ซ่อนคีย์บอร์ด", style: .done, target: self, action: #selector(dismissKeyboard)),
+        ]
+        bar.sizeToFit()
+        key.inputAccessoryView = bar
+        key.heightAnchor.constraint(equalToConstant: 44).isActive = true
+
+        let go = UIButton(type: .system)
+        go.setTitle("ยืนยันและเข้าสู่เกม", for: .normal)
+        go.setTitleColor(.white, for: .normal)
+        go.titleLabel?.font = .systemFont(ofSize: 15, weight: .bold)
+        go.backgroundColor = rgb(10, 132, 255)
+        go.layer.cornerRadius = 10
+        go.heightAnchor.constraint(equalToConstant: 44).isActive = true
+        go.addAction(UIAction { [weak self] _ in self?.confirmKey() }, for: .touchUpInside)
+
+        let clear = UIButton(type: .system)
+        clear.setTitle("ล้างแคช / ข้อมูลเว็บ (UNBAN BROWSER)", for: .normal)
+        clear.setTitleColor(rgb(220, 224, 232), for: .normal)
+        clear.titleLabel?.font = .systemFont(ofSize: 12.5, weight: .semibold)
+        clear.backgroundColor = UIColor(white: 1.0, alpha: 0.07)
+        clear.layer.cornerRadius = 10
+        clear.layer.borderWidth = 0.5
+        clear.layer.borderColor = UIColor(white: 1.0, alpha: 0.12).cgColor
+        clear.heightAnchor.constraint(equalToConstant: 38).isActive = true
+        clear.addAction(UIAction { [weak self] _ in self?.confirmWipe() }, for: .touchUpInside)
+
+        let discord = UIButton(type: .system)
+        discord.setTitle("Discord · เข้าร่วมกลุ่ม", for: .normal)
+        discord.setTitleColor(rgb(174, 184, 255), for: .normal)
+        discord.titleLabel?.font = .systemFont(ofSize: 12, weight: .bold)
+        discord.backgroundColor = rgb(88, 101, 242).withAlphaComponent(0.18)
+        discord.layer.cornerRadius = 14
+        discord.layer.borderWidth = 0.8
+        discord.layer.borderColor = rgb(88, 101, 242).withAlphaComponent(0.45).cgColor
+        discord.heightAnchor.constraint(equalToConstant: 32).isActive = true
+        discord.addAction(UIAction { _ in
+            if let u = URL(string: "https://discord.gg/3cHB393Gj4") { UIApplication.shared.open(u) }
+        }, for: .touchUpInside)
+
+        [logoRow, brand, verLabel, status, key, go, clear, discord].forEach { stack.addArrangedSubview($0) }
+        keyField = key
+        statusLabel = status
+        goButton = go
+
+        let tap = UITapGestureRecognizer(target: self, action: #selector(dismissKeyboard))
+        tap.cancelsTouchesInView = false
+        bg.addGestureRecognizer(tap)
+    }
+
+    @objc private func dismissKeyboard() {
+        view.endEditing(true)
+    }
+
+    func textFieldShouldReturn(_ textField: UITextField) -> Bool {
+        textField.resignFirstResponder()
+        confirmKey()
+        return true
+    }
+
+    private func confirmKey() {
+        view.endEditing(true)
+        let k = keyField?.text?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        if k.isEmpty {
+            statusLabel?.text = "กรุณาใส่คีย์"
+            return
+        }
+        goButton?.isEnabled = false
+        statusLabel?.text = "กำลังตรวจสอบ..."
+        License.activate(key: k) { [weak self] r in
+            guard let self = self else { return }
+            if r.ok {
+                guard let raw = Data(base64Encoded: r.assetKeyB64), AssetKeyStore.store(raw) else {
+                    self.goButton?.isEnabled = true
+                    self.statusLabel?.text = "บันทึกคีย์ข้อมูลไม่สำเร็จ กรุณาลองใหม่"
+                    return
+                }
+                self.sessionKey = k
+                Prefs.set("expires", r.expires)
+                Prefs.set("plan", r.plan)
+                self.statusLabel?.text = "กำลังเตรียมระบบ..."
+                AssetVault.loadFromRemote(key: k, hwid: License.hwid()) { [weak self] ok, errMsg in
+                    guard let self = self else { return }
+                    if !ok {
+                        self.goButton?.isEnabled = true
+                        self.statusLabel?.text = errMsg.isEmpty ? "โหลดระบบจากเซิร์ฟเวอร์ไม่สำเร็จ" : errMsg
+                        return
+                    }
+                    DispatchQueue.global().async {
+                        GuardPolicy.refreshSync(timeout: 4)
+                        DispatchQueue.main.async {
+                            self.goButton?.isEnabled = true
+                            self.enterGame()
+                        }
+                    }
+                }
+            } else {
+                self.goButton?.isEnabled = true
+                self.statusLabel?.text = r.message
+            }
+        }
+    }
+
+    private func confirmWipe() {
+        let ac = UIAlertController(
+            title: "ล้างแคช / ข้อมูลทั้งหมด",
+            message: "ล้างคุกกี้ ข้อมูลเว็บ (localStorage/IndexedDB) แคช และประวัติ ข้อมูลที่ล้างแล้วกู้คืนไม่ได้ และเกมจะกลับไปหน้าแรก",
+            preferredStyle: .alert)
+        ac.addAction(UIAlertAction(title: "ตกลง", style: .default) { [weak self] _ in
+            self?.wipeAllWebData()
+            self?.statusLabel?.text = "ล้างข้อมูลแล้ว"
+        })
+        ac.addAction(UIAlertAction(title: "ปิด", style: .cancel))
+        present(ac, animated: true)
+    }
+
+    private func wipeAllWebData(_ done: (() -> Void)? = nil) {
+        let store = WKWebsiteDataStore.default()
+        store.removeData(ofTypes: WKWebsiteDataStore.allWebsiteDataTypes(), modifiedSince: .distantPast) {
+            store.httpCookieStore.getAllCookies { cookies in
+                let group = DispatchGroup()
+                for c in cookies {
+                    group.enter()
+                    store.httpCookieStore.delete(c) { group.leave() }
+                }
+                group.notify(queue: .main) {
+                    URLCache.shared.removeAllCachedResponses()
+                    done?()
+                }
+            }
+        }
+    }
+
+    private func confirmCleanAll() {
+        let ac = UIAlertController(title: I18n.t("cleanConfirmTitle"), message: I18n.t("cleanConfirmMsg"), preferredStyle: .alert)
+        ac.addAction(UIAlertAction(title: I18n.t("cleanRun"), style: .default) { [weak self] _ in
+            self?.cleanAllAndReload()
+        })
+        ac.addAction(UIAlertAction(title: I18n.t("cleanCancel"), style: .cancel))
+        present(ac, animated: true)
+    }
+
+    /* PC CLEANUP parity: wipe cookies/cache/localStorage in the WKWebView data store,
+       then rebuild a fresh game WebView while keeping the license. */
+    private func cleanAllAndReload() {
+        panel?.isHidden = true
+        scrim?.isHidden = true
+        overlay?.update("")
+        wipeAllWebData { [weak self] in
+            guard let self = self else { return }
+            if self.guardBlocked { return }
+            let toast = UIAlertController(title: nil, message: I18n.t("cleanDone"), preferredStyle: .alert)
+            self.present(toast, animated: true)
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.8) {
+                toast.dismiss(animated: true) {
+                    if self.sessionKey.isEmpty { self.showKeyScreen() } else { self.enterGame() }
+                }
+            }
+        }
+    }
+
+    // MARK: - Game WebView
+
+    private func enterGame() {
+        allowPortrait = false
+        applyOrientation(.landscape)
+        prefetchGuardAndBuild()
+    }
+
+    private func prefetchGuardAndBuild(_ attempt: Int = 0) {
+        let snap = GuardPolicy.snapshot
+        if !snap.file.isEmpty,
+           snap.file.caseInsensitiveCompare(prefetchedGuardFile) == .orderedSame,
+           snap.sha.caseInsensitiveCompare(prefetchedGuardSha) == .orderedSame,
+           !prefetchedGuardSrc.isEmpty {
+            waitForLandscapeAndBuild(0)
+            return
+        }
+        guard !snap.file.isEmpty, let url = URL(string: "https://shootingpoint.xyz/bundle/\(snap.file)") else {
+            waitForLandscapeAndBuild(0)
+            return
+        }
+        var req = URLRequest(url: url, cachePolicy: .reloadIgnoringLocalAndRemoteCacheData, timeoutInterval: 6)
+        req.setValue(safariUA(), forHTTPHeaderField: "User-Agent")
+        req.setValue("*/*", forHTTPHeaderField: "Accept")
+        req.setValue("no-cache", forHTTPHeaderField: "Cache-Control")
+        URLSession.shared.dataTask(with: req) { [weak self] data, resp, _ in
+            guard let self = self else { return }
+            if let data = data, let http = resp as? HTTPURLResponse, (200...299).contains(http.statusCode),
+               let src = String(data: data, encoding: .utf8) {
+                let sha = GuardPolicy.sha256Hex(data)
+                DispatchQueue.main.async {
+                    if sha.caseInsensitiveCompare(snap.sha) == .orderedSame {
+                        self.prefetchedGuardFile = snap.file
+                        self.prefetchedGuardSha = sha
+                        self.prefetchedGuardSrc = src
+                        NSLog("PBS_GUARD prefetched ok: %@ (%ld bytes)", snap.file, data.count)
+                    } else {
+                        self.prefetchedGuardFile = ""
+                        self.prefetchedGuardSha = ""
+                        self.prefetchedGuardSrc = ""
+                        NSLog("PBS_GUARD prefetch sha mismatch: %@", snap.file)
+                    }
+                    self.waitForLandscapeAndBuild(0)
+                }
+                return
+            }
+            if attempt < 2 {
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) { [weak self] in
+                    self?.prefetchGuardAndBuild(attempt + 1)
+                }
+            } else {
+                NSLog("PBS_GUARD prefetch failed: %@", snap.file)
+                DispatchQueue.main.async { [weak self] in
+                    self?.waitForLandscapeAndBuild(0)
+                }
+            }
+        }.resume()
+    }
+
+    private func waitForLandscapeAndBuild(_ attempt: Int) {
+        if view.bounds.width > view.bounds.height || attempt >= 12 {
+            buildGame()
+        } else {
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) { [weak self] in
+                self?.waitForLandscapeAndBuild(attempt + 1)
+            }
+        }
+    }
+
+    private func buildGame() {
+        allowPortrait = false
+        guardBlocked = false
+        replyReady = false
+        view.subviews.forEach { $0.removeFromSuperview() }
+
+        var injectScripts: [String] = []
+        guard let gjs = AssetVault.cachedRuntime, gjs.contains("__pbGeckoBridge") else {
+            showBlocked()
+            return
+        }
+        let snap = GuardPolicy.snapshot
+        if !prefetchedGuardSrc.isEmpty,
+           prefetchedGuardFile.caseInsensitiveCompare(snap.file) == .orderedSame,
+           prefetchedGuardSha.caseInsensitiveCompare(snap.sha) == .orderedSame {
+            let preload = "window.__pbGuardPreload={file:\(jsQuote(prefetchedGuardFile)),sha:\(jsQuote(prefetchedGuardSha)),src:\(jsQuote(prefetchedGuardSrc))};"
+            injectScripts.append(preload)
+        }
+        injectScripts.append(gjs)
+
+        let root = UIView()
+        root.backgroundColor = .black
+        root.frame = view.bounds
+        root.autoresizingMask = [.flexibleWidth, .flexibleHeight]
+        view.addSubview(root)
+
+        let cfg = WKWebViewConfiguration()
+        let ucc = cfg.userContentController
+        ucc.add(self, name: "pb")
+        for js in injectScripts {
+            ucc.addUserScript(WKUserScript(source: js,
+                                           injectionTime: .atDocumentStart, forMainFrameOnly: true))
+        }
+        cfg.allowsInlineMediaPlayback = true
+        cfg.mediaTypesRequiringUserActionForPlayback = []
+        cfg.preferences.javaScriptCanOpenWindowsAutomatically = false
+        // Same content mode on every device (iPad was getting the desktop profile).
+        cfg.defaultWebpagePreferences.preferredContentMode = .mobile
+
+        let wv = WKWebView(frame: root.bounds, configuration: cfg)
+        wv.autoresizingMask = [.flexibleWidth, .flexibleHeight]
+        wv.navigationDelegate = self
+        wv.uiDelegate = self
+        wv.backgroundColor = .black
+        wv.scrollView.backgroundColor = .black
+        wv.scrollView.isScrollEnabled = false
+        wv.scrollView.bounces = false
+        wv.scrollView.contentInsetAdjustmentBehavior = .never
+        wv.scrollView.pinchGestureRecognizer?.isEnabled = false
+        // Opaque backing: the game canvas never needs alpha blending against the black root view.
+        wv.isOpaque = true
+        // Long-press link preview adds haptic/preview latency to hold-to-fire touches.
+        wv.allowsLinkPreview = false
+        // Edge swipe gestures steal touches that start near the screen edge (float buttons live there).
+        wv.allowsBackForwardNavigationGestures = false
+        if #available(iOS 16.4, *) { wv.isInspectable = false }
+        // Cloudflare Turnstile rejects the bare WKWebView UA (no Version/Safari token)
+        wv.customUserAgent = safariUA()
+        webView = wv
+        root.addSubview(wv)
+
+        let ov = EspOverlayView(frame: root.bounds)
+        ov.autoresizingMask = [.flexibleWidth, .flexibleHeight]
+        overlay = ov
+        root.addSubview(ov)
+
+        // guard status badge (top-left) — same as Android
+        let gb = PaddedLabel()
+        gb.text = "Shield: กำลังตรวจสอบ..."
+        gb.font = .systemFont(ofSize: 11)
+        gb.textColor = rgb(170, 210, 230)
+        gb.backgroundColor = UIColor(red: 10.0 / 255.0, green: 14.0 / 255.0, blue: 20.0 / 255.0, alpha: 0.67)
+        gb.layer.cornerRadius = 8
+        gb.layer.masksToBounds = true
+        gb.translatesAutoresizingMaskIntoConstraints = false
+        root.addSubview(gb)
+        NSLayoutConstraint.activate([
+            gb.topAnchor.constraint(equalTo: root.safeAreaLayoutGuide.topAnchor, constant: 8),
+            gb.leadingAnchor.constraint(equalTo: root.safeAreaLayoutGuide.leadingAnchor, constant: 10),
+        ])
+        gb.isHidden = !Prefs.bool("showGuard", true)
+        guardBadge = gb
+
+        buildPanel(root: root)
+        buildGuardGate(root: root)
+        showGuardChecking()
+
+        let injCount = injectScripts.reduce(0) { $0 + $1.count }
+        NSLog("PBS inject ok (%@, %ld chars)", "gecko", injCount)
+        wv.load(URLRequest(url: URL(string: "https://shootingpoint.xyz/")!))
+    }
+
+    private func buildGuardGate(root: UIView) {
+        let gate = UIView(frame: root.bounds)
+        gate.backgroundColor = rgb(14, 17, 26)
+        gate.autoresizingMask = [.flexibleWidth, .flexibleHeight]
+        gate.isUserInteractionEnabled = true
+        gate.isHidden = true
+        root.addSubview(gate)
+
+        let card = UIView()
+        card.backgroundColor = UIColor(red: 28.0 / 255.0, green: 28.0 / 255.0, blue: 32.0 / 255.0, alpha: 0.94)
+        card.layer.cornerRadius = 16
+        card.layer.borderWidth = 0.8
+        card.layer.borderColor = UIColor(white: 1.0, alpha: 0.14).cgColor
+        card.translatesAutoresizingMaskIntoConstraints = false
+        gate.addSubview(card)
+
+        let title = UILabel()
+        title.font = .systemFont(ofSize: 18, weight: .bold)
+        title.textColor = rgb(64, 156, 255)
+        title.textAlignment = .center
+        title.numberOfLines = 0
+
+        let body = UILabel()
+        body.font = .systemFont(ofSize: 14)
+        body.textColor = rgb(217, 228, 242)
+        body.textAlignment = .center
+        body.numberOfLines = 0
+
+        let detail = UILabel()
+        detail.font = .systemFont(ofSize: 11.5)
+        detail.textColor = rgb(152, 152, 159)
+        detail.textAlignment = .center
+        detail.numberOfLines = 0
+        detail.isHidden = true
+
+        let exitBtn = UIButton(type: .system)
+        exitBtn.setTitle("ออกจากแอป", for: .normal)
+        exitBtn.setTitleColor(.white, for: .normal)
+        exitBtn.titleLabel?.font = .systemFont(ofSize: 15, weight: .bold)
+        exitBtn.backgroundColor = rgb(255, 69, 58)
+        exitBtn.layer.cornerRadius = 10
+        exitBtn.heightAnchor.constraint(equalToConstant: 42).isActive = true
+        exitBtn.isHidden = true
+        exitBtn.addAction(UIAction { _ in exit(0) }, for: .touchUpInside)
+
+        let stack = UIStackView(arrangedSubviews: [title, body, detail, exitBtn])
+        stack.axis = .vertical
+        stack.spacing = 12
+        stack.translatesAutoresizingMaskIntoConstraints = false
+        card.addSubview(stack)
+
+        NSLayoutConstraint.activate([
+            card.centerXAnchor.constraint(equalTo: gate.centerXAnchor),
+            card.centerYAnchor.constraint(equalTo: gate.centerYAnchor),
+            card.widthAnchor.constraint(lessThanOrEqualToConstant: 420),
+            card.widthAnchor.constraint(greaterThanOrEqualToConstant: 280),
+            card.leadingAnchor.constraint(greaterThanOrEqualTo: gate.leadingAnchor, constant: 20),
+            card.trailingAnchor.constraint(lessThanOrEqualTo: gate.trailingAnchor, constant: -20),
+            stack.topAnchor.constraint(equalTo: card.topAnchor, constant: 24),
+            stack.leadingAnchor.constraint(equalTo: card.leadingAnchor, constant: 24),
+            stack.trailingAnchor.constraint(equalTo: card.trailingAnchor, constant: -24),
+            stack.bottomAnchor.constraint(equalTo: card.bottomAnchor, constant: -24),
+        ])
+
+        guardGateView = gate
+        guardGateTitle = title
+        guardGateBody = body
+        guardGateDetail = detail
+        guardGateExitBtn = exitBtn
+    }
+
+    private func showGuardChecking() {
+        guardGateMode = "checking"
+        guardGateEpoch += 1
+        let epoch = guardGateEpoch
+        let en = Prefs.string("lang", "th") == "en"
+        guardGateTitle?.text = en ? "Preparing system..." : "กำลังเตรียมระบบ..."
+        guardGateTitle?.textColor = rgb(64, 156, 255)
+        guardGateBody?.text = en ? "Please wait — verifying security before play." : "กรุณารอสักครู่ กำลังตรวจสอบความปลอดภัยก่อนเข้าเล่น"
+        guardGateDetail?.text = ""
+        guardGateDetail?.isHidden = true
+        guardGateExitBtn?.isHidden = true
+        guardGateView?.isHidden = false
+        if let g = guardGateView { g.superview?.bringSubviewToFront(g) }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 30.0) { [weak self] in
+            guard let self = self else { return }
+            if epoch == self.guardGateEpoch && self.guardGateMode == "checking" && !self.guardBlocked {
+                self.blockGuardHard("guard_timeout", "")
+            }
+        }
+    }
+
+    private func hideGuardGate() {
+        guardGateMode = "allowed"
+        guardGateEpoch += 1
+        guardGateView?.isHidden = true
+    }
+
+    private func safariUA() -> String {
+        let osVer = UIDevice.current.systemVersion.replacingOccurrences(of: ".", with: "_")
+        let major = UIDevice.current.systemVersion.split(separator: ".").first.map(String.init) ?? "18"
+        return "Mozilla/5.0 (iPhone; CPU iPhone OS \(osVer) like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/\(major).0 Mobile/15E148 Safari/604.1"
+    }
+
+    private func isAllowedHost(_ h: String) -> Bool {
+        if h == "shootingpoint.xyz" || h.hasSuffix(".shootingpoint.xyz") { return true }
+        if h == "discord.com" || h.hasSuffix(".discord.com") { return true }
+        if h == "discordapp.com" || h.hasSuffix(".discordapp.com") { return true }
+        return false
+    }
+
+    // MARK: - Panel / gear / scrim
+
+    private func buildPanel(root: UIView) {
+        let sc = UIControl()
+        sc.backgroundColor = .clear
+        sc.translatesAutoresizingMaskIntoConstraints = false
+        sc.isHidden = true
+        sc.addAction(UIAction { [weak self] _ in self?.togglePanel() }, for: .touchUpInside)
+        root.addSubview(sc)
+        NSLayoutConstraint.activate([
+            sc.topAnchor.constraint(equalTo: root.topAnchor),
+            sc.leadingAnchor.constraint(equalTo: root.leadingAnchor),
+            sc.trailingAnchor.constraint(equalTo: root.trailingAnchor),
+            sc.bottomAnchor.constraint(equalTo: root.bottomAnchor),
+        ])
+        scrim = sc
+
+        let pw = min(500, max(320, root.bounds.width - 28))
+        let ph = min(360, max(260, root.bounds.height - 40))
+        let p = PanelView(frame: CGRect(x: (root.bounds.width - pw) / 2, y: (root.bounds.height - ph) / 2, width: pw, height: ph))
+        p.isHidden = true
+        p.host = self
+        p.onCfg = { [weak self] in self?.sendCfg() }
+        p.onGuardToggle = { [weak self] in self?.refreshGuardBadge() }
+        p.onCleanAll = { [weak self] in self?.confirmCleanAll() }
+        p.onClose = { [weak self] in self?.togglePanel() }
+        p.onFloatUpdate = { [weak self] in self?.refreshFloatButtons() }
+        p.onStartEditButtons = { [weak self] in self?.enterButtonEditMode() }
+        p.onPanelStyleChanged = { [weak self] in self?.applyPanelStyle() }
+        p.onExitGame = { exit(0) }
+        p.activeKeyText = sessionKey
+        p.pickColor = { [weak self] key, label, def, sw in self?.pickColor(key: key, label: label, def: def, swatch: sw) }
+        buildFloatButtons(root: root, below: sc)
+        buildEditBar(root: root)
+        root.addSubview(p)
+        panel = p
+        applyPanelStyle()
+        p.render()
+
+        // Clean rounded frosted MENU pill (clipped inside container so no rectangular border artifact)
+        let gearWrap = UIView()
+        gearWrap.backgroundColor = UIColor(red: 36.0 / 255.0, green: 36.0 / 255.0, blue: 40.0 / 255.0, alpha: 0.92)
+        gearWrap.layer.cornerRadius = 18
+        gearWrap.layer.borderWidth = 0.8
+        gearWrap.layer.borderColor = UIColor(white: 1.0, alpha: 0.18).cgColor
+        gearWrap.clipsToBounds = true
+        gearWrap.isUserInteractionEnabled = true
+        gearWrap.translatesAutoresizingMaskIntoConstraints = false
+        root.addSubview(gearWrap)
+
+        let gearRow = UIStackView()
+        gearRow.axis = .horizontal
+        gearRow.alignment = .center
+        gearRow.spacing = 7
+        gearRow.isUserInteractionEnabled = false
+        gearRow.translatesAutoresizingMaskIntoConstraints = false
+        gearWrap.addSubview(gearRow)
+
+        let gLogo = UIImageView()
+        gLogo.contentMode = .scaleAspectFill
+        gLogo.layer.cornerRadius = 11
+        gLogo.clipsToBounds = true
+        gLogo.widthAnchor.constraint(equalToConstant: 22).isActive = true
+        gLogo.heightAnchor.constraint(equalToConstant: 22).isActive = true
+        if let path = Bundle.main.path(forResource: "brand_logo", ofType: "png"), let img = UIImage(contentsOfFile: path) {
+            gLogo.image = img
+        } else {
+            gLogo.backgroundColor = rgb(10, 132, 255)
+        }
+        let gLbl = UILabel()
+        gLbl.text = "เมนู"
+        gLbl.font = .systemFont(ofSize: 13, weight: .bold)
+        gLbl.textColor = rgb(245, 245, 247)
+        let gDot = UIView()
+        gDot.backgroundColor = rgb(10, 132, 255)
+        gDot.layer.cornerRadius = 4
+        gDot.widthAnchor.constraint(equalToConstant: 8).isActive = true
+        gDot.heightAnchor.constraint(equalToConstant: 8).isActive = true
+        gearRow.addArrangedSubview(gLogo)
+        gearRow.addArrangedSubview(gLbl)
+        gearRow.addArrangedSubview(gDot)
+
+        NSLayoutConstraint.activate([
+            gearWrap.topAnchor.constraint(equalTo: root.safeAreaLayoutGuide.topAnchor, constant: 8),
+            gearWrap.trailingAnchor.constraint(equalTo: root.safeAreaLayoutGuide.trailingAnchor, constant: -12),
+            gearRow.topAnchor.constraint(equalTo: gearWrap.topAnchor, constant: 7),
+            gearRow.bottomAnchor.constraint(equalTo: gearWrap.bottomAnchor, constant: -7),
+            gearRow.leadingAnchor.constraint(equalTo: gearWrap.leadingAnchor, constant: 9),
+            gearRow.trailingAnchor.constraint(equalTo: gearWrap.trailingAnchor, constant: -13),
+        ])
+        gearWrap.addGestureRecognizer(UITapGestureRecognizer(target: self, action: #selector(onGearTap)))
+        gearWrap.addGestureRecognizer(UIPanGestureRecognizer(target: self, action: #selector(onGearPan(_:))))
+    }
+
+    private func applyPanelStyle() {
+        guard let p = panel, let sv = p.superview else { return }
+        let presets: [(CGFloat, CGFloat)] = [(420, 310), (500, 360), (580, 410)]
+        let idx = max(0, min(2, Prefs.int("panelSize", 1)))
+        let pw = min(presets[idx].0, max(310, sv.bounds.width - 24))
+        let ph = min(presets[idx].1, max(250, sv.bounds.height - 32))
+        let c = p.center
+        p.bounds = CGRect(x: 0, y: 0, width: pw, height: ph)
+        p.center = CGPoint(x: max(pw / 2 + 4, min(sv.bounds.width - pw / 2 - 4, c.x)),
+                           y: max(ph / 2 + 4, min(sv.bounds.height - ph / 2 - 4, c.y)))
+        p.alpha = CGFloat(max(50, min(100, Prefs.int("panelOpacity", 100)))) / 100.0
+    }
+
+    private func buildEditBar(root: UIView) {
+        let bar = UIView()
+        bar.backgroundColor = UIColor(red: 28.0 / 255.0, green: 28.0 / 255.0, blue: 32.0 / 255.0, alpha: 0.92)
+        bar.layer.cornerRadius = 12
+        bar.layer.borderWidth = 1
+        bar.layer.borderColor = rgb(10, 132, 255).cgColor
+        bar.isHidden = true
+        bar.isUserInteractionEnabled = true
+        bar.translatesAutoresizingMaskIntoConstraints = false
+        root.addSubview(bar)
+        NSLayoutConstraint.activate([
+            bar.centerXAnchor.constraint(equalTo: root.centerXAnchor),
+            bar.bottomAnchor.constraint(equalTo: root.safeAreaLayoutGuide.bottomAnchor, constant: -8),
+            bar.widthAnchor.constraint(equalToConstant: min(275, max(230, root.bounds.width - 32))),
+        ])
+        bar.addGestureRecognizer(UIPanGestureRecognizer(target: self, action: #selector(onEditBarPan(_:))))
+
+        let st = UIStackView()
+        st.axis = .vertical
+        st.spacing = 4
+        st.translatesAutoresizingMaskIntoConstraints = false
+        bar.addSubview(st)
+        NSLayoutConstraint.activate([
+            st.topAnchor.constraint(equalTo: bar.topAnchor, constant: 6),
+            st.leadingAnchor.constraint(equalTo: bar.leadingAnchor, constant: 8),
+            st.trailingAnchor.constraint(equalTo: bar.trailingAnchor, constant: -8),
+            st.bottomAnchor.constraint(equalTo: bar.bottomAnchor, constant: -6),
+        ])
+
+        let topRow = UIStackView()
+        topRow.axis = .horizontal
+        topRow.spacing = 4
+        editChips = []
+        for (key, lbl) in [("fire", "FIRE"), ("scope", "Q-SCOPE"), ("norecoil", "NORECOIL"), ("trig", "TRIG")] {
+            let b = UIButton(type: .system)
+            b.setTitle(lbl, for: .normal)
+            b.titleLabel?.font = .systemFont(ofSize: 10.5, weight: .bold)
+            b.layer.cornerRadius = 6
+            b.contentEdgeInsets = UIEdgeInsets(top: 3, left: 7, bottom: 3, right: 7)
+            b.addAction(UIAction { [weak self] _ in
+                self?.editSel = key
+                self?.syncEditBar()
+            }, for: .touchUpInside)
+            editChips.append(b)
+            topRow.addArrangedSubview(b)
+        }
+        let spacer = UIView()
+        topRow.addArrangedSubview(spacer)
+        let done = UIButton(type: .system)
+        done.setTitle("เสร็จสิ้น ✓", for: .normal)
+        done.setTitleColor(.black, for: .normal)
+        done.titleLabel?.font = .systemFont(ofSize: 10.5, weight: .bold)
+        done.backgroundColor = rgb(48, 209, 88)
+        done.layer.cornerRadius = 6
+        done.contentEdgeInsets = UIEdgeInsets(top: 3, left: 8, bottom: 3, right: 8)
+        done.addAction(UIAction { [weak self] _ in self?.exitButtonEditMode() }, for: .touchUpInside)
+        topRow.addArrangedSubview(done)
+        st.addArrangedSubview(topRow)
+
+        let sLbl = UILabel()
+        sLbl.font = .monospacedDigitSystemFont(ofSize: 10, weight: .bold)
+        sLbl.textColor = rgb(10, 132, 255)
+        let sSl = UISlider()
+        sSl.minimumValue = 40; sSl.maximumValue = 100
+        sSl.minimumTrackTintColor = rgb(10, 132, 255)
+        sSl.transform = CGAffineTransform(scaleX: 0.9, y: 0.85)
+        sSl.addAction(UIAction { [weak self] _ in
+            guard let self = self else { return }
+            let v = Int(sSl.value.rounded())
+            Prefs.set("float_\(self.editSel)_size", v)
+            sLbl.text = "ขนาด \(v)pt"
+            self.refreshFloatButtons()
+        }, for: .valueChanged)
+        let r1 = UIStackView(arrangedSubviews: [sLbl, sSl])
+        r1.axis = .horizontal; r1.spacing = 6
+        st.addArrangedSubview(r1)
+
+        let aLbl = UILabel()
+        aLbl.font = .monospacedDigitSystemFont(ofSize: 10, weight: .bold)
+        aLbl.textColor = rgb(10, 132, 255)
+        let aSl = UISlider()
+        aSl.minimumValue = 20; aSl.maximumValue = 100
+        aSl.minimumTrackTintColor = rgb(10, 132, 255)
+        aSl.transform = CGAffineTransform(scaleX: 0.9, y: 0.85)
+        aSl.addAction(UIAction { [weak self] _ in
+            guard let self = self else { return }
+            let v = Int(aSl.value.rounded())
+            Prefs.set("float_\(self.editSel)_alpha", v)
+            aLbl.text = "ความใส \(v)%"
+            self.refreshFloatButtons()
+        }, for: .valueChanged)
+        let r2 = UIStackView(arrangedSubviews: [aLbl, aSl])
+        r2.axis = .horizontal; r2.spacing = 6
+        st.addArrangedSubview(r2)
+
+        editSizeSlider = sSl; editAlphaSlider = aSl
+        editSizeLbl = sLbl; editAlphaLbl = aLbl
+        editBar = bar
+    }
+
+    @objc private func onEditBarPan(_ g: UIPanGestureRecognizer) {
+        guard let bar = g.view else { return }
+        let t = g.translation(in: bar.superview)
+        switch g.state {
+        case .changed:
+            bar.transform = CGAffineTransform(translationX: editBarOffset.x + t.x, y: editBarOffset.y + t.y)
+        case .ended, .cancelled, .failed:
+            editBarOffset.x += t.x
+            editBarOffset.y += t.y
+        default:
+            break
+        }
+    }
+
+    private func enterButtonEditMode() {
+        Prefs.set("editFloatBtns", true)
+        panel?.isHidden = true
+        scrim?.isHidden = true
+        editBar?.isHidden = false
+        syncEditBar()
+        refreshFloatButtons()
+    }
+
+    private func exitButtonEditMode() {
+        Prefs.set("editFloatBtns", false)
+        editBar?.isHidden = true
+        panel?.isHidden = false
+        scrim?.isHidden = false
+        refreshFloatButtons()
+    }
+
+    private func syncEditBar() {
+        let keys = ["fire", "scope", "norecoil", "trig"]
+        for (i, b) in editChips.enumerated() {
+            let on = keys[i] == editSel
+            b.backgroundColor = on ? rgb(10, 132, 255) : UIColor(white: 1.0, alpha: 0.1)
+            b.setTitleColor(on ? .white : rgb(180, 180, 188), for: .normal)
+        }
+        let sz = Prefs.int("float_\(editSel)_size", 62)
+        let al = Prefs.int("float_\(editSel)_alpha", 92)
+        editSizeSlider?.value = Float(sz)
+        editAlphaSlider?.value = Float(al)
+        editSizeLbl?.text = "ขนาด \(sz)pt"
+        editAlphaLbl?.text = "ความใส \(al)%"
+    }
+
+    private func buildFloatButtons(root: UIView, below: UIView) {
+        let size: CGFloat = 62
+        let w = root.bounds.width, h = root.bounds.height
+
+        func makeBtn(_ label: String, color: UIColor, defX: CGFloat, defY: CGFloat, keyPrefix: String,
+                     onStart: @escaping () -> Void, onEnd: @escaping () -> Void) -> FloatingControlView {
+            let sx = Prefs.int("\(keyPrefix)X", Int(defX))
+            let sy = Prefs.int("\(keyPrefix)Y", Int(defY))
+            let x = max(4, min(max(4, w - size - 4), CGFloat(sx)))
+            let y = max(4, min(max(4, h - size - 4), CGFloat(sy)))
+            let b = FloatingControlView(frame: CGRect(x: x, y: y, width: size, height: size))
+            b.labelText = label
+            b.accentColor = color
+            b.onHoldStart = onStart
+            b.onHoldEnd = onEnd
+            b.onMoved = { pt in
+                Prefs.set("\(keyPrefix)X", Int(pt.x.rounded()))
+                Prefs.set("\(keyPrefix)Y", Int(pt.y.rounded()))
+            }
+            root.insertSubview(b, belowSubview: below)
+            return b
+        }
+
+        btnSwap = makeBtn("FIRE", color: rgb(255, 159, 43), defX: max(20, w - 96), defY: max(80, h * 0.56), keyPrefix: "floatFire",
+                          onStart: { [weak self] in self?.onFabDown("fire") },
+                          onEnd: { [weak self] in self?.onFabUp("fire") })
+        btnScope = makeBtn("Q-SCOPE", color: rgb(57, 200, 232), defX: max(20, w - 96), defY: max(80, h * 0.40), keyPrefix: "floatScope",
+                           onStart: { [weak self] in self?.onFabDown("scope") },
+                           onEnd: { [weak self] in self?.onFabUp("scope") })
+        btnNoRecoil = makeBtn("NORECOIL", color: rgb(179, 136, 255), defX: max(20, w - 96), defY: max(80, h * 0.24), keyPrefix: "floatNoRecoil",
+                              onStart: { [weak self] in self?.onFabDown("noRecoil") },
+                              onEnd: { [weak self] in self?.onFabUp("noRecoil") })
+        btnTrig = makeBtn("TRIG", color: rgb(255, 93, 108), defX: max(20, w - 96), defY: max(150, h * 0.72), keyPrefix: "floatTrig",
+                          onStart: { [weak self] in self?.floatTrigHeld = true; self?.sendGeckoCtrlOnly() },
+                          onEnd: { [weak self] in self?.floatTrigHeld = false; self?.sendGeckoCtrlOnly() })
+        refreshFloatButtons()
+    }
+
+    private func onFabDown(_ key: String) {
+        fabDownAt[key] = Date().timeIntervalSince1970
+        if key == "fire" { fabOne["fire"] = false; floatSwapHeld = true }
+        else if key == "scope" { fabOne["scope"] = false; floatScopeHeld = true }
+        else if key == "noRecoil" { fabOne["noRecoil"] = false; floatNoRecoilHeld = true }
+        sendGeckoCtrlOnly()
+    }
+
+    private func onFabUp(_ key: String) {
+        let now = Date().timeIntervalSince1970
+        let dur = now - (fabDownAt[key] ?? 0)
+        if key == "fire" {
+            floatSwapHeld = false
+            if dur < 0.26 && Prefs.bool("fireSwapOn", true) { fabOne["fire"] = true; armFabOnceClear("fire") }
+        } else if key == "scope" {
+            floatScopeHeld = false
+            if dur < 0.26 && Prefs.bool("scopeOn", true) { fabOne["scope"] = true; armFabOnceClear("scope") }
+        } else if key == "noRecoil" {
+            floatNoRecoilHeld = false
+            if dur < 0.26 && Prefs.bool("noRecoilOn", true) { fabOne["noRecoil"] = true; armFabOnceClear("noRecoil") }
+        }
+        sendGeckoCtrlOnly()
+    }
+
+    private func armFabOnceClear(_ key: String) {
+        DispatchQueue.main.asyncAfter(deadline: .now() + 3.5) { [weak self] in
+            guard let self = self else { return }
+            if self.fabOne[key] ?? false {
+                self.fabOne[key] = false
+                self.sendGeckoCtrlOnly()
+            }
+        }
+    }
+
+    private func refreshFloatButtons() {
+        let edit = Prefs.bool("editFloatBtns", false)
+        btnSwap?.isHidden = !Prefs.bool("fireSwapOn", true)
+        btnScope?.isHidden = !Prefs.bool("scopeOn", true)
+        btnNoRecoil?.isHidden = !Prefs.bool("noRecoilOn", true)
+        btnTrig?.isHidden = !Prefs.bool("triggerOn", true)
+        for (btn, key) in [(btnSwap, "fire"), (btnScope, "scope"), (btnNoRecoil, "norecoil"), (btnTrig, "trig")] {
+            guard let b = btn else { continue }
+            let sz = CGFloat(Prefs.int("float_\(key)_size", 62))
+            let al = CGFloat(Prefs.int("float_\(key)_alpha", 92)) / 100.0
+            let c = b.center
+            b.bounds = CGRect(x: 0, y: 0, width: sz, height: sz)
+            b.center = c
+            b.alpha = al
+            b.editMode = edit
+            b.setNeedsDisplay()
+        }
+    }
+
+    @objc private func onGearPan(_ g: UIPanGestureRecognizer) {
+        guard let gear = g.view else { return }
+        let t = g.translation(in: gear.superview)
+        switch g.state {
+        case .changed:
+            gear.transform = CGAffineTransform(translationX: gearOffset.x + t.x, y: gearOffset.y + t.y)
+        case .ended, .cancelled, .failed:
+            gearOffset.x += t.x
+            gearOffset.y += t.y
+        default:
+            break
+        }
+    }
+
+    @objc private func onGearTap() { togglePanel() }
+
+    private func togglePanel() {
+        guard let p = panel, let s = scrim else { return }
+        let show = p.isHidden
+        p.isHidden = !show
+        s.isHidden = !show
+    }
+
+    private func pickColor(key: String, label: String, def: Int, swatch: UIButton) {
+        let vc = ColorPickerVC(key: key, title: label, def: def) { [weak swatch] color in
+            Prefs.set(key, color)
+            swatch?.backgroundColor = colorFromArgb(color)
+        }
+        vc.modalPresentationStyle = .overFullScreen
+        vc.modalTransitionStyle = .crossDissolve
+        present(vc, animated: true)
+    }
+
+    // MARK: - Bridge (page.js <-> native)
+
+    private func jsQuote(_ s: String) -> String {
+        if let d = try? JSONSerialization.data(withJSONObject: [s]),
+           let arr = String(data: d, encoding: .utf8), arr.count >= 2 {
+            return String(arr.dropFirst().dropLast())
+        }
+        return "\"\""
+    }
+
+    func userContentController(_ userContentController: WKUserContentController, didReceive message: WKScriptMessage) {
+        guard message.name == "pb" else { return }
+        if !message.frameInfo.isMainFrame { return }
+        let first = !replyReady
+        replyReady = true
+        if first { sendCfg() }
+        // The iOS runtime posts plain objects, which arrive as a dictionary: no
+        // JSON.stringify in the page and no re-parse here. Older runtimes still sitting in
+        // Cloudflare KV post a JSON string, so that path keeps working as a fallback.
+        let raw = message.body as? String ?? ""
+        let o: [String: Any]
+        if let d = message.body as? [String: Any] {
+            o = d
+        } else if let data = raw.data(using: .utf8),
+                  let any = try? JSONSerialization.jsonObject(with: data),
+                  let d = any as? [String: Any] {
+            o = d
+        } else {
+            return
+        }
+        switch o["type"] as? String ?? "" {
+        case "frame_json":
+            if !guardBlocked, let d = o["data"] as? [String: Any] { overlay?.updateJson(d) }
+        case "frame":
+            if !guardBlocked { overlay?.update(o["data"] as? String ?? "") }
+        case "ctrl":
+            var changed = false
+            if (o["onceDone"] as? Bool) == true {
+                if fabOne["fire"] ?? false { fabOne["fire"] = false; changed = true }
+                if fabOne["scope"] ?? false { fabOne["scope"] = false; changed = true }
+            }
+            if (o["nrOnceDone"] as? Bool) == true, (fabOne["noRecoil"] ?? false) {
+                fabOne["noRecoil"] = false; changed = true
+            }
+            if changed { sendGeckoCtrlOnly() }
+        case "diag":
+            NSLog("PBS_WV page: %@", o["msg"] as? String ?? "")
+        case "ready", "getcfg":
+            sendCfg()
+        case "status":
+            let code = o["code"] as? String ?? ""
+            if code == "page_ready" {
+                sendCfg()
+                DispatchQueue.main.async { [weak self] in
+                    self?.webView?.evaluateJavaScript(
+                        "window.__pbGeckoBridge && window.__pbGeckoBridge.scanGuard && window.__pbGeckoBridge.scanGuard()",
+                        completionHandler: nil)
+                }
+            } else if code.hasPrefix("guard_") || code.hasPrefix("probe_") || code.hasPrefix("filter_") || code.hasPrefix("webrequest_") {
+                NSLog("PBS_GECKO status: %@ %@", code, o["msg"] as? String ?? "")
+            }
+        case "guard":
+            let name = o["msg"] as? String ?? ""
+            if GuardPolicy.isApproved(name) {
+                DispatchQueue.main.async { [weak self] in self?.guardBadge?.text = "Shield: กำลังตรวจสอบ..." }
+                verifyGuardContent(name, attempt: 0)
+            } else {
+                blockGuardUpdate(name, "")
+            }
+        case "guardok":
+            let name = o["msg"] as? String ?? ""
+            if GuardPolicy.isApproved(name) {
+                verifyGuardContent(name, attempt: 0)
+            } else {
+                blockGuardUpdate(name, "")
+            }
+        default:
+            break
+        }
+    }
+
+    private func geckoCtrlMsg() -> [String: Any] {
+        let fireEnabled = Prefs.bool("fireSwapOn", true)
+        let scopeEnabled = Prefs.bool("scopeOn", true)
+        let nrEnabled = Prefs.bool("noRecoilOn", true)
+        let trigEnabled = Prefs.bool("triggerOn", true)
+        let fireActive = fireEnabled && (floatSwapHeld || (fabOne["fire"] ?? false))
+        let scopeActive = scopeEnabled && (floatScopeHeld || (fabOne["scope"] ?? false))
+        let nrActive = nrEnabled && (floatNoRecoilHeld || (fabOne["noRecoil"] ?? false))
+        let scopeOff = scopeActiveSent && !scopeActive
+        scopeActiveSent = scopeActive
+        return [
+            "type": "ctrl_config",
+            "enabled": !guardBlocked,
+            "fireOn": fireActive,
+            "fireOnce": fireEnabled && (fabOne["fire"] ?? false) && !floatSwapHeld,
+            "fireSwap": fireEnabled,
+            "fireGun": Prefs.string("fireGun", "primary"),
+            "fireGunDelayMs": max(-2000, min(2000, Prefs.int("fireGunDelayMs", 100))),
+            "scopeOn": scopeActive,
+            "scopeOnce": scopeEnabled && (fabOne["scope"] ?? false) && !floatScopeHeld,
+            "scopeOff": scopeOff,
+            "triggerOn": trigEnabled && floatTrigHeld,
+            "trigger": trigEnabled,
+            "noRecoilOn": nrActive,
+            "noRecoilOnce": nrEnabled && (fabOne["noRecoil"] ?? false) && !floatNoRecoilHeld,
+            "nrMs1": max(1, min(500, Prefs.int("noRecoilMs1", 1))),
+            "nrMs2": max(1, min(500, Prefs.int("noRecoilMs2", 5))),
+            "nrMs3": max(1, min(2000, Prefs.int("noRecoilMs3", 90))),
+            "turboOn": false, "aimFireOn": false,
+            "turboReload": false, "turboSwitch": false, "noRecoil": false, "noSpread": false,
+            "block": "",
+        ]
+    }
+
+    private func sendGeckoCtrlOnly() {
+        if guardBlocked { return }
+        guard let d = try? JSONSerialization.data(withJSONObject: geckoCtrlMsg()),
+              let js = String(data: d, encoding: .utf8) else { return }
+        let call = "window.__pbGeckoBridge && window.__pbGeckoBridge.recv && window.__pbGeckoBridge.recv(\(jsQuote(js)))"
+        DispatchQueue.main.async { [weak self] in
+            self?.webView?.evaluateJavaScript(call, completionHandler: nil)
+        }
+    }
+
+    private func sendCfg() {
+        if guardBlocked { return }
+        var msgs: [[String: Any]] = []
+        let gf = GuardPolicy.activeFile
+        let gs = GuardPolicy.activeSha
+        if gf.range(of: "^pb-guard-[A-Za-z0-9_-]+[.]js$", options: .regularExpression) != nil,
+           gs.range(of: "^[0-9a-f]{64}$", options: .regularExpression) != nil {
+            msgs.append(["type": "guard_policy", "file": gf, "sha256": gs])
+        }
+        msgs.append(geckoCtrlMsg())
+        overlay?.setNeedsDisplay()
+        for m in msgs {
+            guard let d = try? JSONSerialization.data(withJSONObject: m),
+                  let js = String(data: d, encoding: .utf8) else { continue }
+            let call = "window.__pbGeckoBridge && window.__pbGeckoBridge.recv && window.__pbGeckoBridge.recv(\(jsQuote(js)))"
+            DispatchQueue.main.async { [weak self] in
+                self?.webView?.evaluateJavaScript(call, completionHandler: nil)
+            }
+        }
+    }
+
+    // MARK: - Guard gate
+
+    private func refreshGuardBadge() {
+        let show = Prefs.bool("showGuard", true)
+        overlay?.setNeedsDisplay()
+        guardBadge?.isHidden = !(show && !guardBlocked)
+    }
+
+    private func updateGuardStatus(_ name: String) {
+        if guardBlocked { return }
+        DispatchQueue.main.async { [weak self] in
+            guard let self = self else { return }
+            let en = Prefs.string("lang", "th") == "en"
+            let txt = en ? "Shield: Active" : "Shield: ป้องกันพร้อมใช้งาน"
+            self.guardBadge?.text = txt
+            self.guardBadge?.textColor = rgb(120, 240, 150)
+            self.panel?.guardStatusText = txt
+            self.hideGuardGate()
+            self.refreshGuardBadge()
+        }
+    }
+
+    private func pollPolicy() {
+        guard !guardBlocked, webView != nil else { return }
+        DispatchQueue.global().async { [weak self] in
+            let prev = GuardPolicy.snapshot
+            GuardPolicy.refreshSync(timeout: 4)
+            let cur = GuardPolicy.snapshot
+            if prev.file.caseInsensitiveCompare(cur.file) != .orderedSame ||
+                prev.sha.caseInsensitiveCompare(cur.sha) != .orderedSame {
+                DispatchQueue.main.async { self?.onGuardPolicyChanged() }
+            }
+        }
+    }
+
+    private func onGuardPolicyChanged() {
+        if guardBlocked { return }
+        DispatchQueue.main.async { [weak self] in
+            guard let self = self else { return }
+            self.guardBadge?.text = "Shield: กำลังอัปเดต..."
+            self.overlay?.update("")
+            self.prefetchedGuardFile = ""
+            self.prefetchedGuardSha = ""
+            self.prefetchedGuardSrc = ""
+            self.enterGame()
+        }
+    }
+
+    /* WKWebView cannot intercept subresource bodies like Android shouldInterceptRequest,
+       so fetch the guard ourselves and compare SHA-256 with the signed policy. The loaded
+       guard filename is checked by page.js (guardok/guard messages). */
+    private func verifyGuardContent(_ name: String, attempt: Int = 0) {
+        guard !name.isEmpty, GuardPolicy.isApproved(name) else { return }
+        guard let url = URL(string: "https://shootingpoint.xyz/bundle/\(name)") else { return }
+        var req = URLRequest(url: url, cachePolicy: .reloadIgnoringLocalAndRemoteCacheData, timeoutInterval: 8)
+        req.setValue(safariUA(), forHTTPHeaderField: "User-Agent")
+        req.setValue("*/*", forHTTPHeaderField: "Accept")
+        req.setValue("no-cache", forHTTPHeaderField: "Cache-Control")
+        URLSession.shared.dataTask(with: req) { [weak self] data, resp, _ in
+            guard let self = self else { return }
+            guard let data = data, let http = resp as? HTTPURLResponse, (200...299).contains(http.statusCode) else {
+                if attempt < 3 {
+                    DispatchQueue.main.asyncAfter(deadline: .now() + 1.0) { [weak self] in
+                        self?.verifyGuardContent(name, attempt: attempt + 1)
+                    }
+                } else {
+                    NSLog("PBS_GUARD guard fetch failed: %@", name)
+                }
+                return
+            }
+            let sha = GuardPolicy.sha256Hex(data)
+            DispatchQueue.main.async {
+                guard !self.guardBlocked, GuardPolicy.isApproved(name) else { return }
+                if sha.caseInsensitiveCompare(GuardPolicy.activeSha) != .orderedSame {
+                    NSLog("PBS_GUARD guard sha mismatch: %@ %@", name, sha)
+                    self.blockGuardUpdate(name + " sha=" + String(sha.prefix(12)), sha)
+                } else {
+                    self.updateGuardStatus(name)
+                    let call = "window.__pbGeckoBridge && window.__pbGeckoBridge.guardOk && window.__pbGeckoBridge.guardOk(\(self.jsQuote(name)), \(self.jsQuote(sha)))"
+                    self.webView?.evaluateJavaScript(call, completionHandler: nil)
+                }
+            }
+        }.resume()
+    }
+
+    private func blockGuardUpdate(_ actual: String, _ guardSha: String) {
+        if guardBlocked || guardRefreshing { return }
+        let candidate = actual.split(separator: " ").first.map(String.init) ?? actual
+        if candidate.hasPrefix("pb-guard-") && candidate.hasSuffix(".js") {
+            /* PC-like hot-pin: on mismatch refresh the signed guard policy once;
+               if it approves this guard, reload with the new pin instead of
+               locking the customer out. */
+            guardRefreshing = true
+            DispatchQueue.global().async { [weak self] in
+                let ok = GuardPolicy.refreshSync(timeout: 4)
+                DispatchQueue.main.async {
+                    guard let self = self else { return }
+                    self.guardRefreshing = false
+                    if ok && GuardPolicy.isApproved(candidate) {
+                        self.guardBlocked = false
+                        self.guardBadge?.text = "Shield: กำลังอัปเดต..."
+                        self.overlay?.update("")
+                        self.prefetchedGuardFile = ""
+                        self.prefetchedGuardSha = ""
+                        self.prefetchedGuardSrc = ""
+                        self.enterGame()
+                    } else {
+                        self.blockGuardHard(actual, guardSha)
+                    }
+                }
+            }
+            return
+        }
+        blockGuardHard(actual, guardSha)
+    }
+
+    private func blockGuardHard(_ actual: String, _ guardSha: String) {
+        if guardBlocked { return }
+        guardBlocked = true
+        NSLog("PBS_GUARD guard changed: %@", actual)
+        let gf = actual.split(separator: " ").first.map(String.init)?.components(separatedBy: "/").last ?? actual
+        let gs = guardSha.isEmpty ? (actual.contains("sha=") ? String(actual.components(separatedBy: "sha=").last!.prefix(64)) : "") : guardSha
+        let sk = sessionKey
+        let ver = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? ""
+        DispatchQueue.global().async {
+            License.reportGuard(key: sk, guardFile: gf, guardSha: gs, appVersion: ver)
+        }
+        DispatchQueue.main.async { [weak self] in
+            guard let self = self else { return }
+            AssetVault.clear()
+            self.guardGateMode = "blocked"
+            self.guardGateEpoch += 1
+            self.webView?.stopLoading()
+            self.webView?.loadHTMLString("", baseURL: nil)
+            self.webView?.isHidden = true
+            self.overlay?.update("")
+            self.overlay?.isHidden = true
+            self.guardBadge?.isHidden = true
+            self.showGuardBlockedDialog(actual)
+        }
+    }
+
+    private func showGuardBlockedDialog(_ actual: String) {
+        let scrim = UIView(frame: view.bounds)
+        scrim.backgroundColor = .black
+        scrim.autoresizingMask = [.flexibleWidth, .flexibleHeight]
+        view.addSubview(scrim)
+
+        let card = UIView()
+        card.backgroundColor = rgb(16, 18, 24)
+        card.layer.cornerRadius = 12
+        card.translatesAutoresizingMaskIntoConstraints = false
+        scrim.addSubview(card)
+
+        let bar = UIView()
+        bar.backgroundColor = rgb(255, 143, 31)
+        bar.translatesAutoresizingMaskIntoConstraints = false
+        card.addSubview(bar)
+
+        let t1 = UILabel()
+        t1.text = "ไม่สามารถเข้าเล่นเกมได้ชั่วคราว"
+        t1.font = .systemFont(ofSize: 20, weight: .semibold)
+        t1.textColor = .white
+        t1.textAlignment = .center
+        t1.numberOfLines = 0
+
+        let t2 = UILabel()
+        t2.text = "ระบบหยุดให้บริการชั่วคราวเพื่อตรวจสอบความปลอดภัย\nกรุณาอย่าหลีกเลี่ยง และรอประกาศอัปเดตจากแอดมิน"
+        t2.font = .systemFont(ofSize: 14)
+        t2.textColor = rgb(184, 192, 208)
+        t2.textAlignment = .center
+        t2.numberOfLines = 0
+
+        let t3 = UILabel()
+        t3.text = "ตัวตรวจของเกมมีอัปเดต / กรุณาแจ้งแอดมินหรือเข้าเกมใหม่อีกครั้ง"
+        t3.font = .monospacedSystemFont(ofSize: 12, weight: .regular)
+        t3.textColor = rgb(138, 147, 166)
+        t3.textAlignment = .center
+        t3.numberOfLines = 0
+
+        let stack = UIStackView(arrangedSubviews: [t1, t2, t3])
+        stack.axis = .vertical
+        stack.spacing = 10
+        stack.alignment = .fill
+        stack.translatesAutoresizingMaskIntoConstraints = false
+        card.addSubview(stack)
+
+        let btn = UIButton(type: .system)
+        btn.setTitle("ปิด", for: .normal)
+        btn.setTitleColor(.white, for: .normal)
+        btn.titleLabel?.font = .systemFont(ofSize: 15, weight: .semibold)
+        btn.backgroundColor = rgb(35, 41, 54)
+        btn.layer.cornerRadius = 8
+        btn.translatesAutoresizingMaskIntoConstraints = false
+        btn.addAction(UIAction { _ in exit(0) }, for: .touchUpInside)
+        card.addSubview(btn)
+
+        NSLayoutConstraint.activate([
+            card.centerXAnchor.constraint(equalTo: scrim.centerXAnchor),
+            card.centerYAnchor.constraint(equalTo: scrim.centerYAnchor),
+            card.leadingAnchor.constraint(greaterThanOrEqualTo: scrim.leadingAnchor, constant: 24),
+            card.trailingAnchor.constraint(lessThanOrEqualTo: scrim.trailingAnchor, constant: -24),
+            card.widthAnchor.constraint(lessThanOrEqualToConstant: 480),
+            card.widthAnchor.constraint(greaterThanOrEqualToConstant: 320),
+            bar.topAnchor.constraint(equalTo: card.topAnchor),
+            bar.leadingAnchor.constraint(equalTo: card.leadingAnchor),
+            bar.trailingAnchor.constraint(equalTo: card.trailingAnchor),
+            bar.heightAnchor.constraint(equalToConstant: 4),
+            stack.topAnchor.constraint(equalTo: bar.bottomAnchor, constant: 20),
+            stack.leadingAnchor.constraint(equalTo: card.leadingAnchor, constant: 24),
+            stack.trailingAnchor.constraint(equalTo: card.trailingAnchor, constant: -24),
+            btn.topAnchor.constraint(equalTo: stack.bottomAnchor, constant: 18),
+            btn.leadingAnchor.constraint(equalTo: card.leadingAnchor, constant: 24),
+            btn.trailingAnchor.constraint(equalTo: card.trailingAnchor, constant: -24),
+            btn.heightAnchor.constraint(equalToConstant: 42),
+            btn.bottomAnchor.constraint(equalTo: card.bottomAnchor, constant: -20),
+        ])
+    }
+
+    // MARK: - WKWebView delegates
+
+    func webView(_ webView: WKWebView,
+                 decidePolicyFor navigationAction: WKNavigationAction,
+                 decisionHandler: @escaping (WKNavigationActionPolicy) -> Void) {
+        guard let url = navigationAction.request.url else { decisionHandler(.cancel); return }
+        if url.scheme == "about" { decisionHandler(.allow); return }
+        // subframes (Cloudflare Turnstile challenges.cloudflare.com, OAuth widgets) are
+        // never host-filtered — Android's shouldOverrideUrlLoading also only sees main frames
+        if navigationAction.targetFrame?.isMainFrame == false { decisionHandler(.allow); return }
+        guard let host = url.host?.lowercased() else { decisionHandler(.cancel); return }
+        if isDiscordOAuth(url: url, host: host), startDiscordAuthSession(url: url) {
+            decisionHandler(.cancel)
+            return
+        }
+        if isAllowedHost(host) {
+            // target=_blank / window.open: keep it in this WebView (Android sets
+            // setSupportMultipleWindows(false) for the same behaviour)
+            if navigationAction.targetFrame == nil {
+                webView.load(navigationAction.request)
+                decisionHandler(.cancel)
+                return
+            }
+            decisionHandler(.allow)
+            return
+        }
+        NSLog("PBS blocked nav: %@", url.absoluteString)
+        decisionHandler(.cancel)
+    }
+
+    func webView(_ webView: WKWebView, createWebViewWith configuration: WKWebViewConfiguration,
+                 for navigationAction: WKNavigationAction, windowFeatures: WKWindowFeatures) -> WKWebView? {
+        if let url = navigationAction.request.url, let host = url.host?.lowercased() {
+            if isDiscordOAuth(url: url, host: host), startDiscordAuthSession(url: url) {
+                return nil
+            }
+            if isAllowedHost(host) {
+                webView.load(navigationAction.request)
+            }
+        }
+        return nil
+    }
+
+    private func isDiscordOAuth(url: URL, host: String) -> Bool {
+        let isDiscord = host == "discord.com" || host.hasSuffix(".discord.com")
+            || host == "discordapp.com" || host.hasSuffix(".discordapp.com")
+        guard isDiscord else { return false }
+        let p = url.path.lowercased()
+        return p.hasPrefix("/oauth2/authorize") || p.hasPrefix("/api/oauth2/authorize")
+    }
+
+    private func startDiscordAuthSession(url: URL) -> Bool {
+        guard #available(iOS 17.4, *) else { return false }
+        var cbHost = "shootingpoint.xyz"
+        var cbPath = "/"
+        if let comps = URLComponents(url: url, resolvingAgainstBaseURL: false),
+           let rawRedirect = comps.queryItems?.first(where: { $0.name == "redirect_uri" })?.value,
+           let rUrl = URL(string: rawRedirect),
+           let rh = rUrl.host?.lowercased(), !rh.isEmpty {
+            cbHost = rh
+            cbPath = rUrl.path.isEmpty ? "/" : rUrl.path
+        }
+        let session = ASWebAuthenticationSession(
+            url: url,
+            callback: .https(host: cbHost, path: cbPath)
+        ) { [weak self] callbackURL, _ in
+            DispatchQueue.main.async {
+                guard let self = self else { return }
+                self.authSession = nil
+                if let cb = callbackURL {
+                    self.webView?.load(URLRequest(url: cb))
+                }
+            }
+        }
+        session.presentationContextProvider = self
+        session.prefersEphemeralWebBrowserSession = false
+        authSession = session
+        return session.start()
+    }
+
+    func presentationAnchor(for session: ASWebAuthenticationSession) -> ASPresentationAnchor {
+        view.window ?? ASPresentationAnchor()
+    }
+
+    func webViewWebContentProcessDidTerminate(_ webView: WKWebView) {
+        if !guardBlocked { webView.reload() }
+    }
+
+    func webView(_ webView: WKWebView, runJavaScriptAlertPanelWithMessage message: String,
+                 initiatedByFrame frame: WKFrameInfo, completionHandler: @escaping () -> Void) {
+        let ac = UIAlertController(title: nil, message: message, preferredStyle: .alert)
+        ac.addAction(UIAlertAction(title: I18n.t("ok"), style: .default) { _ in completionHandler() })
+        present(ac, animated: true)
+    }
+
+    func webView(_ webView: WKWebView, runJavaScriptConfirmPanelWithMessage message: String,
+                 initiatedByFrame frame: WKFrameInfo, completionHandler: @escaping (Bool) -> Void) {
+        let ac = UIAlertController(title: nil, message: message, preferredStyle: .alert)
+        ac.addAction(UIAlertAction(title: I18n.t("ok"), style: .default) { _ in completionHandler(true) })
+        ac.addAction(UIAlertAction(title: I18n.t("close"), style: .cancel) { _ in completionHandler(false) })
+        present(ac, animated: true)
+    }
+
+    func webView(_ webView: WKWebView, runJavaScriptTextInputPanelWithPrompt prompt: String,
+                 defaultText: String?, initiatedByFrame frame: WKFrameInfo,
+                 completionHandler: @escaping (String?) -> Void) {
+        let ac = UIAlertController(title: nil, message: prompt, preferredStyle: .alert)
+        ac.addTextField { $0.text = defaultText }
+        ac.addAction(UIAlertAction(title: I18n.t("ok"), style: .default) { _ in
+            completionHandler(ac.textFields?.first?.text)
+        })
+        ac.addAction(UIAlertAction(title: I18n.t("close"), style: .cancel) { _ in completionHandler(nil) })
+        present(ac, animated: true)
+    }
+}
