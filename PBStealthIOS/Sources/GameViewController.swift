@@ -3,6 +3,7 @@ import WebKit
 import CryptoKit
 import Darwin
 import AudioToolbox
+import AuthenticationServices
 
 final class PaddedLabel: UILabel {
     var insets = UIEdgeInsets(top: 7, left: 16, bottom: 7, right: 16)
@@ -22,7 +23,7 @@ final class PaddedLabel: UILabel {
    runs in the page main world before game scripts. Frames come up through
    webkit.messageHandlers.pb, cfg goes back through evaluateJavaScript into the
    window.PB_BRIDGE.onmessage shim. No game-file edits. */
-final class GameViewController: UIViewController, WKScriptMessageHandler, WKNavigationDelegate, WKUIDelegate, UITextFieldDelegate {
+final class GameViewController: UIViewController, WKScriptMessageHandler, WKNavigationDelegate, WKUIDelegate, UITextFieldDelegate, ASWebAuthenticationPresentationContextProviding {
     private static let bridgeShim = """
     (function(){
       if (window.PB_BRIDGE) return;
@@ -54,6 +55,7 @@ final class GameViewController: UIViewController, WKScriptMessageHandler, WKNavi
     private var replyReady = false
     private var securityTimer: Timer?
     private var policyTimer: Timer?
+    private var authSession: ASWebAuthenticationSession?
     private var sessionKey = ""
 
     private var keyField: UITextField?
@@ -76,6 +78,7 @@ final class GameViewController: UIViewController, WKScriptMessageHandler, WKNavi
     private var editSizeLbl: UILabel?
     private var editAlphaLbl: UILabel?
     private var editChips: [UIButton] = []
+    private var editBarOffset = CGPoint.zero
     private var gearOffset = CGPoint.zero
     private var allowPortrait = true
 
@@ -833,40 +836,42 @@ final class GameViewController: UIViewController, WKScriptMessageHandler, WKNavi
     private func buildEditBar(root: UIView) {
         let bar = UIView()
         bar.backgroundColor = UIColor(red: 28.0 / 255.0, green: 28.0 / 255.0, blue: 32.0 / 255.0, alpha: 0.92)
-        bar.layer.cornerRadius = 16
+        bar.layer.cornerRadius = 12
         bar.layer.borderWidth = 1
         bar.layer.borderColor = rgb(10, 132, 255).cgColor
         bar.isHidden = true
+        bar.isUserInteractionEnabled = true
         bar.translatesAutoresizingMaskIntoConstraints = false
         root.addSubview(bar)
         NSLayoutConstraint.activate([
             bar.centerXAnchor.constraint(equalTo: root.centerXAnchor),
-            bar.bottomAnchor.constraint(equalTo: root.safeAreaLayoutGuide.bottomAnchor, constant: -10),
-            bar.widthAnchor.constraint(equalToConstant: min(400, max(300, root.bounds.width - 24))),
+            bar.bottomAnchor.constraint(equalTo: root.safeAreaLayoutGuide.bottomAnchor, constant: -8),
+            bar.widthAnchor.constraint(equalToConstant: min(275, max(230, root.bounds.width - 32))),
         ])
+        bar.addGestureRecognizer(UIPanGestureRecognizer(target: self, action: #selector(onEditBarPan(_:))))
 
         let st = UIStackView()
         st.axis = .vertical
-        st.spacing = 6
+        st.spacing = 4
         st.translatesAutoresizingMaskIntoConstraints = false
         bar.addSubview(st)
         NSLayoutConstraint.activate([
-            st.topAnchor.constraint(equalTo: bar.topAnchor, constant: 10),
-            st.leadingAnchor.constraint(equalTo: bar.leadingAnchor, constant: 12),
-            st.trailingAnchor.constraint(equalTo: bar.trailingAnchor, constant: -12),
-            st.bottomAnchor.constraint(equalTo: bar.bottomAnchor, constant: -10),
+            st.topAnchor.constraint(equalTo: bar.topAnchor, constant: 6),
+            st.leadingAnchor.constraint(equalTo: bar.leadingAnchor, constant: 8),
+            st.trailingAnchor.constraint(equalTo: bar.trailingAnchor, constant: -8),
+            st.bottomAnchor.constraint(equalTo: bar.bottomAnchor, constant: -6),
         ])
 
         let topRow = UIStackView()
         topRow.axis = .horizontal
-        topRow.spacing = 6
+        topRow.spacing = 4
         editChips = []
         for (key, lbl) in [("aim", "AIM"), ("swap", "FIRE"), ("trig", "TRIG")] {
             let b = UIButton(type: .system)
             b.setTitle(lbl, for: .normal)
-            b.titleLabel?.font = .systemFont(ofSize: 12, weight: .bold)
-            b.layer.cornerRadius = 8
-            b.contentEdgeInsets = UIEdgeInsets(top: 5, left: 10, bottom: 5, right: 10)
+            b.titleLabel?.font = .systemFont(ofSize: 10.5, weight: .bold)
+            b.layer.cornerRadius = 6
+            b.contentEdgeInsets = UIEdgeInsets(top: 3, left: 7, bottom: 3, right: 7)
             b.addAction(UIAction { [weak self] _ in
                 self?.editSel = key
                 self?.syncEditBar()
@@ -879,20 +884,21 @@ final class GameViewController: UIViewController, WKScriptMessageHandler, WKNavi
         let done = UIButton(type: .system)
         done.setTitle("เสร็จสิ้น ✓", for: .normal)
         done.setTitleColor(.black, for: .normal)
-        done.titleLabel?.font = .systemFont(ofSize: 12, weight: .bold)
+        done.titleLabel?.font = .systemFont(ofSize: 10.5, weight: .bold)
         done.backgroundColor = rgb(48, 209, 88)
-        done.layer.cornerRadius = 8
-        done.contentEdgeInsets = UIEdgeInsets(top: 5, left: 12, bottom: 5, right: 12)
+        done.layer.cornerRadius = 6
+        done.contentEdgeInsets = UIEdgeInsets(top: 3, left: 8, bottom: 3, right: 8)
         done.addAction(UIAction { [weak self] _ in self?.exitButtonEditMode() }, for: .touchUpInside)
         topRow.addArrangedSubview(done)
         st.addArrangedSubview(topRow)
 
         let sLbl = UILabel()
-        sLbl.font = .monospacedDigitSystemFont(ofSize: 11.5, weight: .bold)
+        sLbl.font = .monospacedDigitSystemFont(ofSize: 10, weight: .bold)
         sLbl.textColor = rgb(10, 132, 255)
         let sSl = UISlider()
         sSl.minimumValue = 40; sSl.maximumValue = 100
         sSl.minimumTrackTintColor = rgb(10, 132, 255)
+        sSl.transform = CGAffineTransform(scaleX: 0.9, y: 0.85)
         sSl.addAction(UIAction { [weak self] _ in
             guard let self = self else { return }
             let v = Int(sSl.value.rounded())
@@ -901,15 +907,16 @@ final class GameViewController: UIViewController, WKScriptMessageHandler, WKNavi
             self.refreshFloatButtons()
         }, for: .valueChanged)
         let r1 = UIStackView(arrangedSubviews: [sLbl, sSl])
-        r1.axis = .horizontal; r1.spacing = 8
+        r1.axis = .horizontal; r1.spacing = 6
         st.addArrangedSubview(r1)
 
         let aLbl = UILabel()
-        aLbl.font = .monospacedDigitSystemFont(ofSize: 11.5, weight: .bold)
+        aLbl.font = .monospacedDigitSystemFont(ofSize: 10, weight: .bold)
         aLbl.textColor = rgb(10, 132, 255)
         let aSl = UISlider()
         aSl.minimumValue = 20; aSl.maximumValue = 100
         aSl.minimumTrackTintColor = rgb(10, 132, 255)
+        aSl.transform = CGAffineTransform(scaleX: 0.9, y: 0.85)
         aSl.addAction(UIAction { [weak self] _ in
             guard let self = self else { return }
             let v = Int(aSl.value.rounded())
@@ -918,12 +925,26 @@ final class GameViewController: UIViewController, WKScriptMessageHandler, WKNavi
             self.refreshFloatButtons()
         }, for: .valueChanged)
         let r2 = UIStackView(arrangedSubviews: [aLbl, aSl])
-        r2.axis = .horizontal; r2.spacing = 8
+        r2.axis = .horizontal; r2.spacing = 6
         st.addArrangedSubview(r2)
 
         editSizeSlider = sSl; editAlphaSlider = aSl
         editSizeLbl = sLbl; editAlphaLbl = aLbl
         editBar = bar
+    }
+
+    @objc private func onEditBarPan(_ g: UIPanGestureRecognizer) {
+        guard let bar = g.view else { return }
+        let t = g.translation(in: bar.superview)
+        switch g.state {
+        case .changed:
+            bar.transform = CGAffineTransform(translationX: editBarOffset.x + t.x, y: editBarOffset.y + t.y)
+        case .ended, .cancelled, .failed:
+            editBarOffset.x += t.x
+            editBarOffset.y += t.y
+        default:
+            break
+        }
     }
 
     private func enterButtonEditMode() {
@@ -1533,6 +1554,10 @@ final class GameViewController: UIViewController, WKScriptMessageHandler, WKNavi
         // never host-filtered — Android's shouldOverrideUrlLoading also only sees main frames
         if navigationAction.targetFrame?.isMainFrame == false { decisionHandler(.allow); return }
         guard let host = url.host?.lowercased() else { decisionHandler(.cancel); return }
+        if isDiscordOAuth(url: url, host: host), startDiscordAuthSession(url: url) {
+            decisionHandler(.cancel)
+            return
+        }
         if isAllowedHost(host) {
             // target=_blank / window.open: keep it in this WebView (Android sets
             // setSupportMultipleWindows(false) for the same behaviour)
@@ -1550,10 +1575,56 @@ final class GameViewController: UIViewController, WKScriptMessageHandler, WKNavi
 
     func webView(_ webView: WKWebView, createWebViewWith configuration: WKWebViewConfiguration,
                  for navigationAction: WKNavigationAction, windowFeatures: WKWindowFeatures) -> WKWebView? {
-        if let url = navigationAction.request.url, let host = url.host?.lowercased(), isAllowedHost(host) {
-            webView.load(navigationAction.request)
+        if let url = navigationAction.request.url, let host = url.host?.lowercased() {
+            if isDiscordOAuth(url: url, host: host), startDiscordAuthSession(url: url) {
+                return nil
+            }
+            if isAllowedHost(host) {
+                webView.load(navigationAction.request)
+            }
         }
         return nil
+    }
+
+    private func isDiscordOAuth(url: URL, host: String) -> Bool {
+        let isDiscord = host == "discord.com" || host.hasSuffix(".discord.com")
+            || host == "discordapp.com" || host.hasSuffix(".discordapp.com")
+        guard isDiscord else { return false }
+        let p = url.path.lowercased()
+        return p.hasPrefix("/oauth2/authorize") || p.hasPrefix("/api/oauth2/authorize")
+    }
+
+    private func startDiscordAuthSession(url: URL) -> Bool {
+        guard #available(iOS 17.4, *) else { return false }
+        var cbHost = "shootingpoint.xyz"
+        var cbPath = "/"
+        if let comps = URLComponents(url: url, resolvingAgainstBaseURL: false),
+           let rawRedirect = comps.queryItems?.first(where: { $0.name == "redirect_uri" })?.value,
+           let rUrl = URL(string: rawRedirect),
+           let rh = rUrl.host?.lowercased(), !rh.isEmpty {
+            cbHost = rh
+            cbPath = rUrl.path.isEmpty ? "/" : rUrl.path
+        }
+        let session = ASWebAuthenticationSession(
+            url: url,
+            callback: .https(host: cbHost, path: cbPath)
+        ) { [weak self] callbackURL, _ in
+            DispatchQueue.main.async {
+                guard let self = self else { return }
+                self.authSession = nil
+                if let cb = callbackURL {
+                    self.webView?.load(URLRequest(url: cb))
+                }
+            }
+        }
+        session.presentationContextProvider = self
+        session.prefersEphemeralWebBrowserSession = false
+        authSession = session
+        return session.start()
+    }
+
+    func presentationAnchor(for session: ASWebAuthenticationSession) -> ASPresentationAnchor {
+        view.window ?? ASPresentationAnchor()
     }
 
     func webViewWebContentProcessDidTerminate(_ webView: WKWebView) {
