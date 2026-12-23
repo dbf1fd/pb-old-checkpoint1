@@ -61,13 +61,94 @@
     } catch (e) { return "ERR"; }
   }
 
+  // VSync-aligned poll scheduler. iOS-only: it is reached through the pack-time patch in
+  // pack-ios-payload.mjs / sync-gecko.mjs, so the shared Android runtime keeps setTimeout.
+  //
+  // Why: a free-running 11ms timer is not a divisor of the panel's refresh period, so an ESP
+  // update gets shown for 1 frame, then 2, then 1 (the 1-1-2 judder on 120Hz ProMotion).
+  // Aligning to requestAnimationFrame and snapping the interval to a whole number of vsyncs
+  // makes every update last the same number of frames, and the probe rate automatically drops
+  // to the game's real frame rate instead of running ahead of data that never changed.
+  var __pbNow = (window.performance && window.performance.now)
+    ? function () { return window.performance.now(); }
+    : function () { return Date.now(); };
+  var __pbLastPollAt = 0;
+  var __pbPrevTs = 0;
+  var __pbFramePeriod = 0;   // measured vsync period, 0 = not measured yet
+  var __pbSeq = 0;
+
+  function __pbPollFire(h, fn) {
+    if (h.dead) return;
+    h.dead = true;
+    if (h.timer) { clearTimeout(h.timer); h.timer = null; }
+    if (h.raf) { cancelAnimationFrame(h.raf); h.raf = 0; }
+    __pbLastPollAt = __pbNow();
+    try { fn(); } catch (e) {}
+  }
+
+  window.__pbPoll = {
+    schedule: function (fn, minMs) {
+      var h = { id: ++__pbSeq, dead: false, timer: null, raf: 0 };
+      var target = (typeof minMs === "number" && minMs > 0) ? minMs : 11;
+      if (target > 20 || typeof requestAnimationFrame !== "function") {
+        // Lobby / loading rates get no benefit from vsync alignment; keep it simple.
+        h.timer = setTimeout(function () { __pbPollFire(h, fn); }, target);
+        return h;
+      }
+      var step = function () {
+        if (h.dead) return;
+        h.raf = requestAnimationFrame(function (ts) {
+          if (h.dead) return;
+          if (__pbPrevTs) {
+            var d = ts - __pbPrevTs;
+            if (d > 3 && d < 40) {
+              __pbFramePeriod = __pbFramePeriod ? (__pbFramePeriod * 0.7 + d * 0.3) : d;
+            }
+          }
+          __pbPrevTs = ts;
+          var period = __pbFramePeriod || 16.7;
+          var n = Math.max(1, Math.ceil(target / period - 0.05));
+          var gap = n * period;
+          // Fire on the first vsync that is due, with half-frame tolerance so the cadence
+          // does not drift one frame late forever.
+          if (__pbLastPollAt === 0 || ts - __pbLastPollAt >= gap - period * 0.5) {
+            __pbPollFire(h, fn);
+            return;
+          }
+          step();
+        });
+      };
+      step();
+      // Watchdog: rAF stops firing while the page is throttled or hidden. Fall back to a
+      // timer instead of letting the poll loop die until the page comes back.
+      h.timer = setTimeout(function () { __pbPollFire(h, fn); }, Math.max(1000, target * 4));
+      return h;
+    },
+    cancel: function (h) {
+      if (!h || h.dead) return;
+      h.dead = true;
+      if (h.timer) { clearTimeout(h.timer); h.timer = null; }
+      if (h.raf) { cancelAnimationFrame(h.raf); h.raf = 0; }
+    }
+  };
+
   function postNative(payload) {
     try {
       var out = payload;
       if (payload && payload.type === "frame") {
-        out = { type: "frame_json", data: payload.data };
+        var d = payload.data;
+        // Match -> vsync-aligned probe at ~the panel rate; lobby/loading -> back off.
+        // Consumed by window.__pbPoll (gecko-prelude.js) through the pack-time patch.
+        window.__pbPollMs = (d && d.players && d.players.length) ? 11 : (d && d.ok ? 50 : 150);
+        out = { type: "frame_json", data: d };
       }
-      window.webkit.messageHandlers.pb.postMessage(JSON.stringify(out));
+      try {
+        // Plain object: WebKit ships it as a dictionary, so no stringify in the page and no
+        // JSON re-parse in Swift.
+        window.webkit.messageHandlers.pb.postMessage(out);
+      } catch (eClone) {
+        try { window.webkit.messageHandlers.pb.postMessage(JSON.stringify(out)); } catch (e2) {}
+      }
     } catch (e) {}
   }
 

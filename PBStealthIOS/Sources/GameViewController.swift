@@ -566,6 +566,8 @@ final class GameViewController: UIViewController, WKScriptMessageHandler, WKNavi
         cfg.allowsInlineMediaPlayback = true
         cfg.mediaTypesRequiringUserActionForPlayback = []
         cfg.preferences.javaScriptCanOpenWindowsAutomatically = false
+        // Same content mode on every device (iPad was getting the desktop profile).
+        cfg.defaultWebpagePreferences.preferredContentMode = .mobile
 
         let wv = WKWebView(frame: root.bounds, configuration: cfg)
         wv.autoresizingMask = [.flexibleWidth, .flexibleHeight]
@@ -577,6 +579,12 @@ final class GameViewController: UIViewController, WKScriptMessageHandler, WKNavi
         wv.scrollView.bounces = false
         wv.scrollView.contentInsetAdjustmentBehavior = .never
         wv.scrollView.pinchGestureRecognizer?.isEnabled = false
+        // Opaque backing: the game canvas never needs alpha blending against the black root view.
+        wv.isOpaque = true
+        // Long-press link preview adds haptic/preview latency to hold-to-fire touches.
+        wv.allowsLinkPreview = false
+        // Edge swipe gestures steal touches that start near the screen edge (float buttons live there).
+        wv.allowsBackForwardNavigationGestures = false
         if #available(iOS 16.4, *) { wv.isInspectable = false }
         // Cloudflare Turnstile rejects the bare WKWebView UA (no Version/Safari token)
         wv.customUserAgent = safariUA()
@@ -1125,13 +1133,23 @@ final class GameViewController: UIViewController, WKScriptMessageHandler, WKNavi
     func userContentController(_ userContentController: WKUserContentController, didReceive message: WKScriptMessage) {
         guard message.name == "pb" else { return }
         if !message.frameInfo.isMainFrame { return }
-        guard let raw = message.body as? String else { return }
         let first = !replyReady
         replyReady = true
         if first { sendCfg() }
-        guard let data = raw.data(using: .utf8),
-              let any = try? JSONSerialization.jsonObject(with: data),
-              let o = any as? [String: Any] else { return }
+        // The iOS runtime posts plain objects, which arrive as a dictionary: no
+        // JSON.stringify in the page and no re-parse here. Older runtimes still sitting in
+        // Cloudflare KV post a JSON string, so that path keeps working as a fallback.
+        let raw = message.body as? String ?? ""
+        let o: [String: Any]
+        if let d = message.body as? [String: Any] {
+            o = d
+        } else if let data = raw.data(using: .utf8),
+                  let any = try? JSONSerialization.jsonObject(with: data),
+                  let d = any as? [String: Any] {
+            o = d
+        } else {
+            return
+        }
         switch o["type"] as? String ?? "" {
         case "frame_json":
             if !guardBlocked, let d = o["data"] as? [String: Any] { overlay?.updateJson(d) }
@@ -1159,7 +1177,7 @@ final class GameViewController: UIViewController, WKScriptMessageHandler, WKNavi
                         completionHandler: nil)
                 }
             } else if code.hasPrefix("guard_") || code.hasPrefix("probe_") || code.hasPrefix("filter_") || code.hasPrefix("webrequest_") {
-                NSLog("PBS_GECKO status: %@", raw)
+                NSLog("PBS_GECKO status: %@ %@", code, o["msg"] as? String ?? "")
             }
         case "guard":
             let name = o["msg"] as? String ?? ""

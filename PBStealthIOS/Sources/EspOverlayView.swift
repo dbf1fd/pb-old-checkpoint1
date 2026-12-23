@@ -3,8 +3,18 @@ import UIKit
 // Native ESP overlay ported from Android PBStealthGecko EspOverlayView.java.
 // Consumes probeMain JSON directly (60-90 Hz, no 30fps throttle).
 // Draws proportional Android-style box, 16-bone thin skeleton, HP bar, name + distance, and FOV circle.
+//
+// Perf design (v1.8.2):
+//   - JSON parse + bone unpack happen on a serial background queue. While a parse is in
+//     flight the arriving frame is dropped instead of queued, so backlog cannot grow.
+//   - There is no draw(_:). Geometry is GPU-composited CAShapeLayer paths and labels are a
+//     reused view pool, so the full-screen Retina backing store is never re-rasterized.
+//   - One CADisplayLink rebuilds at most once per displayed frame, on VSync.
 final class EspOverlayView: UIView {
     private static let BONE_COUNT = 16
+    private static let MAX_LABELS = 32
+    private static let HP_FILL = 0x44FF66
+    private static let HP_BG = 0x000000
 
     // Indices match BONE_GROUPS in background.js.
     private static let SKELETON_EDGES: [(Int, Int)] = [
@@ -58,6 +68,7 @@ final class EspOverlayView: UIView {
         return (bx, by, has)
     }
 
+    // Pure function of obj; runs on parseQ, never touches instance state.
     private static func parseJson(_ obj: [String: Any]) -> Snap? {
         guard (obj["ok"] as? Bool) == true else { return nil }
         let w = CGFloat((obj["w"] as? NSNumber)?.doubleValue ?? 0)
@@ -106,18 +117,45 @@ final class EspOverlayView: UIView {
     private var pFovDegMode = false
     private var pFovDeg: CGFloat = 18
     private var pFovPx: CGFloat = 140
-    private var pCEnemy = rgb(255, 70, 70)
-    private var pCAlly = rgb(120, 160, 255)
-    private var pCSkel = rgb(255, 255, 255)
+    // Raw 0xRRGGBB prefs: layer cache keys need the integer, not the UIColor.
+    private var pCEnemy = 0xFF4646
+    private var pCAlly = 0x78A0FF
+    private var pCSkel = 0xFFFFFF
 
     private var snap: Snap?
+
+    // MARK: - parse pipeline
+    private let parseQ = DispatchQueue(label: "pb-overlay-parse", qos: .userInteractive)
+    // Both flags below are main-thread only (WebKit delivers script messages on main).
+    private var parsing = false
+    private var dirty = false
+
+    // MARK: - render pipeline
+    private var link: CADisplayLink?
+    private var shapeLayers: [String: CAShapeLayer] = [:]
+    private var labelViews: [UILabel] = []
+    private let fovLayer = CAShapeLayer()
+    private var fovKey = ""
+    private var labelFont = UIFont.boldSystemFont(ofSize: 12)
+
+    // CADisplayLink retains its target, so the link talks to a weak proxy instead of self.
+    private final class TickProxy: NSObject {
+        weak var view: EspOverlayView?
+        @objc func fire() { view?.rebuild() }
+    }
+    private let tickProxy = TickProxy()
 
     override init(frame: CGRect) {
         super.init(frame: frame)
         isOpaque = false
         backgroundColor = .clear
         isUserInteractionEnabled = false
-        contentMode = .redraw
+        wantsLayer = true
+        layer.isOpaque = false
+        layer.addSublayer(fovLayer)
+        fovLayer.fillColor = UIColor.clear.cgColor
+        fovLayer.lineCap = .round
+        tickProxy.view = self
         loadPrefs()
         NotificationCenter.default.addObserver(self, selector: #selector(prefsChanged),
                                                name: UserDefaults.didChangeNotification, object: nil)
@@ -125,11 +163,41 @@ final class EspOverlayView: UIView {
 
     required init?(coder: NSCoder) { fatalError() }
 
-    deinit { NotificationCenter.default.removeObserver(self) }
+    deinit {
+        link?.invalidate()
+        NotificationCenter.default.removeObserver(self)
+    }
+
+    override func didMoveToWindow() {
+        super.didMoveToWindow()
+        if window == nil {
+            link?.invalidate()
+            link = nil
+            return
+        }
+        guard link == nil else { return }
+        let l = CADisplayLink(target: tickProxy, selector: #selector(TickProxy.fire))
+        if #available(iOS 15.0, *) {
+            // No cap here: probe cadence is now vsync-aligned in the page, so the overlay should
+            // be allowed to tick at whatever rate the panel actually runs (60 / 90 / 120).
+            l.preferredFrameRateRange = CAFrameRateRange(minimum: 60, maximum: 120, preferred: 120)
+        } else {
+            l.preferredFramesPerSecond = 90
+        }
+        // .common, not .default: ESP must keep updating while a finger drags a float button.
+        l.add(to: .main, forMode: .common)
+        link = l
+    }
+
+    override func layoutSubviews() {
+        super.layoutSubviews()
+        fovKey = ""        // radius is derived from bounds
+        dirty = true
+    }
 
     @objc private func prefsChanged() {
         loadPrefs()
-        setNeedsDisplay()
+        dirty = true
     }
 
     private func loadPrefs() {
@@ -141,127 +209,249 @@ final class EspOverlayView: UIView {
         pAlly = Prefs.bool("showAlly", true)
         pAimOn = Prefs.bool("aimOn", false)
         pShowFov = Prefs.bool("showFov", false)
-        pTextSize = max(10, min(20, CGFloat(Prefs.int("textSize", 12))))
+        let ts = CGFloat(max(10, min(20, Prefs.int("textSize", 12))))
+        if ts != pTextSize {
+            pTextSize = ts
+            labelFont = UIFont.boldSystemFont(ofSize: ts)
+        }
         pFovDegMode = Prefs.bool("aimFovDegMode", false)
         pFovDeg = CGFloat(Prefs.int("aimFovDeg", 18))
         pFovPx = CGFloat(Prefs.int("aimFovPx", 140))
-        pCEnemy = colorFromArgb(Prefs.int("colorEnemy", 0xFF4646))
-        pCAlly = colorFromArgb(Prefs.int("colorAlly", 0x78A0FF))
-        pCSkel = colorFromArgb(Prefs.int("colorSkel", 0xFFFFFF))
+        pCEnemy = Prefs.int("colorEnemy", 0xFF4646)
+        pCAlly = Prefs.int("colorAlly", 0x78A0FF)
+        pCSkel = Prefs.int("colorSkel", 0xFFFFFF)
     }
 
     func update(_ text: String) {
         if text.isEmpty {
+            // Main-thread-only flags, so hop even though the bridge already calls on main.
             DispatchQueue.main.async { [weak self] in
                 self?.snap = nil
-                self?.setNeedsDisplay()
+                self?.dirty = true
             }
         }
     }
 
     func updateJson(_ obj: [String: Any]) {
-        let s = EspOverlayView.parseJson(obj)
-        DispatchQueue.main.async { [weak self] in
-            self?.snap = s
-            self?.setNeedsDisplay()
+        guard !parsing else { return }
+        parsing = true
+        parseQ.async { [weak self] in
+            let s = EspOverlayView.parseJson(obj)
+            DispatchQueue.main.async {
+                guard let self = self else { return }
+                self.parsing = false
+                self.snap = s
+                self.dirty = true
+            }
         }
     }
 
-    override func draw(_ rect: CGRect) {
-        guard let ctx = UIGraphicsGetCurrentContext() else { return }
+    // MARK: - geometry builder
+
+    private struct Spec {
+        let argb: Int
+        let alpha: CGFloat
+        let width: CGFloat
+        let fill: Bool
+    }
+
+    private struct Label {
+        let text: String
+        let x: CGFloat
+        let y: CGFloat
+        let argb: Int
+        let alpha: CGFloat
+    }
+
+    // One layer per (kind, color, alpha, width). Boxes/skeleton/HP bars of the same style
+    // share a path, so a match costs a handful of layers instead of one per player.
+    private struct Builder {
+        var paths: [String: CGMutablePath] = [:]
+        var specs: [String: Spec] = [:]
+
+        mutating func path(_ kind: String, _ argb: Int, _ alpha: CGFloat, _ width: CGFloat,
+                           fill: Bool = false) -> CGMutablePath {
+            let k = "\(kind)|\(argb)|\(Int(alpha * 255))|\(Int(width * 10))|\(fill ? 1 : 0)"
+            if let m = paths[k] { return m }
+            specs[k] = Spec(argb: argb, alpha: alpha, width: width, fill: fill)
+            let m = CGMutablePath()
+            paths[k] = m
+            return m
+        }
+    }
+
+    // MARK: - rebuild (at most once per displayed frame)
+
+    private func rebuild() {
+        guard dirty else { return }
+        dirty = false
+
+        var b = Builder()
+        var labels: [Label] = []
         let w = bounds.width, h = bounds.height
-        guard w > 0, h > 0 else { return }
+        let hidden = isHidden || window == nil
+        if !hidden, pEspOn, w > 0, h > 0, let s = snap, s.w > 1, s.h > 1 {
+            collect(s, w: w, h: h, &b, &labels)
+        }
 
-        if pEspOn, let s = snap, s.w > 1, s.h > 1 {
-            let sx = w / s.w
-            let sy = h / s.h
-            let font = UIFont.boldSystemFont(ofSize: pTextSize)
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        for (k, spec) in b.specs {
+            let sl = shapeLayer(for: k)
+            let color = colorFromArgb(spec.argb).withAlphaComponent(spec.alpha)
+            sl.strokeColor = spec.fill ? UIColor.clear.cgColor : color.cgColor
+            sl.fillColor = spec.fill ? color.cgColor : UIColor.clear.cgColor
+            sl.lineWidth = spec.width
+            sl.path = b.paths[k]
+        }
+        for (k, stale) in shapeLayers where b.specs[k] == nil {
+            stale.path = nil
+        }
+        if shapeLayers.count > 32 { pruneLayers(keeping: b.specs) }
+        applyLabels(labels, width: w)
+        applyFov(w: w, h: h)
+        CATransaction.commit()
+    }
 
-            ctx.setLineCap(.round)
-            ctx.setLineJoin(.round)
+    private func pruneLayers(keeping live: [String: Spec]) {
+        for (k, layer) in shapeLayers where live[k] == nil {
+            layer.removeFromSuperlayer()
+            shapeLayers.removeValue(forKey: k)
+        }
+    }
 
-            for p in s.players {
-                let enemy = s.myTeam < 0 || p.team < 0 || p.team != s.myTeam
-                if !enemy && !pAlly { continue }
+    private func collect(_ s: Snap, w: CGFloat, h: CGFloat,
+                         _ b: inout Builder, _ labels: inout [Label]) {
+        let sx = w / s.w
+        let sy = h / s.h
 
-                let alpha: CGFloat = p.visible ? 1.0 : 0.42
-                let baseColor = enemy ? pCEnemy : pCAlly
-                let color = baseColor.withAlphaComponent(alpha)
+        for p in s.players {
+            let enemy = s.myTeam < 0 || p.team < 0 || p.team != s.myTeam
+            if !enemy && !pAlly { continue }
 
-                // Skeleton (16-bone Android layout, thin 1.0pt lines)
-                if pSkel {
-                    ctx.setStrokeColor(pCSkel.withAlphaComponent(alpha).cgColor)
-                    ctx.setLineWidth(1.0)
-                    for (a, b) in EspOverlayView.SKELETON_EDGES {
-                        if p.hasBone[a] && p.hasBone[b] {
-                            let x1 = p.bx[a] * sx, y1 = p.by[a] * sy
-                            let x2 = p.bx[b] * sx, y2 = p.by[b] * sy
-                            if abs(x1 - x2) <= w * 0.45 && abs(y1 - y2) <= h * 0.45 {
-                                ctx.move(to: CGPoint(x: x1, y: y1))
-                                ctx.addLine(to: CGPoint(x: x2, y: y2))
-                            }
+            let alpha: CGFloat = p.visible ? 1.0 : 0.42
+            let base = enemy ? pCEnemy : pCAlly
+
+            // Skeleton (16-bone Android layout, thin 1.0pt lines)
+            if pSkel {
+                let skel = b.path("skel", pCSkel, alpha, 1.0)
+                for (a, e) in EspOverlayView.SKELETON_EDGES {
+                    if p.hasBone[a] && p.hasBone[e] {
+                        let x1 = p.bx[a] * sx, y1 = p.by[a] * sy
+                        let x2 = p.bx[e] * sx, y2 = p.by[e] * sy
+                        if abs(x1 - x2) <= w * 0.45 && abs(y1 - y2) <= h * 0.45 {
+                            skel.move(to: CGPoint(x: x1, y: y1))
+                            skel.addLine(to: CGPoint(x: x2, y: y2))
                         }
                     }
-                    ctx.strokePath()
                 }
+            }
 
-                // Android-style proportional ESP box centered on (fx + hx)/2
-                let top = min(p.fy * sy, p.hy * sy)
-                let bottom = max(p.fy * sy, p.hy * sy)
-                let boxH = max(bottom - top, 10)
-                let boxW = max(boxH * 0.45, 10)
-                if boxH > h * 0.92 || boxW > w * 0.92 { continue }
-                let left = (p.fx + p.hx) * 0.5 * sx - boxW * 0.5
+            // Android-style proportional ESP box centered on (fx + hx)/2
+            let top = min(p.fy * sy, p.hy * sy)
+            let bottom = max(p.fy * sy, p.hy * sy)
+            let boxH = max(bottom - top, 10)
+            let boxW = max(boxH * 0.45, 10)
+            if boxH > h * 0.92 || boxW > w * 0.92 { continue }
+            let left = (p.fx + p.hx) * 0.5 * sx - boxW * 0.5
 
-                if pBox {
-                    ctx.setStrokeColor(color.cgColor)
-                    ctx.setLineWidth(1.2)
-                    ctx.stroke(CGRect(x: left, y: top, width: boxW, height: boxH))
+            if pBox {
+                b.path("box", base, alpha, 1.2).addRect(CGRect(x: left, y: top, width: boxW, height: boxH))
+            }
+
+            // Android-style HP bar (left of box)
+            if pHp && p.hp >= 0 && p.maxHp > 0 {
+                let ratio = max(0, min(1, CGFloat(p.hp) / CGFloat(p.maxHp)))
+                let barW: CGFloat = 3.2
+                let barX = left - 5
+                b.path("hpBg", EspOverlayView.HP_BG, min(1, alpha * 0.7), 0, fill: true)
+                    .addRect(CGRect(x: barX, y: top, width: barW, height: boxH))
+                b.path("hp", EspOverlayView.HP_FILL, min(1, alpha + 0.08), 0, fill: true)
+                    .addRect(CGRect(x: barX, y: top + boxH * (1 - ratio), width: barW, height: boxH * ratio))
+            }
+
+            // Android-style Name + Distance label
+            if pName, labels.count < EspOverlayView.MAX_LABELS {
+                var label = p.name
+                if p.dist > 0 {
+                    let dStr = "\(Int(p.dist.rounded()))m"
+                    label = label.isEmpty ? dStr : "\(label)  \(dStr)"
                 }
-
-                // Android-style HP bar (left of box)
-                if pHp && p.hp >= 0 && p.maxHp > 0 {
-                    let ratio = max(0, min(1, CGFloat(p.hp) / CGFloat(p.maxHp)))
-                    let barW: CGFloat = 3.2
-                    let barX = left - 5
-                    ctx.setFillColor(UIColor(white: 0, alpha: min(1, alpha * 0.7)).cgColor)
-                    ctx.fill(CGRect(x: barX, y: top, width: barW, height: boxH))
-                    ctx.setFillColor(rgb(68, 255, 102).withAlphaComponent(min(1, alpha + 0.08)).cgColor)
-                    ctx.fill(CGRect(x: barX, y: top + boxH * (1 - ratio), width: barW, height: boxH * ratio))
-                }
-
-                // Android-style Name + Distance label
-                if pName {
-                    var label = p.name
-                    if p.dist > 0 {
-                        let dStr = "\(Int(p.dist.rounded()))m"
-                        label = label.isEmpty ? dStr : "\(label)  \(dStr)"
-                    }
-                    if !label.isEmpty {
-                        let attrs: [NSAttributedString.Key: Any] = [.font: font, .foregroundColor: color]
-                        let ns = label as NSString
-                        let sz = ns.size(withAttributes: attrs)
-                        let ly = max(4, top - sz.height - 3)
-                        ns.draw(at: CGPoint(x: left, y: ly), withAttributes: attrs)
-                    }
+                if !label.isEmpty {
+                    let ly = max(4, top - labelFont.lineHeight - 3)
+                    labels.append(Label(text: label, x: left, y: ly, argb: base, alpha: alpha))
                 }
             }
         }
+    }
 
-        // Android-style subtle white translucent FOV circle (supports both deg and px)
-        if pAimOn && pShowFov {
-            let rad: CGFloat
-            if pFovDegMode {
-                let d = max(1, min(179, pFovDeg))
-                rad = d >= 175 ? hypot(w, h) : CGFloat(tan(Double(d) * .pi / 360.0) / tan(35.0 * .pi / 180.0)) * (h * 0.5)
-            } else {
-                rad = max(5, pFovPx)
-            }
-            if !(pFovDegMode && pFovDeg >= 175) {
-                ctx.setStrokeColor(UIColor(white: 1, alpha: 0.40).cgColor)
-                ctx.setLineWidth(1.0)
-                ctx.strokeEllipse(in: CGRect(x: w / 2 - rad, y: h / 2 - rad, width: rad * 2, height: rad * 2))
-            }
+    private func shapeLayer(for key: String) -> CAShapeLayer {
+        if let l = shapeLayers[key] { return l }
+        let l = CAShapeLayer()
+        l.lineCap = .round
+        l.lineJoin = .round
+        shapeLayers[key] = l
+        layer.insertSublayer(l, above: fovLayer)
+        return l
+    }
+
+    private func applyLabels(_ labels: [Label], width: CGFloat) {
+        while labelViews.count < labels.count {
+            let l = UILabel()
+            l.numberOfLines = 1
+            l.font = labelFont
+            l.backgroundColor = .clear
+            labelViews.append(l)
+            addSubview(l)
         }
+        for (i, l) in labelViews.enumerated() {
+            guard i < labels.count else {
+                if !l.isHidden { l.isHidden = true }
+                if l.text != nil { l.text = nil }
+                continue
+            }
+            let d = labels[i]
+            if l.isHidden { l.isHidden = false }
+            if l.font != labelFont { l.font = labelFont }
+            if l.text != d.text { l.text = d.text }
+            let color = colorFromArgb(d.argb).withAlphaComponent(d.alpha)
+            if l.textColor != color { l.textColor = color }
+            let w = max(24, min(width - d.x, 200))
+            let frame = CGRect(x: d.x, y: d.y, width: w, height: l.font.lineHeight + 2)
+            if l.frame != frame { l.frame = frame }
+        }
+    }
+
+    // FOV radius only changes with prefs or size, so its path is keyed and reused.
+    private func applyFov(w: CGFloat, h: CGFloat) {
+        guard pAimOn && pShowFov, w > 0, h > 0 else {
+            if !fovKey.isEmpty {
+                fovLayer.path = nil
+                fovKey = ""
+            }
+            return
+        }
+        let rad: CGFloat
+        if pFovDegMode {
+            let d = max(1, min(179, pFovDeg))
+            if d >= 175 {
+                if fovKey != "off" {
+                    fovLayer.path = nil
+                    fovKey = "off"
+                }
+                return
+            }
+            rad = CGFloat(tan(Double(d) * .pi / 360.0) / tan(35.0 * .pi / 180.0)) * (h * 0.5)
+        } else {
+            rad = max(5, pFovPx)
+        }
+        let key = "\(Int(w))x\(Int(h))|\(Int(rad * 10))"
+        guard key != fovKey else { return }
+        fovKey = key
+        fovLayer.strokeColor = UIColor(white: 1, alpha: 0.40).cgColor
+        fovLayer.lineWidth = 1.0
+        let c = CGMutablePath()
+        c.addEllipse(in: CGRect(x: w / 2 - rad, y: h / 2 - rad, width: rad * 2, height: rad * 2))
+        fovLayer.path = c
     }
 }

@@ -8,6 +8,7 @@ import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import vm from "node:vm";
+import { applyIosPollPatch } from "./ios-poll-patch.mjs";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const root = resolve(here, "..", "..");
@@ -17,10 +18,11 @@ const epiloguePath = resolve(here, "gecko-epilogue.js");
 const buildDir = resolve(root, "PBStealthIOS", "build");
 mkdirSync(buildDir, { recursive: true });
 
-const bg = readFileSync(srcPath, "utf8");
-if (!bg.includes("function probeMain") || !bg.includes("function aimStep") || !bg.includes("function ctrlStep")) {
+const bgRaw = readFileSync(srcPath, "utf8");
+if (!bgRaw.includes("function probeMain") || !bgRaw.includes("function aimStep") || !bgRaw.includes("function ctrlStep")) {
   throw new Error("PBStealthGecko/src-readable/background.js missing probeMain/aimStep/ctrlStep");
 }
+const bg = applyIosPollPatch(bgRaw);
 
 const combined = readFileSync(preludePath, "utf8") + "\n" + bg + "\n" + readFileSync(epiloguePath, "utf8");
 new vm.Script(combined); // syntax check before obfuscation
