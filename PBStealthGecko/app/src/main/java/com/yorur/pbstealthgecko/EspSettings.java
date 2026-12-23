@@ -56,8 +56,8 @@ public final class EspSettings {
     public int fireButtonOpacity = 100;
     public int trigButtonSize = 64;
     public int trigButtonOpacity = 100;
-    public int panelOpacity = 70;
-    public int panelColor = 0xFF111821;
+    public int panelOpacity = 92;
+    public int panelColor = 0xFF1C1C20;
     public int panelSize = 0;
     public boolean showPanelIcon = true;
 

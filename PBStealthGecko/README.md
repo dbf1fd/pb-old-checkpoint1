@@ -1,6 +1,13 @@
 # PBStealth Gecko v0.3.5 (MOBILE)
 
-> สถานะล่าสุด: v0.3.5 (2026-12-21) — มือถือ ARM `versionCode 38` / universal `versionCode 39`
+> อัปเดตล่าสุด 2026-12-23 — **v0.3.18** (ARM `versionCode 64` / emu `versionCode 65`): เพิ่ม Discord OAuth interception ฝั่ง Android
+> - main `GeckoSession.NavigationDelegate` ดัก `discord.com/oauth2/authorize` → เปิด auth overlay (`GeckoView`/`GeckoSession` ตัวที่สอง ใช้ `GeckoRuntime` เดียวกัน)
+> - auth session ดัก callback `https://shootingpoint.xyz/?...state...&code|error...` → ปิด overlay → `mainSession.loadUri(callbackUrl)`; `sessionStorage state` เดิมยังอยู่
+> - main `onPageStart` แสดง guard gate เฉพาะ host `shootingpoint.xyz`; ไม่ไปทับหน้า Discord แล้ว
+> - build/sign แล้ว: `dist\PBStealthGecko-v0.3.18.apk` (SHA-256 `B53F7AE5A08EB6BD1B126996FAF80A31E8F2116EC1240AEEDFE867D9FE1CAEB1`) และ `dist\PBStealthGecko-v0.3.18-emu.apk` (SHA-256 `A5BA8A9D19B6E9D6351D0F36D58ACC6684B1EF8CC5696851EFC728BA8BEE8017`)
+> - ตรวจแล้ว: `assembleRelease` ทั้ง 2 build, `apksigner verify` v2+v3, `zipalign -c -P 16`, `aapt2`; ยังไม่ได้ทดสอบ OAuth บนเครื่องจริง
+
+> สถานะก่อนหน้า: v0.3.5 (2026-12-21) — มือถือ ARM `versionCode 38` / universal `versionCode 39`
 > v0.3.5 ปรับ performance สำหรับอาการกระตุก/หน่วง: ลด obfuscation ที่หนักใน hot loop (`background.js` เหลือ compact + hex identifiers + rename-globals, ยังเข้ารหัส `bg.dat` AES-256-GCM), cache canvas rect + โครงกระดูกในฝั่งเกม, ctrl loop แบบ adaptive (ช้า 90 ms ตอนเปิดแค่ TURBO, เร็ว 20 ms ตอน FIRE/TRIG/AIM), ลด polling ตอนแอปอยู่เบื้องหลัง, ลด invalidate/สร้างสถานะ overlay ซ้ำ; v0.3.4 แพ็ก `bg.dat` AES-256-GCM + loader ผ่าน native port; FIRE/TRIG/TURBO/AIM เป็นฟีเจอร์เชิงรุก เสี่ยงแบนสูง
 
 Android host บน GeckoView 162 ตามแนวทาง "สถาปัตยกรรมจาก PB JN 1.3 + ตรรกะภายในแบบ PBStealth PC" — ESP อ่านอย่างเดียว, native overlay, WebExtension ฝังในแอป และ Aim assist แบบกดปุ่มค้าง/ปุ่มยิงเกม

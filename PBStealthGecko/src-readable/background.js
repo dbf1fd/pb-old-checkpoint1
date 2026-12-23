@@ -7,7 +7,7 @@ let activeGuardFile = GUARD_FILE;
 let activeGuardSha256 = GUARD_SHA256;
 const POLL_MS = 11;
 const CTRL_MS = 25;
-const CTRL_SLOW_MS = 150;
+const CTRL_SLOW_MS = 50;
 
 let nativePort = null;
 let tabId = null;
@@ -61,7 +61,7 @@ function report(type, fields) {
   if (!port) return;
   const payload = Object.assign({ type }, fields || {});
   try { port.postMessage(payload); } catch (e) {
-    try { port.postMessage(JSON.parse(JSON.stringify(payload))); } catch (e2) {}
+    try { port.postMessage(JSON.parse(JSON.stringify(payload))); } catch (e2) { }
   }
 }
 
@@ -194,7 +194,7 @@ function onBeforeRequest(details) {
     try {
       const fileName = details.url.split("/").pop().split("?")[0];
       let sha = "";
-      try { sha = await sha256Hex(data); } catch (e) {}
+      try { sha = await sha256Hex(data); } catch (e) { }
       let out = data;
 
       if (fileName === activeGuardFile && sha === activeGuardSha256) {
@@ -221,7 +221,7 @@ function onBeforeRequest(details) {
       filter.close();
     } catch (e) {
       guardPassed = false;
-      try { filter.write(data); filter.close(); } catch (e2) {}
+      try { filter.write(data); filter.close(); } catch (e2) { }
     }
   }
 
@@ -235,7 +235,7 @@ function onBeforeRequest(details) {
   filter.onstop = () => { finish(); };
   filter.onerror = () => {
     reportStatus("filter_error", { error: "stream" });
-    try { filter.disconnect(); } catch (e) {}
+    try { filter.disconnect(); } catch (e) { }
   };
   return {};
 }
@@ -258,7 +258,7 @@ function probeMain(opts) {
     const maxDist = (opts && opts.maxDist > 0) ? opts.maxDist : 0;
     function findPb(w, d) {
       if (!w || d > 3) return null;
-      try { if (w.__pb) return w; } catch (e) {}
+      try { if (w.__pb) return w; } catch (e) { }
       try {
         const frames = w.frames;
         for (let i = 0; i < frames.length; i++) {
@@ -266,7 +266,7 @@ function probeMain(opts) {
           const r = findPb(frames[i], d + 1);
           if (r) return r;
         }
-      } catch (e) {}
+      } catch (e) { }
       return null;
     }
 
@@ -278,10 +278,10 @@ function probeMain(opts) {
     if (!w || !h) return { ok: false, why: "no-viewport" };
 
     let perf = null;
-    try { perf = host.__pbgPerf || null; } catch (e) {}
+    try { perf = host.__pbgPerf || null; } catch (e) { }
     if (!perf) {
       perf = { rect: null, rectAt: 0, bones: new WeakMap(), boneMaps: new WeakMap() };
-      try { Object.defineProperty(host, "__pbgPerf", { value: perf, enumerable: false, configurable: true, writable: true }); } catch (e) {}
+      try { Object.defineProperty(host, "__pbgPerf", { value: perf, enumerable: false, configurable: true, writable: true }); } catch (e) { }
     }
     const nowMs = (typeof performance !== "undefined" && performance && typeof performance.now === "function") ? performance.now() : Date.now();
     let cr = perf.rect;
@@ -302,7 +302,7 @@ function probeMain(opts) {
             rx0 = rc.left; ry0 = rc.top; rw0 = rc.width; rh0 = rc.height;
           }
         }
-      } catch (e) {}
+      } catch (e) { }
       cr = { x: rx0, y: ry0, w: rw0, h: rh0, vw: w, vh: h };
       perf.rect = cr; perf.rectAt = nowMs;
     }
@@ -359,11 +359,11 @@ function probeMain(opts) {
     function bonePoints(a) {
       const out = new Array(BONE_GROUPS.length).fill(null);
       let r = null;
-      try { r = a.visualRoot || (a.visual && a.visual.root); } catch (e) {}
+      try { r = a.visualRoot || (a.visual && a.visual.root); } catch (e) { }
       if (!r || typeof r.traverse !== "function") return out;
       try {
         let entry = null;
-        try { entry = boneCache.get(r); } catch (e) {}
+        try { entry = boneCache.get(r); } catch (e) { }
         if (!entry || nowMs - entry.t > 5000) {
           const found = {};
           r.traverse(function (n) {
@@ -385,7 +385,7 @@ function probeMain(opts) {
             }
           }
           entry = { t: nowMs, picked: picked, any: any };
-          try { boneCache.set(r, entry); } catch (e) {}
+          try { boneCache.set(r, entry); } catch (e) { }
         }
         if (!entry.any) return out;
         // Only refresh matrices manually when the game paused auto-updates (PVS-culled actors).
@@ -407,7 +407,7 @@ function probeMain(opts) {
           const bp = proj(be[12], be[13], be[14]);
           if (bp && !bp.behind) out[g] = [bp.x, bp.y];
         }
-      } catch (e) {}
+      } catch (e) { }
       return out;
     }
     function posOf(a) {
@@ -422,7 +422,7 @@ function probeMain(opts) {
           if (e && finite3(e[12], e[13], e[14]) && !(e[12] === 0 && e[14] === 0)) {
             return [e[12], e[13], e[14]];
           }
-        } catch (e) {}
+        } catch (e) { }
       }
       const p = a.pos || a.curFeet || a.visualFeet || a.position;
       if (!p) return null;
@@ -451,7 +451,7 @@ function probeMain(opts) {
       let crouch = false;
       try {
         crouch = !!(a.crouch != null ? a.crouch : (typeof a.isCrouching === "function" ? a.isCrouching() : false));
-      } catch (e) {}
+      } catch (e) { }
       const headY = p[1] + 1.63 * (crouch ? 0.66 : 1);
       const feet = proj(p[0], p[1], p[2]);
       const head = proj(p[0], headY, p[2]);
@@ -645,24 +645,24 @@ function aimStep(cfg, dtMs) {
   try {
     function findPb(w, d) {
       if (!w || d > 3) return null;
-      try { if (w.__pb) return w; } catch (e) {}
+      try { if (w.__pb) return w; } catch (e) { }
       try {
         const frames = w.frames;
         for (let i = 0; i < frames.length; i++) {
           const r = findPb(frames[i], d + 1);
           if (r) return r;
         }
-      } catch (e) {}
+      } catch (e) { }
       return null;
     }
     const h = findPb(window, 0);
     if (!h || !h.__pb) return JSON.stringify({ ok: false, why: "no-pb" });
     const pb = h.__pb;
     let perf = null;
-    try { perf = h.__pbgPerf || null; } catch (e) {}
+    try { perf = h.__pbgPerf || null; } catch (e) { }
     if (!perf) {
       perf = { rect: null, rectAt: 0, bones: new WeakMap(), boneMaps: new WeakMap() };
-      try { Object.defineProperty(h, "__pbgPerf", { value: perf, enumerable: false, configurable: true, writable: true }); } catch (e) {}
+      try { Object.defineProperty(h, "__pbgPerf", { value: perf, enumerable: false, configurable: true, writable: true }); } catch (e) { }
     }
     const nowMs = (typeof performance !== "undefined" && performance && typeof performance.now === "function") ? performance.now() : Date.now();
     if (!pb.player || typeof pb.player.addLook !== "function") return JSON.stringify({ ok: false, why: "no-addLook" });
@@ -673,7 +673,7 @@ function aimStep(cfg, dtMs) {
       if (cam.updateWorldMatrix) cam.updateWorldMatrix(true, false);
       const inv = cam.matrixWorldInverse;
       if (inv && inv.copy && cam.matrixWorld && cam.matrixWorld.invert) inv.copy(cam.matrixWorld).invert();
-    } catch (e) {}
+    } catch (e) { }
 
     const e = cam.matrixWorld.elements;
     const cx = e[12], cy = e[13], cz = e[14];
@@ -706,7 +706,7 @@ function aimStep(cfg, dtMs) {
             rx0 = rc.left; ry0 = rc.top; rw0 = rc.width; rh0 = rc.height;
           }
         }
-      } catch (e) {}
+      } catch (e) { }
       cr = { x: rx0, y: ry0, w: rw0, h: rh0, vw: vw, vh: vh };
       perf.rect = cr; perf.rectAt = nowMs;
     }
@@ -765,7 +765,7 @@ function aimStep(cfg, dtMs) {
     function boneMapOf(r) {
       if (!r) return null;
       let e = null;
-      try { e = boneCache.get(r); } catch (e1) {}
+      try { e = boneCache.get(r); } catch (e1) { }
       if (e && nowMs - e.t <= 5000) return e;
       if (typeof r.traverse !== "function") return null;
       const map = {};
@@ -780,9 +780,9 @@ function aimStep(cfg, dtMs) {
             if (!map[short]) map[short] = n;
           }
         });
-      } catch (e2) {}
+      } catch (e2) { }
       e = { t: nowMs, map: map };
-      try { boneCache.set(r, e); } catch (e3) {}
+      try { boneCache.set(r, e); } catch (e3) { }
       return e;
     }
     function boneWorld(r, name) {
@@ -795,9 +795,9 @@ function aimStep(cfg, dtMs) {
         if (!b && r.traverse) r.traverse(function (n) {
           if (!b && n.isBone === true && (n.name === name || n.name === "Bip01_" + name)) b = n;
         });
-      } catch (e) {}
+      } catch (e) { }
       if (!b) return null;
-      try { freshUpdateAim(b, r); } catch (e) {}
+      try { freshUpdateAim(b, r); } catch (e) { }
       const be = b.matrixWorld && b.matrixWorld.elements;
       if (be && Number.isFinite(be[12]) && Number.isFinite(be[13]) && Number.isFinite(be[14])) return [be[12], be[13], be[14]];
       return null;
@@ -808,7 +808,7 @@ function aimStep(cfg, dtMs) {
           freshUpdateAim(r, r);
           const re = r.matrixWorld && r.matrixWorld.elements;
           if (re && Number.isFinite(re[12]) && Number.isFinite(re[13]) && Number.isFinite(re[14])) return [re[12], re[13], re[14]];
-        } catch (e) {}
+        } catch (e) { }
       }
       const p2 = a.pos || a.position || a.curFeet || a.visualFeet;
       if (!p2) return null;
@@ -822,7 +822,7 @@ function aimStep(cfg, dtMs) {
       const f = feetWorld(r, a);
       if (!f) return out;
       let crouch = false;
-      try { crouch = !!(a.crouch != null ? a.crouch : (typeof a.isCrouching === "function" ? a.isCrouching() : false)); } catch (e) {}
+      try { crouch = !!(a.crouch != null ? a.crouch : (typeof a.isCrouching === "function" ? a.isCrouching() : false)); } catch (e) { }
       const hh = (PART_HEIGHT[part] != null ? PART_HEIGHT[part] : 1.63) * (crouch ? 0.66 : 1);
       out.push([f[0], f[1] + hh, f[2]]);
       return out;
@@ -886,17 +886,17 @@ function aimStep(cfg, dtMs) {
               const hb = hc.byHandle.get(c.handle);
               if (hb && hb.actor) return true;
             }
-          } catch (eB) {}
+          } catch (eB) { }
           try {
             if (hc && typeof hc.resolve === "function") { if (hc.resolve(c)) return true; }
-          } catch (eA) {}
+          } catch (eA) { }
           return false;
         }
         const notGlass = (pb.notGlass && typeof pb.notGlass === "function") ? pb.notGlass : null;
         const filter = function (c) {
           if (isChar(c)) return false;
           if (notGlass) {
-            try { if (!notGlass(c)) return false; } catch (eC) {}
+            try { if (!notGlass(c)) return false; } catch (eC) { }
           }
           return true;
         };
@@ -905,7 +905,7 @@ function aimStep(cfg, dtMs) {
         const ownBody = (pb.player && (pb.player.rigidBody || pb.player.body)) || null;
         const groups = (typeof pb.occlusionGroups === "number" ? pb.occlusionGroups
           : typeof pb.occlusionFilterGroups === "number" ? pb.occlusionFilterGroups
-          : 4294901761); // u32 0xFFFF0001, current game's "ne" / WORLD_ONLY group
+            : 4294901761); // u32 0xFFFF0001, current game's "ne" / WORLD_ONLY group
         const ray = new R({ x: sx, y: sy, z: sz }, { x: nx, y: ny, z: nz });
         const hit = world.castRay(ray, maxToi, true, undefined, groups, own, ownBody, filter);
         if (!hit) return false;
@@ -924,13 +924,13 @@ function aimStep(cfg, dtMs) {
           if (e && Number.isFinite(e[12]) && Number.isFinite(e[13]) && Number.isFinite(e[14]) && !(e[12] === 0 && e[14] === 0)) {
             return [e[12], e[13], e[14]];
           }
-        } catch (eP0) {}
+        } catch (eP0) { }
         try {
           const pp = r.position;
           if (pp && Number.isFinite(pp.x) && Number.isFinite(pp.y) && Number.isFinite(pp.z) && !(pp.x === 0 && pp.z === 0)) {
             return [pp.x, pp.y, pp.z];
           }
-        } catch (eP1) {}
+        } catch (eP1) { }
       }
       const p2 = a.pos || a.position || a.curFeet || a.visualFeet;
       if (!p2) return null;
@@ -949,8 +949,8 @@ function aimStep(cfg, dtMs) {
 
     const me = pb.me;
     let list = [];
-    try { list = (pb.actors && pb.actors()) || []; } catch (e) {}
-    if (!list.length) { try { list = [...(pb.remotes ? pb.remotes.values() : []), ...(pb.bots || [])]; } catch (e) {} }
+    try { list = (pb.actors && pb.actors()) || []; } catch (e) { }
+    if (!list.length) { try { list = [...(pb.remotes ? pb.remotes.values() : []), ...(pb.bots || [])]; } catch (e) { } }
     let best = null;
     let inRing = 0, blockedCount = 0;
     const heads = {};
@@ -967,7 +967,7 @@ function aimStep(cfg, dtMs) {
         const bp = aimBasePos(a, r);
         if (!bp) continue;
         let cr0 = false;
-        try { cr0 = !!(a.crouch != null ? a.crouch : (typeof a.isCrouching === "function" ? a.isCrouching() : false)); } catch (eCr) {}
+        try { cr0 = !!(a.crouch != null ? a.crouch : (typeof a.isCrouching === "function" ? a.isCrouching() : false)); } catch (eCr) { }
         const pFeet = proj(bp[0], bp[1], bp[2]);
         const pHead = proj(bp[0], bp[1] + 1.63 * (cr0 ? 0.66 : 1), bp[2]);
         if (!pFeet && !pHead) continue;
@@ -1243,7 +1243,7 @@ function ctrlStep(cfg, dtMs) {
   try {
     function findPb(w, d) {
       if (!w || d > 3) return null;
-      try { if (w.__pb) return w; } catch (e) {}
+      try { if (w.__pb) return w; } catch (e) { }
       try {
         const frames = w.frames;
         for (let i = 0; i < frames.length; i++) {
@@ -1251,12 +1251,12 @@ function ctrlStep(cfg, dtMs) {
           const r = findPb(frames[i], d + 1);
           if (r) return r;
         }
-      } catch (e) {}
+      } catch (e) { }
       return null;
     }
     function stash(o, name) {
       if (!o) return null;
-      try { const cur = o[name]; if (cur && typeof cur === "object") return cur; } catch (e) {}
+      try { const cur = o[name]; if (cur && typeof cur === "object") return cur; } catch (e) { }
       const s = {};
       try { Object.defineProperty(o, name, { value: s, enumerable: false, configurable: true, writable: true }); return s; }
       catch (e) { return null; }
@@ -1266,22 +1266,22 @@ function ctrlStep(cfg, dtMs) {
     if (!h || !h.__pb) return JSON.stringify({ ok: false, why: "no-pb" });
     const pb = h.__pb;
     let perf = null;
-    try { perf = h.__pbgPerf || null; } catch (e) {}
+    try { perf = h.__pbgPerf || null; } catch (e) { }
     if (!perf) {
       perf = { rect: null, rectAt: 0, bones: new WeakMap(), boneMaps: new WeakMap() };
-      try { Object.defineProperty(h, "__pbgPerf", { value: perf, enumerable: false, configurable: true, writable: true }); } catch (e) {}
+      try { Object.defineProperty(h, "__pbgPerf", { value: perf, enumerable: false, configurable: true, writable: true }); } catch (e) { }
     }
     const nowMs = (typeof performance !== "undefined" && performance && typeof performance.now === "function") ? performance.now() : Date.now();
     const inp = pb.input || null;
     if (!inp) return JSON.stringify({ ok: false, why: "no-input" });
     let ist = null;
-    try { ist = inp.__pbsCtl || null; } catch (e) {}
+    try { ist = inp.__pbsCtl || null; } catch (e) { }
     if (!ist) ist = stash(inp, "__pbsCtl");
     if (!ist) return JSON.stringify({ ok: false, why: "no-stash" });
 
     function getWeapons() {
-      try { if (typeof pb.pbWeapons === "function") return pb.pbWeapons(); } catch (e) {}
-      try { if (pb.player && typeof pb.player.pbWeapons === "function") return pb.player.pbWeapons(); } catch (e) {}
+      try { if (typeof pb.pbWeapons === "function") return pb.pbWeapons(); } catch (e) { }
+      try { if (pb.player && typeof pb.player.pbWeapons === "function") return pb.player.pbWeapons(); } catch (e) { }
       try { return pb.weapons || (pb.player && pb.player.weapons) || null; } catch (e) { return null; }
     }
     const pl = pb.player || null;
@@ -1304,13 +1304,13 @@ function ctrlStep(cfg, dtMs) {
           const ast0 = w.__pbsA;
           if (ast0) ast0.swK = 1;
           if (ast0 && ast0.abApplied && w.abilities === ast0.abApplied) {
-            try { w.abilities = ast0.abBase; } catch (e) {}
+            try { w.abilities = ast0.abBase; } catch (e) { }
             ast0.abApplied = null;
             ast0.abReloadOn = false;
             ast0.abRelDef = 0;
           }
         }
-      } catch (e) {}
+      } catch (e) { }
       return JSON.stringify({ ok: false, why: "disabled" });
     }
     if (!pl) return JSON.stringify({ ok: false, why: "no-player" });
@@ -1363,7 +1363,7 @@ function ctrlStep(cfg, dtMs) {
           set: function (v) { raw = num(v, 0); }
         });
         ast.swDefined = true;
-      } catch (e) {}
+      } catch (e) { }
     }
     if (!wst.xhDefined) {
       try {
@@ -1374,7 +1374,7 @@ function ctrlStep(cfg, dtMs) {
           set: function (v) { raw = num(v, 0); }
         });
         wst.xhDefined = true;
-      } catch (e) {}
+      } catch (e) { }
     }
     if (!wst.rpDefined) {
       try {
@@ -1388,7 +1388,7 @@ function ctrlStep(cfg, dtMs) {
           set: function (v) { raw = num(v, 0); }
         });
         wst.rpDefined = true;
-      } catch (e) {}
+      } catch (e) { }
     }
 
     /* ---- TURBO: fast reload / fast switch / recoil / spread ---- */
@@ -1407,650 +1407,634 @@ function ctrlStep(cfg, dtMs) {
     pst.sk = sprOn ? 1 - sprPct / 100 : 1;
     wst.rk = pst.rk;
     wst.sk = pst.sk;
+    ast.swK = swOn ? 1 - swDef : 1;
+    wst.swK = ast.swK;
     try {
       const abActive = ast.abApplied && w.abilities === ast.abApplied;
       const wantRel = relOn && relDef > 0.0001;
-      const wantSw = swOn && swDef > 0.0001;
-      if (wantRel || wantSw) {
-        const relTarget = wantRel ? relDef : 0;
-        const swTarget = wantSw ? swDef : 0;
-        if (!(abActive && ast.abReloadOn === wantRel && ast.abSwapOn === wantSw &&
-              Math.abs(num(ast.abRelDef, -1) - relTarget) < 0.0001 &&
-              Math.abs(num(ast.abSwDef, -1) - swTarget) < 0.0001)) {
-          const base = abActive ? ast.abBase : w.abilities;
-          const ab = Object.assign({}, base || {});
           if (wantRel) {
-            const fr = Object.assign({}, ab.fastReload || {});
-            const keys = ["AR", "MG", "HG", "SG", "SMG", "SR"];
-            for (let i = 0; i < keys.length; i++) if (!(fr[keys[i]] > 0)) fr[keys[i]] = 0.0001;
-            ab.fastReload = fr;
-            const baseRel = (typeof ab.reloadTime === "number" && isFinite(ab.reloadTime)) ? ab.reloadTime : 0;
-            ab.reloadTime = Math.min(0.9, Math.max(0, baseRel + relDef));
+            if (!(abActive && ast.abReloadOn && Math.abs(num(ast.abRelDef, -1) - relDef) < 0.0001)) {
+              const base = abActive ? ast.abBase : w.abilities;
+              const ab = Object.assign({}, base || {});
+              const fr = Object.assign({}, ab.fastReload || {});
+              const keys = ["AR", "MG", "HG", "SG", "SMG", "SR"];
+              for (let i = 0; i < keys.length; i++) if (!(fr[keys[i]] > 0)) fr[keys[i]] = 0.0001;
+              ab.fastReload = fr;
+              const baseRel = (typeof ab.reloadTime === "number" && isFinite(ab.reloadTime)) ? ab.reloadTime : 0;
+              ab.reloadTime = Math.min(0.9, Math.max(0, baseRel + relDef));
+              ast.abBase = base;
+              ast.abApplied = ab;
+              ast.abReloadOn = true;
+              ast.abRelDef = relDef;
+              w.abilities = ab;
+            }
+          } else if (abActive) {
+            w.abilities = ast.abBase;
+            ast.abApplied = null;
+            ast.abReloadOn = false;
+            ast.abRelDef = 0;
           }
-          if (wantSw) {
-            if (!(ab.quickChange > 0)) ab.quickChange = 0.0001;
-            const baseSw = (typeof ab.swapTime === "number" && isFinite(ab.swapTime)) ? ab.swapTime : 0;
-            ab.swapTime = Math.min(0.9, Math.max(0, baseSw + swDef));
-          }
-          ast.abBase = base;
-          ast.abApplied = ab;
-          ast.abReloadOn = wantRel;
-          ast.abSwapOn = wantSw;
-          ast.abRelDef = relTarget;
-          ast.abSwDef = swTarget;
-          w.abilities = ab;
+        } catch (eR) { }
+        if (pb.me && pb.me.alive === false) {
+          ist.forceFire = false;
+          ist.swState = "start";
+          return JSON.stringify({ ok: false, why: "dead" });
         }
-      } else if (abActive) {
-        w.abilities = ast.abBase;
-        ast.abApplied = null;
-        ast.abReloadOn = false;
-        ast.abSwapOn = false;
-        ast.abRelDef = 0;
-        ast.abSwDef = 0;
-      }
-    } catch (eR) {}
-    ast.swK = (swOn && !ast.abSwapOn) ? 1 - swDef : 1;
-    wst.swK = ast.swK;
-    if (pb.me && pb.me.alive === false) {
-      ist.forceFire = false;
-      ist.swState = "start";
-      return JSON.stringify({ ok: false, why: "dead" });
-    }
 
-    const gunSlot = cfg.fireGun === "secondary" ? 1 : 0;
-    const gunDelayMs = Math.max(-2000, Math.min(2000, num(cfg.fireGunDelayMs, 100)));
-    let wantFire = false;
-    let mode = "idle";
-    let fireSwap = !!(cfg.fireOn && cfg.fireSwap);
-    const gun = w.slots[gunSlot];
-    const knife = w.slots[2];
-    if (fireSwap) {
-      const usableGun = gun && gun.def && gun.def.family !== "KNIFE" && gun.def.family !== "GRENADE";
-      const usableKnife = knife && knife.def;
-      if (!usableGun) { mode = "no-gun"; wantFire = false; ist.swState = "start"; }
-      else if (!usableKnife) { mode = "no-knife"; wantFire = false; ist.swState = "start"; }
-      else if (ist.gunSlot !== gunSlot) {
-        ist.gunSlot = gunSlot; ist.swState = "start"; ist.lastAmmo = gun.ammo;
-        ist.knifeAt = 0; ist.knifeSaw = false; ist.knifeManual = false; ist.knifeFiredTick = false; ist.gunWaitAt = 0;
-      } else {
-        const st = ist.swState || "start";
-        const sw = num(w.switchTimer, 0);
-        const tnow = num(w.time, 0) > 0 ? num(w.time, 0) : Date.now() / 1000;
-        if (st === "start") {
-          mode = "start"; wantFire = false;
-          if (w.cur === gunSlot) {
-            ist.swState = "gun-wait";
-            ist.gunWaitAt = sw <= 0.0001 ? tnow + gunDelayMs / 1000 : 0;
-            mode = sw <= 0.0001 ? "ready" : "draw-gun";
-          } else if (sw <= 0.0001) {
-            try { w.switchTo(gunSlot); } catch (eS1) {}
-            mode = "switch-gun";
-            ist.swState = "gun-wait"; ist.gunWaitAt = 0;
-          }
-        } else if (st === "gun-wait") {
-          mode = "ready"; wantFire = false;
-          if (w.cur !== gunSlot) { ist.swState = "start"; mode = "gun-changed"; }
-          else if (sw > 0.0001 && tnow < num(ist.gunWaitAt, 0)) { mode = "draw-gun"; }
-          else if (tnow >= num(ist.gunWaitAt, 0)) {
-            ist.swState = "gun"; ist.lastAmmo = gun.ammo; mode = "gun";
-          }
-        } else if (st === "gun") {
-          if (w.cur !== gunSlot) { ist.swState = "start"; mode = "gun-changed"; }
-          else {
-            const ammo = num(gun.ammo, 0);
-            if (typeof ist.lastAmmo !== "number") ist.lastAmmo = ammo;
-            if (ammo < ist.lastAmmo) {
-              ist.lastAmmo = ammo;
-              wantFire = false;
-              ist.knifeAt = tnow;
-              ist.knifeSaw = false;
-              ist.knifeManual = false;
-              ist.knifeFiredTick = false;
-              ist.swState = "knife-seq";
-              try {
-                const touch = inp.touch;
-                if (touch && typeof touch.sequenceKeys === "function") {
-                  const backKey = gunSlot === 1 ? "Digit2" : "Digit1";
-                  touch.sequenceKeys(-104, ["Digit3", backKey]);
-                } else {
-                  ist.knifeManual = true;
-                  try { w.switchTo(2); } catch (eS2) {}
-                }
-              } catch (eKnifeSeq) {
-                ist.knifeManual = true;
-                try { w.switchTo(2); } catch (eS2b) {}
-              }
-              mode = "knife-btn";
-            } else if (ammo <= 0 && num(gun.reserve, 0) <= 0) {
-              mode = "empty"; wantFire = false;
-            } else {
-              wantFire = true;
-              ist.lastAmmo = ammo;
-              mode = "fire";
-            }
-          }
-        } else if (st === "knife-seq") {
-          mode = "knife-btn"; wantFire = false;
-          if (ist.knifeManual) {
-            if (w.cur !== 2) {
-              if (sw <= 0.0001) { try { w.switchTo(2); } catch (eS3) {} }
-              mode = "knife-draw";
-            } else if (sw > 0.0001) {
-              mode = "knife-draw";
-            } else if (!ist.knifeFiredTick) {
-              wantFire = true;
-              ist.knifeFiredTick = true;
-              ist.knifeAt = tnow;
-              mode = "knife-hit";
-            } else {
-              wantFire = false;
-              try { w.switchTo(gunSlot); } catch (eS4) {}
-              ist.swState = "back";
-              ist.knifeFiredTick = false;
-              ist.gunWaitAt = 0;
-              mode = "swap-gun";
-            }
+        const gunSlot = cfg.fireGun === "secondary" ? 1 : 0;
+        const gunDelayMs = Math.max(-2000, Math.min(2000, num(cfg.fireGunDelayMs, 100)));
+        let wantFire = false;
+        let mode = "idle";
+        let fireSwap = !!(cfg.fireOn && cfg.fireSwap);
+        const gun = w.slots[gunSlot];
+        const knife = w.slots[2];
+        if (fireSwap) {
+          const usableGun = gun && gun.def && gun.def.family !== "KNIFE" && gun.def.family !== "GRENADE";
+          const usableKnife = knife && knife.def;
+          if (!usableGun) { mode = "no-gun"; wantFire = false; ist.swState = "start"; }
+          else if (!usableKnife) { mode = "no-knife"; wantFire = false; ist.swState = "start"; }
+          else if (ist.gunSlot !== gunSlot) {
+            ist.gunSlot = gunSlot; ist.swState = "start"; ist.lastAmmo = gun.ammo;
+            ist.knifeAt = 0; ist.knifeSaw = false; ist.knifeManual = false; ist.knifeFiredTick = false; ist.gunWaitAt = 0;
           } else {
-            if (w.cur === 2) ist.knifeSaw = true;
-            const elapsedMs = (tnow - num(ist.knifeAt, tnow)) * 1000;
-            if (elapsedMs > 250 && w.cur === 2 && sw <= 0.0001) {
-              try { w.switchTo(gunSlot); } catch (eKnifeBack) {}
-            }
-            if (w.cur === gunSlot && (ist.knifeSaw || elapsedMs >= 120)) {
-              ist.lastAmmo = gun.ammo;
-              ist.gunWaitAt = tnow + gunDelayMs / 1000;
-              if (gunDelayMs <= 0) {
-                ist.swState = "gun";
-                wantFire = true;
-                mode = "gun";
+            const st = ist.swState || "start";
+            const sw = num(w.switchTimer, 0);
+            const tnow = num(w.time, 0) > 0 ? num(w.time, 0) : Date.now() / 1000;
+            if (st === "start") {
+              mode = "start"; wantFire = false;
+              if (w.cur === gunSlot) {
+                ist.swState = "gun-wait";
+                ist.gunWaitAt = sw <= 0.0001 ? tnow + gunDelayMs / 1000 : 0;
+                mode = sw <= 0.0001 ? "ready" : "draw-gun";
+              } else if (sw <= 0.0001) {
+                try { w.switchTo(gunSlot); } catch (eS1) { }
+                mode = "switch-gun";
+                ist.swState = "gun-wait"; ist.gunWaitAt = 0;
+              }
+            } else if (st === "gun-wait") {
+              mode = "ready"; wantFire = false;
+              if (w.cur !== gunSlot) { ist.swState = "start"; mode = "gun-changed"; }
+              else if (sw > 0.0001 && tnow < num(ist.gunWaitAt, 0)) { mode = "draw-gun"; }
+              else if (tnow >= num(ist.gunWaitAt, 0)) {
+                ist.swState = "gun"; ist.lastAmmo = gun.ammo; mode = "gun";
+              }
+            } else if (st === "gun") {
+              if (w.cur !== gunSlot) { ist.swState = "start"; mode = "gun-changed"; }
+              else {
+                const ammo = num(gun.ammo, 0);
+                if (typeof ist.lastAmmo !== "number") ist.lastAmmo = ammo;
+                if (ammo < ist.lastAmmo) {
+                  ist.lastAmmo = ammo;
+                  wantFire = false;
+                  ist.knifeAt = tnow;
+                  ist.knifeSaw = false;
+                  ist.knifeManual = false;
+                  ist.knifeFiredTick = false;
+                  ist.swState = "knife-seq";
+                  try {
+                    const touch = inp.touch;
+                    if (touch && typeof touch.sequenceKeys === "function") {
+                      const backKey = gunSlot === 1 ? "Digit2" : "Digit1";
+                      touch.sequenceKeys(-104, ["Digit3", backKey]);
+                    } else {
+                      ist.knifeManual = true;
+                      try { w.switchTo(2); } catch (eS2) { }
+                    }
+                  } catch (eKnifeSeq) {
+                    ist.knifeManual = true;
+                    try { w.switchTo(2); } catch (eS2b) { }
+                  }
+                  mode = "knife-btn";
+                } else if (ammo <= 0 && num(gun.reserve, 0) <= 0) {
+                  mode = "empty"; wantFire = false;
+                } else {
+                  wantFire = true;
+                  ist.lastAmmo = ammo;
+                  mode = "fire";
+                }
+              }
+            } else if (st === "knife-seq") {
+              mode = "knife-btn"; wantFire = false;
+              if (ist.knifeManual) {
+                if (w.cur !== 2) {
+                  if (sw <= 0.0001) { try { w.switchTo(2); } catch (eS3) { } }
+                  mode = "knife-draw";
+                } else if (sw > 0.0001) {
+                  mode = "knife-draw";
+                } else if (!ist.knifeFiredTick) {
+                  wantFire = true;
+                  ist.knifeFiredTick = true;
+                  ist.knifeAt = tnow;
+                  mode = "knife-hit";
+                } else {
+                  wantFire = false;
+                  try { w.switchTo(gunSlot); } catch (eS4) { }
+                  ist.swState = "back";
+                  ist.knifeFiredTick = false;
+                  ist.gunWaitAt = 0;
+                  mode = "swap-gun";
+                }
+              } else {
+                if (w.cur === 2) ist.knifeSaw = true;
+                const elapsedMs = (tnow - num(ist.knifeAt, tnow)) * 1000;
+                if (elapsedMs > 250 && w.cur === 2 && sw <= 0.0001) {
+                  try { w.switchTo(gunSlot); } catch (eKnifeBack) { }
+                }
+                if (w.cur === gunSlot && (ist.knifeSaw || elapsedMs >= 120)) {
+                  ist.lastAmmo = gun.ammo;
+                  ist.gunWaitAt = tnow + gunDelayMs / 1000;
+                  if (gunDelayMs <= 0) {
+                    ist.swState = "gun";
+                    wantFire = true;
+                    mode = "gun";
+                  } else {
+                    ist.swState = "gun-wait";
+                    mode = "ready";
+                  }
+                }
+              }
+            } else if (st === "back") {
+              mode = "back-gun"; wantFire = false;
+              if (w.cur !== gunSlot) {
+                if (sw <= 0.0001) { try { w.switchTo(gunSlot); } catch (eS5) { } }
               } else {
                 ist.swState = "gun-wait";
+                ist.gunWaitAt = tnow + gunDelayMs / 1000;
+                ist.lastAmmo = gun.ammo;
                 mode = "ready";
               }
+            } else {
+              ist.swState = "start";
             }
-          }
-        } else if (st === "back") {
-          mode = "back-gun"; wantFire = false;
-          if (w.cur !== gunSlot) {
-            if (sw <= 0.0001) { try { w.switchTo(gunSlot); } catch (eS5) {} }
-          } else {
-            ist.swState = "gun-wait";
-            ist.gunWaitAt = tnow + gunDelayMs / 1000;
-            ist.lastAmmo = gun.ammo;
-            mode = "ready";
           }
         } else {
           ist.swState = "start";
+          ist.lastAmmo = undefined;
+          ist.knifeAt = 0;
+          ist.knifeSaw = false;
+          ist.knifeManual = false;
+          ist.knifeFiredTick = false;
+          ist.gunWaitAt = 0;
         }
-      }
-    } else {
-      ist.swState = "start";
-      ist.lastAmmo = undefined;
-      ist.knifeAt = 0;
-      ist.knifeSaw = false;
-      ist.knifeManual = false;
-      ist.knifeFiredTick = false;
-      ist.gunWaitAt = 0;
-    }
 
-    /* ---- TRIGGERBOT: read-only crosshair bone test + game fire input ---- */
-    let trigBest = null;
-    if (cfg.triggerOn && !fireSwap) {
-      try {
-        const cam = pb.camera || pl.camera || (pl.player && pl.player.camera);
-        if (cam && cam.matrixWorld && cam.matrixWorldInverse && cam.projectionMatrix) {
+        /* ---- TRIGGERBOT: read-only crosshair bone test + game fire input ---- */
+        let trigBest = null;
+        if (cfg.triggerOn && !fireSwap) {
           try {
-            if (cam.updateWorldMatrix) cam.updateWorldMatrix(true, false);
-            const inv = cam.matrixWorldInverse;
-            if (inv && inv.copy && cam.matrixWorld && cam.matrixWorld.invert) inv.copy(cam.matrixWorld).invert();
-          } catch (eC0) {}
-          const pe = cam.projectionMatrix.elements;
-          const ve = cam.matrixWorldInverse && cam.matrixWorldInverse.elements;
-          if (pe && ve) {
-            function mul4(a, b) {
-              const out = new Array(16);
-              for (let c = 0; c < 4; c++) for (let r = 0; r < 4; r++)
-                out[c * 4 + r] = a[r] * b[c * 4] + a[4 + r] * b[c * 4 + 1] + a[8 + r] * b[c * 4 + 2] + a[12 + r] * b[c * 4 + 3];
-              return out;
-            }
-            const vp = mul4(pe, ve);
-            const vw = h.innerWidth || 1, vh = h.innerHeight || 1;
-            let cr = perf.rect;
-            if (!cr || nowMs - perf.rectAt > 750 || cr.vw !== vw || cr.vh !== vh) {
-              let rx0 = 0, ry0 = 0, rw0 = vw, rh0 = vh;
+            const cam = pb.camera || pl.camera || (pl.player && pl.player.camera);
+            if (cam && cam.matrixWorld && cam.matrixWorldInverse && cam.projectionMatrix) {
               try {
-                const cvs = h.document ? h.document.querySelectorAll("canvas") : [];
-                let bestCv = null, bestArea = 0;
-                for (let i = 0; i < cvs.length; i++) {
-                  const rc = cvs[i].getBoundingClientRect();
-                  const area = rc.width * rc.height;
-                  if (area > bestArea) { bestArea = area; bestCv = cvs[i]; }
+                if (cam.updateWorldMatrix) cam.updateWorldMatrix(true, false);
+                const inv = cam.matrixWorldInverse;
+                if (inv && inv.copy && cam.matrixWorld && cam.matrixWorld.invert) inv.copy(cam.matrixWorld).invert();
+              } catch (eC0) { }
+              const pe = cam.projectionMatrix.elements;
+              const ve = cam.matrixWorldInverse && cam.matrixWorldInverse.elements;
+              if (pe && ve) {
+                function mul4(a, b) {
+                  const out = new Array(16);
+                  for (let c = 0; c < 4; c++) for (let r = 0; r < 4; r++)
+                    out[c * 4 + r] = a[r] * b[c * 4] + a[4 + r] * b[c * 4 + 1] + a[8 + r] * b[c * 4 + 2] + a[12 + r] * b[c * 4 + 3];
+                  return out;
                 }
-                if (bestCv) {
-                  const rc = bestCv.getBoundingClientRect();
-                  if (rc.width > 16 && rc.height > 16 && bestArea > vw * vh * 0.05) { rx0 = rc.left; ry0 = rc.top; rw0 = rc.width; rh0 = rc.height; }
+                const vp = mul4(pe, ve);
+                const vw = h.innerWidth || 1, vh = h.innerHeight || 1;
+                let cr = perf.rect;
+                if (!cr || nowMs - perf.rectAt > 750 || cr.vw !== vw || cr.vh !== vh) {
+                  let rx0 = 0, ry0 = 0, rw0 = vw, rh0 = vh;
+                  try {
+                    const cvs = h.document ? h.document.querySelectorAll("canvas") : [];
+                    let bestCv = null, bestArea = 0;
+                    for (let i = 0; i < cvs.length; i++) {
+                      const rc = cvs[i].getBoundingClientRect();
+                      const area = rc.width * rc.height;
+                      if (area > bestArea) { bestArea = area; bestCv = cvs[i]; }
+                    }
+                    if (bestCv) {
+                      const rc = bestCv.getBoundingClientRect();
+                      if (rc.width > 16 && rc.height > 16 && bestArea > vw * vh * 0.05) { rx0 = rc.left; ry0 = rc.top; rw0 = rc.width; rh0 = rc.height; }
+                    }
+                  } catch (eC1) { }
+                  cr = { x: rx0, y: ry0, w: rw0, h: rh0, vw: vw, vh: vh };
+                  perf.rect = cr; perf.rectAt = nowMs;
                 }
-              } catch (eC1) {}
-              cr = { x: rx0, y: ry0, w: rw0, h: rh0, vw: vw, vh: vh };
-              perf.rect = cr; perf.rectAt = nowMs;
-            }
-            const rect = cr;
-            const centerX = rect.x + rect.w / 2, centerY = rect.y + rect.h / 2;
-            function proj(x, y, z) {
-              const cx0 = vp[0] * x + vp[4] * y + vp[8] * z + vp[12];
-              const cy0 = vp[1] * x + vp[5] * y + vp[9] * z + vp[13];
-              const cz0 = vp[2] * x + vp[6] * y + vp[10] * z + vp[14];
-              const cw0 = vp[3] * x + vp[7] * y + vp[11] * z + vp[15];
-              if (!(cw0 > 1e-4)) return null;
-              const ndx = cx0 / cw0, ndy = cy0 / cw0, ndz = cz0 / cw0;
-              if (ndz < -1 || ndz > 1) return null;
-              return { x: rect.x + (ndx * 0.5 + 0.5) * rect.w, y: rect.y + (-ndy * 0.5 + 0.5) * rect.h };
-            }
-            function fresh(node, root) {
-              if (!node) return;
-              const gated = root && root.matrixWorldAutoUpdate === false;
-              if (gated) root.matrixWorldAutoUpdate = true;
-              try { node.updateWorldMatrix(true, false); } finally { if (gated) root.matrixWorldAutoUpdate = false; }
-            }
-            const boneMapCache = perf.boneMaps;
-            function boneW(root, name) {
-              if (!root) return null;
-              let b = null;
-              try {
-                let e = null;
-                try { e = boneMapCache.get(root); } catch (e1) {}
-                if (!e || nowMs - e.t > 5000) {
-                  if (typeof root.traverse === "function") {
-                    const map = {};
-                    root.traverse(function (n) {
-                      if (!n || n.isBone !== true) return;
-                      const nm = n.name || "";
-                      if (!nm) return;
-                      if (!map[nm]) map[nm] = n;
-                      if (nm.indexOf("Bip01_") === 0) { const short = nm.slice(6); if (!map[short]) map[short] = n; }
+                const rect = cr;
+                const centerX = rect.x + rect.w / 2, centerY = rect.y + rect.h / 2;
+                function proj(x, y, z) {
+                  const cx0 = vp[0] * x + vp[4] * y + vp[8] * z + vp[12];
+                  const cy0 = vp[1] * x + vp[5] * y + vp[9] * z + vp[13];
+                  const cz0 = vp[2] * x + vp[6] * y + vp[10] * z + vp[14];
+                  const cw0 = vp[3] * x + vp[7] * y + vp[11] * z + vp[15];
+                  if (!(cw0 > 1e-4)) return null;
+                  const ndx = cx0 / cw0, ndy = cy0 / cw0, ndz = cz0 / cw0;
+                  if (ndz < -1 || ndz > 1) return null;
+                  return { x: rect.x + (ndx * 0.5 + 0.5) * rect.w, y: rect.y + (-ndy * 0.5 + 0.5) * rect.h };
+                }
+                function fresh(node, root) {
+                  if (!node) return;
+                  const gated = root && root.matrixWorldAutoUpdate === false;
+                  if (gated) root.matrixWorldAutoUpdate = true;
+                  try { node.updateWorldMatrix(true, false); } finally { if (gated) root.matrixWorldAutoUpdate = false; }
+                }
+                const boneMapCache = perf.boneMaps;
+                function boneW(root, name) {
+                  if (!root) return null;
+                  let b = null;
+                  try {
+                    let e = null;
+                    try { e = boneMapCache.get(root); } catch (e1) { }
+                    if (!e || nowMs - e.t > 5000) {
+                      if (typeof root.traverse === "function") {
+                        const map = {};
+                        root.traverse(function (n) {
+                          if (!n || n.isBone !== true) return;
+                          const nm = n.name || "";
+                          if (!nm) return;
+                          if (!map[nm]) map[nm] = n;
+                          if (nm.indexOf("Bip01_") === 0) { const short = nm.slice(6); if (!map[short]) map[short] = n; }
+                        });
+                        e = { t: nowMs, map: map };
+                      } else {
+                        e = { t: nowMs, map: null };
+                      }
+                      try { boneMapCache.set(root, e); } catch (e2) { }
+                    }
+                    if (e.map) b = e.map["Bip01_" + name] || e.map[name] || null;
+                    if (!b && root.getObjectByName) b = root.getObjectByName("Bip01_" + name) || root.getObjectByName(name);
+                    if (!b && root.traverse) root.traverse(function (n) {
+                      if (!b && n.isBone === true && (n.name === name || n.name === "Bip01_" + name)) b = n;
                     });
-                    e = { t: nowMs, map: map };
-                  } else {
-                    e = { t: nowMs, map: null };
+                  } catch (eC2) { }
+                  if (!b) return null;
+                  try { fresh(b, root); } catch (eC3) { }
+                  const be = b.matrixWorld && b.matrixWorld.elements;
+                  if (be && isFinite(be[12]) && isFinite(be[13]) && isFinite(be[14])) return [be[12], be[13], be[14]];
+                  return null;
+                }
+                function feetW(root, a) {
+                  if (root) {
+                    try {
+                      fresh(root, root);
+                      const re = root.matrixWorld && root.matrixWorld.elements;
+                      if (re && isFinite(re[12]) && isFinite(re[13]) && isFinite(re[14])) return [re[12], re[13], re[14]];
+                    } catch (eC4) { }
                   }
-                  try { boneMapCache.set(root, e); } catch (e2) {}
+                  const p2 = a.pos || a.position || a.curFeet || a.visualFeet;
+                  if (!p2) return null;
+                  return Array.isArray(p2) ? [p2[0], p2[1], p2[2]] : [p2.x, p2.y, p2.z];
                 }
-                if (e.map) b = e.map["Bip01_" + name] || e.map[name] || null;
-                if (!b && root.getObjectByName) b = root.getObjectByName("Bip01_" + name) || root.getObjectByName(name);
-                if (!b && root.traverse) root.traverse(function (n) {
-                  if (!b && n.isBone === true && (n.name === name || n.name === "Bip01_" + name)) b = n;
-                });
-              } catch (eC2) {}
-              if (!b) return null;
-              try { fresh(b, root); } catch (eC3) {}
-              const be = b.matrixWorld && b.matrixWorld.elements;
-              if (be && isFinite(be[12]) && isFinite(be[13]) && isFinite(be[14])) return [be[12], be[13], be[14]];
-              return null;
-            }
-            function feetW(root, a) {
-              if (root) {
-                try {
-                  fresh(root, root);
-                  const re = root.matrixWorld && root.matrixWorld.elements;
-                  if (re && isFinite(re[12]) && isFinite(re[13]) && isFinite(re[14])) return [re[12], re[13], re[14]];
-                } catch (eC4) {}
-              }
-              const p2 = a.pos || a.position || a.curFeet || a.visualFeet;
-              if (!p2) return null;
-              return Array.isArray(p2) ? [p2[0], p2[1], p2[2]] : [p2.x, p2.y, p2.z];
-            }
-            function rayBlocked(ox, oy, oz, tx, ty, tz, dist) {
-              if (dist < 1.0) return false;
-              try {
-                const R = (pb.R && pb.R.Ray) || (pl.RAPIER && pl.RAPIER.Ray) || (pl.R && pl.R.Ray);
-                const world = pb.world || pl.world || (pl.RAPIER && pl.RAPIER.world);
-                if (!R || !world || typeof world.castRay !== "function") return null;
-                const dx = tx - ox, dy = ty - oy, dz = tz - oz;
-                const len = Math.hypot(dx, dy, dz) || dist;
-                const nx = dx / len, ny = dy / len, nz = dz / len;
-                const shift = Math.min(0.03, Math.max(0, len - 0.2));
-                const sx0 = ox + nx * shift, sy0 = oy + ny * shift, sz0 = oz + nz * shift;
-                const maxToi = Math.max(0.01, len - shift - 0.05);
-                const hc = pb.hitColliders || pl.hitColliders || null;
-                function isChar(c) {
-                  if (!c) return false;
-                  try { if (hc && hc.byHandle && typeof hc.byHandle.get === "function") { const hb = hc.byHandle.get(c.handle); if (hb && hb.actor) return true; } } catch (eC5) {}
-                  try { if (hc && typeof hc.resolve === "function" && hc.resolve(c)) return true; } catch (eC6) {}
-                  return false;
+                function rayBlocked(ox, oy, oz, tx, ty, tz, dist) {
+                  if (dist < 1.0) return false;
+                  try {
+                    const R = (pb.R && pb.R.Ray) || (pl.RAPIER && pl.RAPIER.Ray) || (pl.R && pl.R.Ray);
+                    const world = pb.world || pl.world || (pl.RAPIER && pl.RAPIER.world);
+                    if (!R || !world || typeof world.castRay !== "function") return null;
+                    const dx = tx - ox, dy = ty - oy, dz = tz - oz;
+                    const len = Math.hypot(dx, dy, dz) || dist;
+                    const nx = dx / len, ny = dy / len, nz = dz / len;
+                    const shift = Math.min(0.03, Math.max(0, len - 0.2));
+                    const sx0 = ox + nx * shift, sy0 = oy + ny * shift, sz0 = oz + nz * shift;
+                    const maxToi = Math.max(0.01, len - shift - 0.05);
+                    const hc = pb.hitColliders || pl.hitColliders || null;
+                    function isChar(c) {
+                      if (!c) return false;
+                      try { if (hc && hc.byHandle && typeof hc.byHandle.get === "function") { const hb = hc.byHandle.get(c.handle); if (hb && hb.actor) return true; } } catch (eC5) { }
+                      try { if (hc && typeof hc.resolve === "function" && hc.resolve(c)) return true; } catch (eC6) { }
+                      return false;
+                    }
+                    const notGlass = (typeof pb.notGlass === "function") ? pb.notGlass : null;
+                    const filter = function (c) {
+                      if (isChar(c)) return false;
+                      if (notGlass) { try { if (!notGlass(c)) return false; } catch (eC7) { } }
+                      return true;
+                    };
+                    const own = pl.collider || (pl.body && pl.body.collider) || (pb.me && pb.me.collider) || null;
+                    const ownBody = pl.rigidBody || pl.body || null;
+                    const groups = (typeof pb.occlusionGroups === "number") ? pb.occlusionGroups : 4294901761;
+                    const ray = new R({ x: sx0, y: sy0, z: sz0 }, { x: nx, y: ny, z: nz });
+                    const hit = world.castRay(ray, maxToi, true, undefined, groups, own, ownBody, filter);
+                    if (!hit) return false;
+                    const hcol = hit.collider || (hit.raid && hit.raid.collider) || null;
+                    if (hcol && own && hcol === own) return false;
+                    return true;
+                  } catch (eC8) { return null; }
                 }
-                const notGlass = (typeof pb.notGlass === "function") ? pb.notGlass : null;
-                const filter = function (c) {
-                  if (isChar(c)) return false;
-                  if (notGlass) { try { if (!notGlass(c)) return false; } catch (eC7) {} }
-                  return true;
+                const blockSet = new Set(String(cfg.block || "").split(",").map(x => x.trim()).filter(Boolean));
+                const PART_BONES = {
+                  head: ["Head"], neck: ["Neck"], chest: ["Spine3", "Spine2", "Spine", "Chest"],
+                  pelvis: ["Pelvis", "Hips", "Root"], upperarm: ["L_UpperArm", "R_UpperArm"],
+                  forearm: ["L_Forearm", "R_Forearm"], hand: ["L_Hand", "R_Hand"],
+                  thigh: ["L_Thigh", "R_Thigh"], shin: ["L_Calf", "R_Calf"], foot: ["L_Foot", "R_Foot"]
                 };
-                const own = pl.collider || (pl.body && pl.body.collider) || (pb.me && pb.me.collider) || null;
-                const ownBody = pl.rigidBody || pl.body || null;
-                const groups = (typeof pb.occlusionGroups === "number") ? pb.occlusionGroups : 4294901761;
-                const ray = new R({ x: sx0, y: sy0, z: sz0 }, { x: nx, y: ny, z: nz });
-                const hit = world.castRay(ray, maxToi, true, undefined, groups, own, ownBody, filter);
-                if (!hit) return false;
-                const hcol = hit.collider || (hit.raid && hit.raid.collider) || null;
-                if (hcol && own && hcol === own) return false;
-                return true;
-              } catch (eC8) { return null; }
-            }
-            const blockSet = new Set(String(cfg.block || "").split(",").map(x => x.trim()).filter(Boolean));
-            const PART_BONES = {
-              head: ["Head"], neck: ["Neck"], chest: ["Spine3", "Spine2", "Spine", "Chest"],
-              pelvis: ["Pelvis", "Hips", "Root"], upperarm: ["L_UpperArm", "R_UpperArm"],
-              forearm: ["L_Forearm", "R_Forearm"], hand: ["L_Hand", "R_Hand"],
-              thigh: ["L_Thigh", "R_Thigh"], shin: ["L_Calf", "R_Calf"], foot: ["L_Foot", "R_Foot"]
-            };
-            const PART_R = {
-              head: 0.10, neck: 0.07, chest: 0.17, pelvis: 0.13,
-              upperarm: 0.09, forearm: 0.08, hand: 0.06, thigh: 0.09, shin: 0.08, foot: 0.06
-            };
-            const parts = Object.keys(PART_BONES).filter(p2 => !blockSet.has(p2));
-            const ce = cam.matrixWorld.elements;
-            const ex = ce[12], ey = ce[13], ez = ce[14];
-            let list = [];
-            try { list = (typeof pb.actors === "function" && pb.actors()) || []; } catch (eC9) {}
-            if (!list.length) { try { list = [...(pb.remotes ? pb.remotes.values() : []), ...(pb.bots || [])]; } catch (eC10) {} }
-            const me = pb.me;
-            for (let ai = 0; ai < list.length; ai++) {
-              const a = list[ai];
-              if (!a || a === me || a.alive === false || a.networkVisible === false) continue;
-              if (a.team != null && me && me.team != null && a.team === me.team) continue;
-              const root = a.visualRoot || (a.visual && a.visual.root);
-              // Cheap screen-box cull before touching bone matrices on every trigger tick.
-              if (!(root && root.matrixWorldAutoUpdate === false)) {
-                let bp = null;
-                try {
-                  const re0 = root && root.matrixWorld && root.matrixWorld.elements;
-                  if (re0 && isFinite(re0[12]) && isFinite(re0[13]) && isFinite(re0[14]) && !(re0[12] === 0 && re0[14] === 0)) {
-                    bp = [re0[12], re0[13], re0[14]];
-                  } else {
-                    const p2 = a.pos || a.position || a.curFeet || a.visualFeet;
-                    if (p2) bp = Array.isArray(p2) ? [p2[0], p2[1], p2[2]] : [p2.x, p2.y, p2.z];
+                const PART_R = {
+                  head: 0.10, neck: 0.07, chest: 0.17, pelvis: 0.13,
+                  upperarm: 0.09, forearm: 0.08, hand: 0.06, thigh: 0.09, shin: 0.08, foot: 0.06
+                };
+                const parts = Object.keys(PART_BONES).filter(p2 => !blockSet.has(p2));
+                const ce = cam.matrixWorld.elements;
+                const ex = ce[12], ey = ce[13], ez = ce[14];
+                let list = [];
+                try { list = (typeof pb.actors === "function" && pb.actors()) || []; } catch (eC9) { }
+                if (!list.length) { try { list = [...(pb.remotes ? pb.remotes.values() : []), ...(pb.bots || [])]; } catch (eC10) { } }
+                const me = pb.me;
+                for (let ai = 0; ai < list.length; ai++) {
+                  const a = list[ai];
+                  if (!a || a === me || a.alive === false || a.networkVisible === false) continue;
+                  if (a.team != null && me && me.team != null && a.team === me.team) continue;
+                  const root = a.visualRoot || (a.visual && a.visual.root);
+                  // Cheap screen-box cull before touching bone matrices on every trigger tick.
+                  if (!(root && root.matrixWorldAutoUpdate === false)) {
+                    let bp = null;
+                    try {
+                      const re0 = root && root.matrixWorld && root.matrixWorld.elements;
+                      if (re0 && isFinite(re0[12]) && isFinite(re0[13]) && isFinite(re0[14]) && !(re0[12] === 0 && re0[14] === 0)) {
+                        bp = [re0[12], re0[13], re0[14]];
+                      } else {
+                        const p2 = a.pos || a.position || a.curFeet || a.visualFeet;
+                        if (p2) bp = Array.isArray(p2) ? [p2[0], p2[1], p2[2]] : [p2.x, p2.y, p2.z];
+                      }
+                    } catch (eCp0) { }
+                    if (bp) {
+                      let crp = false;
+                      try { crp = !!(a.crouch != null ? a.crouch : (typeof a.isCrouching === "function" ? a.isCrouching() : false)); } catch (eCp1) { }
+                      const pf = proj(bp[0], bp[1], bp[2]);
+                      const ph = proj(bp[0], bp[1] + 1.63 * (crp ? 0.66 : 1), bp[2]);
+                      if (!pf && !ph) continue;
+                      let d2;
+                      if (pf && ph) {
+                        const vx = ph.x - pf.x, vy = ph.y - pf.y;
+                        const wx = centerX - pf.x, wy = centerY - pf.y;
+                        const l2 = vx * vx + vy * vy;
+                        let tt = l2 > 1e-6 ? (wx * vx + wy * vy) / l2 : 0;
+                        if (tt < 0) tt = 0; else if (tt > 1) tt = 1;
+                        const qx = centerX - (pf.x + vx * tt), qy = centerY - (pf.y + vy * tt);
+                        d2 = qx * qx + qy * qy;
+                      } else {
+                        const q = pf || ph;
+                        d2 = (q.x - centerX) * (q.x - centerX) + (q.y - centerY) * (q.y - centerY);
+                      }
+                      const hgtPx = (pf && ph) ? Math.abs(pf.y - ph.y) : 40;
+                      const reach = (hgtPx * 0.17 + 2) + hgtPx * 0.45 + 16;
+                      if (d2 > reach * reach) continue;
+                    }
                   }
-                } catch (eCp0) {}
-                if (bp) {
-                  let crp = false;
-                  try { crp = !!(a.crouch != null ? a.crouch : (typeof a.isCrouching === "function" ? a.isCrouching() : false)); } catch (eCp1) {}
-                  const pf = proj(bp[0], bp[1], bp[2]);
-                  const ph = proj(bp[0], bp[1] + 1.63 * (crp ? 0.66 : 1), bp[2]);
-                  if (!pf && !ph) continue;
-                  let d2;
-                  if (pf && ph) {
-                    const vx = ph.x - pf.x, vy = ph.y - pf.y;
-                    const wx = centerX - pf.x, wy = centerY - pf.y;
-                    const l2 = vx * vx + vy * vy;
-                    let tt = l2 > 1e-6 ? (wx * vx + wy * vy) / l2 : 0;
-                    if (tt < 0) tt = 0; else if (tt > 1) tt = 1;
-                    const qx = centerX - (pf.x + vx * tt), qy = centerY - (pf.y + vy * tt);
-                    d2 = qx * qx + qy * qy;
-                  } else {
-                    const q = pf || ph;
-                    d2 = (q.x - centerX) * (q.x - centerX) + (q.y - centerY) * (q.y - centerY);
+                  const feet = feetW(root, a);
+                  if (!feet) continue;
+                  let head = boneW(root, "Head");
+                  if (!head) {
+                    let crouch = false;
+                    try { crouch = !!(a.crouch != null ? a.crouch : (typeof a.isCrouching === "function" ? a.isCrouching() : false)); } catch (eC11) { }
+                    head = [feet[0], feet[1] + 1.63 * (crouch ? 0.66 : 1), feet[2]];
                   }
-                  const hgtPx = (pf && ph) ? Math.abs(pf.y - ph.y) : 40;
-                  const reach = (hgtPx * 0.17 + 2) + hgtPx * 0.45 + 16;
-                  if (d2 > reach * reach) continue;
-                }
-              }
-              const feet = feetW(root, a);
-              if (!feet) continue;
-              let head = boneW(root, "Head");
-              if (!head) {
-                let crouch = false;
-                try { crouch = !!(a.crouch != null ? a.crouch : (typeof a.isCrouching === "function" ? a.isCrouching() : false)); } catch (eC11) {}
-                head = [feet[0], feet[1] + 1.63 * (crouch ? 0.66 : 1), feet[2]];
-              }
-              const fp = proj(feet[0], feet[1], feet[2]);
-              const hp = proj(head[0], head[1], head[2]);
-              if (!fp || !hp) continue;
-              const hgt = Math.abs(fp.y - hp.y);
-              if (hgt < 3) continue;
-              for (let pi = 0; pi < parts.length; pi++) {
-                const part = parts[pi];
-                const names = PART_BONES[part] || [];
-                const rr = Math.max(4.5, hgt * (PART_R[part] || 0.08) + 2);
-                for (let bi = 0; bi < names.length; bi++) {
-                  const bw = boneW(root, names[bi]);
-                  if (!bw) continue;
-                  const sp = proj(bw[0], bw[1], bw[2]);
-                  if (!sp) continue;
-                  const pix = Math.hypot(sp.x - centerX, sp.y - centerY);
-                  if (pix > rr) continue;
-                  if (trigBest && pix >= trigBest.pix) continue;
-                  const dx = bw[0] - ex, dy = bw[1] - ey, dz = bw[2] - ez;
-                  const dist = Math.hypot(dx, dy, dz);
-                  if (rayBlocked(ex, ey, ez, bw[0], bw[1], bw[2], dist) === true) continue;
-                  trigBest = { id: String(a.name || a.nick || a.id || ("#" + ai)), part: part, pix: pix, dist: dist };
+                  const fp = proj(feet[0], feet[1], feet[2]);
+                  const hp = proj(head[0], head[1], head[2]);
+                  if (!fp || !hp) continue;
+                  const hgt = Math.abs(fp.y - hp.y);
+                  if (hgt < 3) continue;
+                  for (let pi = 0; pi < parts.length; pi++) {
+                    const part = parts[pi];
+                    const names = PART_BONES[part] || [];
+                    const rr = Math.max(4.5, hgt * (PART_R[part] || 0.08) + 2);
+                    for (let bi = 0; bi < names.length; bi++) {
+                      const bw = boneW(root, names[bi]);
+                      if (!bw) continue;
+                      const sp = proj(bw[0], bw[1], bw[2]);
+                      if (!sp) continue;
+                      const pix = Math.hypot(sp.x - centerX, sp.y - centerY);
+                      if (pix > rr) continue;
+                      if (trigBest && pix >= trigBest.pix) continue;
+                      const dx = bw[0] - ex, dy = bw[1] - ey, dz = bw[2] - ez;
+                      const dist = Math.hypot(dx, dy, dz);
+                      if (rayBlocked(ex, ey, ez, bw[0], bw[1], bw[2], dist) === true) continue;
+                      trigBest = { id: String(a.name || a.nick || a.id || ("#" + ai)), part: part, pix: pix, dist: dist };
+                    }
+                  }
                 }
               }
             }
-          }
+          } catch (eTrig) { }
         }
-      } catch (eTrig) {}
+        let fm = "";
+        let fam = "";
+        try {
+          const sl = w.slots[w.cur];
+          const df = sl && (sl.def || sl.weapon || sl);
+          if (df) { fm = String(df.fireMode || ""); fam = String(df.family || ""); }
+        } catch (eFm) { }
+        let trigFire = false;
+        if (trigBest && fam !== "KNIFE" && fam !== "GRENADE") {
+          if (fm === "auto") trigFire = true;
+          else trigFire = (((Date.now() / 35) | 0) % 2) === 0;
+        }
+        const finalFire = fireSwap ? wantFire : trigFire;
+        ist.forceFire = !!finalFire;
+        return JSON.stringify({
+          ok: true,
+          mode: fireSwap ? mode : (trigBest ? "trig" : "idle"),
+          fire: !!finalFire,
+          gameFire: !!gameFire || !!finalFire,
+          fm: fm,
+          trig: !!trigBest,
+          trigId: trigBest ? trigBest.id : "",
+          trigPart: trigBest ? trigBest.part : "",
+          cur: Number(w.cur) || 0,
+          slot: gunSlot,
+          ammo: gun ? Number(gun.ammo) || 0 : 0,
+          sw: Number(w.switchTimer) || 0,
+          turbo: !!turboOn
+        });
+      } catch (e) {
+        return JSON.stringify({ ok: false, why: String((e && e.message) || e) });
+      }
     }
-    let fm = "";
-    let fam = "";
-    try {
-      const sl = w.slots[w.cur];
-      const df = sl && (sl.def || sl.weapon || sl);
-      if (df) { fm = String(df.fireMode || ""); fam = String(df.family || ""); }
-    } catch (eFm) {}
-    let trigFire = false;
-    if (trigBest && fam !== "KNIFE" && fam !== "GRENADE") {
-      if (fm === "auto") trigFire = true;
-      else trigFire = (((Date.now() / 35) | 0) % 2) === 0;
-    }
-    const finalFire = fireSwap ? wantFire : trigFire;
-    ist.forceFire = !!finalFire;
-    return JSON.stringify({
-      ok: true,
-      mode: fireSwap ? mode : (trigBest ? "trig" : "idle"),
-      fire: !!finalFire,
-      gameFire: !!gameFire || !!finalFire,
-      fm: fm,
-      trig: !!trigBest,
-      trigId: trigBest ? trigBest.id : "",
-      trigPart: trigBest ? trigBest.part : "",
-      cur: Number(w.cur) || 0,
-      slot: gunSlot,
-      ammo: gun ? Number(gun.ammo) || 0 : 0,
-      sw: Number(w.switchTimer) || 0,
-      turbo: !!turboOn
-    });
-  } catch (e) {
-    return JSON.stringify({ ok: false, why: String((e && e.message) || e) });
-  }
-}
 
 let ctrlCfg = null;
-let ctrlTimer = null;
-let ctrlBusy = false;
-let ctrlLoopOn = false;
-let ctrlLastAt = 0;
-let ctrlLastSig = "";
-let ctrlLastReportAt = 0;
-let ctrlStopAfterTick = false;
+    let ctrlTimer = null;
+    let ctrlBusy = false;
+    let ctrlLoopOn = false;
+    let ctrlLastAt = 0;
+    let ctrlLastSig = "";
+    let ctrlLastReportAt = 0;
+    let ctrlStopAfterTick = false;
 
-function clearCtrlTimer() {
-  if (ctrlTimer !== null && ctrlTimer !== PENDING_TIMER) clearTimeout(ctrlTimer);
-  ctrlTimer = null;
-}
+    function clearCtrlTimer() {
+      if (ctrlTimer !== null && ctrlTimer !== PENDING_TIMER) clearTimeout(ctrlTimer);
+      ctrlTimer = null;
+    }
 
-function scheduleCtrlNext() {
-  clearCtrlTimer();
-  if (!ctrlLoopOn || !ctrlCfg || !ctrlCfg.enabled || !ctrlCfg.active || ctrlStopAfterTick || tabId === null) return;
-  const fast = !!(ctrlCfg.fireOn || ctrlCfg.triggerOn || ctrlCfg.aimFireOn);
-  ctrlTimer = setTimeout(ctrlTick, fast ? CTRL_MS : CTRL_SLOW_MS);
-}
-
-function applyCtrlConfig(msg) {
-  const enabled = !!(msg && msg.enabled);
-  const any = enabled && !!(msg.fireOn || msg.triggerOn || msg.turboOn || msg.aimFireOn);
-  if (!any) {
-    ctrlCfg = {
-      enabled: false, fireOn: false, triggerOn: false, turboOn: false, aimFireOn: false,
-      fireSwap: false, fireGun: "primary", trigger: false,
-      fireGunDelayMs: 100,
-      turboReload: false, turboSwitch: false, noRecoil: false, noSpread: false,
-      reloadPct: 80, swapPct: 85, recoilPct: 85, spreadPct: 85,
-      block: "",
-      active: false
-    };
-    ctrlStopAfterTick = true;
-    if (tabId !== null) {
+    function scheduleCtrlNext() {
       clearCtrlTimer();
-      if (!ctrlBusy) {
-        ctrlTimer = PENDING_TIMER;
-        ctrlLoopOn = true;
-        ctrlTick();
+      if (!ctrlLoopOn || !ctrlCfg || !ctrlCfg.enabled || !ctrlCfg.active || ctrlStopAfterTick || tabId === null) return;
+      const fast = !!(ctrlCfg.fireOn || ctrlCfg.triggerOn || ctrlCfg.aimFireOn);
+      ctrlTimer = setTimeout(ctrlTick, fast ? CTRL_MS : CTRL_SLOW_MS);
+    }
+
+    function applyCtrlConfig(msg) {
+      const enabled = !!(msg && msg.enabled);
+      const any = enabled && !!(msg.fireOn || msg.triggerOn || msg.turboOn || msg.aimFireOn);
+      if (!any) {
+        ctrlCfg = {
+          enabled: false, fireOn: false, triggerOn: false, turboOn: false, aimFireOn: false,
+          fireSwap: false, fireGun: "primary", trigger: false,
+          fireGunDelayMs: 100,
+          turboReload: false, turboSwitch: false, noRecoil: false, noSpread: false,
+          reloadPct: 80, swapPct: 85, recoilPct: 85, spreadPct: 85,
+          block: "",
+          active: false
+        };
+        ctrlStopAfterTick = true;
+        if (tabId !== null) {
+          clearCtrlTimer();
+          if (!ctrlBusy) {
+            ctrlTimer = PENDING_TIMER;
+            ctrlLoopOn = true;
+            ctrlTick();
+          }
+        }
+        return;
+      }
+      const numOr = (v, d, lo, hi) => { const n = Number(v); return Number.isFinite(n) ? Math.max(lo, Math.min(hi, n)) : d; };
+      ctrlStopAfterTick = false;
+      ctrlCfg = {
+        enabled: true,
+        fireOn: !!msg.fireOn,
+        triggerOn: !!msg.triggerOn,
+        turboOn: !!msg.turboOn,
+        aimFireOn: !!msg.aimFireOn,
+        fireSwap: msg.fireSwap !== false,
+        fireGun: msg.fireGun === "secondary" ? "secondary" : "primary",
+        fireGunDelayMs: numOr(msg.fireGunDelayMs, 100, -2000, 2000),
+        trigger: msg.trigger !== false,
+        turboReload: msg.turboReload !== false,
+        turboSwitch: msg.turboSwitch !== false,
+        noRecoil: msg.noRecoil !== false,
+        noSpread: msg.noSpread !== false,
+        reloadPct: numOr(msg.reloadPct, 80, 0, 90),
+        swapPct: numOr(msg.swapPct, 85, 0, 90),
+        recoilPct: numOr(msg.recoilPct, 85, 0, 100),
+        spreadPct: numOr(msg.spreadPct, 85, 0, 100),
+        block: typeof msg.block === "string" ? msg.block : "",
+        active: true
+      };
+      if (tabId !== null) startCtrlLoop();
+    }
+
+    function startCtrlLoop() {
+      ctrlLoopOn = true;
+      if (ctrlBusy) return;
+      const fresh = ctrlTimer === null;
+      clearCtrlTimer();
+      if (fresh) {
+        ctrlLastAt = 0;
+        ctrlLastSig = "";
+      }
+      ctrlTimer = PENDING_TIMER;
+      ctrlTick();
+    }
+
+    function stopCtrlLoop() {
+      ctrlLoopOn = false;
+      clearCtrlTimer();
+      ctrlBusy = false;
+      ctrlStopAfterTick = false;
+    }
+
+    async function ctrlTick() {
+      if (ctrlBusy) return;
+      if (tabId === null) { ctrlTimer = null; return; }
+      const cfg = ctrlCfg;
+      if (!cfg) { stopCtrlLoop(); return; }
+      const wasEnabled = !!(cfg.enabled && cfg.active);
+      const targetTab = tabId;
+      ctrlBusy = true;
+      try {
+        const now = Date.now();
+        if (!guardPassed) {
+          if (now - ctrlLastReportAt > 500) {
+            ctrlLastReportAt = now;
+            report("ctrl", { ok: false, active: false, why: "guard" });
+          }
+          return;
+        }
+        const dt = Math.max(4, Math.min(60, ctrlLastAt ? now - ctrlLastAt : 16));
+        ctrlLastAt = now;
+        const arg = {
+          enabled: wasEnabled,
+          fireOn: !!cfg.fireOn,
+          triggerOn: !!cfg.triggerOn,
+          turboOn: !!cfg.turboOn,
+          aimFireOn: !!cfg.aimFireOn,
+          fireSwap: !!cfg.fireSwap,
+          fireGun: cfg.fireGun === "secondary" ? "secondary" : "primary",
+          fireGunDelayMs: cfg.fireGunDelayMs,
+          trigger: !!cfg.trigger,
+          turboReload: !!cfg.turboReload,
+          turboSwitch: !!cfg.turboSwitch,
+          noRecoil: !!cfg.noRecoil,
+          noSpread: !!cfg.noSpread,
+          reloadPct: cfg.reloadPct,
+          swapPct: cfg.swapPct,
+          recoilPct: cfg.recoilPct,
+          spreadPct: cfg.spreadPct,
+          block: cfg.block || ""
+        };
+        const results = await withTimeout(browser.scripting.executeScript({
+          target: { tabId: targetTab },
+          world: "MAIN",
+          func: ctrlStep,
+          args: [arg, dt]
+        }), EXEC_TIMEOUT_MS);
+        if (tabId !== targetTab) return;
+        const first = results && results[0];
+        let r = { ok: false, why: "exec" };
+        if (first && !first.error) r = parseStepResult(first.result, "exec");
+        const sig = (r.ok ? "1" : "0") + "|" + (r.mode || "") + "|" + (r.fire ? "1" : "0") + "|" + (r.gameFire ? "1" : "0") + "|" + (r.trig ? "1" : "0") + "|" + (r.fm || "") + "|" + (r.why || "");
+        if (sig !== ctrlLastSig || now - ctrlLastReportAt > 200) {
+          ctrlLastSig = sig;
+          ctrlLastReportAt = now;
+          report("ctrl", {
+            ok: !!r.ok, active: !!arg.enabled, mode: String(r.mode || ""), fire: !!r.fire, gameFire: !!r.gameFire,
+            fm: String(r.fm || ""), trig: !!r.trig, trigId: String(r.trigId || ""),
+            trigPart: String(r.trigPart || ""), cur: Number(r.cur) || 0,
+            slot: Number(r.slot) || 0, ammo: Number(r.ammo) || 0, sw: Number(r.sw) || 0,
+            turbo: !!r.turbo, why: String(r.why || "")
+          });
+        }
+      } catch (e) {
+        if (Date.now() - ctrlLastReportAt > 500) {
+          ctrlLastReportAt = Date.now();
+          report("ctrl", { ok: false, active: false, why: String((e && e.message) || e) });
+        }
+      } finally {
+        ctrlBusy = false;
+        if (ctrlTimer === PENDING_TIMER) ctrlTimer = null;
+        if (!ctrlLoopOn) return;
+        if (ctrlStopAfterTick || !ctrlCfg || !ctrlCfg.enabled || !ctrlCfg.active || tabId === null) {
+          if (wasEnabled && ctrlCfg && !ctrlCfg.enabled && tabId !== null) {
+            ctrlTimer = PENDING_TIMER;
+            ctrlTick();
+          } else {
+            stopCtrlLoop();
+          }
+          return;
+        }
+        scheduleCtrlNext();
       }
     }
-    return;
-  }
-  const numOr = (v, d, lo, hi) => { const n = Number(v); return Number.isFinite(n) ? Math.max(lo, Math.min(hi, n)) : d; };
-  ctrlStopAfterTick = false;
-  ctrlCfg = {
-    enabled: true,
-    fireOn: !!msg.fireOn,
-    triggerOn: !!msg.triggerOn,
-    turboOn: !!msg.turboOn,
-    aimFireOn: !!msg.aimFireOn,
-    fireSwap: msg.fireSwap !== false,
-    fireGun: msg.fireGun === "secondary" ? "secondary" : "primary",
-    fireGunDelayMs: numOr(msg.fireGunDelayMs, 100, -2000, 2000),
-    trigger: msg.trigger !== false,
-    turboReload: msg.turboReload !== false,
-    turboSwitch: msg.turboSwitch !== false,
-    noRecoil: msg.noRecoil !== false,
-    noSpread: msg.noSpread !== false,
-    reloadPct: numOr(msg.reloadPct, 80, 0, 90),
-    swapPct: numOr(msg.swapPct, 85, 0, 90),
-    recoilPct: numOr(msg.recoilPct, 85, 0, 100),
-    spreadPct: numOr(msg.spreadPct, 85, 0, 100),
-    block: typeof msg.block === "string" ? msg.block : "",
-    active: true
-  };
-  if (tabId !== null) startCtrlLoop();
-}
 
-function startCtrlLoop() {
-  ctrlLoopOn = true;
-  if (ctrlBusy) return;
-  const fresh = ctrlTimer === null;
-  clearCtrlTimer();
-  if (fresh) {
-    ctrlLastAt = 0;
-    ctrlLastSig = "";
-  }
-  ctrlTimer = PENDING_TIMER;
-  ctrlTick();
-}
-
-function stopCtrlLoop() {
-  ctrlLoopOn = false;
-  clearCtrlTimer();
-  ctrlBusy = false;
-  ctrlStopAfterTick = false;
-}
-
-async function ctrlTick() {
-  if (ctrlBusy) return;
-  if (tabId === null) { ctrlTimer = null; return; }
-  const cfg = ctrlCfg;
-  if (!cfg) { stopCtrlLoop(); return; }
-  const wasEnabled = !!(cfg.enabled && cfg.active);
-  const targetTab = tabId;
-  ctrlBusy = true;
-  try {
-    const now = Date.now();
-    if (!guardPassed) {
-      if (now - ctrlLastReportAt > 500) {
-        ctrlLastReportAt = now;
-        report("ctrl", { ok: false, active: false, why: "guard" });
-      }
-      return;
-    }
-    const dt = Math.max(4, Math.min(60, ctrlLastAt ? now - ctrlLastAt : 16));
-    ctrlLastAt = now;
-    const arg = {
-      enabled: wasEnabled,
-      fireOn: !!cfg.fireOn,
-      triggerOn: !!cfg.triggerOn,
-      turboOn: !!cfg.turboOn,
-      aimFireOn: !!cfg.aimFireOn,
-      fireSwap: !!cfg.fireSwap,
-      fireGun: cfg.fireGun === "secondary" ? "secondary" : "primary",
-      fireGunDelayMs: cfg.fireGunDelayMs,
-      trigger: !!cfg.trigger,
-      turboReload: !!cfg.turboReload,
-      turboSwitch: !!cfg.turboSwitch,
-      noRecoil: !!cfg.noRecoil,
-      noSpread: !!cfg.noSpread,
-      reloadPct: cfg.reloadPct,
-      swapPct: cfg.swapPct,
-      recoilPct: cfg.recoilPct,
-      spreadPct: cfg.spreadPct,
-      block: cfg.block || ""
-    };
-    const results = await withTimeout(browser.scripting.executeScript({
-      target: { tabId: targetTab },
-      world: "MAIN",
-      func: ctrlStep,
-      args: [arg, dt]
-    }), EXEC_TIMEOUT_MS);
-    if (tabId !== targetTab) return;
-    const first = results && results[0];
-    let r = { ok: false, why: "exec" };
-    if (first && !first.error) r = parseStepResult(first.result, "exec");
-    const sig = (r.ok ? "1" : "0") + "|" + (r.mode || "") + "|" + (r.fire ? "1" : "0") + "|" + (r.gameFire ? "1" : "0") + "|" + (r.trig ? "1" : "0") + "|" + (r.fm || "") + "|" + (r.why || "");
-    if (sig !== ctrlLastSig || now - ctrlLastReportAt > 200) {
-      ctrlLastSig = sig;
-      ctrlLastReportAt = now;
-      report("ctrl", {
-        ok: !!r.ok, active: !!arg.enabled, mode: String(r.mode || ""), fire: !!r.fire, gameFire: !!r.gameFire,
-        fm: String(r.fm || ""), trig: !!r.trig, trigId: String(r.trigId || ""),
-        trigPart: String(r.trigPart || ""), cur: Number(r.cur) || 0,
-        slot: Number(r.slot) || 0, ammo: Number(r.ammo) || 0, sw: Number(r.sw) || 0,
-        turbo: !!r.turbo, why: String(r.why || "")
-      });
-    }
-  } catch (e) {
-    if (Date.now() - ctrlLastReportAt > 500) {
-      ctrlLastReportAt = Date.now();
-      report("ctrl", { ok: false, active: false, why: String((e && e.message) || e) });
-    }
-  } finally {
-    ctrlBusy = false;
-    if (ctrlTimer === PENDING_TIMER) ctrlTimer = null;
-    if (!ctrlLoopOn) return;
-    if (ctrlStopAfterTick || !ctrlCfg || !ctrlCfg.enabled || !ctrlCfg.active || tabId === null) {
-      if (wasEnabled && ctrlCfg && !ctrlCfg.enabled && tabId !== null) {
-        ctrlTimer = PENDING_TIMER;
-        ctrlTick();
-      } else {
+    try {
+      browser.runtime.onSuspend.addListener(() => {
+        stopPolling();
+        stopAimLoop(false);
         stopCtrlLoop();
-      }
-      return;
-    }
-    scheduleCtrlNext();
-  }
-}
+      });
+    } catch (e) { }
+    try {
+      addEventListener("pagehide", () => {
+        stopPolling();
+        stopAimLoop(false);
+        stopCtrlLoop();
+      });
+    } catch (e) { }
 
-try {
-  browser.runtime.onSuspend.addListener(() => {
-    stopPolling();
-    stopAimLoop(false);
-    stopCtrlLoop();
-  });
-} catch (e) {}
-try {
-  addEventListener("pagehide", () => {
-    stopPolling();
-    stopAimLoop(false);
-    stopCtrlLoop();
-  });
-} catch (e) {}
-
-ensurePort();
+    ensurePort();

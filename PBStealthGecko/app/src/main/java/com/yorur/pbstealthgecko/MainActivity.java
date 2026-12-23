@@ -8,6 +8,7 @@ import android.content.res.ColorStateList;
 import android.graphics.Color;
 import android.graphics.Typeface;
 import android.graphics.drawable.GradientDrawable;
+import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
 import android.os.Handler;
@@ -38,6 +39,8 @@ import android.widget.TextView;
 import android.widget.Toast;
 
 import org.json.JSONObject;
+import org.mozilla.geckoview.AllowOrDeny;
+import org.mozilla.geckoview.GeckoResult;
 import org.mozilla.geckoview.GeckoRuntime;
 import org.mozilla.geckoview.GeckoRuntimeSettings;
 import org.mozilla.geckoview.GeckoSession;
@@ -60,8 +63,8 @@ public final class MainActivity extends Activity {
     private static final String EXT_LOCATION = "resource://android/assets/pbgecko_ext/";
     private static final String EXT_ID = "pbgecko@local";
     private static final String NATIVE_APP = "pbgecko";
-    public static final String BRAND = "YORUR5R5 PBMTH-v0.3.6 (MOBILE)";
-    public static final String VERSION_LABEL = "0.3.6";
+    public static final String BRAND = "YORUR5R5 PBMTH-v0.3.18 (MOBILE)";
+    public static final String VERSION_LABEL = "0.3.18";
 
     private static final int MODE_NONE = 0;
     private static final int MODE_MENU = 1;
@@ -75,16 +78,16 @@ public final class MainActivity extends Activity {
     private static final int TAB_INFO = 6;
     private static final int TAB_COUNT = 7;
 
-    private static final int BG = 0xFF0B0F14;
-    private static final int PANEL = 0xFF111821;
-    private static final int SURFACE = 0xFF151C26;
-    private static final int BORDER = 0xFF243244;
-    private static final int TEXT = 0xFFE6EDF3;
-    private static final int MUTED = 0xFF8B98A8;
-    private static final int ACCENT = 0xFF1F6FEB;
-    private static final int ACCENT_LIGHT = 0xFF79C0FF;
-    private static final int GREEN = 0xFF3FB950;
-    private static final int DANGER = 0xFFF85149;
+    private static final int BG = 0xFF0E111A;
+    private static final int PANEL = 0xEE1C1C20;
+    private static final int SURFACE = 0xFF26262C;
+    private static final int BORDER = 0x28FFFFFF;
+    private static final int TEXT = 0xFFF5F5F7;
+    private static final int MUTED = 0xFF98989F;
+    private static final int ACCENT = 0xFF0A84FF;
+    private static final int ACCENT_LIGHT = 0xFF409CFF;
+    private static final int GREEN = 0xFF30D158;
+    private static final int DANGER = 0xFFFF453A;
 
     private static final String[] COLOR_NAMES_TH = {"แดง", "เขียว", "ฟ้า", "เหลือง", "ส้ม", "ม่วง", "ชมพู", "ขาว"};
     private static final String[] COLOR_NAMES_EN = {"Red", "Green", "Cyan", "Yellow", "Orange", "Purple", "Pink", "White"};
@@ -97,9 +100,9 @@ public final class MainActivity extends Activity {
     private static final String[] PRESET_VALUES = {
             "left_top", "left_mid", "left_bottom", "right_top", "right_mid", "right_bottom", "custom"
     };
-    private static final String[] PANEL_COLOR_NAMES_TH = {"กรมท่า (ค่าเริ่มต้น)", "ดำ", "เทาถ่าน", "เขียวเข้ม", "ม่วงเข้ม"};
-    private static final String[] PANEL_COLOR_NAMES_EN = {"Navy (default)", "Black", "Slate", "Dark green", "Dark purple"};
-    private static final int[] PANEL_COLOR_VALUES = {0xFF111821, 0xFF0A0A0A, 0xFF1E293B, 0xFF0F2A22, 0xFF241633};
+    private static final String[] PANEL_COLOR_NAMES_TH = {"เทาเข้ม macOS (ค่าเริ่มต้น)", "ดำ", "เทาถ่าน", "เขียวเข้ม", "ม่วงเข้ม"};
+    private static final String[] PANEL_COLOR_NAMES_EN = {"macOS Dark Gray (default)", "Black", "Slate", "Dark green", "Dark purple"};
+    private static final int[] PANEL_COLOR_VALUES = {0xFF1C1C20, 0xFF0A0A0A, 0xFF1E293B, 0xFF0F2A22, 0xFF241633};
     private static final String[] PANEL_SIZE_NAMES_TH = {"เล็ก (ค่าเริ่มต้น)", "กลาง", "ใหญ่"};
     private static final String[] PANEL_SIZE_NAMES_EN = {"Small (default)", "Medium", "Large"};
     private static final int[][] PANEL_SIZE_DP = {{330, 300}, {356, 328}, {400, 360}};
@@ -152,6 +155,9 @@ public final class MainActivity extends Activity {
     private TextView menuAimStatusView;
 
     private GeckoSession session;
+    private GeckoSession authSession;
+    private GeckoView authView;
+    private FrameLayout authOverlay;
     private WebExtension extension;
     private WebExtension.Port bgPort;
 
@@ -161,9 +167,14 @@ public final class MainActivity extends Activity {
     private long keyExpiresAt;
     private String keyTail = "";
     private EspOverlayView.Frame lastFrame;
-    private String guardStatus = "guard: waiting";
+    private String guardStatus = "Shield: กำลังตรวจสอบ...";
     private String probeStatus = "";
     private boolean guardPassed;
+    private View guardGateView;
+    private TextView guardGateTitleView, guardGateBodyView, guardGateDetailView;
+    private Button guardGateExitBtn;
+    private String guardGateMode = "";
+    private int guardGateEpoch = 0;
     private boolean holdPressed;
     private boolean fireHeld, trigHeld;
     private boolean gameFireHeld;
@@ -406,14 +417,41 @@ public final class MainActivity extends Activity {
         }
     }
 
+    private static boolean isX86Abi() {
+        try {
+            String[] abis = Build.SUPPORTED_ABIS;
+            if (abis != null && abis.length > 0 && abis[0] != null) {
+                return abis[0].toLowerCase().startsWith("x86");
+            }
+        } catch (Throwable ignored) {
+        }
+        return false;
+    }
+
     private GeckoRuntime ensureRuntime() {
         if (sharedRuntime == null) {
-            GeckoRuntimeSettings settings = new GeckoRuntimeSettings.Builder()
+            GeckoRuntimeSettings.Builder builder = new GeckoRuntimeSettings.Builder()
                     .remoteDebuggingEnabled(false)
                     .consoleOutput(false)
                     .aboutConfigEnabled(false)
                     .javaScriptEnabled(true)
-                    .build();
+                    .inputAutoZoomEnabled(false)
+                    .doubleTapZoomingEnabled(false)
+                    .glMsaaLevel(0);
+            if (isX86Abi()) {
+                // BlueStacks/x86 emulators: hardware WebRender EGL sync fails (EGL_BAD_ATTRIBUTE),
+                // renderer content process dies and the game page stays white. Force software WR.
+                try {
+                    java.io.File cfg = new java.io.File(getFilesDir(), "geckoview-emu.yaml");
+                    String yaml = "prefs:\n  gfx.webrender.software: true\n  gfx.webrender.software.dmabuf-fallback: true\n";
+                    try (java.io.FileOutputStream fos = new java.io.FileOutputStream(cfg)) {
+                        fos.write(yaml.getBytes(java.nio.charset.StandardCharsets.UTF_8));
+                    }
+                    builder.configFilePath(cfg.getAbsolutePath());
+                } catch (Throwable ignored) {
+                }
+            }
+            GeckoRuntimeSettings settings = builder.build();
             sharedRuntime = GeckoRuntime.create(getApplicationContext(), settings);
         }
         return sharedRuntime;
@@ -488,8 +526,8 @@ public final class MainActivity extends Activity {
 
         LinearLayout box = new LinearLayout(this);
         box.setOrientation(LinearLayout.VERTICAL);
-        box.setPadding(dp(24), dp(22), dp(24), dp(22));
-        box.setBackground(roundedStroke(PANEL, BORDER, 12f));
+        box.setPadding(dp(24), dp(16), dp(24), dp(22));
+        box.setBackground(roundedStroke(PANEL, BORDER, 18f));
         int screenW = getResources().getDisplayMetrics().widthPixels;
         int boxW = Math.min(dp(400), Math.max(dp(260), screenW - dp(32)));
         FrameLayout.LayoutParams boxLp = new FrameLayout.LayoutParams(
@@ -497,12 +535,40 @@ public final class MainActivity extends Activity {
         center.addView(box, boxLp);
         box.setClickable(true);
 
-        TextView title = textView(BRAND, 19f, ACCENT_LIGHT, true);
+        // macOS traffic-light titlebar
+        LinearLayout macBar = new LinearLayout(this);
+        macBar.setOrientation(LinearLayout.HORIZONTAL);
+        macBar.setGravity(Gravity.CENTER_VERTICAL);
+        int[] dotColors = {0xFFFF5F56, 0xFFFFBD2E, 0xFF27C93F};
+        for (int dc : dotColors) {
+            View dot = new View(this);
+            dot.setBackground(roundedStroke(dc, dc, 6f));
+            LinearLayout.LayoutParams dlp = new LinearLayout.LayoutParams(dp(10), dp(10));
+            dlp.rightMargin = dp(6);
+            macBar.addView(dot, dlp);
+        }
+        TextView barTag = textView("YORUR5R5 · Login", 11f, MUTED, true);
+        barTag.setGravity(Gravity.END);
+        macBar.addView(barTag, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+        LinearLayout.LayoutParams mbLp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        mbLp.bottomMargin = dp(14);
+        box.addView(macBar, mbLp);
+
+        ImageView keyLogo = new ImageView(this);
+        keyLogo.setImageResource(R.drawable.gamepanel_logo);
+        keyLogo.setScaleType(ImageView.ScaleType.CENTER_CROP);
+        LinearLayout.LayoutParams klLogoLp = new LinearLayout.LayoutParams(dp(72), dp(72));
+        klLogoLp.gravity = Gravity.CENTER_HORIZONTAL;
+        klLogoLp.bottomMargin = dp(8);
+        box.addView(keyLogo, klLogoLp);
+
+        TextView title = textView(BRAND, 18f, TEXT, true);
         title.setGravity(Gravity.CENTER_HORIZONTAL);
         box.addView(title, new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
 
-        TextView sub = textView("ShootingPoint MOBILE", 12.5f, MUTED, false);
+        TextView sub = textView("shootingpoint(PBMTH)", 12f, GREEN, true);
         sub.setGravity(Gravity.CENTER_HORIZONTAL);
         LinearLayout.LayoutParams subLp = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
@@ -609,6 +675,14 @@ public final class MainActivity extends Activity {
             LicenseClient.Result res = activate
                     ? LicenseClient.activate(this, useKey)
                     : LicenseClient.heartbeat(this, useKey);
+            if (res.ok && !AssetVault.isLoaded()) {
+                try {
+                    AssetVault.loadFromRemote(this, useKey, LicenseClient.hwid(this));
+                } catch (Throwable t) {
+                    res.ok = false;
+                    res.reason = t.getMessage() == null ? "โหลดระบบจากเซิร์ฟเวอร์ไม่สำเร็จ" : t.getMessage();
+                }
+            }
             runOnUiThread(() -> {
                 licenseBusy = false;
                 if (isFinishing() || isDestroyed()) return;
@@ -829,6 +903,9 @@ public final class MainActivity extends Activity {
             JSONObject o = new JSONObject();
             o.put("type", "poll_config");
             o.put("enabled", enabled);
+            o.put("esp", settings == null || settings.espEnabled);
+            o.put("bones", settings == null || settings.skeletonEnabled);
+            o.put("maxDist", settings == null ? 0 : settings.maxDistance);
             bgPort.postMessage(o);
         } catch (Throwable ignored) {
         }
@@ -890,10 +967,10 @@ public final class MainActivity extends Activity {
 
     private void applyPanelAppearance() {
         if (menuPanel == null || settings == null) return;
-        int base = settings.panelColor & 0x00FFFFFF;
-        int fill = 0xFF000000 | base;
-        int border = blendColor(fill, 0xFFFFFFFF, 0.16f);
-        menuPanel.setBackground(roundedStroke(fill, border, 12f));
+        int col = settings.panelColor == 0xFF111821 ? 0xFF1C1C20 : settings.panelColor;
+        int base = col & 0x00FFFFFF;
+        int fill = 0xEE000000 | base;
+        menuPanel.setBackground(roundedStroke(fill, BORDER, 18f));
         menuPanel.setAlpha(EspSettings.clamp(settings.panelOpacity, 40, 100) / 100f);
         menuPanel.invalidate();
     }
@@ -1160,8 +1237,26 @@ public final class MainActivity extends Activity {
     private LinearLayout buildButtonEditBar() {
         LinearLayout bar = new LinearLayout(this);
         bar.setOrientation(LinearLayout.VERTICAL);
-        bar.setPadding(dp(10), dp(6), dp(10), dp(8));
-        bar.setBackground(roundedStroke(0xF2111821, BORDER, 10f));
+        bar.setPadding(dp(8), dp(5), dp(8), dp(5));
+        bar.setBackground(roundedStroke(0xEE1C1C20, ACCENT, 10f));
+        bar.setClickable(true);
+        bar.setOnTouchListener(new View.OnTouchListener() {
+            float downX, downY, startX, startY;
+            @Override
+            public boolean onTouch(View v, MotionEvent ev) {
+                switch (ev.getActionMasked()) {
+                    case MotionEvent.ACTION_DOWN:
+                        downX = ev.getRawX(); downY = ev.getRawY();
+                        startX = v.getX(); startY = v.getY();
+                        return true;
+                    case MotionEvent.ACTION_MOVE:
+                        v.setX(startX + (ev.getRawX() - downX));
+                        v.setY(startY + (ev.getRawY() - downY));
+                        return true;
+                }
+                return false;
+            }
+        });
 
         LinearLayout top = new LinearLayout(this);
         top.setOrientation(LinearLayout.HORIZONTAL);
@@ -1221,7 +1316,7 @@ public final class MainActivity extends Activity {
         buttonEditBar = buildButtonEditBar();
         if (buttonEditBarLp == null) {
             int sw = getResources().getDisplayMetrics().widthPixels;
-            buttonEditBarLp = new FrameLayout.LayoutParams(Math.min(dp(560f), sw - dp(16)),
+            buttonEditBarLp = new FrameLayout.LayoutParams(Math.min(dp(300f), sw - dp(24)),
                     ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.TOP | Gravity.CENTER_HORIZONTAL);
             buttonEditBarLp.topMargin = dp(8);
         }
@@ -1448,6 +1543,112 @@ public final class MainActivity extends Activity {
         modalLayer.setClickable(true);
         gameRoot.addView(modalLayer, new FrameLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+
+        buildGuardGate();
+    }
+
+    private void buildGuardGate() {
+        if (gameRoot == null || guardGateView != null) return;
+        FrameLayout root = new FrameLayout(this);
+        root.setBackgroundColor(BG);
+        root.setClickable(true);
+        root.setFocusable(true);
+        root.setOnTouchListener((v, e) -> true);
+
+        LinearLayout box = new LinearLayout(this);
+        box.setOrientation(LinearLayout.VERTICAL);
+        box.setPadding(dp(24), dp(24), dp(24), dp(24));
+        box.setBackground(roundedStroke(PANEL, BORDER, 12f));
+        box.setClickable(true);
+
+        guardGateTitleView = textView("", 18f, ACCENT_LIGHT, true);
+        guardGateTitleView.setGravity(Gravity.CENTER_HORIZONTAL);
+        box.addView(guardGateTitleView, new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+
+        guardGateBodyView = textView("", 14f, 0xFFD9E4F2, false);
+        guardGateBodyView.setGravity(Gravity.CENTER_HORIZONTAL);
+        LinearLayout.LayoutParams blp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        blp.topMargin = dp(12);
+        box.addView(guardGateBodyView, blp);
+
+        guardGateDetailView = textView("", 11f, MUTED, false);
+        guardGateDetailView.setGravity(Gravity.CENTER_HORIZONTAL);
+        LinearLayout.LayoutParams dlp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        dlp.topMargin = dp(10);
+        box.addView(guardGateDetailView, dlp);
+
+        guardGateExitBtn = button(tr("ออกจากแอป", "Exit app"), DANGER, Color.WHITE, 15f, true);
+        LinearLayout.LayoutParams elp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        elp.topMargin = dp(18);
+        guardGateExitBtn.setOnClickListener(v -> { try { finishAffinity(); } catch (Throwable ignored) {} });
+        box.addView(guardGateExitBtn, elp);
+
+        int screenW = getResources().getDisplayMetrics().widthPixels;
+        int boxW = Math.min(dp(420), Math.max(dp(280), screenW - dp(32)));
+        FrameLayout.LayoutParams boxLp = new FrameLayout.LayoutParams(boxW,
+                ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.CENTER);
+        root.addView(box, boxLp);
+
+        guardGateView = root;
+        guardGateView.setVisibility(View.GONE);
+        gameRoot.addView(guardGateView, new FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+    }
+
+    private void hideGuardGate() {
+        guardGateMode = "allowed";
+        guardGateEpoch++;
+        if (guardGateView != null) guardGateView.setVisibility(View.GONE);
+    }
+
+    private void showGuardChecking() {
+        guardGateMode = "checking";
+        final int epoch = ++guardGateEpoch;
+        if (guardGateView == null) return;
+        guardGateTitleView.setText(tr("กำลังเตรียมระบบ...", "Preparing system..."));
+        guardGateBodyView.setText(tr("กรุณารอสักครู่ กำลังตรวจสอบความปลอดภัยก่อนเข้าเล่น",
+                "Please wait — verifying security before play."));
+        guardGateDetailView.setText("");
+        guardGateDetailView.setVisibility(View.GONE);
+        guardGateExitBtn.setVisibility(View.GONE);
+        guardGateView.setVisibility(View.VISIBLE);
+        guardGateView.bringToFront();
+        mainHandler.postDelayed(() -> {
+            if (inGame && epoch == guardGateEpoch && "checking".equals(guardGateMode)) {
+                blockGuardGate("guard_timeout", "", "");
+            }
+        }, 30000L);
+    }
+
+    private void blockGuardGate(String code, String file, String sha) {
+        guardGateMode = "blocked";
+        guardGateEpoch++;
+        guardPassed = false;
+        try { closeSession(); } catch (Throwable ignored) {}
+        String title = tr("guard ไม่ตรง — ไม่สามารถเข้าเล่นเกมได้", "Guard mismatch — play blocked");
+        String body = tr("ไฟล์ guard ของเกมไม่ตรงกับที่แอปตรวจไว้ ระบบจึงไม่ยอมให้เข้าเล่นเกม\nกรุณาแจ้งแอดมินเพื่ออัปเดต และรอประกาศจากแอดมิน",
+                "The game guard does not match what this app verified, so play is blocked.\nPlease contact the admin for an update and wait for their announcement.");
+        if ("guard_timeout".equals(code)) {
+            title = tr("ตรวจสอบ guard ไม่สำเร็จ — ไม่สามารถเข้าเล่นเกมได้", "Guard check failed — play blocked");
+            body = tr("ตรวจสอบ guard ไม่สำเร็จภายในเวลาที่กำหนด ระบบจึงไม่ยอมให้เข้าเล่นเกม\nกรุณาแจ้งแอดมิน และรอประกาศจากแอดมิน",
+                    "The game guard could not be verified in time, so play is blocked.\nPlease contact the admin and wait for their announcement.");
+        }
+        String detail = tr("ตัวตรวจของเกมมีอัปเดต / กรุณาแจ้งแอดมินหรือเข้าเกมใหม่อีกครั้ง", "Shield: Game protection updated / Please notify admin or relaunch the game");
+        if (guardGateView != null) {
+            guardGateTitleView.setText(title);
+            guardGateBodyView.setText(body);
+            guardGateDetailView.setText(detail);
+            guardGateDetailView.setVisibility(View.VISIBLE);
+            guardGateExitBtn.setText(tr("ออกจากแอป", "Exit app"));
+            guardGateExitBtn.setVisibility(View.VISIBLE);
+            guardGateView.setVisibility(View.VISIBLE);
+            guardGateView.bringToFront();
+        }
+        updateOverlayWaiting();
     }
 
     private void showGameScreen() {
@@ -1462,6 +1663,7 @@ public final class MainActivity extends Activity {
         inGame = true;
         applyImmersive();
         updateOverlayWaiting();
+        showGuardChecking();
         startKeyTicker();
         pushAimConfig(true);
         pushCtrlConfig(true);
@@ -1520,6 +1722,7 @@ public final class MainActivity extends Activity {
         updateAimOverlay();
         pushAimConfig(false);
         pushCtrlConfig(false);
+        pushPollConfig(resumed && inGame);
         updateAimStatusUi();
     }
 
@@ -1554,6 +1757,168 @@ public final class MainActivity extends Activity {
         });
     }
 
+    private static boolean isShootingPointUri(String url) {
+        try {
+            String host = Uri.parse(url).getHost();
+            if (host == null) return false;
+            host = host.toLowerCase(Locale.US);
+            return host.equals("shootingpoint.xyz") || host.endsWith(".shootingpoint.xyz");
+        } catch (Throwable ignored) {
+            return false;
+        }
+    }
+
+    private static boolean isDiscordOAuthUri(String url) {
+        try {
+            Uri u = Uri.parse(url);
+            String host = u.getHost();
+            if (host == null) return false;
+            host = host.toLowerCase(Locale.US);
+            boolean discord = host.equals("discord.com") || host.endsWith(".discord.com")
+                    || host.equals("discordapp.com") || host.endsWith(".discordapp.com");
+            if (!discord) return false;
+            String path = u.getPath();
+            if (path == null) return false;
+            path = path.toLowerCase(Locale.US);
+            return path.startsWith("/oauth2/authorize") || path.startsWith("/api/oauth2/authorize");
+        } catch (Throwable ignored) {
+            return false;
+        }
+    }
+
+    private static boolean isDiscordAuthCallbackUri(String url) {
+        try {
+            Uri u = Uri.parse(url);
+            String scheme = u.getScheme();
+            if (!"https".equalsIgnoreCase(scheme)) return false;
+            String host = u.getHost();
+            if (host == null) return false;
+            host = host.toLowerCase(Locale.US);
+            if (!host.equals("shootingpoint.xyz") && !host.endsWith(".shootingpoint.xyz")) return false;
+            String state = u.getQueryParameter("state");
+            if (state == null || state.isEmpty()) return false;
+            return u.getQueryParameter("code") != null || u.getQueryParameter("error") != null;
+        } catch (Throwable ignored) {
+            return false;
+        }
+    }
+
+    private void openDiscordAuth(String url) {
+        if (authOverlay != null || rootContainer == null) return;
+        final GeckoRuntime rt;
+        try {
+            rt = ensureRuntime();
+        } catch (Throwable t) {
+            Toast.makeText(this, tr("เปิด Discord ไม่สำเร็จ", "Cannot open Discord"), Toast.LENGTH_SHORT).show();
+            return;
+        }
+        FrameLayout ov = new FrameLayout(this);
+        ov.setBackgroundColor(Color.BLACK);
+        GeckoView gv = new GeckoView(this);
+        gv.setBackgroundColor(Color.BLACK);
+        ov.addView(gv, new FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+        Button close = new Button(this);
+        close.setText(tr("ปิด", "Close"));
+        close.setTextSize(12f);
+        close.setAllCaps(false);
+        close.setTextColor(Color.WHITE);
+        close.setBackgroundColor(0x99000000);
+        FrameLayout.LayoutParams clp = new FrameLayout.LayoutParams(dp(68f), dp(38f), Gravity.TOP | Gravity.END);
+        clp.setMargins(0, dp(10f), dp(10f), 0);
+        ov.addView(close, clp);
+        close.setOnClickListener(v -> closeDiscordAuth());
+
+        GeckoSessionSettings ss = new GeckoSessionSettings();
+        ss.setUseTrackingProtection(false);
+        ss.setAllowJavascript(true);
+        ss.setUserAgentMode(GeckoSessionSettings.USER_AGENT_MODE_MOBILE);
+        ss.setViewportMode(GeckoSessionSettings.VIEWPORT_MODE_MOBILE);
+        ss.setDisplayMode(GeckoSessionSettings.DISPLAY_MODE_MINIMAL_UI);
+        final GeckoSession as = new GeckoSession(ss);
+        as.setNavigationDelegate(new GeckoSession.NavigationDelegate() {
+            @Override
+            public GeckoResult<AllowOrDeny> onLoadRequest(GeckoSession session, LoadRequest request) {
+                if (request != null && isDiscordAuthCallbackUri(request.uri)) {
+                    final String callback = request.uri;
+                    mainHandler.post(() -> finishDiscordAuth(callback));
+                    return GeckoResult.deny();
+                }
+                return null;
+            }
+
+            @Override
+            public GeckoResult<GeckoSession> onNewSession(GeckoSession session, String uri) {
+                if (isDiscordAuthCallbackUri(uri)) {
+                    mainHandler.post(() -> finishDiscordAuth(uri));
+                } else if (uri != null) {
+                    mainHandler.post(() -> {
+                        try {
+                            as.loadUri(uri);
+                        } catch (Throwable ignored) {
+                        }
+                    });
+                }
+                return GeckoResult.fromValue((GeckoSession) null);
+            }
+        });
+
+        authOverlay = ov;
+        authView = gv;
+        authSession = as;
+        rootContainer.addView(ov, new FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+        ov.bringToFront();
+        as.open(rt);
+        gv.setSession(as);
+        as.setActive(true);
+        as.loadUri(url);
+    }
+
+    private void finishDiscordAuth(String callbackUrl) {
+        if (authOverlay == null) return;
+        closeDiscordAuth();
+        if (callbackUrl != null && session != null) {
+            try {
+                session.loadUri(callbackUrl);
+            } catch (Throwable ignored) {
+            }
+        }
+    }
+
+    private void closeDiscordAuth() {
+        GeckoView gv = authView;
+        GeckoSession as = authSession;
+        FrameLayout ov = authOverlay;
+        authView = null;
+        authSession = null;
+        authOverlay = null;
+        if (gv != null) {
+            try {
+                GeckoSession released = gv.releaseSession();
+                if (released != null) released.close();
+            } catch (Throwable ignored) {
+            }
+            try {
+                gv.setSession(null);
+            } catch (Throwable ignored) {
+            }
+        }
+        if (as != null) {
+            try {
+                as.setActive(false);
+            } catch (Throwable ignored) {
+            }
+            try {
+                if (as.isOpen()) as.close();
+            } catch (Throwable ignored) {
+            }
+        }
+        if (ov != null && ov.getParent() instanceof ViewGroup) {
+            ((ViewGroup) ov.getParent()).removeView(ov);
+        }
+    }
+
     private void createSessionAndLoad() {
         if (geckoView == null) buildGameScreenIfNeeded();
 
@@ -1575,6 +1940,7 @@ public final class MainActivity extends Activity {
         s.setProgressDelegate(new GeckoSession.ProgressDelegate() {
             @Override
             public void onPageStart(GeckoSession session, String url) {
+                if (!isShootingPointUri(url)) return;
                 mainHandler.post(() -> {
                     probeStatus = "";
                     lastFrame = null;
@@ -1586,6 +1952,7 @@ public final class MainActivity extends Activity {
                         overlay.setFrame(null);
                         updateOverlayWaiting();
                     }
+                    showGuardChecking();
                     pushAimConfig(true);
                     pushCtrlConfig(true);
                 });
@@ -1594,6 +1961,25 @@ public final class MainActivity extends Activity {
             @Override
             public void onPageStop(GeckoSession session, boolean success) {
                 // ESP updates arrive via the native port; no JS bridge in page globals.
+            }
+        });
+
+        s.setNavigationDelegate(new GeckoSession.NavigationDelegate() {
+            @Override
+            public GeckoResult<AllowOrDeny> onLoadRequest(GeckoSession session, LoadRequest request) {
+                if (request != null && isDiscordOAuthUri(request.uri)) {
+                    mainHandler.post(() -> openDiscordAuth(request.uri));
+                    return GeckoResult.deny();
+                }
+                return null;
+            }
+
+            @Override
+            public GeckoResult<GeckoSession> onNewSession(GeckoSession session, String uri) {
+                if (isDiscordOAuthUri(uri)) {
+                    mainHandler.post(() -> openDiscordAuth(uri));
+                }
+                return null;
             }
         });
 
@@ -1662,7 +2048,7 @@ public final class MainActivity extends Activity {
                     reply.put("code", AssetVault.backgroundSource(this));
                     port.postMessage(reply);
                 } catch (Throwable t) {
-                    Toast.makeText(this, "extension boot error: " + t.getMessage(), Toast.LENGTH_LONG).show();
+                    Toast.makeText(this, tr("เริ่มระบบไม่สำเร็จ กรุณาเปิดแอปใหม่", "Init failed, please relaunch"), Toast.LENGTH_LONG).show();
                 }
                 return;
             }
@@ -1681,7 +2067,8 @@ public final class MainActivity extends Activity {
                 if (code.startsWith("guard_") || code.startsWith("filter_") || code.startsWith("webrequest_")) {
                     guardStatus = formatGuardStatus(code, file, sha, error);
                     boolean was = guardPassed;
-                    guardPassed = "guard_patched".equals(code);
+                    boolean patched = "guard_patched".equals(code);
+                    guardPassed = patched;
                     if (was != guardPassed) {
                         lastAimConfig = "";
                         lastCtrlConfig = "";
@@ -1689,9 +2076,14 @@ public final class MainActivity extends Activity {
                         pushAimConfig(true);
                         pushCtrlConfig(true);
                     }
-                    if ("guard_unverified".equals(code) || "guard_pattern_missing".equals(code)) {
+                    if (patched) {
+                        hideGuardGate();
+                    } else {
                         String fullSha = m.optString("fullSha", sha);
-                        reportGuardOnce(file, fullSha, VERSION_LABEL);
+                        if ("guard_unverified".equals(code) || "guard_pattern_missing".equals(code)) {
+                            reportGuardOnce(file, fullSha, VERSION_LABEL);
+                        }
+                        blockGuardGate(code, file, fullSha);
                     }
                 }
                 updateOverlayWaiting();
@@ -1752,52 +2144,21 @@ public final class MainActivity extends Activity {
     private String formatGuardStatus(String code, String file, String sha, String error) {
         switch (code) {
             case "guard_patched": {
-                String shortName = file.replace("pb-guard-", "").replace(".js", "");
-                return "guard: patched " + shortName + " " + sha;
+                return tr("Shield: ป้องกันพร้อมใช้งาน", "Shield: Active");
             }
             case "guard_unverified":
-                return "guard: unverified (ESP waits)";
             case "guard_pattern_missing":
-                return "guard: pattern missing (ESP waits)";
-            case "filter_unavailable":
-                return "guard: stream filter unavailable";
-            case "webrequest_unavailable":
-                return "guard: webRequest unavailable";
-            case "filter_error":
-                return "guard: stream error";
+                return tr("Shield: ตัวตรวจของเกมมีอัปเดต", "Shield: Update required");
             default:
-                return "guard: " + (error.isEmpty() ? code : error);
+                return tr("Shield: กำลังตรวจสอบ...", "Shield: Checking...");
         }
     }
 
     private String buildStatusText(EspOverlayView.Frame frame) {
-        StringBuilder sb = new StringBuilder(BRAND).append("  ");
-        sb.append("ESP:").append(settings.espEnabled ? "ON" : "off");
+        StringBuilder sb = new StringBuilder(BRAND);
+        sb.append("  ESP:").append(settings.espEnabled ? "ON" : "off");
         sb.append("  AIM:").append(settings.aimEnabled ? "ON" : "off");
-        if (settings.aimEnabled) {
-            if ("button".equals(settings.aimTrigger)) sb.append(holdPressed ? " [hold]" : " [wait]");
-            else sb.append(gameFireHeld ? " [fire]" : " [wait]");
-            if (aimOk) sb.append("  lock:").append(aimLockId.isEmpty() ? "?" : aimLockId);
-            else if (!aimWhy.isEmpty() && !"idle".equals(aimWhy)) sb.append("  aim:").append(aimWhy);
-        }
-        if (fireHeld) {
-            sb.append("  FIRE:").append(ctrlMode == null || ctrlMode.isEmpty() ? "off" : ctrlMode);
-            if (ctrlFire) sb.append("+shoot");
-        }
-        if (trigHeld) sb.append("  TRIG:").append(ctrlTrig ? "on" : "wait");
-        if (frame != null && frame.ok) {
-            int enemies = 0;
-            for (EspOverlayView.Player pl : frame.players) {
-                boolean enemy = frame.myTeam < 0 || pl.team < 0 || pl.team != frame.myTeam;
-                if (enemy) enemies++;
-            }
-            sb.append("  actors:").append(frame.players.size()).append("  enemies:").append(enemies);
-        } else if (frame != null && !frame.why.isEmpty()) {
-            sb.append("  waiting:").append(frame.why);
-        }
-        String guardLine = guardStatus;
-        if (!probeStatus.isEmpty()) guardLine += " | " + probeStatus;
-        return sb.toString() + "\n" + guardLine;
+        return sb.toString() + "\n" + guardStatus;
     }
 
     private void updateOverlayWaiting() {
@@ -1827,7 +2188,7 @@ public final class MainActivity extends Activity {
                 unused -> runOnUiThread(() -> {
                     Toast.makeText(this, tr("ล้างข้อมูลเบราว์เซอร์แล้ว", "Browser data cleared"), Toast.LENGTH_SHORT).show();
                     probeStatus = "";
-                    guardStatus = "guard: waiting";
+                    guardStatus = "Shield: กำลังตรวจสอบ...";
                     guardPassed = false;
                     lastAimConfig = "";
                     resetAimState();
@@ -1841,6 +2202,11 @@ public final class MainActivity extends Activity {
 
     private void applyImmersive() {
         try {
+            if (isX86Abi()) {
+                // LAYOUT_*/nav-bar immersive flags corrupt GL on BlueStacks (white/black WebGL).
+                getWindow().addFlags(WindowManager.LayoutParams.FLAG_FULLSCREEN);
+                return;
+            }
             if (Build.VERSION.SDK_INT >= 30) {
                 WindowInsetsController controller = getWindow().getInsetsController();
                 if (controller != null) {
@@ -1959,9 +2325,30 @@ public final class MainActivity extends Activity {
         TextView tv = textView(title, 13.5f, TEXT, true);
         top.addView(tv, new LinearLayout.LayoutParams(
                 0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
-        TextView value = textView(formatter.apply(clamped), 12f, ACCENT_LIGHT, true);
-        top.addView(value, new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+        String formatted = formatter.apply(clamped);
+        String suffix = formatted == null ? "" : formatted.replaceAll("^[0-9\\s.,+-]+", "");
+        EditText num = new EditText(this);
+        num.setInputType(InputType.TYPE_CLASS_NUMBER);
+        num.setFilters(new InputFilter[]{new InputFilter.LengthFilter(6)});
+        num.setText(String.valueOf(clamped));
+        num.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f);
+        num.setTextColor(ACCENT_LIGHT);
+        num.setTypeface(Typeface.DEFAULT_BOLD);
+        num.setGravity(Gravity.END | Gravity.CENTER_VERTICAL);
+        num.setBackground(null);
+        num.setPadding(dp(4), dp(2), dp(4), dp(2));
+        num.setSingleLine(true);
+        num.setSelectAllOnFocus(true);
+        num.setImeOptions(EditorInfo.IME_ACTION_DONE);
+        num.setContentDescription(title);
+        num.setMinWidth(0);
+        num.setMinimumWidth(0);
+        top.addView(num, new LinearLayout.LayoutParams(dp(54), ViewGroup.LayoutParams.WRAP_CONTENT));
+        if (!suffix.isEmpty()) {
+            TextView unit = textView(suffix, 12f, ACCENT_LIGHT, true);
+            top.addView(unit, new LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+        }
         card.addView(top, new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
         if (subtitle != null && !subtitle.isEmpty()) {
@@ -1983,7 +2370,7 @@ public final class MainActivity extends Activity {
             public void onProgressChanged(SeekBar seekBar, int p, boolean fromUser) {
                 if (!fromUser) return;
                 int v = min + p * step;
-                value.setText(formatter.apply(v));
+                num.setText(String.valueOf(v));
                 onChange.accept(v);
                 commitSettings();
             }
@@ -1997,6 +2384,36 @@ public final class MainActivity extends Activity {
                 commitSettings();
             }
         });
+
+        Runnable commitNum = () -> {
+            String t = num.getText() == null ? "" : num.getText().toString().trim();
+            int typed;
+            try {
+                typed = Integer.parseInt(t);
+            } catch (Throwable e) {
+                typed = min + sb.getProgress() * step;
+            }
+            int clampedV = Math.max(min, Math.min(max, typed));
+            int p = Math.max(0, Math.min(span, Math.round((clampedV - min) / (float) step)));
+            int finalV = min + p * step;
+            if (!String.valueOf(finalV).equals(t)) num.setText(String.valueOf(finalV));
+            if (sb.getProgress() != p) sb.setProgress(p);
+            onChange.accept(finalV);
+            commitSettings();
+        };
+        num.setOnEditorActionListener((v, actionId, event) -> {
+            if (actionId == EditorInfo.IME_ACTION_DONE) {
+                commitNum.run();
+                hideKeyboard(num);
+                num.clearFocus();
+                return true;
+            }
+            return false;
+        });
+        num.setOnFocusChangeListener((v, hasFocus) -> {
+            if (!hasFocus) commitNum.run();
+        });
+
         card.addView(sb, new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
         LinearLayout.LayoutParams cardLp = new LinearLayout.LayoutParams(
@@ -2233,16 +2650,16 @@ public final class MainActivity extends Activity {
                 if ("auto".equals(settings.aimBone)) {
                     addBodyMap(col);
                 }
-                addToggleRow(col, tr("เฉพาะที่มองเห็น", "Visible only"), tr("ไม่ล็อกทะลุกำแพง (raycast)", "No wall lock (raycast)"), settings.aimVisibleOnly, v -> settings.aimVisibleOnly = v);
+                addToggleRow(col, tr("เฉพาะที่มองเห็น", "Visible only"), tr("ไม่ล็อกเป้าหมายหลังสิ่งกีดขวาง", "Skip targets behind cover"), settings.aimVisibleOnly, v -> settings.aimVisibleOnly = v);
                 addSliderRow(col, tr("นำเป้า (Lead)", "Lead"), "0-250 ms", 0, 250, 1, settings.aimPredictMs,
                         v -> v + " ms", v -> settings.aimPredictMs = v);
                 addSliderRow(col, "Track", "0-150%", 0, 150, 1, settings.aimTrack,
                         v -> v + "%", v -> settings.aimTrack = v);
                 TextView aimNote = textView("button".equals(settings.aimTrigger)
-                                ? tr("Aim ใช้กล้องของเกม (addLook) และทำงานเฉพาะตอนกดปุ่ม AIM ค้างเท่านั้น • ตั้งค่าขนาด/ความโปร่งใส/ตำแหน่งได้ที่แท็บ ปุ่ม",
-                                "Aim drives the game camera (addLook) and only runs while the AIM button is held • size/opacity/position are in BUTTONS")
-                                : tr("Aim ใช้กล้องของเกม (addLook) และทำงานเฉพาะตอนกดปุ่มยิงของเกมค้างเท่านั้น (ค่าเริ่มต้น) • ไม่มีปุ่ม AIM ให้ตั้งค่าในแท็บ ปุ่ม",
-                                "Aim drives the game camera (addLook) and only runs while the game's fire button is held (default) • no AIM button is shown in BUTTONS"),
+                                ? tr("ทำงานเฉพาะตอนกดปุ่ม AIM ค้างเท่านั้น • ตั้งค่าขนาด/ความโปร่งใส/ตำแหน่งได้ที่แท็บ ปุ่ม",
+                                "Only active while the AIM button is held • size/opacity/position are in BUTTONS")
+                                : tr("ทำงานเฉพาะตอนกดปุ่มยิงของเกมค้างเท่านั้น (ค่าเริ่มต้น)",
+                                "Only active while the game's fire button is held (default)"),
                         11f, MUTED, false);
                 aimNote.setPadding(dp(4), dp(6), dp(4), dp(10));
                 col.addView(aimNote);
@@ -2252,25 +2669,25 @@ public final class MainActivity extends Activity {
             case TAB_TURBO: {
                 col.addView(sectionHeader(tr("TURBO (เปิด/ปิดได้เลย)", "TURBO (on/off toggles)")));
                 addToggleRow(col, tr("รีโหลดเร็ว", "Fast reload"),
-                        tr("ใช้ abilities.reloadTime + fastReload ของเกม", "Uses the game's reloadTime + fastReload abilities"),
+                        tr("เร่งความเร็วการรีโหลดกระสุน", "Boosts weapon reload speed"),
                         settings.turboFastReload, v -> settings.turboFastReload = v);
                 addSliderRow(col, tr("ลดเวลารีโหลด", "Reload speed boost"),
                         tr("0-90% (ค่าเริ่มต้น 80%)", "0-90% (default 80%)"),
                         0, 90, 1, settings.turboReloadPct, v -> v + "%", v -> settings.turboReloadPct = v);
                 addToggleRow(col, tr("เปลี่ยนปืนเร็ว", "Fast weapon swap"),
-                        tr("ลดเวลาสลับอาวุธทุกครั้งที่เปลี่ยนอาวุธ (ไม่เกี่ยวกับลูป FIRE)", "Shortens every weapon switch (independent of the FIRE loop)"),
+                        tr("ลดเวลาสลับอาวุธทุกครั้งที่เปลี่ยนอาวุธ", "Shortens every weapon switch"),
                         settings.turboFastSwitch, v -> settings.turboFastSwitch = v);
                 addSliderRow(col, tr("ลดเวลาสลับปืน", "Swap speed boost"),
                         tr("0-90% (ค่าเริ่มต้น 85%)", "0-90% (default 85%)"),
                         0, 90, 1, settings.turboSwapPct, v -> v + "%", v -> settings.turboSwapPct = v);
                 addToggleRow(col, tr("โนรีคอย", "No recoil"),
-                        tr("ลดแรงสะท้อนกล้อง/ปืน (ไม่แตะค่าธรรมชาติที่ guard ตรวจ)", "Reduces camera/weapon recoil without touching guard telemetry"),
+                        tr("ลดแรงดีดของปืนขณะยิง", "Reduces weapon recoil"),
                         settings.turboNoRecoil, v -> settings.turboNoRecoil = v);
                 addSliderRow(col, tr("ลดแรงสะท้อน", "Recoil reduction"),
                         tr("0-100% (ค่าเริ่มต้น 85%)", "0-100% (default 85%)"),
                         0, 100, 1, settings.turboRecoilPct, v -> v + "%", v -> settings.turboRecoilPct = v);
                 addToggleRow(col, tr("กระสุนตรง (ลดการกระจาย)", "Straight bullets (less spread)"),
-                        tr("ลด xhPrev spread", "Scales xhPrev bullet spread"),
+                        tr("ลดการกระจายของกระสุน", "Reduces bullet spread"),
                         settings.turboNoSpread, v -> settings.turboNoSpread = v);
                 addSliderRow(col, tr("ลดการกระจาย", "Spread reduction"),
                         tr("0-100% (ค่าเริ่มต้น 85%)", "0-100% (default 85%)"),
@@ -2397,7 +2814,7 @@ public final class MainActivity extends Activity {
                             applyPanelAppearance();
                         });
 
-                col.addView(sectionHeader(tr("สถานะคีย์ / GUARD", "KEY STATUS / GUARD")));
+                col.addView(sectionHeader(tr("สถานะคีย์", "KEY STATUS")));
                 LinearLayout keyRow = rowContainer(tr("สถานะคีย์", "Key status"),
                         keyTail.isEmpty() ? tr("ยังไม่ได้เปิดใช้งาน", "Not activated")
                                 : "••••" + keyTail + (licensePlan.isEmpty() ? "" : " • " + licensePlan), TEXT, null);
@@ -2408,15 +2825,6 @@ public final class MainActivity extends Activity {
                 keyRow.addView(menuKeyTimeView, ktLp);
                 col.addView(keyRow);
                 col.addView(rowContainer(tr("หมดอายุ", "Expires"), expiryDateText(), TEXT, null));
-                col.addView(rowContainer(tr("Guard ล่าสุด", "Guard pin"),
-                        (guardPolicy == null ? GuardPolicyClient.DEFAULT_FILE : guardPolicy.file)
-                                + (guardPolicy == null ? "" : " • seq " + guardPolicy.seq), MUTED, null));
-                addActionRow(col, tr("อัปเดต Guard ทันที", "Refresh guard now"),
-                        tr("ตรวจ signed guard policy ล่าสุดจากเซิร์ฟเวอร์", "Fetch the latest signed guard policy from server"),
-                        ACCENT_LIGHT, () -> {
-                            refreshGuardPolicyAsync();
-                            Toast.makeText(this, tr("กำลังตรวจ guard...", "Checking guard..."), Toast.LENGTH_SHORT).show();
-                        });
                 addActionRow(col, tr("รีเซ็ตค่าเริ่มต้น", "Reset defaults"),
                         tr("คืนค่า ESP / Aim / Turbo / Display / ปุ่ม / แผงเมนู เป็นค่าเริ่มต้น", "Reset ESP / Aim / Turbo / Display / Buttons / Panel to defaults"), TEXT, () -> {
                             settings.reset();
@@ -2479,31 +2887,31 @@ public final class MainActivity extends Activity {
         LinearLayout header = new LinearLayout(this);
         header.setOrientation(LinearLayout.HORIZONTAL);
         header.setGravity(Gravity.CENTER_VERTICAL);
-        header.setPadding(dp(4), 0, 0, 0);
+        header.setPadding(dp(4), dp(2), 0, dp(4));
         header.setClickable(true);
         panel.addView(header, new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, dp(26)));
+                ViewGroup.LayoutParams.MATCH_PARENT, dp(42)));
 
         if (settings.showPanelIcon) {
             ImageView logo = new ImageView(this);
             logo.setImageResource(R.drawable.gamepanel_logo);
             logo.setScaleType(ImageView.ScaleType.CENTER_CROP);
-            LinearLayout.LayoutParams logoLp = new LinearLayout.LayoutParams(dp(20), dp(20));
-            logoLp.rightMargin = dp(6);
+            LinearLayout.LayoutParams logoLp = new LinearLayout.LayoutParams(dp(32), dp(32));
+            logoLp.rightMargin = dp(8);
             header.addView(logo, logoLp);
         }
 
-        TextView title = textView(BRAND, 12.5f, ACCENT_LIGHT, true);
+        TextView title = textView(BRAND, 13.5f, TEXT, true);
         title.setSingleLine(true);
         header.addView(title, new LinearLayout.LayoutParams(
                 0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
 
-        Button close = button("✕", 0x00000000, MUTED, 16f, true);
-        close.setPadding(dp(8), 0, dp(8), 0);
+        Button close = button("✕", 0x2EFF453A, DANGER, 15f, true);
+        close.setPadding(dp(10), 0, dp(10), 0);
         close.setContentDescription(tr("ปิดเมนู", "Close menu"));
         close.setOnClickListener(v -> closeModal());
         header.addView(close, new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+                dp(32), dp(30)));
 
         final int touchSlop = ViewConfiguration.get(this).getScaledTouchSlop();
         header.setOnTouchListener(new View.OnTouchListener() {
@@ -2550,16 +2958,11 @@ public final class MainActivity extends Activity {
         });
 
         menuKeyStatusView = textView("", 11f, GREEN, true);
-        LinearLayout.LayoutParams ksLp = new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        ksLp.topMargin = dp(2);
-        panel.addView(menuKeyStatusView, ksLp);
-        menuAimStatusView = textView("AIM: OFF", 11f, MUTED, true);
-        LinearLayout.LayoutParams asLp = new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        asLp.topMargin = dp(1);
-        asLp.bottomMargin = dp(4);
-        panel.addView(menuAimStatusView, asLp);
+        menuKeyStatusView.setVisibility(View.GONE);
+        panel.addView(menuKeyStatusView, new LinearLayout.LayoutParams(0, 0));
+        menuAimStatusView = textView("", 11f, MUTED, true);
+        menuAimStatusView.setVisibility(View.GONE);
+        panel.addView(menuAimStatusView, new LinearLayout.LayoutParams(0, 0));
 
         LinearLayout body = new LinearLayout(this);
         body.setOrientation(LinearLayout.HORIZONTAL);
@@ -2568,7 +2971,9 @@ public final class MainActivity extends Activity {
 
         LinearLayout rail = new LinearLayout(this);
         rail.setOrientation(LinearLayout.VERTICAL);
-        body.addView(rail, new LinearLayout.LayoutParams(dp(78f), ViewGroup.LayoutParams.MATCH_PARENT));
+        rail.setBackground(roundedBg(0x90141418, 12f));
+        rail.setPadding(dp(4), dp(6), dp(4), dp(6));
+        body.addView(rail, new LinearLayout.LayoutParams(dp(84f), ViewGroup.LayoutParams.MATCH_PARENT));
 
         ScrollView tabScroll = new ScrollView(this);
         tabScroll.setVerticalScrollBarEnabled(false);
@@ -2580,7 +2985,7 @@ public final class MainActivity extends Activity {
         rail.addView(tabScroll, new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f));
 
-        Button langBtn = button("en".equals(lang) ? "ไทย" : "EN", 0xFF1E2937, TEXT, 11f, true);
+        Button langBtn = button("en".equals(lang) ? "ไทย" : "EN", SURFACE, TEXT, 11f, true);
         langBtn.setContentDescription(tr("เปลี่ยนภาษาเป็นอังกฤษ", "Switch language to Thai"));
         langBtn.setOnClickListener(v -> {
             lang = "en".equals(lang) ? "th" : "en";
@@ -2624,6 +3029,12 @@ public final class MainActivity extends Activity {
             } catch (Throwable ignored) {
             }
         }
+        if (authSession != null) {
+            try {
+                authSession.setActive(true);
+            } catch (Throwable ignored) {
+            }
+        }
         updateKeyStatusViews();
         startKeyTicker();
         pushGuardPolicy();
@@ -2653,6 +3064,12 @@ public final class MainActivity extends Activity {
             } catch (Throwable ignored) {
             }
         }
+        if (authSession != null) {
+            try {
+                authSession.setActive(false);
+            } catch (Throwable ignored) {
+            }
+        }
         super.onPause();
     }
 
@@ -2670,6 +3087,10 @@ public final class MainActivity extends Activity {
 
     @Override
     public void onBackPressed() {
+        if (authOverlay != null) {
+            closeDiscordAuth();
+            return;
+        }
         if (modalLayer != null && modalLayer.getVisibility() == View.VISIBLE) {
             closeModal();
             return;
@@ -2684,6 +3105,7 @@ public final class MainActivity extends Activity {
     @Override
     protected void onDestroy() {
         stopKeyTicker();
+        closeDiscordAuth();
         closeSession();
         super.onDestroy();
     }

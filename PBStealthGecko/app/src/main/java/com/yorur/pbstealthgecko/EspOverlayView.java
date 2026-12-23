@@ -4,6 +4,7 @@ import android.content.Context;
 import android.graphics.Canvas;
 import android.graphics.Paint;
 import android.graphics.Typeface;
+import android.os.SystemClock;
 import android.view.View;
 
 import org.json.JSONArray;
@@ -24,6 +25,47 @@ public final class EspOverlayView extends View {
             {3, 10}, {10, 11}, {11, 12},
             {3, 13}, {13, 14}, {14, 15}
     };
+
+    private static int parseIntSlice(String s, int start, int end) {
+        if (end <= start) return Integer.MIN_VALUE;
+        int i = start;
+        boolean neg = false;
+        char c = s.charAt(i);
+        if (c == '-') { neg = true; i++; }
+        else if (c == '+') { i++; }
+        if (i >= end) return Integer.MIN_VALUE;
+        int val = 0;
+        for (; i < end; i++) {
+            char d = s.charAt(i);
+            if (d < '0' || d > '9') return Integer.MIN_VALUE;
+            val = val * 10 + (d - '0');
+        }
+        return neg ? -val : val;
+    }
+
+    private static void parseBones(String packed, Player pl) {
+        final int n = packed.length();
+        int idx = 0;
+        int k = 0;
+        while (idx < n && k < BONE_COUNT) {
+            int semi = packed.indexOf(';', idx);
+            if (semi < 0) semi = n;
+            if (semi > idx) {
+                int comma = packed.indexOf(',', idx);
+                if (comma > idx && comma < semi) {
+                    int x = parseIntSlice(packed, idx, comma);
+                    int y = parseIntSlice(packed, comma + 1, semi);
+                    if (x != Integer.MIN_VALUE && y != Integer.MIN_VALUE) {
+                        pl.bx[k] = x;
+                        pl.by[k] = y;
+                        pl.hasBone[k] = true;
+                    }
+                }
+            }
+            k++;
+            idx = semi + 1;
+        }
+    }
 
     public static final class Player {
         public String name = "";
@@ -82,25 +124,7 @@ public final class EspOverlayView extends View {
                     pl.hy = (float) p.optDouble("hy", Double.NaN);
                     pl.dist = (float) p.optDouble("d", 0);
                     String packed = p.optString("bn", "");
-                    if (!packed.isEmpty()) {
-                        String[] chunks = packed.split(";", -1);
-                        for (int k = 0; k < BONE_COUNT && k < chunks.length; k++) {
-                            String chunk = chunks[k];
-                            if (chunk.isEmpty()) continue;
-                            int comma = chunk.indexOf(',');
-                            if (comma <= 0) continue;
-                            try {
-                                float x = Float.parseFloat(chunk.substring(0, comma));
-                                float y = Float.parseFloat(chunk.substring(comma + 1));
-                                if (Float.isFinite(x) && Float.isFinite(y)) {
-                                    pl.bx[k] = x;
-                                    pl.by[k] = y;
-                                    pl.hasBone[k] = true;
-                                }
-                            } catch (NumberFormatException ignored) {
-                            }
-                        }
-                    }
+                    if (!packed.isEmpty()) parseBones(packed, pl);
                     if (pl.alive && !Float.isNaN(pl.fx) && !Float.isNaN(pl.fy)
                             && !Float.isNaN(pl.hx) && !Float.isNaN(pl.hy)) {
                         f.players.add(pl);
@@ -116,6 +140,26 @@ public final class EspOverlayView extends View {
     private final Paint fill = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final Paint text = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final Paint pill = new Paint(Paint.ANTI_ALIAS_FLAG);
+    private final Paint.FontMetrics fmBuf = new Paint.FontMetrics();
+    private final float[] skelPts = new float[SKELETON_EDGES.length * 4];
+    private final StringBuilder labelBuf = new StringBuilder();
+
+    private boolean drawScheduled;
+    private long lastDrawRequestAt;
+
+    private String cachedStatusRef;
+    private boolean cachedShowStatus, cachedShowGuard;
+    private String[] cachedStatusLines = new String[0];
+    private float cachedStatusMaxW, cachedStatusLineH;
+
+    private final Runnable drawRunnable = new Runnable() {
+        @Override
+        public void run() {
+            drawScheduled = false;
+            lastDrawRequestAt = SystemClock.uptimeMillis();
+            invalidate();
+        }
+    };
 
     private Frame frame;
     private String status = "ESP waiting";
@@ -142,9 +186,22 @@ public final class EspOverlayView extends View {
         pill.setColor(0x99000000);
     }
 
+    // Coalesce redraws from frame/aim/status messages into a 60-90Hz cadence (~11ms).
+    private void requestDraw() {
+        long now = SystemClock.uptimeMillis();
+        long since = now - lastDrawRequestAt;
+        if (since >= 11L) {
+            lastDrawRequestAt = now;
+            invalidate();
+        } else if (!drawScheduled) {
+            drawScheduled = true;
+            postDelayed(drawRunnable, 11L - since);
+        }
+    }
+
     public void setFrame(Frame frame) {
         this.frame = frame;
-        invalidate();
+        requestDraw();
     }
 
     public void setStatus(String status) {
@@ -152,19 +209,19 @@ public final class EspOverlayView extends View {
         if (s.equals(this.status)) return;
         this.status = s;
         this.statusRaw = s.isEmpty() ? new String[0] : s.split("\n", -1);
-        invalidate();
+        requestDraw();
     }
 
     public void setSettings(EspSettings value) {
         this.settings = value == null ? new EspSettings() : value;
-        invalidate();
+        requestDraw();
     }
 
     public void setAimViewport(float vw, float vh) {
         if (aimVw == vw && aimVh == vh) return;
         aimVw = vw;
         aimVh = vh;
-        invalidate();
+        requestDraw();
     }
 
     public void setAimState(boolean enabled, boolean active, boolean ok, String id, String why,
@@ -180,7 +237,7 @@ public final class EspOverlayView extends View {
         aimFull = full;
         aimSx = sx;
         aimSy = sy;
-        invalidate();
+        requestDraw();
     }
 
     private float fallbackFovRadius(EspSettings s) {
@@ -259,16 +316,16 @@ public final class EspOverlayView extends View {
 
                 boolean hideLockedLabel = s.aimEnabled && !s.aimShowLock && aimOk &&
                         !aimLockId.isEmpty() && aimLockId.equals(p.name);
-                StringBuilder label = new StringBuilder();
-                if (s.showName && !p.name.isEmpty()) label.append(p.name);
+                labelBuf.setLength(0);
+                if (s.showName && !p.name.isEmpty()) labelBuf.append(p.name);
                 if (s.showDist && p.dist > 0) {
-                    if (label.length() > 0) label.append("  ");
-                    label.append(Math.round(p.dist)).append("m");
+                    if (labelBuf.length() > 0) labelBuf.append("  ");
+                    labelBuf.append(Math.round(p.dist)).append("m");
                 }
-                if (label.length() > 0 && !hideLockedLabel) {
+                if (labelBuf.length() > 0 && !hideLockedLabel) {
                     text.setTextSize(12f * density);
                     text.setColor(color);
-                    canvas.drawText(label.toString(), left, Math.max(dp(20), top - dp(4)), text);
+                    canvas.drawText(labelBuf.toString(), left, Math.max(dp(20), top - dp(4)), text);
                 }
             }
         }
@@ -306,49 +363,71 @@ public final class EspOverlayView extends View {
         }
 
         if ((s.showStatus || s.showGuardStatus) && status != null && !status.isEmpty()) {
-            text.setTextSize(10.5f * density);
-            Paint.FontMetrics fm = text.getFontMetrics();
-            String[] raw = statusRaw;
-            int shown = 0;
-            float maxW = 0;
-            for (int i = 0; i < raw.length; i++) {
-                String line = raw[i];
-                if (line.isEmpty()) continue;
-                if (i == 0 && !s.showStatus) continue;
-                if (i > 0 && !s.showGuardStatus) continue;
-                shown++;
-                float w = text.measureText(line);
-                if (w > maxW) maxW = w;
+            if (cachedStatusRef != status || cachedShowStatus != s.showStatus || cachedShowGuard != s.showGuardStatus) {
+                text.setTextSize(10.5f * density);
+                Paint.FontMetrics fm0 = text.getFontMetrics();
+                String[] raw0 = statusRaw;
+                int n = 0;
+                for (int i = 0; i < raw0.length; i++) {
+                    String line = raw0[i];
+                    if (line.isEmpty()) continue;
+                    if (i == 0 && !s.showStatus) continue;
+                    if (i > 0 && !s.showGuardStatus) continue;
+                    n++;
+                }
+                String[] lines = new String[n];
+                int idx = 0;
+                float maxW = 0;
+                for (int i = 0; i < raw0.length; i++) {
+                    String line = raw0[i];
+                    if (line.isEmpty()) continue;
+                    if (i == 0 && !s.showStatus) continue;
+                    if (i > 0 && !s.showGuardStatus) continue;
+                    float w = text.measureText(line);
+                    if (w > maxW) maxW = w;
+                    lines[idx++] = line;
+                }
+                cachedStatusLines = lines;
+                cachedStatusMaxW = maxW;
+                cachedStatusLineH = fm0.descent - fm0.ascent + dp(2);
+                cachedStatusRef = status;
+                cachedShowStatus = s.showStatus;
+                cachedShowGuard = s.showGuardStatus;
             }
+            String[] lines = cachedStatusLines;
+            int shown = lines.length;
             if (shown == 0) return;
-            float lineH = fm.descent - fm.ascent + dp(2);
+            text.setTextSize(10.5f * density);
+            float lineH = cachedStatusLineH;
             float pad = dp(6);
             float x = dp(8);
             float y = dp(8);
-            float boxW = maxW + pad * 2;
+            float boxW = cachedStatusMaxW + pad * 2;
             float boxH = lineH * shown + pad * 2 - dp(2);
             canvas.drawRoundRect(x, y, x + boxW, y + boxH, dp(7), dp(7), pill);
             text.setColor(0xFFDCE8FF);
-            int row = 0;
-            for (int i = 0; i < raw.length; i++) {
-                String line = raw[i];
-                if (line.isEmpty()) continue;
-                if (i == 0 && !s.showStatus) continue;
-                if (i > 0 && !s.showGuardStatus) continue;
-                canvas.drawText(line, x + pad, y + pad - fm.ascent + row * lineH, text);
-                row++;
+            text.getFontMetrics(fmBuf);
+            for (int i = 0; i < shown; i++) {
+                canvas.drawText(lines[i], x + pad, y + pad - fmBuf.ascent + i * lineH, text);
             }
         }
     }
 
     private void drawSkeleton(Canvas canvas, Player p, float sx, float sy, int color, float width) {
-        stroke.setColor(color);
-        stroke.setStrokeWidth(Math.max(1f, width));
+        int n = 0;
         for (int[] edge : SKELETON_EDGES) {
             int a = edge[0];
             int b = edge[1];
             if (!p.hasBone[a] || !p.hasBone[b]) continue;
-            canvas.drawLine(p.bx[a] * sx, p.by[a] * sy, p.bx[b] * sx, p.by[b] * sy, stroke);
+            skelPts[n++] = p.bx[a] * sx;
+            skelPts[n++] = p.by[a] * sy;
+            skelPts[n++] = p.bx[b] * sx;
+            skelPts[n++] = p.by[b] * sy;
+        }
+        if (n > 0) {
+            stroke.setColor(color);
+            stroke.setStrokeWidth(Math.max(1f, width));
+            canvas.drawLines(skelPts, 0, n, stroke);
         }
     }
 }
