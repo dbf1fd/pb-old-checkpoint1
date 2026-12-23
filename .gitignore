@@ -72,3 +72,14 @@ license-server/live-download/.wrangler/
 .obsidian/
 docs/.obsidian/
 .trae/
+
+# PBStealthGecko-marcro local build outputs and signing secrets
+PBStealthGecko-marcro/.gradle/
+PBStealthGecko-marcro/build/
+PBStealthGecko-marcro/app/build/
+PBStealthGecko-marcro/local.properties
+PBStealthGecko-marcro/keystore.properties
+PBStealthGecko-marcro/release.keystore
+PBStealthGecko-marcro/dist/
+PBStealthGecko-marcro-*.apk
+PBStealthGecko-marcro-*.idsig

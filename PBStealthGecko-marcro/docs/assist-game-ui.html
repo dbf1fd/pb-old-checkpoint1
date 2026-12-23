@@ -1,0 +1,394 @@
+<!doctype html>
+<html lang="th">
+<head>
+<meta charset="utf-8"/>
+<meta name="viewport" content="width=device-width,initial-scale=1"/>
+<title>PBStealthGecko-marcro · Game Button UX Map</title>
+<style>
+  *{box-sizing:border-box}
+  html,body{margin:0;height:100%;background:#040911;color:#eaf6ff;font-family:"Segoe UI","Noto Sans Thai",Tahoma,sans-serif;overflow:hidden}
+  #app{position:absolute;inset:0;display:flex;flex-direction:column}
+  #bar{height:60px;display:flex;align-items:center;gap:8px;padding:8px 14px;background:#081426;border-bottom:1px solid #1d3c5c;flex:none;flex-wrap:wrap}
+  #bar h1{font-size:15px;margin:0 12px 0 0;color:#6ff3ff;font-weight:800}
+  .mode{background:#102238;border:1px solid #2c5d85;color:#d7ecff;padding:7px 13px;border-radius:9px;cursor:pointer;font-size:13px;font-weight:700}
+  .mode:hover{background:#17324f}
+  .mode.active{background:#0b84ff;border-color:#76e6ff;color:#fff;box-shadow:0 0 14px #0b84ff88}
+  .mode.q.active{background:#0a718a;border-color:#63f6ff;box-shadow:0 0 14px #39dfff88}
+  .mode.f.active{background:#a35612;border-color:#ffb36b;box-shadow:0 0 14px #ff8a3d88}
+  .mode.t.active{background:#a52631;border-color:#ff919b;box-shadow:0 0 14px #ff5d6c88}
+  .toggle{background:#102238;border:1px solid #2c5d85;color:#d7ecff;padding:7px 13px;border-radius:9px;cursor:pointer;font-size:13px;font-weight:700}
+  .toggle.on{background:#14513e;border-color:#55f0a5;color:#eafff5}
+  #stageWrap{flex:1;position:relative;overflow:hidden;display:flex;align-items:center;justify-content:center;background:radial-gradient(circle at 50% 45%,#0d1d2f 0%,#040911 70%)}
+  #stage{position:relative;width:1280px;height:720px;transform-origin:center center;border-radius:14px;overflow:hidden;
+    background:
+      linear-gradient(180deg,#10263d 0%,#0a1727 46%,#0d2338 47%,#07101c 100%);
+    box-shadow:0 0 0 2px #1c4469,0 0 60px #0b84ff33}
+  #stage:before{content:"";position:absolute;inset:0;background:
+      repeating-linear-gradient(90deg,transparent 0 120px,#1c3a5533 120px 122px),
+      repeating-linear-gradient(0deg,transparent 0 90px,#1c3a5533 90px 92px);
+    mask-image:linear-gradient(to bottom,transparent,#000 25%,#000 75%,transparent)}
+  #topHud{position:absolute;top:10px;left:50%;transform:translateX(-50%);display:flex;gap:10px;align-items:center;background:#06101cd9;border:1px solid #2a587e;border-radius:10px;padding:5px 14px;font-size:12px;color:#b9d9f2;z-index:3}
+  #topHud b{color:#fff}
+  .zone-label{position:absolute;font-size:11px;font-weight:700;letter-spacing:.06em;color:#6f9cbd;text-transform:uppercase;z-index:3}
+  .crosshair{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);width:44px;height:44px;z-index:4;opacity:0;transition:opacity .2s}
+  .crosshair.on{opacity:1}
+  .crosshair:before,.crosshair:after{content:"";position:absolute;background:#9dffbf;box-shadow:0 0 8px #5dff98}
+  .crosshair:before{left:50%;top:0;width:2px;height:100%;transform:translateX(-50%)}
+  .crosshair:after{top:50%;left:0;height:2px;width:100%;transform:translateY(-50%)}
+  .crosshair .dot{position:absolute;left:50%;top:50%;width:6px;height:6px;border-radius:50%;background:#9dffbf;transform:translate(-50%,-50%);box-shadow:0 0 8px #5dff98}
+  .gbtn{position:absolute;width:78px;height:78px;margin:-39px 0 0 -39px;border-radius:50%;background:#0a1726d9;border:2px solid #ffffff73;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;color:#f2fbff;font-size:11px;font-weight:800;text-align:center;line-height:1.1;z-index:5;transition:transform .15s,box-shadow .15s,border-color .15s,background .15s;user-select:none}
+  .gbtn small{font-size:9px;font-weight:600;color:#9fc2da}
+  .gbtn .ico{font-size:20px;line-height:1}
+  .gbtn.active{border-color:#ffe27a;background:#3a2b0b;box-shadow:0 0 22px #ffd85dcc,inset 0 0 16px #ffd85d55;transform:scale(1.08);color:#fff}
+  .gbtn.aim.active{border-color:#6ff3ff;background:#053a49;box-shadow:0 0 22px #39dfffcc,inset 0 0 16px #39dfff55}
+  .gbtn.fire{border-color:#ffb36b}
+  .gbtn.small{width:58px;height:58px;margin:-29px 0 0 -29px;font-size:10px}
+  .gbtn.small .ico{font-size:15px}
+  .gbtn.disabled{opacity:.35;filter:grayscale(.8)}
+  .ovbtn{position:absolute;width:62px;height:62px;margin:-31px 0 0 -31px;border-radius:50%;display:flex;align-items:center;justify-content:center;font-size:10px;font-weight:900;z-index:8;letter-spacing:.02em;border:2px solid;background:#08111cdd;transition:transform .15s,box-shadow .15s}
+  .ovbtn.q{border-color:#39c8e8;color:#9eeeff}
+  .ovbtn.f{border-color:#ff9f43;color:#ffd0a1}
+  .ovbtn.t{border-color:#ff5d6c;color:#ffc2c7}
+  .ovbtn.active{transform:scale(1.12)}
+  .ovbtn.q.active{background:#0a4a5a;box-shadow:0 0 26px #39c8e8e0}
+  .ovbtn.f.active{background:#5a3210;box-shadow:0 0 26px #ff9f43e0}
+  .ovbtn.t.active{background:#5a141b;box-shadow:0 0 26px #ff5d6ce0}
+  .ovbtn.off{opacity:.28}
+  #stick{position:absolute;left:140px;top:560px;width:160px;height:160px;border-radius:50%;border:2px solid #ffffff70;background:#ffffff0c;z-index:5}
+  #stick:before{content:"";position:absolute;left:50%;top:50%;width:66px;height:66px;border-radius:50%;background:#b9d6ec9c;border:2px solid #ffffffb3;transform:translate(-50%,-50%)}
+  #stick span{position:absolute;left:50%;top:-24px;transform:translateX(-50%);font-size:11px;color:#b8d6eb;white-space:nowrap;font-weight:700}
+  #slots{position:absolute;left:50%;bottom:16px;transform:translateX(-50%);display:flex;gap:5px;z-index:6}
+  .slot{width:54px;height:38px;border-radius:7px;background:#0a1726d9;border:1.5px solid #ffffff59;color:#d8efff;font-size:10px;font-weight:700;display:flex;flex-direction:column;align-items:center;justify-content:center;line-height:1.1}
+  .slot small{font-size:8px;color:#90b5ce}
+  .slot.active{border-color:#ffe27a;background:#45330a;box-shadow:0 0 14px #ffd85daa;color:#fff}
+  .slot.return.active{border-color:#7dffb0;background:#0d3d27;box-shadow:0 0 14px #55f0a5aa}
+  #svg{position:absolute;inset:0;width:1280px;height:720px;z-index:10;pointer-events:none;overflow:visible}
+  .flow{fill:none;stroke-width:3;stroke-linecap:round;filter:drop-shadow(0 0 4px currentColor);stroke-dasharray:9 7;animation:dash 1.1s linear infinite}
+  @keyframes dash{to{stroke-dashoffset:-32}}
+  .flowlabel{font-size:11px;font-weight:800;paint-order:stroke;stroke:#040a12;stroke-width:4px}
+  #info{position:absolute;left:18px;bottom:16px;width:352px;background:#071321e8;border:1px solid #28567c;border-radius:12px;padding:11px 13px;z-index:12;font-size:12px;line-height:1.5;box-shadow:0 8px 30px #0008}
+  #info h2{margin:0 0 5px;font-size:14px;color:#7cf7ff}
+  #info code{background:#10263d;color:#b7f4ff;padding:1px 5px;border-radius:4px;font-size:11px}
+  #info .tag{display:inline-block;padding:1px 7px;border-radius:999px;font-size:10px;font-weight:800;margin-right:4px}
+  #info .t-q{background:#0a4a5a;color:#9eeeff;border:1px solid #39c8e8}
+  #info .t-f{background:#5a3210;color:#ffd0a1;border:1px solid #ff9f43}
+  #info .t-t{background:#5a141b;color:#ffc2c7;border:1px solid #ff5d6c}
+  #overlayNote{position:absolute;right:18px;top:74px;background:#071321e8;border:1px solid #28567c;border-radius:12px;padding:9px 12px;z-index:12;font-size:11px;line-height:1.5;max-width:265px}
+  #stage.editing .gbtn,#stage.editing .ovbtn,#stage.editing #stick{outline:2px dashed #ffe27a;outline-offset:3px;cursor:move;touch-action:none}
+  #stage.editing .gbtn,#stage.editing .ovbtn{transition:none}
+  #exportPanel{position:fixed;inset:0;z-index:50;display:none;align-items:center;justify-content:center;background:#02060ccc}
+  #exportPanel.show{display:flex}
+  #exportPanel .box{width:min(760px,92vw);background:#081426;border:1px solid #35c6e8;border-radius:12px;padding:14px;box-shadow:0 10px 50px #000c}
+  #exportPanel h3{margin:0 0 8px;font-size:14px;color:#7cf7ff}
+  #layoutText{width:100%;height:300px;background:#040b14;color:#c9f5ff;border:1px solid #2b587e;border-radius:8px;padding:10px;font:12px/1.45 Consolas,monospace;resize:vertical}
+  #exportPanel .row{display:flex;gap:8px;margin-top:8px;justify-content:flex-end}
+  #exportPanel button{background:#12304d;color:#eaf6ff;border:1px solid #3d8dbc;border-radius:8px;padding:7px 12px;cursor:pointer;font-weight:700;font-size:12px}
+  #exportPanel button.primary{background:#0b84ff;border-color:#76e6ff}
+  .edit-hint{font-size:11px;color:#ffd166;margin-left:8px}
+  #overlayNote b{color:#8fefff}
+  .swatch{display:inline-block;width:10px;height:10px;border-radius:50%;margin-right:4px;vertical-align:-1px}
+</style>
+</head>
+<body>
+<div id="app">
+  <div id="bar">
+    <h1>PBStealthGecko-marcro · Game Button UX Map</h1>
+    <button class="mode" data-mode="idle">Idle (ปล่อยปุ่ม)</button>
+    <button class="mode q active" data-mode="q">กดค้าง Q-SCOPE</button>
+    <button class="mode f" data-mode="fire">กดค้าง FIRE</button>
+    <button class="mode t" data-mode="trig">กดค้าง TRIG</button>
+    <button class="toggle" id="crossBtn">Crosshair: ON</button>
+    <button class="toggle" id="editBtn">✏️ ลากจัดตำแหน่ง</button>
+    <button class="toggle" id="copyBtn">📋 ส่งโค้ดตำแหน่ง</button>
+    <button class="toggle" id="resetBtn">↺ รีเซ็ต</button>
+    <span class="edit-hint" id="editHint"></span>
+  </div>
+  <div id="stageWrap">
+    <div id="stage">
+      <div id="topHud"><span>TEAM <b>1</b></span><span>TIME <b>09:13</b></span><span>FRAG <b>0</b></span></div>
+      <div class="zone-label" style="left:24px;top:12px">GAME TOUCH UI</div>
+      <div class="zone-label" style="right:24px;top:12px">MARCROS OVERLAY (ปุ่มลอย)</div>
+      <div class="crosshair on" id="crosshair"><span class="dot"></span></div>
+
+      <!-- movement / left -->
+      <div id="stick"><span>MOVE STICK (จอย)</span></div>
+      <div class="gbtn small" style="left:310px;top:470px"><span class="ico">🚶</span>WALK<small>เดินเงียบ</small></div>
+      <div class="gbtn small" style="left:305px;top:575px"><span class="ico">🏃</span>AUTO<small>เดินออโต้</small></div>
+      <div class="gbtn small" style="left:330px;top:365px"><span class="ico">↩</span>180°<small>หันหลัง</small></div>
+      <div class="gbtn small" style="left:170px;top:400px"><span class="ico">⇧</span>JUMP<small>กระโดด</small></div>
+      <div class="gbtn small" style="left:270px;top:660px" id="btnCrouch"><span class="ico">⬇</span>CROUCH<small>ย่อ/ลุก</small></div>
+
+      <!-- game touch buttons (ผู้เล่นขวา) -->
+      <div class="gbtn aim" id="gAim" style="left:1040px;top:300px"><span class="ico">◎</span>AIM<small>เล็ง / สโคป</small></div>
+      <div class="gbtn fire" id="gFire" style="left:990px;top:455px"><span class="ico">✦</span>FIRE<small>ปุ่มยิงเกม</small></div>
+      <div class="gbtn" id="gReload" style="left:865px;top:505px"><span class="ico">↻</span>RELOAD<small>เติมกระสุน</small></div>
+      <div class="gbtn" id="gKnife" style="left:860px;top:355px"><span class="ico">🗡</span>KNIFE<small>สับมีด 3→1</small></div>
+      <div class="gbtn small" style="left:1100px;top:520px"><span class="ico">✚</span>USE<small>กู้ระเบิด</small></div>
+      <div class="gbtn small" style="left:960px;top:620px"><span class="ico">⌖</span>CAM<small>กล้องผู้ชม</small></div>
+      <div class="gbtn small" style="left:1115px;top:635px"><span class="ico">≡</span>MENU<small>เมนูเกม</small></div>
+      <div class="gbtn small" style="left:735px;top:300px"><span class="ico">💣</span>NADE<small>ระเบิด</small></div>
+      <div class="gbtn small" style="left:735px;top:410px"><span class="ico">✥</span>GEAR<small>อุปกรณ์</small></div>
+
+      <!-- weapon bar -->
+      <div id="slots">
+        <div class="slot" id="slot1">1<small>PRIMARY</small></div>
+        <div class="slot" id="slot2">2<small>SECONDARY</small></div>
+        <div class="slot" id="slot3">3<small>KNIFE</small></div>
+        <div class="slot" id="slot4">4<small>NADE</small></div>
+        <div class="slot" id="slot5">5<small>GEAR</small></div>
+        <div class="slot" id="slot6">6<small>C4</small></div>
+      </div>
+
+      <!-- marcros overlay buttons, right edge like real app -->
+      <div class="ovbtn q active" id="ovQ" style="left:1240px;top:300px">Q-SCOPE</div>
+      <div class="ovbtn f" id="ovF" style="left:1240px;top:430px">FIRE</div>
+      <div class="ovbtn t" id="ovT" style="left:1240px;top:560px">TRIG</div>
+
+      <svg id="svg" viewBox="0 0 1280 720">
+        <defs>
+          <marker id="ar-q" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 1 L9 5 L0 9z" fill="#5de8ff"/></marker>
+          <marker id="ar-f" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 1 L9 5 L0 9z" fill="#ffb36b"/></marker>
+          <marker id="ar-t" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 1 L9 5 L0 9z" fill="#ff7a87"/></marker>
+          <marker id="ar-k" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 1 L9 5 L0 9z" fill="#ffe27a"/></marker>
+        </defs>
+      </svg>
+
+      <div id="overlayNote">
+        <b>ฝั่งขวาสุด = ปุ่มลอย marcros</b><br/>
+        <span class="swatch" style="background:#39c8e8"></span>Q-SCOPE · hold<br/>
+        <span class="swatch" style="background:#ff9f43"></span>FIRE · hold<br/>
+        <span class="swatch" style="background:#ff5d6c"></span>TRIG · hold<br/>
+        <span style="color:#8ba9c0">ปุ่มในจอ = ปุ่มทัชเกมจริง (ไม่ถูกแก้ไฟล์)</span>
+      </div>
+
+      <div id="info"></div>
+    </div>
+  </div>
+</div>
+<div id="exportPanel">
+  <div class="box">
+    <h3>โค้ดตำแหน่งปุ่ม (ส่งกลับให้ผู้ช่วยแก้ไข / hardcode ลงไฟล์)</h3>
+    <textarea id="layoutText" readonly spellcheck="false"></textarea>
+    <div class="row">
+      <button id="copyClose">คัดลอก + ปิด</button>
+      <button id="downloadJson">ดาวน์โหลด .json</button>
+      <button class="primary" id="closeExport">ปิด</button>
+    </div>
+  </div>
+</div>
+<script>
+const info = document.getElementById('info');
+const svg = document.getElementById('svg');
+const $ = (id) => document.getElementById(id);
+let mode = 'q', crossOn = true;
+
+const texts = {
+  idle: `<h2>Idle — ไม่กดปุ่ม assist</h2>
+    <p>ไม่มี <code>ctrl_config</code> ที่สั่งให้ทำงาน → <code>forceAim=false</code> และ <code>forceFire=false</code> · เกมเล่นปกติ</p>
+    <p>Crosshair เป็น native overlay ของแอป ไม่เกี่ยวกับเกม</p>`,
+  q: `<h2><span class="tag t-q">Q-SCOPE</span> กดค้าง</h2>
+    <p>1) ยิง input ปุ่ม <b>AIM ของเกม</b> (<code>button(2)</code> → <code>pressZoom</code> = เล็ง/ADS/เปิดสโคป)</p>
+    <p>2) ทำงานแบบ FIRE ต่อ: ยิง (<code>button(0)</code>) → กระสุนลด → สับมีด (<code>Digit3</code>) → กลับปืน (<code>Digit1</code> primary / <code>Digit2</code> secondary) → รอ <code>fireGunDelayMs</code> → ยิงซ้ำ</p>
+    <p>3) ระหว่างถือมีดจะปล่อย AIM ชั่วคราว แล้วกลับมากดใหม่ → เกมได้ rising edge เปิดเล็ง/สโคปอีกครั้ง</p>
+    <p>4) ระหว่าง Q-SCOPE ทำงาน <b>TRIG ถูกปิด</b> (fireSwap block)</p>`,
+  fire: `<h2><span class="tag t-f">FIRE</span> กดค้าง</h2>
+    <p>1) ยิง <b>ปุ่ม FIRE ของเกม</b> (<code>button(0)</code>)</p>
+    <p>2) กระสุนลด → สับมีด (<code>Digit3</code>) → กลับปืน (<code>Digit1/2</code>) → รอดีเลย์ → ยิงซ้ำ</p>
+    <p>ไม่แตะ AIM/สโคป และไม่ทำงาน TRIG</p>`,
+  trig: `<h2><span class="tag t-t">TRIG</span> กดค้าง</h2>
+    <p>1) อ่านกล้อง/กระดูกศัตรูในหน้าเกม + raycast สิ่งกีดขวาง</p>
+    <p>2) ถ้าเป้าอยู่ใต้เส้นเล็ง → ยิง <b>ปุ่ม FIRE ของเกม</b> (<code>button(0)</code>) เป็นจังหวะ</p>
+    <p>ไม่มีการขยับเมาส์/เล็งให้ (ไม่ใช่ aimbot) · ถ้า Q-SCOPE หรือ FIRE ค้างอยู่ TRIG จะไม่ทำงาน</p>`
+};
+
+function setMode(m){
+  mode = m;
+  document.querySelectorAll('.mode').forEach(b => b.classList.toggle('active', b.dataset.mode === m));
+  const active = {
+    q: ['ovQ', 'gAim', 'gFire', 'gKnife', 'slot1', 'slot2', 'slot3'],
+    fire: ['ovF', 'gFire', 'gKnife', 'slot1', 'slot2', 'slot3'],
+    trig: ['ovT', 'gFire'],
+    idle: []
+  }[m];
+  document.querySelectorAll('.ovbtn,.gbtn,.slot').forEach(el => el.classList.remove('active','return'));
+  active.forEach(id => { const el=$(id); if(el) el.classList.add('active'); });
+  if (m === 'q') { $('ovT').classList.add('off'); $('ovF').classList.remove('off'); }
+  if (m === 'fire') { $('ovT').classList.add('off'); $('ovQ').classList.remove('off'); }
+  if (m === 'trig') { $('ovQ').classList.remove('off'); $('ovF').classList.remove('off'); }
+  if (m === 'idle') { $('ovT').classList.remove('off'); $('ovQ').classList.remove('off'); $('ovF').classList.remove('off'); }
+  $('gAim').classList.toggle('disabled', m === 'fire' || m === 'trig');
+  drawFlows();
+  info.innerHTML = texts[m];
+}
+
+function path(d, color, marker, label, lx, ly, dash) {
+  const p = `<path d="${d}" class="flow" stroke="${color}" marker-end="url(#${marker})" ${dash?'':'style="animation:none"'}/>`;
+  const t = label ? `<text x="${lx}" y="${ly}" class="flowlabel" fill="${color}" text-anchor="middle">${label}</text>` : '';
+  return p + t;
+}
+
+function drawFlows(){
+  const parts = [];
+  if (mode === 'q') {
+    // ovQ(1258,300) -> gAim(1040,300)
+    parts.push(path('M 1224 300 C 1165 258, 1132 262, 1082 286', '#5de8ff', 'ar-q', 'button(2) → AIM/เล็ง/สโคป', 1137, 250));
+    // ovQ -> gFire (990,455)
+    parts.push(path('M 1236 326 C 1160 360, 1110 400, 1032 438', '#ffb36b', 'ar-f', 'ตามด้วย FIRE macro', 1138, 374));
+    // gFire -> gKnife
+    parts.push(path('M 952 452 C 915 420, 915 398, 899 372', '#ffe27a', 'ar-k', 'ammo ลด → Digit3', 862, 438));
+    // gKnife -> slot1/2
+    parts.push(path('M 830 400 C 760 470, 700 600, 650 650', '#7dffb0', 'ar-k', 'กลับปืน → Digit1/2', 725, 565));
+    // return loop -> gFire
+    parts.push(path('M 688 636 C 820 620, 940 575, 988 498', '#ffb36b', 'ar-f', 'รอ fireGunDelayMs → ยิงซ้ำ', 835, 605));
+    // TRIG blocked
+    parts.push(`<line x1="1215" y1="540" x2="1255" y2="580" stroke="#ff5d6c" stroke-width="2.5"/><text x="1234" y="612" class="flowlabel" fill="#ff7a87" text-anchor="middle">TRIG ปิดระหว่าง Q-SCOPE</text>`);
+  } else if (mode === 'fire') {
+    // ovF(1258,430)->gFire
+    parts.push(path('M 1224 438 C 1160 470, 1090 478, 1030 462', '#ffb36b', 'ar-f', 'button(0) → ปุ่มยิงเกม', 1136, 446));
+    parts.push(path('M 952 452 C 915 420, 915 398, 899 372', '#ffe27a', 'ar-k', 'ammo ลด → Digit3', 862, 438));
+    parts.push(path('M 830 400 C 760 470, 700 600, 650 650', '#7dffb0', 'ar-k', 'กลับปืน → Digit1/2', 725, 565));
+    parts.push(path('M 688 636 C 820 620, 940 575, 988 498', '#ffb36b', 'ar-f', 'รอ fireGunDelayMs → ยิงซ้ำ', 835, 605));
+  } else if (mode === 'trig') {
+    // crosshair to gFire
+    parts.push(`<line x1="640" y1="360" x2="952" y2="446" stroke="#ff7a87" stroke-width="1.6" stroke-dasharray="4 6" opacity=".7"/>`);
+    parts.push(path('M 1224 568 C 1150 590, 1070 540, 1022 488', '#ff7a87', 'ar-t', 'เป้าอยู่ใต้เล็ง → button(0)', 1138, 554));
+  }
+  svg.querySelectorAll('.flow,.flowlabel,line').forEach(n => n.remove());
+  svg.insertAdjacentHTML('beforeend', parts.join(''));
+}
+
+document.querySelectorAll('.mode').forEach(b => b.addEventListener('click', () => setMode(b.dataset.mode)));
+$('crossBtn').onclick = () => {
+  crossOn = !crossOn;
+  $('crossBtn').classList.toggle('on', crossOn);
+  $('crossBtn').textContent = 'Crosshair: ' + (crossOn ? 'ON' : 'OFF');
+  $('crosshair').classList.toggle('on', crossOn);
+};
+
+let stageScale = 1;
+function fitStage(){
+  const wrap = document.getElementById('stageWrap');
+  const s = Math.min((wrap.clientWidth - 20) / 1280, (wrap.clientHeight - 20) / 720);
+  stageScale = Math.max(.35, s);
+  document.getElementById('stage').style.transform = 'scale(' + stageScale + ')';
+}
+addEventListener('resize', fitStage);
+fitStage();
+
+/* ---- drag layout editor + export ---- */
+const LS_KEY = 'pb_marcros_game_ui_layout_v1';
+const stageEl = document.getElementById('stage');
+const dragEls = [...document.querySelectorAll('.gbtn,.ovbtn,#stick')];
+dragEls.forEach((el, i) => {
+  if (!el.id) el.id = 'ui-btn-' + i;
+  if (!el.dataset.label) el.dataset.label = (el.innerText || '').replace(/\s+/g, ' ').trim().slice(0, 48);
+});
+function coordsOf(el) {
+  const cs = getComputedStyle(el);
+  const l = el.style.left && el.style.left !== 'auto' ? el.style.left : cs.left;
+  const t = el.style.top && el.style.top !== 'auto' ? el.style.top : cs.top;
+  return { left: Math.round(parseFloat(l) || 0), top: Math.round(parseFloat(t) || 0) };
+}
+function applySavedLayout() {
+  try {
+    const saved = JSON.parse(localStorage.getItem(LS_KEY) || '{}');
+    dragEls.forEach((el) => {
+      const c = saved[el.id];
+      if (c && Number.isFinite(c.left) && Number.isFinite(c.top)) {
+        el.style.left = c.left + 'px';
+        el.style.top = c.top + 'px';
+      }
+    });
+  } catch (e) {}
+}
+function saveLayout() {
+  const out = {};
+  dragEls.forEach((el) => { out[el.id] = coordsOf(el); });
+  try { localStorage.setItem(LS_KEY, JSON.stringify(out)); } catch (e) {}
+}
+function buildExport() {
+  const saved = {};
+  try { Object.assign(saved, JSON.parse(localStorage.getItem(LS_KEY) || '{}')); } catch (e) {}
+  return {
+    view: 'assist-game-ui.html',
+    stage: '1280x720',
+    coordinate: 'left/top = px in stage (game circle buttons & overlay = center point; #stick = top-left corner)',
+    exportedAt: new Date().toISOString(),
+    elements: dragEls.map((el) => {
+      const c = saved[el.id] || coordsOf(el);
+      return {
+        id: el.id,
+        label: el.dataset.label || el.id,
+        kind: el.classList.contains('ovbtn') ? 'marcros_overlay' : (el.id === 'stick' ? 'stick' : 'game_touch'),
+        left: c.left,
+        top: c.top
+      };
+    })
+  };
+}
+let editMode = false, dragState = null;
+const editBtn = document.getElementById('editBtn');
+const editHint = document.getElementById('editHint');
+editBtn.addEventListener('click', () => {
+  editMode = !editMode;
+  editBtn.classList.toggle('on', editMode);
+  stageEl.classList.toggle('editing', editMode);
+  if (editMode) {
+    dragEls.forEach((el) => { const c = coordsOf(el); el.style.left = c.left + 'px'; el.style.top = c.top + 'px'; });
+    editHint.textContent = 'โหมดจัดตำแหน่ง: ลากปุ่มที่ต้องการย้าย (พิกัด 1280×720) → ลากเสร็จกด "ส่งโค้ดตำแหน่ง" เพื่อคัดลอก JSON ส่งมา';
+  } else {
+    editHint.textContent = '';
+  }
+});
+dragEls.forEach((el) => {
+  el.addEventListener('pointerdown', (e) => {
+    if (!editMode) return;
+    e.preventDefault(); e.stopPropagation();
+    try { el.setPointerCapture(e.pointerId); } catch (er) {}
+    const c = coordsOf(el);
+    dragState = { el, x: e.clientX, y: e.clientY, left: c.left, top: c.top };
+  });
+  el.addEventListener('pointermove', (e) => {
+    if (!dragState || dragState.el !== el) return;
+    const dx = (e.clientX - dragState.x) / stageScale;
+    const dy = (e.clientY - dragState.y) / stageScale;
+    const maxX = el.id === 'stick' ? 1270 - el.offsetWidth : 1270;
+    const maxY = el.id === 'stick' ? 710 - el.offsetHeight : 710;
+    el.style.left = Math.max(10, Math.min(maxX, Math.round(dragState.left + dx))) + 'px';
+    el.style.top = Math.max(10, Math.min(maxY, Math.round(dragState.top + dy))) + 'px';
+  });
+  const endDrag = () => { if (dragState && dragState.el === el) { dragState = null; saveLayout(); } };
+  el.addEventListener('pointerup', endDrag);
+  el.addEventListener('pointercancel', endDrag);
+});
+const exportPanel = document.getElementById('exportPanel');
+const layoutText = document.getElementById('layoutText');
+function openExport() {
+  const json = JSON.stringify(buildExport(), null, 2);
+  layoutText.value = json;
+  exportPanel.classList.add('show');
+  layoutText.focus(); layoutText.select();
+  try { if (navigator.clipboard) navigator.clipboard.writeText(json); } catch (e) {}
+}
+document.getElementById('copyBtn').addEventListener('click', openExport);
+document.getElementById('copyClose').addEventListener('click', () => {
+  layoutText.select();
+  try { document.execCommand('copy'); if (navigator.clipboard) navigator.clipboard.writeText(layoutText.value); } catch (e) {}
+  exportPanel.classList.remove('show');
+});
+document.getElementById('downloadJson').addEventListener('click', () => {
+  const blob = new Blob([layoutText.value], { type: 'application/json' });
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  a.download = 'assist-game-ui-layout.json';
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+});
+document.getElementById('closeExport').addEventListener('click', () => exportPanel.classList.remove('show'));
+document.getElementById('resetBtn').addEventListener('click', () => { try { localStorage.removeItem(LS_KEY); } catch (e) {} location.reload(); });
+applySavedLayout();
+
+setMode('q');
+</script>
+</body>
+</html>

@@ -1,0 +1,367 @@
+<!doctype html>
+<html lang="th">
+<head>
+<meta charset="utf-8"/>
+<meta name="viewport" content="width=device-width,initial-scale=1"/>
+<title>PBStealthGecko-marcro · ลำดับการกดปุ่ม (Sequence Builder)</title>
+<style>
+  *{box-sizing:border-box}
+  html,body{margin:0;height:100%;background:#040911;color:#eaf6ff;font-family:"Segoe UI","Noto Sans Thai",Tahoma,sans-serif;overflow:hidden}
+  #app{display:flex;flex-direction:column;height:100%}
+  #bar{flex:none;display:flex;align-items:center;gap:8px;flex-wrap:wrap;padding:9px 14px;background:#081426;border-bottom:1px solid #1d3c5c}
+  #bar h1{font-size:15px;margin:0 12px 0 0;color:#6ff3ff;font-weight:800}
+  button{background:#102238;border:1px solid #2c5d86;color:#d7ecff;padding:7px 12px;border-radius:8px;cursor:pointer;font-size:12px;font-weight:700}
+  button:hover{background:#183454}
+  button.primary{background:#0b84ff;border-color:#76e6ff;color:#fff}
+  button.warn{background:#3b1b20;border-color:#ff5d6c;color:#ffd3d8}
+  button.soft{background:#0c1d30}
+  #main{flex:1;min-height:0;display:grid;grid-template-columns:310px 1fr 360px;gap:12px;padding:12px}
+  .panel{min-height:0;background:#071321f2;border:1px solid #244d72;border-radius:12px;display:flex;flex-direction:column;overflow:hidden}
+  .panel h2{font-size:13px;margin:0;padding:10px 12px;background:#0a1b2f;border-bottom:1px solid #1f4467;color:#8fefff;display:flex;justify-content:space-between;align-items:center;flex:none}
+  .panel .body{padding:10px;overflow:auto;min-height:0}
+  .cat{font-size:10px;letter-spacing:.08em;text-transform:uppercase;color:#6f9cbd;margin:10px 2px 6px;font-weight:800}
+  .cat:first-child{margin-top:0}
+  .palette{display:flex;flex-wrap:wrap;gap:6px}
+  .pitem{padding:6px 9px;border-radius:8px;border:1px solid #315b82;background:#0d2136;color:#e4f5ff;font-size:12px;font-weight:700;cursor:grab;user-select:none;display:inline-flex;align-items:center;gap:5px;line-height:1.2}
+  .pitem:active{cursor:grabbing}
+  .pitem.ov{border-color:#39c8e8;color:#a8f4ff;background:#07303a}
+  .pitem.fire{border-color:#ff9f43;color:#ffd4a8;background:#3b240d}
+  .pitem.trig{border-color:#ff5d6c;color:#ffc2c8;background:#3b141a}
+  .pitem.game{border-color:#8aa9c2;color:#e0f0ff}
+  .pitem.flow{border-color:#b388ff;color:#e0d2ff;background:#1f1338}
+  .pitem small{font-size:9px;opacity:.7;font-weight:600}
+  #builder .body{padding:14px}
+  #seqList{display:flex;flex-direction:column;align-items:stretch;gap:0}
+  .step{position:relative;border:1.5px solid #2b5a82;background:#0b1c2f;border-radius:11px;padding:9px 10px 9px 48px;display:flex;flex-direction:column;gap:6px}
+  .step.ov{border-color:#39c8e8}.step.fire{border-color:#ffb36b}.step.trig{border-color:#ff7a87}.step.flow{border-color:#b388ff}
+  .step .num{position:absolute;left:10px;top:10px;width:28px;height:28px;border-radius:50%;background:#0b84ff;color:#fff;font-weight:900;font-size:13px;display:flex;align-items:center;justify-content:center;box-shadow:0 0 10px #0b84ff88}
+  .step .row{display:flex;gap:6px;flex-wrap:wrap;align-items:center}
+  .step select,.step input{background:#08111c;color:#e9f7ff;border:1px solid #2c5d86;border-radius:7px;padding:6px 8px;font-size:12px;font-family:inherit}
+  .step select.btnSel{min-width:185px;font-weight:700;color:#8fefff}
+  .step select.actSel{width:170px;font-weight:700}
+  .step input.note{flex:1;min-width:160px}
+  .step .tools{display:flex;gap:4px;margin-left:auto}
+  .step .tools button{padding:4px 8px;font-size:11px;background:#0b1b2c;border-color:#315b82}
+  .step .tools button.del{color:#ff919b;border-color:#73323a}
+  .arrow{height:24px;display:flex;align-items:center;justify-content:center;color:#2cdbff;font-size:15px;font-weight:900;position:relative}
+  .arrow:before{content:"";position:absolute;left:50%;top:0;bottom:0;width:2px;background:#2cdbff55;transform:translateX(-50%)}
+  .arrow span{position:relative;background:#071321;padding:0 5px;z-index:1}
+  .step.drop-over{box-shadow:0 0 0 2px #ffe27a,0 0 20px #ffe27a66}
+  .dropEnd{border:1.5px dashed #2c5d86;border-radius:10px;color:#6f9cbd;text-align:center;padding:12px;font-size:12px;margin-top:10px}
+  .dropEnd.drop-over{border-color:#ffe27a;color:#ffe27a;background:#2a240f}
+  .empty{text-align:center;color:#6f9cbd;padding:40px 16px;font-size:13px}
+  #summary .body{font-size:12.5px;line-height:1.6}
+  #summary ol{margin:0;padding-left:20px}
+  #summary li{margin:4px 0}
+  .pill{display:inline-block;font-size:10px;font-weight:800;padding:1px 6px;border-radius:999px;border:1px solid #2c5d86;background:#0d2136;color:#9edcff;margin-right:4px}
+  .pill.ov{border-color:#39c8e8;color:#a8f4ff}.pill.fire{border-color:#ffb36b;color:#ffd4a8}.pill.trig{border-color:#ff5d6c;color:#ffc2c8}
+  .pill.flow{border-color:#b388ff;color:#e0d2ff}
+  #summary .hint{font-size:11px;color:#7f9db5;margin-top:10px;border-top:1px dashed #24405a;padding-top:8px}
+  #exportPanel{position:fixed;inset:0;z-index:50;display:none;align-items:center;justify-content:center;background:#02060ccc}
+  #exportPanel.show{display:flex}
+  #exportPanel .box{width:min(760px,92vw);background:#081426;border:1px solid #35c6e8;border-radius:12px;padding:14px;box-shadow:0 10px 50px #000c}
+  #layoutText{width:100%;height:300px;background:#040b14;color:#c9f5ff;border:1px solid #2b587e;border-radius:8px;padding:10px;font:12px/1.45 Consolas,monospace;resize:vertical}
+  #exportPanel .row{display:flex;gap:8px;margin-top:8px;justify-content:flex-end}
+  #noteBar{font-size:11px;color:#ffd166;margin-left:auto}
+</style>
+</head>
+<body>
+<div id="app">
+  <div id="bar">
+    <h1>PBStealthGecko-marcro · ลำดับการกดปุ่ม</h1>
+    <button class="soft" data-preset="q">ตัวอย่าง: Q-SCOPE ปัจจุบัน</button>
+    <button class="soft" data-preset="fire">ตัวอย่าง: FIRE ปัจจุบัน</button>
+    <button class="soft" data-preset="trig">ตัวอย่าง: TRIG ปัจจุบัน</button>
+    <button class="soft" data-preset="empty">ล้างกล่อง</button>
+    <button class="primary" id="copyBtn">📋 ส่งลำดับให้ผู้ช่วย</button>
+    <button class="warn" id="resetBtn">↺ รีเซ็ต</button>
+    <span id="noteBar">คลิกปุ่มในแถวซ้ายเพื่อเพิ่มลงกล่อง • ลากมาวางแทรกกลางลำดับได้ • ส่ง JSON ให้ผู้ช่วย</span>
+  </div>
+  <div id="main">
+    <div class="panel">
+      <h2>คลังปุ่ม (คลิก / ลากใส่กล่อง)</h2>
+      <div class="body" id="palette"></div>
+    </div>
+    <div class="panel" id="builder">
+      <h2>กล่องลำดับการทำงาน <span id="countLabel" style="color:#9fc2da;font-weight:600">0 ขั้น</span></h2>
+      <div class="body">
+        <div id="seqList"></div>
+        <div class="dropEnd" id="dropEnd">ลากปุ่มมาวางที่นี่เพื่อเพิ่มต่อท้าย</div>
+      </div>
+    </div>
+    <div class="panel" id="summary">
+      <h2>สรุปเพื่อส่งให้ผู้ช่วย</h2>
+      <div class="body">
+        <div id="summaryText"></div>
+        <div class="hint">สิ่งที่ต้อง<｜place▁holder▁no▁176｜>: ผู้ช่วยจะเอาลำดับนี้ไปแก้ <code>ctrlStep</code> / ปุ่มลอย / หน้าตั้งค่าให้ตรงตามลำดับที่คุณจัด</div>
+      </div>
+    </div>
+  </div>
+</div>
+<div id="exportPanel">
+  <div class="box">
+    <h2 style="margin:0 0 8px;color:#7cf7ff;font-size:14px">ลำดับการกดปุ่ม (ส่ง JSON นี้ให้ผู้ช่วย)</h2>
+    <textarea id="layoutText" readonly spellcheck="false"></textarea>
+    <div class="row">
+      <button id="copyClose">คัดลอก + ปิด</button>
+      <button id="closeExport">ปิด</button>
+    </div>
+  </div>
+</div>
+<script>
+const BUTTONS = [
+  { id: 'ovQ', label: 'Q-SCOPE', kind: 'ov', note: 'ปุ่มลอย marcros (hold)' },
+  { id: 'ovF', label: 'FIRE', kind: 'fire', note: 'ปุ่มลอย marcros (hold)' },
+  { id: 'ovT', label: 'TRIG', kind: 'trig', note: 'ปุ่มลอย marcros (hold)' },
+  { id: 'gAim', label: 'AIM (เกม)', kind: 'game', note: 'ปุ่มเล็ง/สโคป button(2)' },
+  { id: 'gFire', label: 'FIRE (เกม)', kind: 'game', note: 'ปุ่มยิง button(0)' },
+  { id: 'gKnife', label: 'KNIFE (เกม)', kind: 'game', note: 'สับมีด 3→1' },
+  { id: 'gReload', label: 'RELOAD (เกม)', kind: 'game', note: 'เติมกระสุน' },
+  { id: 'gJump', label: 'JUMP', kind: 'game', note: 'กระโดด' },
+  { id: 'gCrouch', label: 'CROUCH', kind: 'game', note: 'ย่อ/ลุก' },
+  { id: 'gWalk', label: 'WALK', kind: 'game', note: 'เดินเงียบ' },
+  { id: 'gAuto', label: 'AUTO-RUN', kind: 'game', note: 'เดินออโต้' },
+  { id: 'gTurn', label: 'TURN 180°', kind: 'game', note: 'หันหลัง' },
+  { id: 'gNade', label: 'NADE', kind: 'game', note: 'ระเบิดขว้าง' },
+  { id: 'gGear', label: 'GEAR', kind: 'game', note: 'อุปกรณ์พิเศษ' },
+  { id: 'gC4', label: 'C4', kind: 'game', note: 'วาง/ถือ C4' },
+  { id: 'gUse', label: 'USE', kind: 'game', note: 'กู้ระเบิด (กดค้าง)' },
+  { id: 'gDrop', label: 'DROP GUN', kind: 'game', note: 'ทิ้งปืน' },
+  { id: 'gHand', label: 'HAND', kind: 'game', note: 'สลับมือปืน' },
+  { id: 'gLast', label: 'LAST WEAPON', kind: 'game', note: 'อาวุธล่าสุด' },
+  { id: 'gCam', label: 'CAMERA', kind: 'game', note: 'กล้องผู้ชม' },
+  { id: 'gScore', label: 'SCOREBOARD', kind: 'game', note: 'ตารางคะแนน' },
+  { id: 'gRadio', label: 'RADIO', kind: 'game', note: 'วิทยุ' },
+  { id: 'gMic', label: 'MIC (ทีม)', kind: 'game', note: 'พูดกับทีม' },
+  { id: 'gMenu', label: 'MENU', kind: 'game', note: 'เมนูเกม' },
+  { id: 'gLoadout', label: 'LOADOUT', kind: 'game', note: 'ชุดอาวุธ' },
+  { id: 'slot1', label: 'ช่อง 1 PRIMARY', kind: 'game', note: 'ปืนหลัก' },
+  { id: 'slot2', label: 'ช่อง 2 SECONDARY', kind: 'game', note: 'ปืนรอง' },
+  { id: 'slot3', label: 'ช่อง 3 KNIFE', kind: 'game', note: 'มีด' },
+  { id: 'slot4', label: 'ช่อง 4 GRENADE', kind: 'game', note: 'ระเบิด' },
+  { id: 'slot5', label: 'ช่อง 5 GEAR', kind: 'game', note: 'อุปกรณ์' },
+  { id: 'slot6', label: 'ช่อง 6 C4', kind: 'game', note: 'C4' }
+];
+const FLOWS = [
+  { id: 'flowWait', label: '⏱ รอ (wait)', kind: 'flow', action: 'wait', note: '100 ms' },
+  { id: 'flowIf', label: '❓ เงื่อนไข (if)', kind: 'flow', action: 'condition', note: 'เช่น กระสุนลด / เป้าอยู่ใต้เล็ง' },
+  { id: 'flowLoop', label: '🔁 ทำซ้ำ (loop)', kind: 'flow', action: 'loop', note: 'ย้อนกลับไปขั้นที่ ...' },
+  { id: 'flowRelease', label: '🖐 ปล่อย (release)', kind: 'flow', action: 'release', note: 'ปล่อยปุ่ม' }
+];
+const ACTIONS = [
+  ['hold', 'กดค้าง (hold)'],
+  ['tap', 'แตะครั้งเดียว (tap)'],
+  ['release', 'ปล่อย (release)'],
+  ['wait', 'รอ (wait)'],
+  ['condition', 'เงื่อนไข (if)'],
+  ['loop', 'ทำซ้ำ (loop)']
+];
+const PRESETS = {
+  q: [
+    { button: 'ovQ', action: 'hold', note: 'ผู้ใช้กดค้างปุ่ม Q-SCOPE' },
+    { button: 'gAim', action: 'hold', note: 'ส่ง inp.button(2) → AIM/เล็ง/สโคป (pressZoom)' },
+    { button: 'gFire', action: 'hold', note: 'ยิงด้วย inp.button(0) (forceFire) ในลูป' },
+    { button: 'flowIf', action: 'condition', note: 'เมื่อกระสุนลด → สับมีด Digit3 (3→1)' },
+    { button: 'gKnife', action: 'tap', note: 'สับมีดแล้วกลับปืนหลัก/รอง (Digit1/2)' },
+    { button: 'slot1', action: 'tap', note: 'กลับช่องปืนหลัก (หรือ slot2 ถ้าใช้ปืนรอง)' },
+    { button: 'flowWait', action: 'wait', note: 'fireGunDelayMs (เช่น 100 ms)' },
+    { button: 'gAim', action: 'hold', note: 'กลับมาปืนแล้วต้องมี rising edge ใหม่ของ AIM' },
+    { button: 'flowLoop', action: 'loop', note: 'ย้อนกลับไปขั้นที่ 3 จนกว่าจะปล่อย Q-SCOPE' }
+  ],
+  fire: [
+    { button: 'ovF', action: 'hold', note: 'ผู้ใช้กดค้างปุ่ม FIRE' },
+    { button: 'gFire', action: 'hold', note: 'ส่ง inp.button(0) (forceFire) ยิง' },
+    { button: 'flowIf', action: 'condition', note: 'เมื่อกระสุนลด → Digit3 สับมีด' },
+    { button: 'slot1', action: 'tap', note: 'กลับปืนหลัก (หรือ slot2)' },
+    { button: 'flowWait', action: 'wait', note: 'fireGunDelayMs' },
+    { button: 'flowLoop', action: 'loop', note: 'ย้อนกลับไปขั้นที่ 2 จนกว่าจะปล่อย FIRE' }
+  ],
+  trig: [
+    { button: 'ovT', action: 'hold', note: 'ผู้ใช้กดค้างปุ่ม TRIG' },
+    { button: 'flowIf', action: 'condition', note: 'เป้าอยู่ใต้เส้นเล็ง + rayBlocked ไม่ติดกำแพง' },
+    { button: 'gFire', action: 'tap', note: 'ยิง inp.button(0) เป็นจังหวะ' },
+    { button: 'flowLoop', action: 'loop', note: 'ย้อนกลับไปขั้นที่ 2 จนกว่าจะปล่อย TRIG' }
+  ],
+  empty: []
+};
+const LS_KEY = 'pb_marcros_sequence_v1';
+let steps = [];
+
+function loadState() {
+  try {
+    const raw = localStorage.getItem(LS_KEY);
+    if (raw) { const o = JSON.parse(raw); if (Array.isArray(o.steps)) { steps = o.steps; return; } }
+  } catch (e) {}
+  steps = JSON.parse(JSON.stringify(PRESETS.q));
+}
+function saveState() { try { localStorage.setItem(LS_KEY, JSON.stringify({ steps })); } catch (e) {} }
+function byId(id) { return BUTTONS.find(b => b.id === id) || FLOWS.find(f => f.id === id) || null; }
+function kindOf(id) { const b = byId(id); return b ? b.kind : 'flow'; }
+function labelOf(id) { const b = byId(id); return b ? b.label : '— ไม่ใช้ปุ่ม —'; }
+function actionLabel(a) { const x = ACTIONS.find(v => v[0] === a); return x ? x[1] : a; }
+
+function renderPalette() {
+  const pal = document.getElementById('palette');
+  const groups = [['ปุ่มลอย marcros (overlay)', BUTTONS.filter(b => ['ov','fire','trig'].includes(b.kind))],
+                  ['ปุ่มทัชในเกม', BUTTONS.filter(b => b.kind === 'game')],
+                  ['การทำงาน/เงื่อนไข', FLOWS]];
+  let html = '';
+  for (const [title, arr] of groups) {
+    html += `<div class="cat">${title}</div><div class="palette">`;
+    for (const b of arr) {
+      html += `<div class="pitem ${b.kind}" draggable="true" data-id="${b.id}" title="${b.note || ''}">${b.label}${b.kind === 'game' ? '<small>เกม</small>' : ''}</div>`;
+    }
+    html += '</div>';
+  }
+  pal.innerHTML = html;
+  pal.querySelectorAll('.pitem').forEach(el => {
+    el.addEventListener('click', () => addStep(el.dataset.id));
+    el.addEventListener('dragstart', (ev) => {
+      ev.dataTransfer.setData('application/json', JSON.stringify({ id: el.dataset.id }));
+      ev.dataTransfer.effectAllowed = 'copy';
+    });
+  });
+}
+
+function addStep(id, at) {
+  const b = byId(id);
+  const action = (b && b.action) ? b.action : (b && b.kind === 'game' ? 'tap' : 'hold');
+  const step = { button: id || '---', action, note: b && b.note ? '' : '' };
+  if (typeof at === 'number') steps.splice(at, 0, step); else steps.push(step);
+  saveState(); render();
+}
+
+function buttonOptions(selected) {
+  let html = `<option value="---"${selected === '---' ? ' selected' : ''}>— ไม่ใช้ปุ่ม (การทำงาน) —</option>`;
+  for (const b of [...BUTTONS, ...FLOWS]) {
+    html += `<option value="${b.id}"${b.id === selected ? ' selected' : ''}>${b.label}</option>`;
+  }
+  return html;
+}
+function actionOptions(selected) {
+  return ACTIONS.map(a => `<option value="${a[0]}"${a[0] === selected ? ' selected' : ''}>${a[1]}</option>`).join('');
+}
+
+function renderSeq() {
+  const list = document.getElementById('seqList');
+  document.getElementById('countLabel').textContent = steps.length + ' ขั้น';
+  if (!steps.length) {
+    list.innerHTML = '<div class="empty">ยังไม่มีขั้นตอน — คลิกปุ่มในแถวซ้ายเพื่อใส่กล่อง หรือโหลดตัวอย่างด้านบน</div>';
+  } else {
+    let html = '';
+    steps.forEach((st, i) => {
+      const kind = kindOf(st.button);
+      html += `<div class="step ${kind}" data-idx="${i}">
+        <div class="num">${i + 1}</div>
+        <div class="row">
+          <select class="btnSel" data-field="button">${buttonOptions(st.button)}</select>
+          <select class="actSel" data-field="action">${actionOptions(st.action)}</select>
+          <input class="note" data-field="note" placeholder="หมายเหตุ/ค่า เช่น 100 ms, กระสุนลด, primary" value="${String(st.note || '').replace(/"/g, '&quot;')}"/>
+          <div class="tools">
+            <button data-act="up" title="ขึ้น">↑</button>
+            <button data-act="down" title="ลง">↓</button>
+            <button data-act="dup" title="ก๊อป">⧉</button>
+            <button data-act="del" class="del" title="ลบ">✕</button>
+          </div>
+        </div>
+      </div>`;
+      if (i < steps.length - 1) html += `<div class="arrow"><span>▼</span></div>`;
+    });
+    list.innerHTML = html;
+  }
+  list.querySelectorAll('.step').forEach(el => {
+    const idx = Number(el.dataset.idx);
+    el.querySelectorAll('select,input').forEach(inp => {
+      inp.addEventListener('change', () => {
+        const f = inp.dataset.field;
+        steps[idx][f] = inp.value;
+        saveState();
+        if (f === 'button') render(); else renderSummary();
+      });
+      inp.addEventListener('input', () => {
+        if (inp.dataset.field === 'note') { steps[idx].note = inp.value; saveState(); renderSummary(); }
+      });
+    });
+    el.querySelectorAll('.tools button').forEach(btn => {
+      btn.addEventListener('click', () => {
+        const act = btn.dataset.act;
+        if (act === 'up' && idx > 0) { [steps[idx - 1], steps[idx]] = [steps[idx], steps[idx - 1]]; }
+        if (act === 'down' && idx < steps.length - 1) { [steps[idx + 1], steps[idx]] = [steps[idx], steps[idx + 1]]; }
+        if (act === 'dup') steps.splice(idx + 1, 0, JSON.parse(JSON.stringify(steps[idx])));
+        if (act === 'del') steps.splice(idx, 1);
+        saveState(); render();
+      });
+    });
+    el.addEventListener('dragover', ev => { ev.preventDefault(); el.classList.add('drop-over'); });
+    el.addEventListener('dragleave', () => el.classList.remove('drop-over'));
+    el.addEventListener('drop', ev => {
+      ev.preventDefault(); el.classList.remove('drop-over');
+      try { const d = JSON.parse(ev.dataTransfer.getData('application/json')); addStep(d.id, idx); } catch (e) {}
+    });
+  });
+  const end = document.getElementById('dropEnd');
+  end.addEventListener('dragover', ev => { ev.preventDefault(); end.classList.add('drop-over'); });
+  end.addEventListener('dragleave', () => end.classList.remove('drop-over'));
+  end.addEventListener('drop', ev => {
+    ev.preventDefault(); end.classList.remove('drop-over');
+    try { const d = JSON.parse(ev.dataTransfer.getData('application/json')); addStep(d.id); } catch (e) {}
+  });
+}
+
+function renderSummary() {
+  const el = document.getElementById('summaryText');
+  if (!steps.length) { el.innerHTML = '<div class="empty">ยังไม่มีลำดับ</div>'; return; }
+  let html = '<ol>';
+  steps.forEach(st => {
+    const k = kindOf(st.button);
+    const label = st.button === '---' ? actionLabel(st.action) : `${labelOf(st.button)} <span class="pill ${k}">${actionLabel(st.action)}</span>`;
+    html += `<li>${label}${st.note ? ' <span style="color:#9fc2da">— ' + String(st.note).replace(/[<>&]/g, c => ({'<':'&lt;','>':'&gt;','&':'&amp;'}[c])) + '</span>' : ''}</li>`;
+  });
+  html += '</ol>';
+  el.innerHTML = html;
+}
+function render(){ renderSeq(); renderSummary(); }
+
+function exportObj() {
+  return {
+    view: 'assist-sequence-editor',
+    note: 'ลำดับการกดปุ่ม assist — ส่งกลับให้ผู้ช่วยแก้ ctrlStep/ปุ่มลอย/หน้าตั้งค่าตามลำดับนี้',
+    steps: steps.map((s, i) => ({
+      order: i + 1,
+      button: s.button,
+      buttonLabel: s.button === '---' ? null : labelOf(s.button),
+      buttonKind: s.button === '---' ? 'flow' : kindOf(s.button),
+      action: s.action,
+      actionLabel: actionLabel(s.action),
+      note: s.note || ''
+    }))
+  };
+}
+const exportPanel = document.getElementById('exportPanel');
+const layoutText = document.getElementById('layoutText');
+function openExport(){
+  const json = JSON.stringify(exportObj(), null, 2);
+  layoutText.value = json;
+  exportPanel.classList.add('show');
+  layoutText.focus(); layoutText.select();
+  try { if (navigator.clipboard) navigator.clipboard.writeText(json); } catch (e) {}
+}
+document.getElementById('copyBtn').addEventListener('click', openExport);
+document.getElementById('copyClose').addEventListener('click', () => {
+  layoutText.select();
+  try { document.execCommand('copy'); if (navigator.clipboard) navigator.clipboard.writeText(layoutText.value); } catch (e) {}
+  exportPanel.classList.remove('show');
+});
+document.getElementById('closeExport').addEventListener('click', () => exportPanel.classList.remove('show'));
+document.getElementById('resetBtn').addEventListener('click', () => { try { localStorage.removeItem(LS_KEY); } catch (e) {} loadState(); render(); });
+document.querySelectorAll('[data-preset]').forEach(b => b.addEventListener('click', () => {
+  steps = JSON.parse(JSON.stringify(PRESETS[b.dataset.preset] || []));
+  saveState(); render();
+}));
+
+loadState();
+renderPalette();
+render();
+</script>
+</body>
+</html>

@@ -1,0 +1,360 @@
+{
+  "nodes": [
+    {
+      "id": "grp-ui",
+      "type": "group",
+      "x": -1120,
+      "y": -420,
+      "width": 420,
+      "height": 860,
+      "color": "5",
+      "label": "PBStealthGecko-marcro UI (Android)"
+    },
+    {
+      "id": "grp-java",
+      "type": "group",
+      "x": -660,
+      "y": -420,
+      "width": 520,
+      "height": 860,
+      "color": "6",
+      "label": "MainActivity.java + EspSettings.java"
+    },
+    {
+      "id": "grp-payload",
+      "type": "group",
+      "x": -100,
+      "y": -420,
+      "width": 620,
+      "height": 860,
+      "color": "2",
+      "label": "payload-macro background.js (ctrlStep)"
+    },
+    {
+      "id": "grp-game",
+      "type": "group",
+      "x": 560,
+      "y": -420,
+      "width": 500,
+      "height": 860,
+      "color": "4",
+      "label": "Game Input / Buttons (shootingpoint)"
+    },
+    {
+      "id": "ui-fire",
+      "type": "text",
+      "x": -1095,
+      "y": -360,
+      "width": 370,
+      "height": 110,
+      "color": "2",
+      "text": "## FIRE button\n- Hold only (FloatingControlView)\n- onHoldStart -> fireHeld = true\n- onHoldEnd -> fireHeld = false\n- Label: FIRE"
+    },
+    {
+      "id": "ui-scope",
+      "type": "text",
+      "x": -1095,
+      "y": -220,
+      "width": 370,
+      "height": 125,
+      "color": "5",
+      "text": "## Q-SCOPE button\n- Hold only, independent button\n- onHoldStart -> scopeHeld = true\n- onHoldEnd -> scopeHeld = false\n- Label: Q-SCOPE"
+    },
+    {
+      "id": "ui-trig",
+      "type": "text",
+      "x": -1095,
+      "y": -65,
+      "width": 370,
+      "height": 110,
+      "color": "1",
+      "text": "## TRIG button\n- Hold only\n- onHoldStart -> trigHeld = true\n- onHoldEnd -> trigHeld = false\n- Label: TRIG"
+    },
+    {
+      "id": "ui-cross",
+      "type": "text",
+      "x": -1095,
+      "y": 75,
+      "width": 370,
+      "height": 120,
+      "color": "3",
+      "text": "## DISPLAY tab\n- Toggle Crosshair only\n- settings.drawCrosshair true/false\n- No game input, no key sent"
+    },
+    {
+      "id": "ui-buttons-tab",
+      "type": "text",
+      "x": -1095,
+      "y": 225,
+      "width": 370,
+      "height": 175,
+      "color": "6",
+      "text": "## BUTTONS tab\n- Size / Opacity / Arrange for FIRE, Q-SCOPE, TRIG\n- Stored in SharedPreferences (pbgecko_esp_settings, positions)\n- ASSIST tab toggles: autoFireEnabled, scopeEnabled, triggerEnabled\n- Shared: autoFireGun (primary/secondary), fireGunDelayMs (-2000..2000)"
+    },
+    {
+      "id": "java-config",
+      "type": "text",
+      "x": -635,
+      "y": -360,
+      "width": 470,
+      "height": 245,
+      "color": "6",
+      "text": "## pushCtrlConfig()\nctrl_config -> bgPort:\n- enabled = resumed && guardPassed\n- fireOn = enabled && fireHeld && autoFireEnabled\n- triggerOn = enabled && trigHeld && triggerEnabled\n- scopeOn = enabled && scopeHeld && scopeEnabled\n- fireSwap = autoFireEnabled\n- fireGun = autoFireGun (primary/secondary)\n- fireGunDelayMs = fireGunDelayMs\n- turbo*/aimFireOn/noRecoil/noSpread = false, block = \"\""
+    },
+    {
+      "id": "java-guard",
+      "type": "text",
+      "x": -635,
+      "y": -90,
+      "width": 470,
+      "height": 130,
+      "color": "1",
+      "text": "## Guard gate\n- guardPassed must be true (guard_patched)\n- If false: enabled=false -> ctrlStep disabled -> forceFire/forceAim cleared\n- GuardPolicy signed + pinned guard file/SHA"
+    },
+    {
+      "id": "java-overlay",
+      "type": "text",
+      "x": -635,
+      "y": 65,
+      "width": 470,
+      "height": 115,
+      "color": "3",
+      "text": "## EspOverlayView.java\n- Native overlay outside page DOM\n- Draws crosshair at screen center only if drawCrosshair\n- Draws nothing else (no ESP/AIM overlay)"
+    },
+    {
+      "id": "java-buttons",
+      "type": "text",
+      "x": -635,
+      "y": 205,
+      "width": 470,
+      "height": 195,
+      "color": "5",
+      "text": "## Button layout\n- fireFab -> fireHeld\n- scopeFab -> scopeHeld (hold listener which=2)\n- trigFab -> trigHeld\n- applyActionButtons(): visibility/alpha/size/position\n- enterButtonEdit(): arrange FIRE/Q-SCOPE/TRIG, save pos to posPrefs\n- Release/disable clears held flags + setHolding(false)"
+    },
+    {
+      "id": "js-entry",
+      "type": "text",
+      "x": -75,
+      "y": -360,
+      "width": 570,
+      "height": 175,
+      "color": "2",
+      "text": "## applyCtrlConfig(msg) + ctrlStep(cfg, dtMs)\n- any = enabled && (fireOn || triggerOn || scopeOn || turboOn || aimFireOn)\n- If !any -> active=false -> forceFire=false, forceAim=false, reset swap state\n- ctrl loop interval: 25ms fast when fireOn/triggerOn/scopeOn\n- MAIN world via browser.scripting.executeScript"
+    },
+    {
+      "id": "js-scope",
+      "type": "text",
+      "x": -75,
+      "y": -160,
+      "width": 570,
+      "height": 190,
+      "color": "5",
+      "text": "## Q-SCOPE path (scopeOn)\n- gunSlot = fireGun === secondary ? 1 : 0\n- ist.forceAim = scopeOn && w.cur === gunSlot\n- Hook: inp.button(2) returns true while forceAim\n- Game aim is edge-triggered (pressZoom on rising edge)\n- While knife slot (w.cur != gunSlot) forceAim=false\n- Returning to gunSlot makes new edge -> aim/scope ON again\n- Also sets fireSwap=true -> runs FIRE sequence below"
+    },
+    {
+      "id": "js-fire",
+      "type": "text",
+      "x": -75,
+      "y": 55,
+      "width": 570,
+      "height": 235,
+      "color": "2",
+      "text": "## FIRE / Q-SCOPE macro path\nfireSwap = !!((fireOn && fireSwap) || scopeOn)\n- gunSlot = primary(0) or secondary(1); knife slot = 2\n- States: start -> gun-wait -> gun -> knife-seq -> back\n- When firing: ist.forceFire=true -> inp.button(0) returns true\n- Ammo drops -> touch.sequenceKeys(-104, [Digit3, backKey])\n  (Digit3 = knife, backKey = Digit1 primary / Digit2 secondary)\n- Knife saw + switch back -> wait fireGunDelayMs -> repeat\n- If no gun/knife -> no-gun/no-knife, no fire\n- Loop repeats while held; release -> fireOff/scopeOff"
+    },
+    {
+      "id": "js-trig",
+      "type": "text",
+      "x": -75,
+      "y": 315,
+      "width": 570,
+      "height": 205,
+      "color": "1",
+      "text": "## TRIG path\n- Only if triggerOn && !fireSwap (so NOT while Q-SCOPE held)\n- Reads camera, pb.actors()/remotes/bots, 17 Bip01_* bones\n- Projects feet/head/bones to screen; culls around center crosshair\n- Checks blockSet + rayBlocked castRay occlusion\n- Best target -> trigFire pulse (auto/interval) -> forceFire=true\n- Uses same game fire input: inp.button(0)"
+    },
+    {
+      "id": "game-fire",
+      "type": "text",
+      "x": 585,
+      "y": -360,
+      "width": 450,
+      "height": 155,
+      "color": "2",
+      "text": "## Game fire button\n- Input index: button(0)\n- Touch controls: fire (right), fire2 (left, optional)\n- Game computes local fire from h.button(0)\n- Used by FIRE, Q-SCOPE macro, TRIG (through forceFire)"
+    },
+    {
+      "id": "game-aim",
+      "type": "text",
+      "x": 585,
+      "y": -170,
+      "width": 450,
+      "height": 180,
+      "color": "5",
+      "text": "## Game aim / scope button\n- Input index: button(2)\n- Touch control: aim (Aim / secondary attack)\n- Game: localAiming = h.button(2)\n- pressZoom toggles zoom/scoped on rising edge\n- Works for ADS and sniper scope; knife uses as secondary attack\n- Q-SCOPE forces true except while knife slot active"
+    },
+    {
+      "id": "game-slots",
+      "type": "text",
+      "x": 585,
+      "y": 45,
+      "width": 450,
+      "height": 180,
+      "color": "6",
+      "text": "## Game weapon slots / keys\n- Key map: slots = Digit1..Digit6\n- 1 = primary, 2 = secondary, 3 = knife, 4 = grenade, 5 = gear, 6 = C4\n- touch.sequenceKeys(-104, [Digit3, Digit1/2])\n  = quick knife slash then back to gun\n- Game own touch button \"knife\" does same 3 -> 1 sequence"
+    },
+    {
+      "id": "game-noinput",
+      "type": "text",
+      "x": 585,
+      "y": 260,
+      "width": 450,
+      "height": 160,
+      "color": "3",
+      "text": "## No game input sent\n- Crosshair toggle (DISPLAY) -> native overlay only\n- Button size/opacity/position -> Android overlay only\n- ASSIST toggles -> control enabled flags only\n- Q-SCOPE/TRIG mutual exclusion: TRIG quiet while Q-SCOPE held"
+    }
+  ],
+  "edges": [
+    {
+      "id": "e-fire-held",
+      "fromNode": "ui-fire",
+      "fromSide": "right",
+      "toNode": "java-config",
+      "toSide": "left",
+      "label": "fireHeld",
+      "color": "2"
+    },
+    {
+      "id": "e-scope-held",
+      "fromNode": "ui-scope",
+      "fromSide": "right",
+      "toNode": "java-config",
+      "toSide": "left",
+      "label": "scopeHeld",
+      "color": "5"
+    },
+    {
+      "id": "e-trig-held",
+      "fromNode": "ui-trig",
+      "fromSide": "right",
+      "toNode": "java-config",
+      "toSide": "left",
+      "label": "trigHeld",
+      "color": "1"
+    },
+    {
+      "id": "e-buttons-settings",
+      "fromNode": "ui-buttons-tab",
+      "fromSide": "right",
+      "toNode": "java-buttons",
+      "toSide": "left",
+      "label": "size/opacity/pos/toggles",
+      "color": "6"
+    },
+    {
+      "id": "e-cross-overlay",
+      "fromNode": "ui-cross",
+      "fromSide": "right",
+      "toNode": "java-overlay",
+      "toSide": "left",
+      "label": "drawCrosshair",
+      "color": "3"
+    },
+    {
+      "id": "e-guard-config",
+      "fromNode": "java-guard",
+      "fromSide": "right",
+      "toNode": "java-config",
+      "toSide": "left",
+      "label": "guardPassed gates enabled",
+      "color": "1"
+    },
+    {
+      "id": "e-config-js",
+      "fromNode": "java-config",
+      "fromSide": "right",
+      "toNode": "js-entry",
+      "toSide": "left",
+      "label": "port.postMessage ctrl_config",
+      "color": "6"
+    },
+    {
+      "id": "e-js-scope",
+      "fromNode": "js-entry",
+      "fromSide": "bottom",
+      "toNode": "js-scope",
+      "toSide": "top",
+      "label": "scopeOn=true",
+      "color": "5"
+    },
+    {
+      "id": "e-js-fire",
+      "fromNode": "js-entry",
+      "fromSide": "bottom",
+      "toNode": "js-fire",
+      "toSide": "top",
+      "label": "fireOn=true OR scopeOn=true -> fireSwap",
+      "color": "2"
+    },
+    {
+      "id": "e-js-trig",
+      "fromNode": "js-entry",
+      "fromSide": "bottom",
+      "toNode": "js-trig",
+      "toSide": "top",
+      "label": "triggerOn=true && !fireSwap",
+      "color": "1"
+    },
+    {
+      "id": "e-scope-to-fire",
+      "fromNode": "js-scope",
+      "fromSide": "bottom",
+      "toNode": "js-fire",
+      "toSide": "top",
+      "label": "scopeOn also enables FIRE macro",
+      "color": "2"
+    },
+    {
+      "id": "e-scope-game-aim",
+      "fromNode": "js-scope",
+      "fromSide": "right",
+      "toNode": "game-aim",
+      "toSide": "left",
+      "label": "inp.button(2)=true -> localAiming -> pressZoom",
+      "color": "5"
+    },
+    {
+      "id": "e-fire-game-fire",
+      "fromNode": "js-fire",
+      "fromSide": "right",
+      "toNode": "game-fire",
+      "toSide": "left",
+      "label": "inp.button(0)=true (forceFire)",
+      "color": "2"
+    },
+    {
+      "id": "e-fire-game-slots",
+      "fromNode": "js-fire",
+      "fromSide": "right",
+      "toNode": "game-slots",
+      "toSide": "left",
+      "label": "touch.sequenceKeys(-104, [Digit3, backKey])",
+      "color": "6"
+    },
+    {
+      "id": "e-trig-game-fire",
+      "fromNode": "js-trig",
+      "fromSide": "right",
+      "toNode": "game-fire",
+      "toSide": "left",
+      "label": "best target -> forceFire -> inp.button(0)=true",
+      "color": "1"
+    },
+    {
+      "id": "e-fire-no-trig",
+      "fromNode": "js-fire",
+      "fromSide": "bottom",
+      "toNode": "js-trig",
+      "toSide": "bottom",
+      "label": "fireSwap=true blocks TRIG branch",
+      "color": "1"
+    }
+  ]
+}

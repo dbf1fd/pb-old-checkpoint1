@@ -1,0 +1,30 @@
+{
+  "manifest_version": 2,
+  "name": "PBGecko Bridge",
+  "version": "0.1.0",
+  "browser_specific_settings": {
+    "gecko": {
+      "id": "pbgecko@local"
+    }
+  },
+  "content_security_policy": "script-src 'self' 'unsafe-eval'; object-src 'self';",
+  "permissions": [
+    "geckoViewAddons",
+    "nativeMessaging",
+    "webRequest",
+    "webRequestBlocking",
+    "scripting",
+    "https://shootingpoint.xyz/*"
+  ],
+  "background": {
+    "scripts": ["background.js"],
+    "persistent": true
+  },
+  "content_scripts": [
+    {
+      "matches": ["https://shootingpoint.xyz/*"],
+      "js": ["content.js"],
+      "run_at": "document_start"
+    }
+  ]
+}
