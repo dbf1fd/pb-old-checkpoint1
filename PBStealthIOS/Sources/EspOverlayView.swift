@@ -150,7 +150,6 @@ final class EspOverlayView: UIView {
         isOpaque = false
         backgroundColor = .clear
         isUserInteractionEnabled = false
-        wantsLayer = true
         layer.isOpaque = false
         layer.addSublayer(fovLayer)
         fovLayer.fillColor = UIColor.clear.cgColor
