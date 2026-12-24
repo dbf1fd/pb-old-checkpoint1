@@ -30,3 +30,7 @@ See `PORTING_PLAN.md` for file-by-file tasks, contract, zero-payload publish com
 ## Discord OAuth overlay (2026-12-24)
 
 - Same fix as `PBStealthIOS`: `Sources/GameViewController.swift` replaces `ASWebAuthenticationSession` (iOS 17.4+ `.https` callback, error ignored) with an in-app overlay `WKWebView` (`safariUA()`, default data store). `discord.com`/`discordapp.com` main-frame navigation opens the overlay; callback `https://shootingpoint.xyz/?state=..&code|error=..` closes it and loads the URL in the main game WebView (game `sessionStorage["pb.discord.state"]` preserved). Overlay has a `✕ ปิด / Close` button and allows https navigation. Not compiled on macOS; version unchanged (`0.8.19` / build `2`).
+
+## Old-iOS black screen fix (2026-12-24)
+
+- `Resources/ios-polyfills.js` is injected as the first document-start WKUserScript in `GameViewController.buildGame()` (before guard preload / bridge runtime): `DecompressionStream("deflate")` (iOS 16.4+), `structuredClone` / `.at()` / `Object.hasOwn` (iOS 15.4+), `findLast*`, `replaceAll`, `Promise.any`, `queueMicrotask`, `crypto.randomUUID`. Game room/match boot calls `new DecompressionStream("deflate")`; missing on old iOS -> black screen after entering game. Same fix as `PBStealthIOS`. Not compiled/tested on device.

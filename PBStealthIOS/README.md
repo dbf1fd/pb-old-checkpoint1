@@ -17,6 +17,13 @@ never modified**.
 - `Sources/GameViewController.swift` now opens a full-screen overlay `WKWebView` (`.default()` data store, `safariUA()`) for any main-frame navigation to `discord.com`/`discordapp.com`; the overlay allows https navigation and intercepts the callback (`shootingpoint.xyz` host + non-empty `state` + `code|error`), closes itself and loads the callback URL in the main game WebView so `sessionStorage` survives; `✕ ปิด / Close` button; `window.open` inside the overlay is redirected into the overlay.
 - `AuthenticationServices` import / `ASWebAuthenticationPresentationContextProviding` conformance removed. Not compiled on macOS yet; source version stays `1.8.2` / build `30`.
 
+## Old-iOS black screen fix (2026-12-24)
+
+- Customer report: old iPhone on old iOS -> game enters but screen stays black. The game bundle (`boot-*.js`) decompresses packed room/match asset lists with `DecompressionStream("deflate")` and uses `structuredClone` / `Array.prototype.at` / `Object.hasOwn`; WebKit only ships `DecompressionStream` from iOS 16.4, and the others from iOS 15.4. On older iOS the decode throws and the page stays on the `pb-booting` black screen.
+- Fix: `Resources/ios-polyfills.js` injected as the FIRST document-start WKUserScript in `GameViewController.buildGame()` (main frame, before guard preload and bridge runtime). Polyfills (each no-op when native): pure-JS zlib/raw-deflate `DecompressionStream` (gzip header only without optional fields), `structuredClone`, `Array/String.prototype.at`, `Object.hasOwn`, `findLast/findLastIndex`, `String.prototype.replaceAll`, `Promise.any`, `queueMicrotask`, `crypto.randomUUID`.
+- Injector code: `Bundle.main.path(forResource: "ios-polyfills", ofType: "js")`; file must stay in `Resources/` (XcodeGen resources build phase). Same file/snippet applied to `PBStealthGecko-marcroIOS`.
+- Remaining limit: game renderer is three.js r163+ which requires WebGL2 — all iOS 15-capable devices (iPhone 6s and newer) provide WebGL2; iOS < 15 is not a deployment target. Not compiled/tested on an old device here.
+
 ## Current source (v1.2.1 / build 6)
 
 - Restored the pre-PB-JN guard hot-pin path: guard updates are gated again

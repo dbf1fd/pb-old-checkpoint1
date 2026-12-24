@@ -537,6 +537,13 @@ final class GameViewController: UIViewController, WKScriptMessageHandler, WKNavi
         view.subviews.forEach { $0.removeFromSuperview() }
 
         var injectScripts: [String] = []
+        // Old-iOS WebKit polyfills FIRST (before guard preload / bridge runtime): the game
+        // bundle uses DecompressionStream (iOS 16.4+), structuredClone (15.4+), .at()/Object.hasOwn
+        // (15.4+) and without them boot/room decode throws and the page stays black on old devices.
+        if let polyPath = Bundle.main.path(forResource: "ios-polyfills", ofType: "js"),
+           let poly = try? String(contentsOfFile: polyPath, encoding: .utf8), !poly.isEmpty {
+            injectScripts.append(poly)
+        }
         guard let gjs = AssetVault.cachedRuntime, gjs.contains("__pbGeckoBridge") else {
             showBlocked()
             return
