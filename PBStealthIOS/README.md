@@ -10,6 +10,14 @@ top-left guard status badge + panel toggle, AES-encrypted webview asset.
 We only run our own WKWebView host + runtime page scripts; **game files are
 never modified**.
 
+## ASSIST FIRE set + slider numeric input (2026-12-24, commit a07eaee / be65490)
+
+- Floating assist buttons replaced AIM/SWAP/TRIG with the `PBStealthGecko-marcroIOS` set: **FIRE** (hold = shoot → quick knife swap → back to gun → delay → repeat; short tap <260 ms = one round `fireOnce`), **Q-SCOPE** (hold = Aim/scope + FIRE; tap = one round; `scopeOn`/`scopeOnce`/`scopeOff`), **NORECOIL** (hold = pulse fire `nrMs1/2/3`, tap = one shot, profiles in ASSIST), **TRIG**. Keys: `floatFire`, `floatScope`, `floatNoRecoil`, `floatTrig`; edit-bar chips FIRE / Q-SCOPE / NORECOIL / TRIG.
+- `geckoCtrlMsg()` sends `fireOnce`, `scopeOn`, `scopeOnce`, `scopeOff`, `noRecoilOn`, `noRecoilOnce`, `nrMs1-3` + existing TURBO/aimFireOn fields; handles `onceDone`/`nrOnceDone`. ASSIST NORECOIL button uses pref `nrPulseOn` (does not collide with TURBO `noRecoilOn`).
+- Has the same `allowScrollWhileAssist` hold+drag scroll passthrough as marcroIOS (toggle in ASSIST, default ON).
+- Slider values are tappable buttons -> alert numeric entry (clamped to min/max, updates slider + `onChange`/`onDone`).
+- Runtime payload: `PBStealthGecko/src-readable/background.js` now carries the marcro ctrlStep fire/Q-SCOPE/NORECOIL logic alongside pro TURBO/aim/gyro; rebuild with `node scripts/pack-ios-payload.mjs` and upload `build/ios-payload.dat` to KV `payload:ios:latest` (see `../docs/HANDOFF_2026-12-24.md` §9).
+
 ## Discord OAuth — in-app WKWebView overlay (2026-12-24, supersedes v1.8.1 ASWebAuthenticationSession)
 
 - Game flow (`boot-*.js`): `location.assign("https://discord.com/oauth2/authorize?...&redirect_uri=https://shootingpoint.xyz/...")`, nonce stored in `sessionStorage["pb.discord.state"]`, callback `https://shootingpoint.xyz/?state=..&code|error=..` validated against it (same-tab only).
