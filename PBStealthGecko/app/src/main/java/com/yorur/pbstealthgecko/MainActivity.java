@@ -63,8 +63,8 @@ public final class MainActivity extends Activity {
     private static final String EXT_LOCATION = "resource://android/assets/pbgecko_ext/";
     private static final String EXT_ID = "pbgecko@local";
     private static final String NATIVE_APP = "pbgecko";
-    public static final String BRAND = "YORUR5R5 PBMTH-v0.3.19 (MOBILE)";
-    public static final String VERSION_LABEL = "0.3.19";
+    public static final String BRAND = "YORUR5R5 PBMTH-v0.3.36 (MOBILE)";
+    public static final String VERSION_LABEL = "0.3.36";
 
     private static final int MODE_NONE = 0;
     private static final int MODE_MENU = 1;
