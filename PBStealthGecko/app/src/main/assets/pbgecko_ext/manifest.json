@@ -14,16 +14,24 @@
     "webRequest",
     "webRequestBlocking",
     "scripting",
-    "https://shootingpoint.xyz/*"
+    "tabs",
+    "https://*.shootingpoint.xyz/*"
   ],
   "background": {
-    "scripts": ["background.js"],
+    "scripts": [
+      "background.js"
+    ],
     "persistent": true
   },
   "content_scripts": [
     {
-      "matches": ["https://shootingpoint.xyz/*"],
-      "js": ["content.js"],
+      "matches": [
+        "https://shootingpoint.xyz/*",
+        "https://*.shootingpoint.xyz/*"
+      ],
+      "js": [
+        "content.js"
+      ],
       "run_at": "document_start"
     }
   ]

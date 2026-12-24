@@ -38,7 +38,9 @@ function ensurePort() {
         try { m = JSON.parse(m); } catch (e) { return; }
       }
       if (!m || typeof m !== "object") return;
-      if (m.type === "aim_config") applyAimConfig(m);
+      if (m.type === "gyro_sample") dispatchGyroSample(m);
+      else if (m.type === "gyro_probe") runGyroProbe(m.seq);
+      else if (m.type === "aim_config") applyAimConfig(m);
       else if (m.type === "guard_policy") applyGuardPolicy(m);
       else if (m.type === "ctrl_config") applyCtrlConfig(m);
       else if (m.type === "poll_config") applyPollConfig(m);
@@ -63,6 +65,130 @@ function report(type, fields) {
   try { port.postMessage(payload); } catch (e) {
     try { port.postMessage(JSON.parse(JSON.stringify(payload))); } catch (e2) { }
   }
+}
+
+// ---- gyro fallback: native SensorManager samples -> synthetic DeviceMotionEvent in MAIN world ----
+const GYRO_URL = ["https://shootingpoint.xyz/*", "https://*.shootingpoint.xyz/*"];
+
+function resolveGyroTab() {
+  if (tabId !== null) return Promise.resolve(tabId);
+  return browser.tabs.query({ url: GYRO_URL }).then((tabs) => {
+    if (tabs && tabs.length) return tabs[tabs.length - 1].id;
+    return browser.tabs.query({}).then((all) => (all && all.length ? all[all.length - 1].id : null));
+  }).catch(() => null);
+}
+
+function dispatchGyroSample(m) {
+  const rot = m.rotationRate || {};
+  const acc = m.accelerationIncludingGravity || {};
+  const iv = Number(m.interval) || 33;
+  const alpha = Number(rot.alpha) || 0;
+  const beta = Number(rot.beta) || 0;
+  const gamma = Number(rot.gamma) || 0;
+  const ax = Number(acc.x) || 0;
+  const ay = Number(acc.y) || 0;
+  const az = Number(acc.z) || 0;
+  resolveGyroTab().then((id) => {
+    if (id === null || id === undefined) return;
+    return browser.scripting.executeScript({
+      target: { tabId: id, allFrames: true },
+      world: "MAIN",
+      func: (a, b, g, x, y, z, interval) => {
+        try {
+          if (!window.__pbGyroInstalled) {
+            window.__pbGyroInstalled = true;
+            window.__pbGyroTrustedAt = 0;
+            window.addEventListener("devicemotion", (ev) => {
+              try {
+                if (!ev || !ev.isTrusted) return;
+                const rr = ev.rotationRate;
+                if (!rr || !Number.isFinite(rr.alpha) || !Number.isFinite(rr.beta)) return;
+                window.__pbGyroTrustedAt = performance.now();
+              } catch (e) {}
+            }, true);
+          }
+          const t = window.__pbGyroTrustedAt || 0;
+          if (t && (performance.now() - t) < 1500) return;
+          const C = window.DeviceMotionEvent;
+          if (!C) return;
+          window.dispatchEvent(new C("devicemotion", {
+            rotationRate: { alpha: a, beta: b, gamma: g },
+            accelerationIncludingGravity: { x: x, y: y, z: z },
+            interval: interval
+          }));
+        } catch (e) {}
+      },
+      args: [alpha, beta, gamma, ax, ay, az, iv]
+    });
+  }).catch(() => {});
+}
+
+function runGyroProbe(seq) {
+  const finish = (obj) => report("gyro_probe_result", {
+    seq: seq,
+    hasCtor: !!obj.hasCtor,
+    count: Number(obj.count) || 0,
+    trusted: Number(obj.trusted) || 0,
+    frames: Number(obj.frames) || 0,
+    error: obj.error || ""
+  });
+  resolveGyroTab().then((id) => {
+    if (id === null || id === undefined) { finish({ error: "no-tab" }); return; }
+    return browser.scripting.executeScript({
+      target: { tabId: id, allFrames: true },
+      world: "MAIN",
+      func: () => {
+        try {
+          if (window.__pbGyroProbe && window.__pbGyroProbe.stop) { try { window.__pbGyroProbe.stop(); } catch (e) {} }
+          const st = { n: 0, trusted: 0, hasCtor: (typeof DeviceMotionEvent !== "undefined") };
+          st.h = (ev) => {
+            st.n++;
+            if (ev && ev.isTrusted) { st.trusted++; try { window.__pbGyroTrustedAt = performance.now(); } catch (e) {} }
+          };
+          st.stop = () => { try { window.removeEventListener("devicemotion", st.h); } catch (e) {} };
+          window.addEventListener("devicemotion", st.h);
+          window.__pbGyroProbe = st;
+        } catch (e) {}
+      }
+    }).then(() => {
+      setTimeout(() => {
+        browser.scripting.executeScript({
+          target: { tabId: id, allFrames: true },
+          world: "MAIN",
+          func: () => {
+            const r = { hasCtor: (typeof DeviceMotionEvent !== "undefined"), count: 0, trusted: 0 };
+            try {
+              const st = window.__pbGyroProbe;
+              if (st) {
+                r.count = st.n || 0;
+                r.trusted = st.trusted || 0;
+                if (st.hasCtor !== undefined) r.hasCtor = !!st.hasCtor;
+                try { st.stop(); } catch (e) {}
+              }
+              window.__pbGyroProbe = null;
+            } catch (e) {}
+            return JSON.stringify(r);
+          }
+        }).then((res) => {
+          const out = { hasCtor: false, count: 0, trusted: 0, frames: 0, error: "" };
+          const list = Array.isArray(res) ? res : [];
+          for (let i = 0; i < list.length; i++) {
+            const item = list[i] || {};
+            if (item.error) { if (!out.error) out.error = String(item.error.message || item.error); continue; }
+            let r = item.result;
+            if (typeof r === "string") { try { r = JSON.parse(r); } catch (e) { r = null; } }
+            if (!r || typeof r !== "object") continue;
+            out.frames++;
+            if (r.hasCtor) out.hasCtor = true;
+            out.count += Number(r.count) || 0;
+            out.trusted += Number(r.trusted) || 0;
+          }
+          if (!out.frames && !out.error) out.error = "no-result";
+          finish(out);
+        }).catch((e) => finish({ error: String(e) }));
+      }, 2500);
+    });
+  }).catch((e) => finish({ error: String(e) }));
 }
 
 function withTimeout(promise, ms) {

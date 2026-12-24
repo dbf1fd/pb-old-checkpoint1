@@ -1,11 +1,17 @@
 # PBStealth Gecko v0.3.5 (MOBILE)
 
+> อัปเดตล่าสุด 2026-12-24 — **v0.3.19** (ARM `versionCode 66` / emu `versionCode 67`): พอร์ตแก้ไข gyro + ปลดล็อค FPS >60Hz จากสาย -marcro
+> - high refresh: `applyMaxRefreshRate()` (Window `preferredDisplayModeId`/`preferredRefreshRate` จาก `Display.getSupportedModes()` + `Surface.setFrameRate(..., FIXED_SOURCE, CHANGE_FRAME_RATE_ALWAYS)` API 30/31+ + `View.setRequestedFrameRate` API 35+, re-apply ผ่าน `SurfaceHolder.Callback`, clear ตอน pause/ออกเกม/ปิดสวิตช์) — toggle `unlockHighRefresh` (default ON) ในแท็บ INFO
+> - gyro: `ensureRuntime()` เขียน `geckoview-runtime-prefs.yaml` เปิด `device.sensors.enabled/motion/orientation` ทุกเครื่อง (x86 ยังคง software WR); `session.setActive(true)` + `geckoView.requestFocus()` ตอนสร้าง session และ `closeModal()` คืน focus; probe 2.5 วิ หลัง `onPageStop`/resume + native fallback `SensorManager` (TYPE_GYROSCOPE/ACCELEROMETER) -> `gyro_sample` (~30Hz) -> payload `background.js` dispatch `DeviceMotionEvent` synthetic ใน MAIN world ทุก frame; แกน `alpha=gz, beta=gx, gamma=gy`; probe error/no-result → เปิด fallback ต่อ (ปิดเฉพาะ frames>0 และไม่มี DeviceMotionEvent); toggle `gyroFallback` + ปุ่ม `ตรวจไจโร` ในแท็บ INFO; manifest เพิ่ม `tabs` + `https://*.shootingpoint.xyz/*`; payload obfuscate+pack ใหม่เป็น `bg.dat`
+> - build/sign แล้ว: `dist\\PBStealthGecko-v0.3.19.apk` (SHA-256 `c92c998b8a306d6601baf231bc308239d547e69891767ba0dca057cf291319f8`, 169,396,283 bytes) และ `dist\\PBStealthGecko-v0.3.19-emu.apk` (SHA-256 `42337cc6b5223e0630b80a6fdd450c9406115126fc96df39d7f5af365928a3d8`, 251,989,102 bytes); `apksigner verify` v2+v3, cert SHA-256 `c35128116f2cfb553c5006c507ffd1ac010194e2df01b1dd4694017bfa8062eb` (คีย์เดียวกับ v0.3.18, ติดตั้งทับได้); ยังไม่ได้ทดสอบบนมือถือจริง
+
 > อัปเดตล่าสุด 2026-12-23 — **v0.3.18** (ARM `versionCode 64` / emu `versionCode 65`): เพิ่ม Discord OAuth interception ฝั่ง Android
 > - main `GeckoSession.NavigationDelegate` ดัก `discord.com/oauth2/authorize` → เปิด auth overlay (`GeckoView`/`GeckoSession` ตัวที่สอง ใช้ `GeckoRuntime` เดียวกัน)
 > - auth session ดัก callback `https://shootingpoint.xyz/?...state...&code|error...` → ปิด overlay → `mainSession.loadUri(callbackUrl)`; `sessionStorage state` เดิมยังอยู่
 > - main `onPageStart` แสดง guard gate เฉพาะ host `shootingpoint.xyz`; ไม่ไปทับหน้า Discord แล้ว
 > - build/sign แล้ว: `dist\PBStealthGecko-v0.3.18.apk` (SHA-256 `B53F7AE5A08EB6BD1B126996FAF80A31E8F2116EC1240AEEDFE867D9FE1CAEB1`) และ `dist\PBStealthGecko-v0.3.18-emu.apk` (SHA-256 `A5BA8A9D19B6E9D6351D0F36D58ACC6684B1EF8CC5696851EFC728BA8BEE8017`)
 > - ตรวจแล้ว: `assembleRelease` ทั้ง 2 build, `apksigner verify` v2+v3, `zipalign -c -P 16`, `aapt2`; ยังไม่ได้ทดสอบ OAuth บนเครื่องจริง
+> - เอกสารส่งต่องานรวม: `../docs/HANDOFF_2026-12-24.md` (artifacts, live guard policy, KV payloads, pending tests)
 
 > สถานะก่อนหน้า: v0.3.5 (2026-12-21) — มือถือ ARM `versionCode 38` / universal `versionCode 39`
 > v0.3.5 ปรับ performance สำหรับอาการกระตุก/หน่วง: ลด obfuscation ที่หนักใน hot loop (`background.js` เหลือ compact + hex identifiers + rename-globals, ยังเข้ารหัส `bg.dat` AES-256-GCM), cache canvas rect + โครงกระดูกในฝั่งเกม, ctrl loop แบบ adaptive (ช้า 90 ms ตอนเปิดแค่ TURBO, เร็ว 20 ms ตอน FIRE/TRIG/AIM), ลด polling ตอนแอปอยู่เบื้องหลัง, ลด invalidate/สร้างสถานะ overlay ซ้ำ; v0.3.4 แพ็ก `bg.dat` AES-256-GCM + loader ผ่าน native port; FIRE/TRIG/TURBO/AIM เป็นฟีเจอร์เชิงรุก เสี่ยงแบนสูง

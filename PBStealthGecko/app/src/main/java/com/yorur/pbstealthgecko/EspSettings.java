@@ -75,6 +75,10 @@ public final class EspSettings {
     public int turboRecoilPct = 85;
     public int turboSpreadPct = 85;
 
+    // Performance / gyro: both default ON (high-refresh request + native gyro fallback bridge).
+    public boolean unlockHighRefresh = true;
+    public boolean gyroFallback = true;
+
     public static EspSettings load(Context context) {
         try {
         SharedPreferences p = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE);
@@ -141,6 +145,8 @@ public final class EspSettings {
         s.turboSwapPct = clamp(p.getInt("turboSwapPct", s.turboSwapPct), 0, 90);
         s.turboRecoilPct = clamp(p.getInt("turboRecoilPct", s.turboRecoilPct), 0, 100);
         s.turboSpreadPct = clamp(p.getInt("turboSpreadPct", s.turboSpreadPct), 0, 100);
+        s.unlockHighRefresh = p.getBoolean("unlockHighRefresh", s.unlockHighRefresh);
+        s.gyroFallback = p.getBoolean("gyroFallback", s.gyroFallback);
         return s;
         } catch (Throwable e) {
             return new EspSettings();
@@ -203,6 +209,8 @@ public final class EspSettings {
                 .putInt("turboSwapPct", turboSwapPct)
                 .putInt("turboRecoilPct", turboRecoilPct)
                 .putInt("turboSpreadPct", turboSpreadPct)
+                .putBoolean("unlockHighRefresh", unlockHighRefresh)
+                .putBoolean("gyroFallback", gyroFallback)
                 .apply();
     }
 
@@ -262,6 +270,8 @@ public final class EspSettings {
         turboSwapPct = d.turboSwapPct;
         turboRecoilPct = d.turboRecoilPct;
         turboSpreadPct = d.turboSpreadPct;
+        unlockHighRefresh = d.unlockHighRefresh;
+        gyroFallback = d.gyroFallback;
     }
 
     public static int clamp(int v, int lo, int hi) {

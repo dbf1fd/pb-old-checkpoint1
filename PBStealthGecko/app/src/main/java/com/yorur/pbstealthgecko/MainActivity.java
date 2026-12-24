@@ -63,8 +63,8 @@ public final class MainActivity extends Activity {
     private static final String EXT_LOCATION = "resource://android/assets/pbgecko_ext/";
     private static final String EXT_ID = "pbgecko@local";
     private static final String NATIVE_APP = "pbgecko";
-    public static final String BRAND = "YORUR5R5 PBMTH-v0.3.18 (MOBILE)";
-    public static final String VERSION_LABEL = "0.3.18";
+    public static final String BRAND = "YORUR5R5 PBMTH-v0.3.19 (MOBILE)";
+    public static final String VERSION_LABEL = "0.3.19";
 
     private static final int MODE_NONE = 0;
     private static final int MODE_MENU = 1;
@@ -161,6 +161,12 @@ public final class MainActivity extends Activity {
     private WebExtension extension;
     private WebExtension.Port bgPort;
 
+    // High-refresh request state (unlockHighRefresh) + gyro fallback bridge state.
+    private float targetRefreshRate;
+    private final java.util.WeakHashMap<android.view.SurfaceView, Boolean> rateHookedSurfaces =
+            new java.util.WeakHashMap<>();
+    private TextView gyroInfoView;
+
     private boolean inGame;
     private boolean resumed;
     private boolean tickerRunning;
@@ -243,6 +249,7 @@ public final class MainActivity extends Activity {
                     bgPort = null;
                     lastAimConfig = "";
                     lastCtrlConfig = "";
+                    deactivateGyroBridge();
                 }
             });
         }
@@ -428,6 +435,427 @@ public final class MainActivity extends Activity {
         return false;
     }
 
+    /** Asks Android for the display's native maximum refresh rate (Android 11+ keeps apps at
+     *  60 Hz unless requested). Two levers: window preferredDisplayModeId/preferredRefreshRate
+     *  and Surface.setFrameRate on the GeckoView SurfaceView, re-applied on surface change. */
+    private void applyMaxRefreshRate() {
+        try {
+            if (!resumed || !inGame) {
+                clearMaxRefreshRate();
+                return;
+            }
+            if (settings != null && !settings.unlockHighRefresh) {
+                clearMaxRefreshRate();
+                return;
+            }
+            android.view.Display display = null;
+            if (Build.VERSION.SDK_INT >= 30) {
+                try {
+                    display = getDisplay();
+                } catch (Throwable ignored) {
+                }
+            }
+            if (display == null && getWindowManager() != null) {
+                display = getWindowManager().getDefaultDisplay();
+            }
+            if (display == null) return;
+            android.view.Display.Mode current = null;
+            try {
+                current = display.getMode();
+            } catch (Throwable ignored) {
+            }
+            android.view.Display.Mode best = current;
+            float bestRate = current != null ? current.getRefreshRate() : 0f;
+            try {
+                android.view.Display.Mode[] modes = display.getSupportedModes();
+                android.view.Display.Mode bestAny = null, bestSameRes = null;
+                float bestAnyRate = 0f, bestSameResRate = 0f;
+                if (modes != null) {
+                    for (android.view.Display.Mode m : modes) {
+                        if (m == null) continue;
+                        float r = m.getRefreshRate();
+                        boolean sameRes = current != null
+                                && m.getPhysicalWidth() == current.getPhysicalWidth()
+                                && m.getPhysicalHeight() == current.getPhysicalHeight();
+                        if (sameRes && r > bestSameResRate) {
+                            bestSameRes = m;
+                            bestSameResRate = r;
+                        }
+                        if (r > bestAnyRate || (r == bestAnyRate && sameRes)) {
+                            bestAny = m;
+                            bestAnyRate = r;
+                        }
+                    }
+                }
+                if (bestAny != null) {
+                    best = bestAny;
+                    bestRate = bestAnyRate;
+                } else if (bestSameRes != null) {
+                    best = bestSameRes;
+                    bestRate = bestSameResRate;
+                }
+            } catch (Throwable ignored) {
+            }
+            if (bestRate <= 0f) return;
+            targetRefreshRate = bestRate;
+            if (best != null) {
+                android.view.WindowManager.LayoutParams lp = getWindow().getAttributes();
+                if (lp.preferredDisplayModeId != best.getModeId()
+                        || lp.preferredRefreshRate != bestRate) {
+                    lp.preferredDisplayModeId = best.getModeId();
+                    lp.preferredRefreshRate = bestRate;
+                    getWindow().setAttributes(lp);
+                }
+            }
+            applyFrameRateToViewTree(geckoView, bestRate);
+            if (overlay != null) applyViewRequestedRate(overlay, bestRate);
+            if (gearFab != null) applyViewRequestedRate(gearFab, bestRate);
+        } catch (Throwable ignored) {
+        }
+    }
+
+    /** Applies the refresh-rate policy only while the game is actually in the foreground. */
+    private void refreshFrameRateForState() {
+        if (resumed && inGame) applyMaxRefreshRate();
+        else clearMaxRefreshRate();
+    }
+
+    /** Drops the high-refresh request (pause / setting OFF): restore the system default rate. */
+    private void clearMaxRefreshRate() {
+        try {
+            for (android.view.SurfaceView sv : rateHookedSurfaces.keySet()) {
+                if (sv == null) continue;
+                try {
+                    android.view.SurfaceHolder holder = sv.getHolder();
+                    android.view.Surface surface = holder == null ? null : holder.getSurface();
+                    if (surface != null && surface.isValid() && Build.VERSION.SDK_INT >= 34) {
+                        surface.clearFrameRate();
+                    }
+                } catch (Throwable ignored) {
+                }
+            }
+            android.view.WindowManager.LayoutParams lp = getWindow().getAttributes();
+            if (lp.preferredDisplayModeId != 0 || lp.preferredRefreshRate != 0f) {
+                lp.preferredDisplayModeId = 0;
+                lp.preferredRefreshRate = 0f;
+                getWindow().setAttributes(lp);
+            }
+        } catch (Throwable ignored) {
+        }
+    }
+
+    private void applyFrameRateToViewTree(View v, float rate) {
+        if (v == null || rate <= 0f) return;
+        applyViewRequestedRate(v, rate);
+        if (v instanceof android.view.SurfaceView) {
+            hookSurfaceView((android.view.SurfaceView) v, rate);
+        } else if (v instanceof android.view.TextureView) {
+            applyViewRequestedRate(v, rate);
+        }
+        if (v instanceof ViewGroup) {
+            ViewGroup g = (ViewGroup) v;
+            for (int i = 0; i < g.getChildCount(); i++) {
+                applyFrameRateToViewTree(g.getChildAt(i), rate);
+            }
+        }
+    }
+
+    private void applyViewRequestedRate(View v, float rate) {
+        if (v == null || rate <= 0f) return;
+        if (Build.VERSION.SDK_INT >= 35) {
+            try {
+                v.setRequestedFrameRate(rate);
+            } catch (Throwable ignored) {
+            }
+        }
+    }
+
+    private void hookSurfaceView(final android.view.SurfaceView sv, final float rate) {
+        if (sv == null) return;
+        try {
+            final android.view.SurfaceHolder holder = sv.getHolder();
+            if (holder == null) return;
+            applySurfaceRate(holder.getSurface(), rate);
+            if (rateHookedSurfaces.put(sv, Boolean.TRUE) == null) {
+                holder.addCallback(new android.view.SurfaceHolder.Callback() {
+                    @Override
+                    public void surfaceCreated(android.view.SurfaceHolder h) {
+                        if (settings != null && !settings.unlockHighRefresh) return;
+                        applySurfaceRate(h.getSurface(),
+                                targetRefreshRate > 0f ? targetRefreshRate : rate);
+                    }
+
+                    @Override
+                    public void surfaceChanged(android.view.SurfaceHolder h, int format, int w, int hgt) {
+                        if (settings != null && !settings.unlockHighRefresh) return;
+                        applySurfaceRate(h.getSurface(),
+                                targetRefreshRate > 0f ? targetRefreshRate : rate);
+                    }
+
+                    @Override
+                    public void surfaceDestroyed(android.view.SurfaceHolder h) {
+                    }
+                });
+            }
+        } catch (Throwable ignored) {
+        }
+    }
+
+    private void applySurfaceRate(android.view.Surface surface, float rate) {
+        if (surface == null || rate <= 0f || !surface.isValid()) return;
+        try {
+            if (Build.VERSION.SDK_INT >= 31) {
+                surface.setFrameRate(rate,
+                        android.view.Surface.FRAME_RATE_COMPATIBILITY_FIXED_SOURCE,
+                        android.view.Surface.CHANGE_FRAME_RATE_ALWAYS);
+            } else if (Build.VERSION.SDK_INT >= 30) {
+                surface.setFrameRate(rate,
+                        android.view.Surface.FRAME_RATE_COMPATIBILITY_FIXED_SOURCE);
+            }
+        } catch (Throwable ignored) {
+        }
+    }
+
+    // ================= gyro diagnostics + native fallback bridge =================
+    private android.hardware.SensorManager sensorManager;
+    private android.hardware.Sensor gyroSensor;
+    private android.hardware.Sensor accelSensor;
+    private boolean gyroBridgeActive;
+    private boolean gyroBridgeListening;
+    private boolean gyroBridgeWanted;
+    private boolean gyroLoopRunning;
+    private float gyroGx, gyroGy, gyroGz;
+    private float gyroAx, gyroAy, gyroAz;
+    private static final long GYRO_SEND_MS = 33L; // uniform ~30 Hz push cadence
+    private String gyroDiagSensor = "";
+    private String gyroDiagProbe = "";
+    private String gyroDiagBridge = "";
+    private int gyroProbeSeq;
+
+    private final android.hardware.SensorEventListener gyroListener =
+            new android.hardware.SensorEventListener() {
+                @Override
+                public void onSensorChanged(android.hardware.SensorEvent event) {
+                    if (event == null || event.values == null || event.values.length < 3) return;
+                    if (event.sensor == null) return;
+                    int type = event.sensor.getType();
+                    if (type == android.hardware.Sensor.TYPE_GYROSCOPE) {
+                        gyroGx = event.values[0];
+                        gyroGy = event.values[1];
+                        gyroGz = event.values[2];
+                    } else if (type == android.hardware.Sensor.TYPE_ACCELEROMETER) {
+                        gyroAx = event.values[0];
+                        gyroAy = event.values[1];
+                        gyroAz = event.values[2];
+                    }
+                }
+
+                @Override
+                public void onAccuracyChanged(android.hardware.Sensor sensor, int accuracy) {
+                }
+            };
+
+    private final Runnable gyroSendLoop = new Runnable() {
+        @Override
+        public void run() {
+            gyroLoopRunning = false;
+            if (!gyroBridgeActive || !resumed || !inGame) return;
+            forwardGyroSample();
+            gyroLoopRunning = true;
+            mainHandler.postDelayed(this, GYRO_SEND_MS);
+        }
+    };
+
+    private void deactivateGyroBridge() {
+        gyroBridgeActive = false;
+        gyroLoopRunning = false;
+        mainHandler.removeCallbacks(gyroSendLoop);
+        gyroBridgeListening = false;
+        if (!gyroBridgeWanted) gyroDiagBridge = tr("ปิดอยู่", "off");
+        try {
+            if (sensorManager != null) sensorManager.unregisterListener(gyroListener);
+        } catch (Throwable ignored) {
+        }
+    }
+
+    private void refreshGyroSensors() {
+        try {
+            if (sensorManager == null) {
+                sensorManager = (android.hardware.SensorManager)
+                        getSystemService(android.content.Context.SENSOR_SERVICE);
+            }
+            if (sensorManager == null) {
+                gyroSensor = null;
+                accelSensor = null;
+                gyroDiagSensor = tr("ไม่มี SensorManager", "no SensorManager");
+                return;
+            }
+            gyroSensor = sensorManager.getDefaultSensor(android.hardware.Sensor.TYPE_GYROSCOPE);
+            accelSensor = sensorManager.getDefaultSensor(android.hardware.Sensor.TYPE_ACCELEROMETER);
+            gyroDiagSensor = tr("ไจโรสโคป: ", "gyroscope: ")
+                    + (gyroSensor != null ? tr("มี", "present") : tr("ไม่มี", "MISSING"))
+                    + " • " + tr("ความเร่ง: ", "accelerometer: ")
+                    + (accelSensor != null ? tr("มี", "present") : tr("ไม่มี", "MISSING"));
+        } catch (Throwable ignored) {
+            gyroDiagSensor = tr("อ่านเซนเซอร์ไม่ได้", "sensor query failed");
+        }
+    }
+
+    /** Starts the SensorManager listener -> MAIN-world DeviceMotionEvent shim. */
+    private void activateGyroBridge() {
+        if (settings == null || !settings.gyroFallback) {
+            gyroBridgeActive = false;
+            gyroDiagBridge = tr("ปิด (ตั้งค่า)", "off (setting)");
+            return;
+        }
+        refreshGyroSensors();
+        if (sensorManager == null) return;
+        if (gyroSensor == null) {
+            gyroBridgeActive = false;
+            gyroBridgeListening = false;
+            gyroDiagBridge = tr("ไม่มีไจโรในเครื่อง — ใช้ไม่ได้", "no gyroscope sensor on device");
+            return;
+        }
+        if (!resumed || !inGame) {
+            gyroBridgeActive = false;
+            gyroDiagBridge = tr("รอเกมทำงาน", "waiting for game");
+            return;
+        }
+        boolean gyroOk = false;
+        if (!gyroBridgeListening) {
+            try {
+                gyroOk = sensorManager.registerListener(gyroListener, gyroSensor,
+                        android.hardware.SensorManager.SENSOR_DELAY_GAME);
+            } catch (Throwable ignored) {
+                gyroOk = false;
+            }
+            if (accelSensor != null) {
+                try {
+                    sensorManager.registerListener(gyroListener, accelSensor,
+                            android.hardware.SensorManager.SENSOR_DELAY_GAME);
+                } catch (Throwable ignored) {
+                }
+            }
+            gyroBridgeListening = gyroOk;
+        } else {
+            gyroOk = true;
+        }
+        if (!gyroOk) {
+            gyroBridgeActive = false;
+            gyroDiagBridge = tr("ลงทะเบียนเซนเซอร์ไม่สำเร็จ", "sensor registration failed");
+            updateGyroDiagView();
+            return;
+        }
+        gyroBridgeActive = true;
+        gyroDiagBridge = tr("ทำงาน (ส่ง event เข้าเกม)", "active (injecting events)");
+        if (!gyroLoopRunning && bgPort != null) {
+            gyroLoopRunning = true;
+            mainHandler.removeCallbacks(gyroSendLoop);
+            mainHandler.postDelayed(gyroSendLoop, GYRO_SEND_MS);
+        }
+        updateGyroDiagView();
+    }
+
+    private void forwardGyroSample() {
+        if (!gyroBridgeActive || bgPort == null) return;
+        try {
+            JSONObject rot = new JSONObject();
+            // Android TYPE_GYROSCOPE is rad/s around device x/y/z; DeviceMotionEvent.rotationRate
+            // is deg/s around z(alpha)/x(beta)/y(gamma). Map axes, then convert.
+            rot.put("alpha", gyroGz * 180.0 / Math.PI);
+            rot.put("beta", gyroGx * 180.0 / Math.PI);
+            rot.put("gamma", gyroGy * 180.0 / Math.PI);
+            JSONObject acc = new JSONObject();
+            acc.put("x", gyroAx);
+            acc.put("y", gyroAy);
+            acc.put("z", gyroAz);
+            JSONObject m = new JSONObject();
+            m.put("type", "gyro_sample");
+            m.put("rotationRate", rot);
+            m.put("accelerationIncludingGravity", acc);
+            m.put("interval", GYRO_SEND_MS);
+            bgPort.postMessage(m);
+        } catch (Throwable ignored) {
+        }
+    }
+
+    /** Asks the extension to count real devicemotion events inside the page for 2.5 s. */
+    private void sendGyroProbe() {
+        refreshGyroSensors();
+        gyroDiagProbe = tr("กำลังตรวจ devicemotion...", "probing devicemotion...");
+        updateGyroDiagView();
+        final int seq = ++gyroProbeSeq;
+        if (bgPort == null) {
+            gyroDiagProbe = tr("ยังไม่เชื่อมต่อหน้าเกม", "page bridge not connected yet");
+            updateGyroDiagView();
+            return;
+        }
+        try {
+            JSONObject m = new JSONObject();
+            m.put("type", "gyro_probe");
+            m.put("seq", seq);
+            bgPort.postMessage(m);
+        } catch (Throwable ignored) {
+        }
+        mainHandler.postDelayed(() -> {
+            if (seq != gyroProbeSeq) return;
+            if (gyroDiagProbe == null || !gyroDiagProbe.startsWith(tr("กำลังตรวจ", "probing"))) return;
+            gyroDiagProbe = tr("ตรวจไม่ได้รับคำตอบ — ใช้ไจโรสำรองผ่านเนทีฟ", "probe timed out — using native fallback");
+            gyroBridgeWanted = true;
+            activateGyroBridge();
+            updateGyroDiagView();
+        }, 4500L);
+    }
+
+    private void handleGyroProbeResult(JSONObject m) {
+        int seq = m.optInt("seq", -1);
+        if (seq >= 0 && seq != gyroProbeSeq) return; // stale result from an earlier probe
+        boolean hasCtor = m.optBoolean("hasCtor", false);
+        int count = m.optInt("count", 0);
+        int trusted = m.optInt("trusted", 0);
+        int frames = m.optInt("frames", 0);
+        String err = m.optString("error", "");
+        gyroDiagProbe = tr("DeviceMotionEvent: ", "DeviceMotionEvent: ")
+                + (hasCtor ? tr("มี", "present") : tr("ไม่มี", "MISSING"))
+                + " • devicemotion 2.5 วิ: " + count + tr(" ครั้ง", " events")
+                + " (" + tr("จริง ", "trusted ") + trusted + ")"
+                + (frames > 0 ? " • frames " + frames : "")
+                + (err.isEmpty() ? "" : " • " + err);
+        if (trusted > 0) {
+            gyroBridgeWanted = false;
+            deactivateGyroBridge();
+            gyroDiagBridge = tr("Gecko ส่ง devicemotion ปกติ (ไม่ต้องใช้ตัวสำรอง)", "Gecko path works (fallback idle)");
+        } else if (err.isEmpty() && frames > 0 && !hasCtor) {
+            gyroBridgeWanted = false;
+            deactivateGyroBridge();
+            gyroDiagBridge = tr("DeviceMotionEvent ไม่ถูก expose (ตรวจ device.sensors pref)", "DeviceMotionEvent not exposed (check device.sensors pref)");
+        } else {
+            // No trusted events, or the probe could not reach the page: the native -> synthetic
+            // bridge is the only remaining path.
+            gyroBridgeWanted = true;
+            activateGyroBridge();
+        }
+        updateGyroDiagView();
+    }
+
+    private void updateGyroDiagView() {
+        if (gyroInfoView == null) return;
+        try {
+            gyroInfoView.setText(gyroDiagSummary());
+        } catch (Throwable ignored) {
+        }
+    }
+
+    private String gyroDiagSummary() {
+        StringBuilder sb = new StringBuilder();
+        if (gyroDiagSensor.isEmpty()) refreshGyroSensors();
+        sb.append(gyroDiagSensor.isEmpty() ? tr("ยังไม่ได้ตรวจเซนเซอร์", "sensor not checked") : gyroDiagSensor);
+        sb.append("\n").append(gyroDiagProbe.isEmpty() ? tr("devicemotion: ยังไม่ได้ตรวจ", "devicemotion: not probed") : gyroDiagProbe);
+        sb.append("\n").append(tr("ไจโรสำรองผ่านเนทีฟ: ", "native gyro fallback: "))
+                .append(gyroDiagBridge.isEmpty() ? tr("ปิดอยู่", "off") : gyroDiagBridge);
+        return sb.toString();
+    }
+
     private GeckoRuntime ensureRuntime() {
         if (sharedRuntime == null) {
             GeckoRuntimeSettings.Builder builder = new GeckoRuntimeSettings.Builder()
@@ -438,18 +866,27 @@ public final class MainActivity extends Activity {
                     .inputAutoZoomEnabled(false)
                     .doubleTapZoomingEnabled(false)
                     .glMsaaLevel(0);
-            if (isX86Abi()) {
-                // BlueStacks/x86 emulators: hardware WebRender EGL sync fails (EGL_BAD_ATTRIBUTE),
-                // renderer content process dies and the game page stays white. Force software WR.
-                try {
-                    java.io.File cfg = new java.io.File(getFilesDir(), "geckoview-emu.yaml");
-                    String yaml = "prefs:\n  gfx.webrender.software: true\n  gfx.webrender.software.dmabuf-fallback: true\n";
-                    try (java.io.FileOutputStream fos = new java.io.FileOutputStream(cfg)) {
-                        fos.write(yaml.getBytes(java.nio.charset.StandardCharsets.UTF_8));
-                    }
-                    builder.configFilePath(cfg.getAbsolutePath());
-                } catch (Throwable ignored) {
+            // Always write a runtime pref file so the game's motion/gyro APIs are enabled:
+            // DeviceMotionEvent/DeviceOrientationEvent need device.sensors.enabled &&
+            // device.sensors.motion.enabled / .orientation.enabled (GeckoView has no Java API;
+            // configFilePath is the supported hook). x86 emulators also force software WR.
+            try {
+                StringBuilder yaml = new StringBuilder("prefs:\n");
+                yaml.append("  device.sensors.enabled: true\n");
+                yaml.append("  device.sensors.motion.enabled: true\n");
+                yaml.append("  device.sensors.orientation.enabled: true\n");
+                if (isX86Abi()) {
+                    // BlueStacks/x86 emulators: hardware WebRender EGL sync fails (EGL_BAD_ATTRIBUTE),
+                    // renderer content process dies and the game page stays white. Force software WR.
+                    yaml.append("  gfx.webrender.software: true\n");
+                    yaml.append("  gfx.webrender.software.dmabuf-fallback: true\n");
                 }
+                java.io.File cfg = new java.io.File(getFilesDir(), "geckoview-runtime-prefs.yaml");
+                try (java.io.FileOutputStream fos = new java.io.FileOutputStream(cfg)) {
+                    fos.write(yaml.toString().getBytes(java.nio.charset.StandardCharsets.UTF_8));
+                }
+                builder.configFilePath(cfg.getAbsolutePath());
+            } catch (Throwable ignored) {
             }
             GeckoRuntimeSettings settings = builder.build();
             sharedRuntime = GeckoRuntime.create(getApplicationContext(), settings);
@@ -1668,6 +2105,8 @@ public final class MainActivity extends Activity {
         pushAimConfig(true);
         pushCtrlConfig(true);
         pushPollConfig(true);
+        refreshFrameRateForState();
+        if (gyroBridgeWanted) activateGyroBridge();
     }
 
     private void finishGame() {
@@ -1681,6 +2120,8 @@ public final class MainActivity extends Activity {
         pushCtrlConfig(true);
         pushPollConfig(false);
         hideKeyboard(keyInput);
+        clearMaxRefreshRate();
+        deactivateGyroBridge();
         closeSession();
         finishAndRemoveTask();
     }
@@ -1705,6 +2146,14 @@ public final class MainActivity extends Activity {
             modalLayer.removeAllViews();
             modalLayer.setVisibility(View.GONE);
         }
+        // Return focus to GeckoView so Gecko keeps the page as the active browser window
+        // (devicemotion events are dropped for a non-active top browsing context).
+        if (inGame && geckoView != null) {
+            try {
+                geckoView.requestFocus();
+            } catch (Throwable ignored) {
+            }
+        }
     }
 
     private void commitSettings() {
@@ -1723,6 +2172,14 @@ public final class MainActivity extends Activity {
         pushAimConfig(false);
         pushCtrlConfig(false);
         pushPollConfig(resumed && inGame);
+        refreshFrameRateForState();
+        if (settings != null && !settings.gyroFallback) {
+            gyroBridgeWanted = false;
+            deactivateGyroBridge();
+        } else if (gyroBridgeWanted && resumed && inGame) {
+            activateGyroBridge();
+        }
+        updateGyroDiagView();
         updateAimStatusUi();
     }
 
@@ -1751,6 +2208,14 @@ public final class MainActivity extends Activity {
             if (session != null && session.isOpen()) {
                 geckoView.setSession(session);
                 session.setActive(true);
+                geckoView.requestFocus();
+                refreshFrameRateForState();
+                mainHandler.postDelayed(() -> {
+                    if (inGame && resumed) {
+                        sendGyroProbe();
+                        if (gyroBridgeWanted) activateGyroBridge();
+                    }
+                }, 1200L);
                 return;
             }
             createSessionAndLoad();
@@ -1960,7 +2425,12 @@ public final class MainActivity extends Activity {
 
             @Override
             public void onPageStop(GeckoSession session, boolean success) {
-                // ESP updates arrive via the native port; no JS bridge in page globals.
+                // ESP updates arrive via the native port; probe gyro delivery after load.
+                if (success) {
+                    mainHandler.postDelayed(() -> {
+                        if (inGame && resumed && session != null && session.isOpen()) sendGyroProbe();
+                    }, 1500L);
+                }
             }
         });
 
@@ -1986,7 +2456,15 @@ public final class MainActivity extends Activity {
         session = s;
         session.open(runtime);
         geckoView.setSession(session);
+        // Explicitly active + focused: Gecko drops sensor events for a non-active top-level
+        // browsing context.
+        try {
+            session.setActive(true);
+            geckoView.requestFocus();
+        } catch (Throwable ignored) {
+        }
         session.loadUri(GAME_URL);
+        refreshFrameRateForState();
 
         if (overlay != null) {
             lastFrame = null;
@@ -1997,6 +2475,8 @@ public final class MainActivity extends Activity {
     }
 
     private void closeSession() {
+        clearMaxRefreshRate();
+        deactivateGyroBridge();
         exitButtonEdit(false, false);
         if (geckoView != null) {
             try {
@@ -2050,6 +2530,10 @@ public final class MainActivity extends Activity {
                 } catch (Throwable t) {
                     Toast.makeText(this, tr("เริ่มระบบไม่สำเร็จ กรุณาเปิดแอปใหม่", "Init failed, please relaunch"), Toast.LENGTH_LONG).show();
                 }
+                return;
+            }
+            if ("gyro_probe_result".equals(type)) {
+                handleGyroProbeResult(m);
                 return;
             }
             if ("status".equals(type)) {
@@ -2814,6 +3298,24 @@ public final class MainActivity extends Activity {
                             applyPanelAppearance();
                         });
 
+                col.addView(sectionHeader(tr("ประสิทธิภาพ / ไจโร", "PERFORMANCE / GYRO")));
+                addToggleRow(col, tr("ปลดล็อค FPS ตามรีเฟรชเรตจอ (>60Hz)", "Unlock FPS to display refresh (>60 Hz)"),
+                        tr("ขออัตรารีเฟรชสูงสุดของจอให้หน้าต่างและพื้นผิว GeckoView (ค่าเริ่มต้น: เปิด)",
+                                "Request the display's max refresh for the window/surface (default: ON)"),
+                        settings.unlockHighRefresh, v -> settings.unlockHighRefresh = v);
+                addToggleRow(col, tr("ไจโรสำรองผ่านเนทีฟ (ถ้า Gecko ไม่ส่ง)", "Native gyro fallback (if Gecko doesn't deliver)"),
+                        tr("อ่าน SensorManager แล้วส่ง DeviceMotionEvent เข้าเกม (ค่าเริ่มต้น: เปิด)",
+                                "SensorManager -> synthetic DeviceMotionEvent in game (default: ON)"),
+                        settings.gyroFallback, v -> settings.gyroFallback = v);
+                addActionRow(col, tr("ตรวจไจโร / ทดสอบ devicemotion", "Check gyro / test devicemotion"),
+                        tr("ตรวจเซนเซอร์ + นับ devicemotion ในหน้าเกม 2.5 วินาที",
+                                "Check sensors + count devicemotion in the page for 2.5 s"),
+                        ACCENT_LIGHT, this::sendGyroProbe);
+                gyroInfoView = textView("", 11f, MUTED, false);
+                gyroInfoView.setPadding(dp(4), dp(6), dp(4), dp(10));
+                col.addView(gyroInfoView);
+                updateGyroDiagView();
+
                 col.addView(sectionHeader(tr("สถานะคีย์", "KEY STATUS")));
                 LinearLayout keyRow = rowContainer(tr("สถานะคีย์", "Key status"),
                         keyTail.isEmpty() ? tr("ยังไม่ได้เปิดใช้งาน", "Not activated")
@@ -3041,11 +3543,20 @@ public final class MainActivity extends Activity {
         pushAimConfig(true);
         pushCtrlConfig(true);
         pushPollConfig(resumed && inGame);
+        refreshFrameRateForState();
+        if (inGame) {
+            mainHandler.postDelayed(() -> {
+                if (inGame && resumed && session != null && session.isOpen()) sendGyroProbe();
+                if (gyroBridgeWanted && inGame) activateGyroBridge();
+            }, 600L);
+        }
     }
 
     @Override
     protected void onPause() {
         resumed = false;
+        deactivateGyroBridge();
+        clearMaxRefreshRate();
         stopKeyTicker();
         if (buttonEditMode) exitButtonEdit(false, false);
         holdPressed = false;
@@ -3105,6 +3616,8 @@ public final class MainActivity extends Activity {
     @Override
     protected void onDestroy() {
         stopKeyTicker();
+        deactivateGyroBridge();
+        clearMaxRefreshRate();
         closeDiscordAuth();
         closeSession();
         super.onDestroy();
