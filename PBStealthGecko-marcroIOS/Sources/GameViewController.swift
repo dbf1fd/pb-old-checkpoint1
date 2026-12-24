@@ -981,7 +981,7 @@ final class GameViewController: UIViewController, WKScriptMessageHandler, WKNavi
             b.accentColor = color
             b.onHoldStart = onStart
             b.onHoldEnd = onEnd
-            b.onScrollStart = onCancel
+            b.onHoldCancel = onCancel
             b.onForwardTouch = { [weak self] pt, phase in self?.forwardFabTouch(pt, phase) }
             b.onMoved = { pt in
                 Prefs.set("\(keyPrefix)X", Int(pt.x.rounded()))
@@ -1045,10 +1045,12 @@ final class GameViewController: UIViewController, WKScriptMessageHandler, WKNavi
 
     private static let fabTouchId = 3883
 
-    /// Feeds a drag that started on a floating assist button into the game page so it scrolls
-    /// (allowScrollWhileAssist). WKWebView exposes no synthetic UITouch path from native, so the
-    /// page receives a pointer event sequence (start/move/end/cancel -> pointerdown/move/up/cancel)
-    /// plus touch events when the Touch constructor is usable, with a scroll-offset fallback.
+    /// Feeds a drag that started on a floating assist button into the game page so it rotates
+    /// the camera / scrolls (allowScrollWhileAssist) while the button hold stays active.
+    /// WKWebView exposes no synthetic UITouch path from native, so the page receives a pointer
+    /// event sequence (start/move/end/cancel -> pointerdown/move/up/cancel) pinned to the element
+    /// hit at drag start (emulates pointer capture for the game's look surface), plus touch
+    /// events when the Touch constructor is usable, with a scroll-offset fallback.
     private func forwardFabTouch(_ pt: CGPoint, _ phase: String) {
         guard let wv = webView else { return }
         let x = Double(max(0, min(wv.bounds.width, pt.x)))
@@ -1056,10 +1058,13 @@ final class GameViewController: UIViewController, WKScriptMessageHandler, WKNavi
         let js = """
         (function(x,y,phase,id){
           try {
-            var st = window.__pbFabFwd || (window.__pbFabFwd = {touchOk:(typeof Touch === 'function' && typeof TouchEvent === 'function'), lx:null, ly:null});
-            var el = document.elementFromPoint(x,y) || document.documentElement;
-            if (!el) return;
+            var st = window.__pbFabFwd || (window.__pbFabFwd = {touchOk:(typeof Touch === 'function' && typeof TouchEvent === 'function'), lx:null, ly:null, target:null});
             var ending = (phase === 'end' || phase === 'cancel');
+            var el = (phase !== 'start' && st.target && st.target.isConnected)
+              ? st.target
+              : (document.elementFromPoint(x,y) || document.documentElement);
+            if (!el) return;
+            if (phase === 'start') st.target = el;
             var pmap = {start:'pointerdown', move:'pointermove', end:'pointerup', cancel:'pointercancel'};
             var tmap = {start:'touchstart', move:'touchmove', end:'touchend', cancel:'touchcancel'};
             var ptype = pmap[phase];
@@ -1084,7 +1089,7 @@ final class GameViewController: UIViewController, WKScriptMessageHandler, WKNavi
                 st.touchOk = false;
               }
             }
-            if (touchSent) { st.lx = null; st.ly = null; return; }
+            if (touchSent) { st.lx = null; st.ly = null; if (ending) st.target = null; return; }
             /* Fallback when Touch/TouchEvent cannot be constructed: scroll the nearest scrollable
                ancestor of the element under the finger (or the page itself) by the drag delta. */
             if (st.lx !== null && st.ly !== null && !ending) {
@@ -1109,6 +1114,7 @@ final class GameViewController: UIViewController, WKScriptMessageHandler, WKNavi
             }
             st.lx = ending ? null : x;
             st.ly = ending ? null : y;
+            if (ending) st.target = null;
           } catch (e) {}
         })(\(x),\(y),'\(phase)',\(GameViewController.fabTouchId))
         """

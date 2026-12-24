@@ -609,6 +609,13 @@ final class PanelView: UIView {
 
     private func renderAssist() {
         sectionHeader(tr("ช่วยเหลือ (FIRE / Q-SCOPE / NORECOIL / TRIG)", "ASSIST (FIRE / Q-SCOPE / NORECOIL / TRIG)"))
+        addCheck("allowScrollWhileAssist",
+                 label: tr("เลื่อนหน้าจอได้ขณะใช้ปุ่มช่วย", "Allow scrolling while assist button is active"),
+                 sub: tr("ค่าเริ่มต้น: เปิด — ลากนิ้วออกจากปุ่ม FIRE/Q-SCOPE/NORECOIL/TRIG เพื่อเลื่อนหน้าจอได้ทันที ปิด = ปุ่มจับท่าแตะไว้ไม่ให้หน้าจอเลื่อน (แบบเดิม)",
+                         "Default: ON — dragging off FIRE/Q-SCOPE/NORECOIL/TRIG scrolls the screen instead of being swallowed; OFF = button captures the gesture (old behavior)"),
+                 def: true) { [weak self] in
+            self?.onFloatUpdate?()
+        }
         addCheck("fireSwapOn", label: tr("เปิดปุ่ม FIRE ช่วยยิง/สับ", "Enable FIRE knife-swap"), sub: tr("ยิง → สับมีดเร็ว → กลับปืน → ดีเลย์ → ซ้ำ", "Shoot → quick knife → gun → delay → repeat"), def: true) { [weak self] in
             self?.onFloatUpdate?(); self?.onCfg?()
         }

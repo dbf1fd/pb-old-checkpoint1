@@ -6,7 +6,14 @@ import UIKit
 final class FloatingControlView: UIView {
     var onHoldStart: (() -> Void)?
     var onHoldEnd: (() -> Void)?
+    /// Hold cancelled without the tap / one-shot heuristic (drag release or cancel).
+    var onHoldCancel: (() -> Void)?
     var onMoved: ((CGPoint) -> Void)?
+    /// Touch stream forwarded to the game web view (superview coordinates, phase start|move|end|cancel).
+    var onForwardTouch: ((CGPoint, String) -> Void)?
+    /// When true a drag that starts on this button is handed to the game web view so the page
+    /// scrolls (allowScrollWhileAssist). Default false keeps the original capture behavior.
+    var scrollPassthrough: Bool = false
 
     var labelText: String = "AIM" { didSet { setNeedsDisplay() } }
     var accentColor: UIColor = rgb(57, 200, 232) { didSet { setNeedsDisplay() } }
@@ -23,6 +30,9 @@ final class FloatingControlView: UIView {
     private var holding = false
     private var dragStart = CGPoint.zero
     private var originStart = CGPoint.zero
+    private var forwarding = false
+    private var beganPoint = CGPoint.zero
+    private let touchSlop: CGFloat = 8
 
     override init(frame: CGRect) {
         super.init(frame: frame)
@@ -36,12 +46,14 @@ final class FloatingControlView: UIView {
 
     override func touchesBegan(_ touches: Set<UITouch>, with event: UIEvent?) {
         guard let t = touches.first else { return }
+        forwarding = false
         if editMode {
             dragStart = t.location(in: superview)
             originStart = frame.origin
             setNeedsDisplay()
             return
         }
+        beganPoint = superview != nil ? t.location(in: superview) : t.location(in: self)
         if !holding {
             holding = true
             setNeedsDisplay()
@@ -50,16 +62,45 @@ final class FloatingControlView: UIView {
     }
 
     override func touchesMoved(_ touches: Set<UITouch>, with event: UIEvent?) {
-        guard editMode, let t = touches.first, let sv = superview else { return }
+        guard let t = touches.first, let sv = superview else { return }
+        if editMode {
+            let p = t.location(in: sv)
+            let nx = max(4, min(sv.bounds.width - frame.width - 4, originStart.x + (p.x - dragStart.x)))
+            let ny = max(4, min(sv.bounds.height - frame.height - 4, originStart.y + (p.y - dragStart.y)))
+            frame.origin = CGPoint(x: nx, y: ny)
+            return
+        }
+        guard scrollPassthrough else { return }
         let p = t.location(in: sv)
-        let nx = max(4, min(sv.bounds.width - frame.width - 4, originStart.x + (p.x - dragStart.x)))
-        let ny = max(4, min(sv.bounds.height - frame.height - 4, originStart.y + (p.y - dragStart.y)))
-        frame.origin = CGPoint(x: nx, y: ny)
+        if !forwarding {
+            let dx = p.x - beganPoint.x
+            let dy = p.y - beganPoint.y
+            guard abs(dx) > touchSlop || abs(dy) > touchSlop else { return }
+            // Hold stays active while the finger drags across the screen (same as Android
+            // v0.3.34: the button keeps firing and the page gets the drag stream).
+            forwarding = true
+            onForwardTouch?(beganPoint, "start")
+            onForwardTouch?(p, "move")
+            return
+        }
+        onForwardTouch?(p, "move")
     }
 
     override func touchesEnded(_ touches: Set<UITouch>, with event: UIEvent?) {
         if editMode {
             onMoved?(frame.origin)
+            return
+        }
+        if forwarding {
+            forwarding = false
+            let p = touches.first.map { t in superview != nil ? t.location(in: superview) : t.location(in: self) } ?? beganPoint
+            onForwardTouch?(p, "end")
+            if holding {
+                // A drag release is not a tap: end the hold without the tap heuristic.
+                holding = false
+                onHoldCancel?()
+            }
+            setNeedsDisplay()
             return
         }
         if holding {
@@ -74,11 +115,22 @@ final class FloatingControlView: UIView {
             onMoved?(frame.origin)
             return
         }
+        if forwarding {
+            forwarding = false
+            let p = touches.first.map { t in superview != nil ? t.location(in: superview) : t.location(in: self) } ?? beganPoint
+            onForwardTouch?(p, "cancel")
+            if holding {
+                holding = false
+                onHoldCancel?()
+            }
+            setNeedsDisplay()
+            return
+        }
         if holding {
             holding = false
-            setNeedsDisplay()
-            onHoldEnd?()
+            onHoldCancel?()
         }
+        setNeedsDisplay()
     }
 
     override func draw(_ rect: CGRect) {

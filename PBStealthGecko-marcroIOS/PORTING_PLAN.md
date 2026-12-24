@@ -68,6 +68,14 @@ npx wrangler kv key put "payload:ios_macro:latest" --path C:\Users\YoruDekD\Docu
 
 After upload, iOS app force-restart re-fetches payload after license activation.
 
+## Port addendum (2026-12-24, parity with Android)
+
+- `Sources/Prefs.swift` / `PanelView.swift`: new UserDefaults key **`allowScrollWhileAssist`** (default `true` = scrolling allowed), ASSIST tab toggle labeled "เลื่อนหน้าจอได้ขณะใช้ปุ่มช่วย" / "Allow scrolling while assist button is active".
+- `Sources/FloatingControlView.swift`: `scrollPassthrough`, `onHoldCancel`, `onForwardTouch`; drag beyond 8 pt touch slop on FIRE/Q-SCOPE/NORECOIL/TRIG **keeps the hold active** (parity with Android v0.3.34) and forwards `start`/`move`/`end`/`cancel` at superview coordinates. On drag release the hold is cleared via `onHoldCancel` (no <260 ms tap/one-shot). Edit mode unchanged.
+- `Sources/GameViewController.swift`: `forwardFabTouch(_:_:)` injects a `PointerEvent` + `TouchEvent` sequence into the WKWebView (pointerId 3883; phases start/move/end/cancel → pointerdown/pointermove/pointerup/pointercancel). The element hit at drag start is cached in `window.__pbFabFwd.target` and reused for every move/up/cancel (emulates pointer capture for the game's `.pb-touch-look` surface, which relies on pointer events and `setPointerCapture`). WKWebView has no native synthetic-UITouch dispatch path, so the page must react to DOM pointer/touch events; synthetic events cannot trigger native WKWebView scrolling, but the game rotates the camera in JS from pointermove deltas. If `new Touch()` / `TouchEvent` fails, the script falls back to scrolling the nearest scrollable ancestor (or `document.scrollingElement`) by the drag delta. `onHoldCancel` maps to `onFabCancel(_:)`; `refreshFloatButtons()` applies the pref to all four buttons.
+- Removed the top-left guard/status badge entirely: `guardBadge` property + label creation in `enterGame`, all `guardBadge` text/visibility updates, `refreshGuardBadge()`, `showGuard` pref usage and I18n key `showGuard`. `updateGuardStatus` still sets `panel.guardStatusText` (INFO row) and redraws the overlay.
+- Not compiled on Windows (no Swift toolchain) — static review only; build on macOS with `xcodegen generate` / `scripts/build.sh`.
+
 ## Phase 2 implementation notes
 - PanelView tabs reduced to ASSIST / DISPLAY / BUTTONS / INFO; old ESP/AIM/TURBO render functions removed.
 - GameViewController floating buttons: FIRE / Q-SCOPE / NORECOIL / TRIG with hold + tap (<260 ms) one-shot, ctrl_config marcros contract, ctrl onceDone/nrOnceDone handling, scopeOff pulse.

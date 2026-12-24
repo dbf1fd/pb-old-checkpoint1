@@ -25,7 +25,6 @@ enum I18n {
         "fastSwap": "เปิดสลับอาวุธเร็ว|Fast weapon swap", "fastSwapLvl": "ระดับสลับอาวุธ|Swap level",
         "noRecoil": "RCS ชดเชยแรงดีด (อ่านค่าปืน)|RCS recoil control (read-only)", "noRecoilLvl": "ระดับลดแรงดีด|Recoil level",
         "noSpread": "กระสุนตรง (No Spread)|No spread", "noSpreadLvl": "ระดับลดการกระจาย|Spread level",
-        "showGuard": "แสดงสถานะความปลอดภัยมุมซ้ายบน|Show Shield status",
         "dataTitle": "ล้างข้อมูล|CLEANUP",
         "cleanAll": "ล้างข้อมูลคลิกเดียว (แคช + ลายนิ้ว + โปรไฟล์)|1-Click Clean (cache + fingerprint + profile)",
         "cleanDesc": "ปิดเบราว์เซอร์เกม ล้างแคช ล้างลายนิ้วอุปกรณ์/MAC ที่ปลอมไว้ แล้วรีเซ็ตโปรไฟล์ให้เป็นตัวตนใหม่|Closes the game browser, clears cache, clears the spoofed device/MAC fingerprint, then resets the profile to a new identity.",
