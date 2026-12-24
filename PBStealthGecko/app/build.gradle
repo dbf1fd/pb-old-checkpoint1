@@ -16,11 +16,11 @@ android {
     }
 
     defaultConfig {
-        applicationId 'com.yorur.pbstealthgecko'
+        applicationId 'com.yorur.pbstealthpro'
         minSdk 26
         targetSdk 35
-        versionCode universalTest ? 100 : 99
-        versionName universalTest ? '0.3.36-emu' : '0.3.36'
+        versionCode universalTest ? 102 : 101
+        versionName universalTest ? '0.3.37-emu' : '0.3.37'
         ndk {
             abiFilters(*buildAbis)
         }
