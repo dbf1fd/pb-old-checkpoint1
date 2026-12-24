@@ -646,8 +646,39 @@ final class PanelView: UIView {
                   onChange: { Prefs.set("noSpreadLevel", $0) }, onDone: { [weak self] in self?.onCfg?() }, fmt: { "\($0)%" })
     }
 
+    private func addNote(_ text: String) {
+        let l = UILabel()
+        l.text = text
+        l.font = .systemFont(ofSize: 11)
+        l.textColor = PanelView.cMuted
+        l.numberOfLines = 0
+        content.addArrangedSubview(l)
+    }
+
     private func renderAssist() {
-        sectionHeader(tr("ช่วยเหลือ (FIRE / TRIG)", "ASSIST (FIRE / TRIG)"))
+        sectionHeader(tr("ช่วยเหลือ (ปุ่ม FIRE / TRIG)", "ASSIST (FIRE / TRIG buttons)"))
+        addCheck("fireSwapOn", label: tr("เปิดปุ่ม FIRE ช่วยยิง/สับ", "Enable FIRE assist button"),
+                 sub: tr("กดค้าง FIRE: ยิง → สับมีดเร็วสุด → กลับปืน → รอดีเลย์ → ยิงซ้ำ; ปิดแล้วปุ่มจะหายจากแท็บ ปุ่ม",
+                         "Hold FIRE: shoot → quick knife swap → back to gun → wait delay → repeat; off hides it from BUTTONS"),
+                 def: true) { [weak self] in
+            self?.onFloatUpdate?(); self?.onCfg?()
+        }
+        addDropdown(label: tr("ปืนที่ใช้สับ", "Gun to swap"),
+                    items: ["primary", "secondary"],
+                    displays: [tr("ปืนหลัก → มีด", "Primary → knife"), tr("ปืนรอง → มีด", "Secondary → knife")],
+                    curIdx: Prefs.string("fireGun", "primary") == "secondary" ? 1 : 0) { [weak self] v in
+            Prefs.set("fireGun", v); self?.onCfg?()
+        }
+        addSlider(label: tr("ดีเลย์รอให้ยิงซ้ำ", "Re-fire delay"), max: 2000, min: -2000, cur: Prefs.int("fireGunDelayMs", 100),
+                  onChange: { Prefs.set("fireGunDelayMs", $0) }, onDone: { [weak self] in self?.onCfg?() }, fmt: { "\($0) ms" })
+        addNote(tr("-2000 ถึง 2000 ms (ค่าเริ่มต้น 100) — ค่าติดลบ = จ่อไว้ก่อน/เร็วสุด ปรับละเอียดทีละ 1 ms",
+                   "-2000 to 2000 ms (default 100) — negative = queue fire earlier / fastest, 1 ms steps"))
+        addCheck("triggerOn", label: tr("เปิดปุ่ม TRIG", "Enable TRIG button"),
+                 sub: tr("กดค้างเท่านั้น: ยิงเมื่อศัตรูอยู่ในเส้นเล็งและไม่ติดกำแพง; ปิดแล้วปุ่มจะหายจากแท็บ ปุ่ม",
+                         "Hold only: fires when an enemy is under the crosshair with clear line; off hides it from BUTTONS"),
+                 def: false) { [weak self] in
+            self?.onFloatUpdate?(); self?.onCfg?()
+        }
         addCheck("allowScrollWhileAssist",
                  label: tr("เลื่อนหน้าจอได้ขณะใช้ปุ่มช่วย", "Allow scrolling while assist button is active"),
                  sub: tr("ค่าเริ่มต้น: เปิด — กดค้างปุ่ม AIM/SWAP/TRIG แล้วลากนิ้วบนหน้าจอเพื่อเลื่อนมุมมองได้ทันที ปิด = ปุ่มจับท่าแตะไว้ไม่ให้หน้าจอเลื่อน (แบบเดิม)",
@@ -655,18 +686,8 @@ final class PanelView: UIView {
                  def: true) { [weak self] in
             self?.onFloatUpdate?()
         }
-        addCheck("fireSwapOn", label: tr("เปิดปุ่ม FIRE ช่วยยิง/สับ", "Enable FIRE knife-swap"), sub: tr("ยิง → สับมีดเร็ว → กลับปืน", "Shoot → quick knife → gun"), def: false) { [weak self] in
-            self?.onFloatUpdate?(); self?.onCfg?()
-        }
-        addChips(label: tr("ปืนที่ใช้สับ", "Gun to swap"), items: ["primary", "secondary"], cur: Prefs.string("fireGun", "primary"),
-                 displays: [tr("ปืนหลัก", "Primary"), tr("ปืนรอง", "Secondary")]) { [weak self] v in
-            Prefs.set("fireGun", v); self?.onCfg?()
-        }
-        addSlider(label: tr("ดีเลย์ยิงซ้ำ", "Re-fire delay"), max: 500, min: -500, cur: Prefs.int("fireGunDelayMs", 100),
-                  onChange: { Prefs.set("fireGunDelayMs", $0) }, onDone: { [weak self] in self?.onCfg?() }, fmt: { "\($0)ms" })
-        addCheck("triggerOn", label: tr("เปิดปุ่ม TRIG ยิงอัตโนมัติ", "Enable TRIG triggerbot"), sub: tr("ยิงเมื่อศัตรูอยู่ในเป้า", "Fires when enemy in crosshair"), def: false) { [weak self] in
-            self?.onFloatUpdate?(); self?.onCfg?()
-        }
+        addNote(tr("ปุ่ม FIRE/TRIG ที่เปิดในหน้านี้จะไปโผล่ในแท็บ ปุ่ม และตั้งค่าขนาด/ความโปร่งใส/ตำแหน่งได้ที่นั่น",
+                   "Enabled FIRE/TRIG buttons appear in the BUTTONS tab with size/opacity/position settings"))
     }
 
     private func renderDisplay() {
@@ -678,8 +699,24 @@ final class PanelView: UIView {
     private func renderButtons() {
         sectionHeader(tr("ปุ่มลอยทั้งหมด", "ALL FLOATING BUTTONS"))
         addCheck("floatAimOn", label: tr("ปุ่ม AIM", "AIM button"), sub: tr("แสดง/ซ่อนปุ่มกดค้าง AIM บนจอ", "Show/hide AIM button"), def: false) { [weak self] in self?.onFloatUpdate?() }
-        addCheck("fireSwapOn", label: tr("ปุ่ม FIRE (สับมีด-ยิง)", "FIRE button"), sub: tr("แสดง/ซ่อนปุ่มกดค้าง FIRE บนจอ", "Show/hide FIRE button"), def: false) { [weak self] in self?.onFloatUpdate?(); self?.onCfg?() }
-        addCheck("triggerOn", label: tr("ปุ่ม TRIG (ยิงอัตโนมัติ)", "TRIG button"), sub: tr("แสดง/ซ่อนปุ่มกดค้าง TRIG บนจอ", "Show/hide TRIG button"), def: false) { [weak self] in self?.onFloatUpdate?(); self?.onCfg?() }
+        let fireOn = Prefs.bool("fireSwapOn", true)
+        if fireOn {
+            addNote(tr("ปุ่ม FIRE เปิดอยู่ — ปรับขนาด/ความโปร่งใส/ตำแหน่งที่ปุ่มตั้งค่าด้านล่าง",
+                       "FIRE button enabled — adjust size/opacity/position from Customize buttons below"))
+        }
+        if Prefs.bool("triggerOn", false) {
+            addNote(tr("ปุ่ม TRIG เปิดอยู่ — ปรับขนาด/ความโปร่งใส/ตำแหน่งที่ปุ่มตั้งค่าด้านล่าง",
+                       "TRIG button enabled — adjust size/opacity/position from Customize buttons below"))
+        }
+        if !Prefs.bool("floatAimOn", false) && !fireOn && !Prefs.bool("triggerOn", false) {
+            let l = UILabel()
+            l.text = tr("ยังไม่มีปุ่มที่เปิดใช้ • เปิด Aim หรือเปิด FIRE/TRIG ในแท็บ ช่วยเหลือ",
+                        "No active buttons • enable Aim or enable FIRE/TRIG in ASSIST")
+            l.font = .systemFont(ofSize: 11.5)
+            l.textColor = PanelView.cRed
+            l.numberOfLines = 0
+            content.addArrangedSubview(l)
+        }
 
         sectionHeader(tr("จัดวาง & ปรับแต่ง", "LAYOUT & STYLE"))
         let btn = UIButton(type: .system)

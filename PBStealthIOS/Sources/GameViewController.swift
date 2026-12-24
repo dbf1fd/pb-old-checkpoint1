@@ -1117,7 +1117,7 @@ final class GameViewController: UIViewController, WKScriptMessageHandler, WKNavi
     private func refreshFloatButtons() {
         let edit = Prefs.bool("editFloatBtns", false)
         btnAim?.isHidden = !Prefs.bool("floatAimOn", false)
-        btnSwap?.isHidden = !Prefs.bool("fireSwapOn", false)
+        btnSwap?.isHidden = !Prefs.bool("fireSwapOn", true)
         btnTrig?.isHidden = !Prefs.bool("triggerOn", false)
         for (btn, key) in [(btnAim, "aim"), (btnSwap, "swap"), (btnTrig, "trig")] {
             guard let b = btn else { continue }
@@ -1349,7 +1349,7 @@ final class GameViewController: UIViewController, WKScriptMessageHandler, WKNavi
         let fs = Prefs.bool("fastSwapOn", false)
         let nr = Prefs.bool("noRecoilOn", false)
         let ns = Prefs.bool("noSpreadOn", false)
-        let swapEnabled = Prefs.bool("fireSwapOn", false)
+        let swapEnabled = Prefs.bool("fireSwapOn", true)
         let trigEnabled = Prefs.bool("triggerOn", false)
         return [
             "type": "ctrl_config", "enabled": true,
