@@ -70,8 +70,6 @@ final class GameViewController: UIViewController, WKScriptMessageHandler, WKNavi
     private var floatScopeHeld = false
     private var floatNoRecoilHeld = false
     private var floatTrigHeld = false
-    private var fabDownAt: [String: TimeInterval] = [:]
-    private var fabOne: [String: Bool] = ["fire": false, "scope": false, "noRecoil": false]
     private var scopeActiveSent = false
     private var btnSwap: FloatingControlView?
     private var btnScope: FloatingControlView?
@@ -1045,47 +1043,28 @@ final class GameViewController: UIViewController, WKScriptMessageHandler, WKNavi
         refreshFloatButtons()
     }
 
+    // Hold-only: press starts the assist, release/cancel ends it. No tap one-shot state.
     private func onFabDown(_ key: String) {
-        fabDownAt[key] = Date().timeIntervalSince1970
-        if key == "fire" { fabOne["fire"] = false; floatSwapHeld = true }
-        else if key == "scope" { fabOne["scope"] = false; floatScopeHeld = true }
-        else if key == "noRecoil" { fabOne["noRecoil"] = false; floatNoRecoilHeld = true }
+        if key == "fire" { floatSwapHeld = true }
+        else if key == "scope" { floatScopeHeld = true }
+        else if key == "noRecoil" { floatNoRecoilHeld = true }
         sendGeckoCtrlOnly()
     }
 
     private func onFabUp(_ key: String) {
-        let now = Date().timeIntervalSince1970
-        let dur = now - (fabDownAt[key] ?? 0)
-        if key == "fire" {
-            floatSwapHeld = false
-            if dur < 0.26 && Prefs.bool("fireSwapOn", true) { fabOne["fire"] = true; armFabOnceClear("fire") }
-        } else if key == "scope" {
-            floatScopeHeld = false
-            if dur < 0.26 && Prefs.bool("scopeOn", true) { fabOne["scope"] = true; armFabOnceClear("scope") }
-        } else if key == "noRecoil" {
-            floatNoRecoilHeld = false
-            if dur < 0.26 && Prefs.bool("nrPulseOn", true) { fabOne["noRecoil"] = true; armFabOnceClear("noRecoil") }
-        }
+        if key == "fire" { floatSwapHeld = false }
+        else if key == "scope" { floatScopeHeld = false }
+        else if key == "noRecoil" { floatNoRecoilHeld = false }
         sendGeckoCtrlOnly()
     }
 
-    /// Hold cancelled because the drag turned into a scroll — no tap/one-shot, mirroring Android endHold(false).
+    /// Hold cancelled because the drag turned into a scroll.
     private func onFabCancel(_ key: String) {
         if key == "fire" { floatSwapHeld = false }
         else if key == "scope" { floatScopeHeld = false }
         else if key == "noRecoil" { floatNoRecoilHeld = false }
         else if key == "trig" { floatTrigHeld = false }
         sendGeckoCtrlOnly()
-    }
-
-    private func armFabOnceClear(_ key: String) {
-        DispatchQueue.main.asyncAfter(deadline: .now() + 3.5) { [weak self] in
-            guard let self = self else { return }
-            if self.fabOne[key] ?? false {
-                self.fabOne[key] = false
-                self.sendGeckoCtrlOnly()
-            }
-        }
     }
 
     private static let fabTouchId = 3883
@@ -1302,15 +1281,6 @@ final class GameViewController: UIViewController, WKScriptMessageHandler, WKNavi
         case "frame":
             if !guardBlocked { overlay?.update(o["data"] as? String ?? "") }
         case "ctrl":
-            var changed = false
-            if (o["onceDone"] as? Bool) == true {
-                if fabOne["fire"] ?? false { fabOne["fire"] = false; changed = true }
-                if fabOne["scope"] ?? false { fabOne["scope"] = false; changed = true }
-            }
-            if (o["nrOnceDone"] as? Bool) == true, (fabOne["noRecoil"] ?? false) {
-                fabOne["noRecoil"] = false; changed = true
-            }
-            if changed { sendGeckoCtrlOnly() }
             let gf = (o["gameFire"] as? Bool) ?? false
             if gf != gameFireHeld {
                 gameFireHeld = gf
@@ -1415,24 +1385,24 @@ final class GameViewController: UIViewController, WKScriptMessageHandler, WKNavi
         let scopeEnabled = Prefs.bool("scopeOn", true)
         let nrEnabled = Prefs.bool("nrPulseOn", true)
         let trigEnabled = Prefs.bool("triggerOn", true)
-        let fireActive = fireEnabled && (floatSwapHeld || (fabOne["fire"] ?? false))
-        let scopeActive = scopeEnabled && (floatScopeHeld || (fabOne["scope"] ?? false))
-        let nrActive = nrEnabled && (floatNoRecoilHeld || (fabOne["noRecoil"] ?? false))
+        let fireActive = fireEnabled && floatSwapHeld
+        let scopeActive = scopeEnabled && floatScopeHeld
+        let nrActive = nrEnabled && floatNoRecoilHeld
         let scopeOff = scopeActiveSent && !scopeActive
         scopeActiveSent = scopeActive
         return [
             "type": "ctrl_config", "enabled": true,
             "fireOn": fireActive,
-            "fireOnce": fireEnabled && (fabOne["fire"] ?? false) && !floatSwapHeld,
+            "fireOnce": false,
             "fireSwap": fireEnabled,
             "fireGun": Prefs.string("fireGun", "primary"),
             "fireGunDelayMs": max(-2000, min(2000, Prefs.int("fireGunDelayMs", 100))),
             "scopeOn": scopeActive,
-            "scopeOnce": scopeEnabled && (fabOne["scope"] ?? false) && !floatScopeHeld,
+            "scopeOnce": false,
             "scopeOff": scopeOff,
             "triggerOn": trigEnabled && floatTrigHeld, "trigger": trigEnabled,
             "noRecoilOn": nrActive,
-            "noRecoilOnce": nrEnabled && (fabOne["noRecoil"] ?? false) && !floatNoRecoilHeld,
+            "noRecoilOnce": false,
             "nrMs1": max(1, min(500, Prefs.int("noRecoilMs1", 1))),
             "nrMs2": max(1, min(500, Prefs.int("noRecoilMs2", 5))),
             "nrMs3": max(1, min(2000, Prefs.int("noRecoilMs3", 90))),

@@ -778,14 +778,14 @@ final class PanelView: UIView {
         addSlider(label: tr("ดีเลย์ยิงซ้ำ", "Re-fire delay"), max: 2000, min: -2000, cur: Prefs.int("fireGunDelayMs", 100),
                   onChange: { Prefs.set("fireGunDelayMs", $0) }, onDone: { [weak self] in self?.onCfg?() }, fmt: { "\($0)ms" })
 
-        addCheck("scopeOn", label: tr("เปิดปุ่ม Q-SCOPE", "Enable Q-SCOPE button"), sub: tr("กดค้าง = Aim/สโคป + FIRE; แตะ = 1 รอบ", "Hold = Aim/scope + FIRE; tap = one round"), def: true) { [weak self] in
+        addCheck("scopeOn", label: tr("เปิดปุ่ม Q-SCOPE", "Enable Q-SCOPE button"), sub: tr("กดค้าง = Aim/สโคป + FIRE (ปล่อย = หยุด)", "Hold = Aim/scope + FIRE (release = stop)"), def: true) { [weak self] in
             self?.onFloatUpdate?(); self?.onCfg?()
         }
 
         addCheck("triggerOn", label: tr("เปิดปุ่ม TRIG ยิงอัตโนมัติ", "Enable TRIG triggerbot"), sub: tr("ยิงเมื่อศัตรูอยู่ในเป้า", "Fires when enemy in crosshair"), def: true) { [weak self] in
             self?.onFloatUpdate?(); self?.onCfg?()
         }
-        addCheck("nrPulseOn", label: tr("เปิดปุ่ม NORECOIL", "Enable NORECOIL button"), sub: tr("กดค้าง = ยิงเป็นจังหวะ; แตะ = ยิง 1 นัด", "Hold = pulse fire; tap = one shot"), def: true) { [weak self] in
+        addCheck("nrPulseOn", label: tr("เปิดปุ่ม NORECOIL", "Enable NORECOIL button"), sub: tr("กดค้าง = ยิงเป็นจังหวะ (ปล่อย = หยุด)", "Hold = pulse fire (release = stop)"), def: true) { [weak self] in
             self?.onFloatUpdate?(); self?.onCfg?()
         }
         addSlider(label: tr("NORECOIL กดสั้น (ms)", "NORECOIL short press (ms)"), max: 500, min: 1, cur: Prefs.int("noRecoilMs1", 1),

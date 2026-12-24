@@ -12,7 +12,7 @@ never modified**.
 
 ## ASSIST FIRE set + slider numeric input (2026-12-24, commit a07eaee / be65490)
 
-- Floating assist buttons replaced AIM/SWAP/TRIG with the `PBStealthGecko-marcroIOS` set: **FIRE** (hold = shoot → quick knife swap → back to gun → delay → repeat; short tap <260 ms = one round `fireOnce`), **Q-SCOPE** (hold = Aim/scope + FIRE; tap = one round; `scopeOn`/`scopeOnce`/`scopeOff`), **NORECOIL** (hold = pulse fire `nrMs1/2/3`, tap = one shot, profiles in ASSIST), **TRIG**. Keys: `floatFire`, `floatScope`, `floatNoRecoil`, `floatTrig`; edit-bar chips FIRE / Q-SCOPE / NORECOIL / TRIG.
+- Floating assist buttons replaced AIM/SWAP/TRIG with the `PBStealthGecko-marcroIOS` set, all **hold-only** (press = active, release/cancel = stop, no tap one-shot): **FIRE** (hold = shoot → quick knife swap → back to gun → delay → repeat), **Q-SCOPE** (hold = Aim/scope + FIRE; `scopeOn`/`scopeOff` re-edge), **NORECOIL** (hold = pulse fire `nrMs1/2/3`, profiles in ASSIST), **TRIG**. Keys: `floatFire`, `floatScope`, `floatNoRecoil`, `floatTrig`; edit-bar chips FIRE / Q-SCOPE / NORECOIL / TRIG. Q-SCOPE/NORECOIL need the rebuilt `build/ios-payload.dat` uploaded to KV `payload:ios:latest`; the old KV payload lacks `scopeOn`/`noRecoilOn`/`scopeOff`/pulse handling.
 - `geckoCtrlMsg()` sends `fireOnce`, `scopeOn`, `scopeOnce`, `scopeOff`, `noRecoilOn`, `noRecoilOnce`, `nrMs1-3` + existing TURBO/aimFireOn fields; handles `onceDone`/`nrOnceDone`. ASSIST NORECOIL button uses pref `nrPulseOn` (does not collide with TURBO `noRecoilOn`).
 - Has the same `allowScrollWhileAssist` hold+drag scroll passthrough as marcroIOS (toggle in ASSIST, default ON).
 - Slider values are tappable buttons -> alert numeric entry (clamped to min/max, updates slider + `onChange`/`onDone`).
