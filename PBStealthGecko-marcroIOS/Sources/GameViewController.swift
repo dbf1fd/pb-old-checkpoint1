@@ -3,7 +3,6 @@ import WebKit
 import CryptoKit
 import Darwin
 import AudioToolbox
-import AuthenticationServices
 
 final class PaddedLabel: UILabel {
     var insets = UIEdgeInsets(top: 7, left: 16, bottom: 7, right: 16)
@@ -22,7 +21,7 @@ final class PaddedLabel: UILabel {
    (prelude + marcros background.js + epilogue) is injected at document start via
    WKUserScript and talks to native through window.__pbGeckoBridge.
    No game-file edits. */
-final class GameViewController: UIViewController, WKScriptMessageHandler, WKNavigationDelegate, WKUIDelegate, UITextFieldDelegate, ASWebAuthenticationPresentationContextProviding {
+final class GameViewController: UIViewController, WKScriptMessageHandler, WKNavigationDelegate, WKUIDelegate, UITextFieldDelegate {
     private var guardBlocked = false
     private var guardRefreshing = false
     private var guardGateView: UIView?
@@ -35,7 +34,6 @@ final class GameViewController: UIViewController, WKScriptMessageHandler, WKNavi
     private var prefetchedGuardFile = ""
     private var prefetchedGuardSha = ""
     private var prefetchedGuardSrc = ""
-    private var guardBadge: PaddedLabel?
     private var webView: WKWebView?
     private var overlay: EspOverlayView?
     private var panel: PanelView?
@@ -43,7 +41,9 @@ final class GameViewController: UIViewController, WKScriptMessageHandler, WKNavi
     private var replyReady = false
     private var securityTimer: Timer?
     private var policyTimer: Timer?
-    private var authSession: ASWebAuthenticationSession?
+    private var discordAuthOverlay: UIView?
+    private var discordAuthWebView: WKWebView?
+    private var discordAuthCloseBtn: UIButton?
     private var sessionKey = ""
 
     private var keyField: UITextField?
@@ -585,23 +585,6 @@ final class GameViewController: UIViewController, WKScriptMessageHandler, WKNavi
         overlay = ov
         root.addSubview(ov)
 
-        // guard status badge (top-left) — same as Android
-        let gb = PaddedLabel()
-        gb.text = "Shield: กำลังตรวจสอบ..."
-        gb.font = .systemFont(ofSize: 11)
-        gb.textColor = rgb(170, 210, 230)
-        gb.backgroundColor = UIColor(red: 10.0 / 255.0, green: 14.0 / 255.0, blue: 20.0 / 255.0, alpha: 0.67)
-        gb.layer.cornerRadius = 8
-        gb.layer.masksToBounds = true
-        gb.translatesAutoresizingMaskIntoConstraints = false
-        root.addSubview(gb)
-        NSLayoutConstraint.activate([
-            gb.topAnchor.constraint(equalTo: root.safeAreaLayoutGuide.topAnchor, constant: 8),
-            gb.leadingAnchor.constraint(equalTo: root.safeAreaLayoutGuide.leadingAnchor, constant: 10),
-        ])
-        gb.isHidden = !Prefs.bool("showGuard", true)
-        guardBadge = gb
-
         buildPanel(root: root)
         buildGuardGate(root: root)
         showGuardChecking()
@@ -745,7 +728,7 @@ final class GameViewController: UIViewController, WKScriptMessageHandler, WKNavi
         p.isHidden = true
         p.host = self
         p.onCfg = { [weak self] in self?.sendCfg() }
-        p.onGuardToggle = { [weak self] in self?.refreshGuardBadge() }
+        p.onGuardToggle = { [weak self] in self?.overlay?.setNeedsDisplay() }
         p.onCleanAll = { [weak self] in self?.confirmCleanAll() }
         p.onClose = { [weak self] in self?.togglePanel() }
         p.onFloatUpdate = { [weak self] in self?.refreshFloatButtons() }
@@ -980,7 +963,8 @@ final class GameViewController: UIViewController, WKScriptMessageHandler, WKNavi
         let w = root.bounds.width, h = root.bounds.height
 
         func makeBtn(_ label: String, color: UIColor, defX: CGFloat, defY: CGFloat, keyPrefix: String,
-                     onStart: @escaping () -> Void, onEnd: @escaping () -> Void) -> FloatingControlView {
+                     onStart: @escaping () -> Void, onEnd: @escaping () -> Void,
+                     onCancel: @escaping () -> Void) -> FloatingControlView {
             let sx = Prefs.int("\(keyPrefix)X", Int(defX))
             let sy = Prefs.int("\(keyPrefix)Y", Int(defY))
             let x = max(4, min(max(4, w - size - 4), CGFloat(sx)))
@@ -990,6 +974,8 @@ final class GameViewController: UIViewController, WKScriptMessageHandler, WKNavi
             b.accentColor = color
             b.onHoldStart = onStart
             b.onHoldEnd = onEnd
+            b.onScrollStart = onCancel
+            b.onForwardTouch = { [weak self] pt, phase in self?.forwardFabTouch(pt, phase) }
             b.onMoved = { pt in
                 Prefs.set("\(keyPrefix)X", Int(pt.x.rounded()))
                 Prefs.set("\(keyPrefix)Y", Int(pt.y.rounded()))
@@ -1000,16 +986,20 @@ final class GameViewController: UIViewController, WKScriptMessageHandler, WKNavi
 
         btnSwap = makeBtn("FIRE", color: rgb(255, 159, 43), defX: max(20, w - 96), defY: max(80, h * 0.56), keyPrefix: "floatFire",
                           onStart: { [weak self] in self?.onFabDown("fire") },
-                          onEnd: { [weak self] in self?.onFabUp("fire") })
+                          onEnd: { [weak self] in self?.onFabUp("fire") },
+                          onCancel: { [weak self] in self?.onFabCancel("fire") })
         btnScope = makeBtn("Q-SCOPE", color: rgb(57, 200, 232), defX: max(20, w - 96), defY: max(80, h * 0.40), keyPrefix: "floatScope",
                            onStart: { [weak self] in self?.onFabDown("scope") },
-                           onEnd: { [weak self] in self?.onFabUp("scope") })
+                           onEnd: { [weak self] in self?.onFabUp("scope") },
+                           onCancel: { [weak self] in self?.onFabCancel("scope") })
         btnNoRecoil = makeBtn("NORECOIL", color: rgb(179, 136, 255), defX: max(20, w - 96), defY: max(80, h * 0.24), keyPrefix: "floatNoRecoil",
                               onStart: { [weak self] in self?.onFabDown("noRecoil") },
-                              onEnd: { [weak self] in self?.onFabUp("noRecoil") })
+                              onEnd: { [weak self] in self?.onFabUp("noRecoil") },
+                              onCancel: { [weak self] in self?.onFabCancel("noRecoil") })
         btnTrig = makeBtn("TRIG", color: rgb(255, 93, 108), defX: max(20, w - 96), defY: max(150, h * 0.72), keyPrefix: "floatTrig",
                           onStart: { [weak self] in self?.floatTrigHeld = true; self?.sendGeckoCtrlOnly() },
-                          onEnd: { [weak self] in self?.floatTrigHeld = false; self?.sendGeckoCtrlOnly() })
+                          onEnd: { [weak self] in self?.floatTrigHeld = false; self?.sendGeckoCtrlOnly() },
+                          onCancel: { [weak self] in self?.onFabCancel("trig") })
         refreshFloatButtons()
     }
 
@@ -1037,6 +1027,87 @@ final class GameViewController: UIViewController, WKScriptMessageHandler, WKNavi
         sendGeckoCtrlOnly()
     }
 
+    /// Hold cancelled because the drag turned into a scroll — no tap/one-shot, mirroring Android endHold(false).
+    private func onFabCancel(_ key: String) {
+        if key == "fire" { floatSwapHeld = false }
+        else if key == "scope" { floatScopeHeld = false }
+        else if key == "noRecoil" { floatNoRecoilHeld = false }
+        else if key == "trig" { floatTrigHeld = false }
+        sendGeckoCtrlOnly()
+    }
+
+    private static let fabTouchId = 3883
+
+    /// Feeds a drag that started on a floating assist button into the game page so it scrolls
+    /// (allowScrollWhileAssist). WKWebView exposes no synthetic UITouch path from native, so the
+    /// page receives a pointer event sequence (start/move/end/cancel -> pointerdown/move/up/cancel)
+    /// plus touch events when the Touch constructor is usable, with a scroll-offset fallback.
+    private func forwardFabTouch(_ pt: CGPoint, _ phase: String) {
+        guard let wv = webView else { return }
+        let x = Double(max(0, min(wv.bounds.width, pt.x)))
+        let y = Double(max(0, min(wv.bounds.height, pt.y)))
+        let js = """
+        (function(x,y,phase,id){
+          try {
+            var st = window.__pbFabFwd || (window.__pbFabFwd = {touchOk:(typeof Touch === 'function' && typeof TouchEvent === 'function'), lx:null, ly:null});
+            var el = document.elementFromPoint(x,y) || document.documentElement;
+            if (!el) return;
+            var ending = (phase === 'end' || phase === 'cancel');
+            var pmap = {start:'pointerdown', move:'pointermove', end:'pointerup', cancel:'pointercancel'};
+            var tmap = {start:'touchstart', move:'touchmove', end:'touchend', cancel:'touchcancel'};
+            var ptype = pmap[phase];
+            if (ptype && window.PointerEvent) {
+              try {
+                el.dispatchEvent(new PointerEvent(ptype, {bubbles:true, cancelable:true, composed:true,
+                  pointerId:id, pointerType:'touch', isPrimary:true, clientX:x, clientY:y,
+                  screenX:x, screenY:y, button:0, buttons: ending ? 0 : 1}));
+              } catch (e) {}
+            }
+            var touchSent = false;
+            if (st.touchOk) {
+              try {
+                var touch = new Touch({identifier:id, target:el, clientX:x, clientY:y,
+                  pageX:x + (window.scrollX || 0), pageY:y + (window.scrollY || 0),
+                  screenX:x, screenY:y, radiusX:10, radiusY:10, rotationAngle:0, force: ending ? 0 : 1});
+                var active = ending ? [] : [touch];
+                el.dispatchEvent(new TouchEvent(tmap[phase], {bubbles:true, cancelable:true, composed:true,
+                  touches:active, targetTouches:active, changedTouches:[touch]}));
+                touchSent = true;
+              } catch (e) {
+                st.touchOk = false;
+              }
+            }
+            if (touchSent) { st.lx = null; st.ly = null; return; }
+            /* Fallback when Touch/TouchEvent cannot be constructed: scroll the nearest scrollable
+               ancestor of the element under the finger (or the page itself) by the drag delta. */
+            if (st.lx !== null && st.ly !== null && !ending) {
+              var dx = x - st.lx, dy = y - st.ly;
+              var target = null;
+              for (var n = el; n && n.nodeType === 1; n = n.parentElement) {
+                var cs = null;
+                try { cs = window.getComputedStyle(n); } catch (e) {}
+                if (!cs) continue;
+                var oy = cs.overflowY, ox = cs.overflowX;
+                var scrollY = (oy === 'auto' || oy === 'scroll') && n.scrollHeight > n.clientHeight + 1;
+                var scrollX = (ox === 'auto' || ox === 'scroll') && n.scrollWidth > n.clientWidth + 1;
+                if (scrollY || scrollX) { target = n; break; }
+              }
+              if (target) {
+                target.scrollLeft -= dx;
+                target.scrollTop -= dy;
+              } else if (document.scrollingElement) {
+                document.scrollingElement.scrollLeft -= dx;
+                document.scrollingElement.scrollTop -= dy;
+              }
+            }
+            st.lx = ending ? null : x;
+            st.ly = ending ? null : y;
+          } catch (e) {}
+        })(\(x),\(y),'\(phase)',\(GameViewController.fabTouchId))
+        """
+        wv.evaluateJavaScript(js, completionHandler: nil)
+    }
+
     private func armFabOnceClear(_ key: String) {
         DispatchQueue.main.asyncAfter(deadline: .now() + 3.5) { [weak self] in
             guard let self = self else { return }
@@ -1062,6 +1133,7 @@ final class GameViewController: UIViewController, WKScriptMessageHandler, WKNavi
             b.center = c
             b.alpha = al
             b.editMode = edit
+            b.scrollPassthrough = Prefs.bool("allowScrollWhileAssist", true)
             b.setNeedsDisplay()
         }
     }
@@ -1163,7 +1235,6 @@ final class GameViewController: UIViewController, WKScriptMessageHandler, WKNavi
         case "guard":
             let name = o["msg"] as? String ?? ""
             if GuardPolicy.isApproved(name) {
-                DispatchQueue.main.async { [weak self] in self?.guardBadge?.text = "Shield: กำลังตรวจสอบ..." }
                 verifyGuardContent(name, attempt: 0)
             } else {
                 blockGuardUpdate(name, "")
@@ -1247,23 +1318,15 @@ final class GameViewController: UIViewController, WKScriptMessageHandler, WKNavi
 
     // MARK: - Guard gate
 
-    private func refreshGuardBadge() {
-        let show = Prefs.bool("showGuard", true)
-        overlay?.setNeedsDisplay()
-        guardBadge?.isHidden = !(show && !guardBlocked)
-    }
-
     private func updateGuardStatus(_ name: String) {
         if guardBlocked { return }
         DispatchQueue.main.async { [weak self] in
             guard let self = self else { return }
             let en = Prefs.string("lang", "th") == "en"
             let txt = en ? "Shield: Active" : "Shield: ป้องกันพร้อมใช้งาน"
-            self.guardBadge?.text = txt
-            self.guardBadge?.textColor = rgb(120, 240, 150)
             self.panel?.guardStatusText = txt
+            self.overlay?.setNeedsDisplay()
             self.hideGuardGate()
-            self.refreshGuardBadge()
         }
     }
 
@@ -1284,7 +1347,6 @@ final class GameViewController: UIViewController, WKScriptMessageHandler, WKNavi
         if guardBlocked { return }
         DispatchQueue.main.async { [weak self] in
             guard let self = self else { return }
-            self.guardBadge?.text = "Shield: กำลังอัปเดต..."
             self.overlay?.update("")
             self.prefetchedGuardFile = ""
             self.prefetchedGuardSha = ""
@@ -1345,7 +1407,6 @@ final class GameViewController: UIViewController, WKScriptMessageHandler, WKNavi
                     self.guardRefreshing = false
                     if ok && GuardPolicy.isApproved(candidate) {
                         self.guardBlocked = false
-                        self.guardBadge?.text = "Shield: กำลังอัปเดต..."
                         self.overlay?.update("")
                         self.prefetchedGuardFile = ""
                         self.prefetchedGuardSha = ""
@@ -1382,7 +1443,6 @@ final class GameViewController: UIViewController, WKScriptMessageHandler, WKNavi
             self.webView?.isHidden = true
             self.overlay?.update("")
             self.overlay?.isHidden = true
-            self.guardBadge?.isHidden = true
             self.showGuardBlockedDialog(actual)
         }
     }
@@ -1466,16 +1526,127 @@ final class GameViewController: UIViewController, WKScriptMessageHandler, WKNavi
 
     // MARK: - WKWebView delegates
 
+    // MARK: - Discord OAuth (in-app WKWebView overlay)
+
+    private func isDiscordHost(_ host: String) -> Bool {
+        return host == "discord.com" || host.hasSuffix(".discord.com")
+            || host == "discordapp.com" || host.hasSuffix(".discordapp.com")
+    }
+
+    private func isDiscordOAuth(url: URL, host: String) -> Bool {
+        guard isDiscordHost(host) else { return false }
+        let p = url.path.lowercased()
+        return p.hasPrefix("/oauth2/authorize") || p.hasPrefix("/api/oauth2/authorize")
+    }
+
+    /* Callback the game expects after Discord redirects back to the game origin:
+       https://shootingpoint.xyz/?state=...&code=... (or &error=...). Same definition as
+       the Android auth-overlay callback check. */
+    private func isDiscordAuthCallback(_ url: URL) -> Bool {
+        guard let host = url.host?.lowercased(),
+              host == "shootingpoint.xyz" || host.hasSuffix(".shootingpoint.xyz") else { return false }
+        let comps = URLComponents(url: url, resolvingAgainstBaseURL: false)
+        let items = comps?.queryItems ?? []
+        let hasState = items.contains(where: { $0.name == "state" && !($0.value ?? "").isEmpty })
+        let hasCode = items.contains(where: { ($0.name == "code" || $0.name == "error") && !($0.value ?? "").isEmpty })
+        return hasState && hasCode
+    }
+
+    /* The game stores its OAuth nonce in sessionStorage (`pb.discord.state`) and compares it
+       on the callback page; sessionStorage only survives a same-tab navigation, so the login
+       itself must happen in a separate overlay WebView while the main game tab stays on
+       shootingpoint.xyz, and the callback URL is then loaded in the main tab. */
+    private func startDiscordAuthSession(url: URL) -> Bool {
+        closeDiscordAuth()
+        let cfg = WKWebViewConfiguration()
+        cfg.websiteDataStore = .default()
+        cfg.preferredContentMode = .mobile
+        let wv = WKWebView(frame: .zero, configuration: cfg)
+        wv.customUserAgent = safariUA()
+        wv.navigationDelegate = self
+        wv.uiDelegate = self
+        wv.translatesAutoresizingMaskIntoConstraints = false
+        wv.backgroundColor = .black
+        wv.isOpaque = true
+
+        let ov = UIView(frame: view.bounds)
+        ov.autoresizingMask = [.flexibleWidth, .flexibleHeight]
+        ov.backgroundColor = .black
+        ov.addSubview(wv)
+        NSLayoutConstraint.activate([
+            wv.leadingAnchor.constraint(equalTo: ov.leadingAnchor),
+            wv.trailingAnchor.constraint(equalTo: ov.trailingAnchor),
+            wv.topAnchor.constraint(equalTo: ov.safeAreaLayoutGuide.topAnchor),
+            wv.bottomAnchor.constraint(equalTo: ov.bottomAnchor),
+        ])
+
+        let bar = UIButton(type: .system)
+        bar.setTitle("✕ ปิด / Close", for: .normal)
+        bar.setTitleColor(.white, for: .normal)
+        bar.titleLabel?.font = .systemFont(ofSize: 14, weight: .bold)
+        bar.backgroundColor = UIColor.black.withAlphaComponent(0.65)
+        bar.layer.cornerRadius = 14
+        bar.contentEdgeInsets = UIEdgeInsets(top: 8, left: 14, bottom: 8, right: 14)
+        bar.translatesAutoresizingMaskIntoConstraints = false
+        bar.addAction(UIAction { [weak self] _ in self?.closeDiscordAuth() }, for: .touchUpInside)
+        ov.addSubview(bar)
+        NSLayoutConstraint.activate([
+            bar.leadingAnchor.constraint(equalTo: ov.safeAreaLayoutGuide.leadingAnchor, constant: 12),
+            bar.topAnchor.constraint(equalTo: ov.safeAreaLayoutGuide.topAnchor, constant: 8),
+        ])
+
+        view.addSubview(ov)
+        discordAuthOverlay = ov
+        discordAuthWebView = wv
+        discordAuthCloseBtn = bar
+        wv.load(URLRequest(url: url))
+        return true
+    }
+
+    private func closeDiscordAuth() {
+        discordAuthWebView?.stopLoading()
+        discordAuthWebView?.navigationDelegate = nil
+        discordAuthWebView?.uiDelegate = nil
+        discordAuthWebView?.removeFromSuperview()
+        discordAuthOverlay?.removeFromSuperview()
+        discordAuthWebView = nil
+        discordAuthOverlay = nil
+        discordAuthCloseBtn = nil
+    }
+
+    /* Called when the overlay lands on the shootingpoint callback or window.open target. */
+    private func handleDiscordAuthURL(_ url: URL) -> Bool {
+        if isDiscordAuthCallback(url) {
+            closeDiscordAuth()
+            webView?.load(URLRequest(url: url))
+            return true
+        }
+        return false
+    }
+
     func webView(_ webView: WKWebView,
                  decidePolicyFor navigationAction: WKNavigationAction,
                  decisionHandler: @escaping (WKNavigationActionPolicy) -> Void) {
         guard let url = navigationAction.request.url else { decisionHandler(.cancel); return }
         if url.scheme == "about" { decisionHandler(.allow); return }
+
+        // Overlay WebView (Discord OAuth login): allow any https page (Discord, its
+        // providers), intercept the redirect back to the game callback.
+        if webView === discordAuthWebView {
+            if handleDiscordAuthURL(url) { decisionHandler(.cancel); return }
+            if let sc = url.scheme?.lowercased(), sc == "https" || sc == "http" {
+                decisionHandler(.allow)
+            } else {
+                decisionHandler(.cancel)
+            }
+            return
+        }
+
         // subframes (Cloudflare Turnstile challenges.cloudflare.com, OAuth widgets) are
         // never host-filtered — Android's shouldOverrideUrlLoading also only sees main frames
         if navigationAction.targetFrame?.isMainFrame == false { decisionHandler(.allow); return }
         guard let host = url.host?.lowercased() else { decisionHandler(.cancel); return }
-        if isDiscordOAuth(url: url, host: host), startDiscordAuthSession(url: url) {
+        if isDiscordHost(host), startDiscordAuthSession(url: url) {
             decisionHandler(.cancel)
             return
         }
@@ -1497,7 +1668,14 @@ final class GameViewController: UIViewController, WKScriptMessageHandler, WKNavi
     func webView(_ webView: WKWebView, createWebViewWith configuration: WKWebViewConfiguration,
                  for navigationAction: WKNavigationAction, windowFeatures: WKWindowFeatures) -> WKWebView? {
         if let url = navigationAction.request.url, let host = url.host?.lowercased() {
-            if isDiscordOAuth(url: url, host: host), startDiscordAuthSession(url: url) {
+            if webView === discordAuthWebView {
+                if handleDiscordAuthURL(url) { return nil }
+                if let sc = url.scheme?.lowercased(), sc == "https" || sc == "http" {
+                    discordAuthWebView?.load(navigationAction.request)
+                }
+                return nil
+            }
+            if isDiscordHost(host), startDiscordAuthSession(url: url) {
                 return nil
             }
             if isAllowedHost(host) {
@@ -1505,47 +1683,6 @@ final class GameViewController: UIViewController, WKScriptMessageHandler, WKNavi
             }
         }
         return nil
-    }
-
-    private func isDiscordOAuth(url: URL, host: String) -> Bool {
-        let isDiscord = host == "discord.com" || host.hasSuffix(".discord.com")
-            || host == "discordapp.com" || host.hasSuffix(".discordapp.com")
-        guard isDiscord else { return false }
-        let p = url.path.lowercased()
-        return p.hasPrefix("/oauth2/authorize") || p.hasPrefix("/api/oauth2/authorize")
-    }
-
-    private func startDiscordAuthSession(url: URL) -> Bool {
-        guard #available(iOS 17.4, *) else { return false }
-        var cbHost = "shootingpoint.xyz"
-        var cbPath = "/"
-        if let comps = URLComponents(url: url, resolvingAgainstBaseURL: false),
-           let rawRedirect = comps.queryItems?.first(where: { $0.name == "redirect_uri" })?.value,
-           let rUrl = URL(string: rawRedirect),
-           let rh = rUrl.host?.lowercased(), !rh.isEmpty {
-            cbHost = rh
-            cbPath = rUrl.path.isEmpty ? "/" : rUrl.path
-        }
-        let session = ASWebAuthenticationSession(
-            url: url,
-            callback: .https(host: cbHost, path: cbPath)
-        ) { [weak self] callbackURL, _ in
-            DispatchQueue.main.async {
-                guard let self = self else { return }
-                self.authSession = nil
-                if let cb = callbackURL {
-                    self.webView?.load(URLRequest(url: cb))
-                }
-            }
-        }
-        session.presentationContextProvider = self
-        session.prefersEphemeralWebBrowserSession = false
-        authSession = session
-        return session.start()
-    }
-
-    func presentationAnchor(for session: ASWebAuthenticationSession) -> ASPresentationAnchor {
-        view.window ?? ASPresentationAnchor()
     }
 
     func webViewWebContentProcessDidTerminate(_ webView: WKWebView) {

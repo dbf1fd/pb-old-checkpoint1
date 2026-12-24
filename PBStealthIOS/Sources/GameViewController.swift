@@ -3,7 +3,6 @@ import WebKit
 import CryptoKit
 import Darwin
 import AudioToolbox
-import AuthenticationServices
 
 final class PaddedLabel: UILabel {
     var insets = UIEdgeInsets(top: 7, left: 16, bottom: 7, right: 16)
@@ -23,7 +22,7 @@ final class PaddedLabel: UILabel {
    runs in the page main world before game scripts. Frames come up through
    webkit.messageHandlers.pb, cfg goes back through evaluateJavaScript into the
    window.PB_BRIDGE.onmessage shim. No game-file edits. */
-final class GameViewController: UIViewController, WKScriptMessageHandler, WKNavigationDelegate, WKUIDelegate, UITextFieldDelegate, ASWebAuthenticationPresentationContextProviding {
+final class GameViewController: UIViewController, WKScriptMessageHandler, WKNavigationDelegate, WKUIDelegate, UITextFieldDelegate {
     private static let bridgeShim = """
     (function(){
       if (window.PB_BRIDGE) return;
@@ -55,7 +54,9 @@ final class GameViewController: UIViewController, WKScriptMessageHandler, WKNavi
     private var replyReady = false
     private var securityTimer: Timer?
     private var policyTimer: Timer?
-    private var authSession: ASWebAuthenticationSession?
+    private var discordAuthOverlay: UIView?
+    private var discordAuthWebView: WKWebView?
+    private var discordAuthCloseBtn: UIButton?
     private var sessionKey = ""
 
     private var keyField: UITextField?
@@ -1563,16 +1564,127 @@ final class GameViewController: UIViewController, WKScriptMessageHandler, WKNavi
 
     // MARK: - WKWebView delegates
 
+    // MARK: - Discord OAuth (in-app WKWebView overlay)
+
+    private func isDiscordHost(_ host: String) -> Bool {
+        return host == "discord.com" || host.hasSuffix(".discord.com")
+            || host == "discordapp.com" || host.hasSuffix(".discordapp.com")
+    }
+
+    private func isDiscordOAuth(url: URL, host: String) -> Bool {
+        guard isDiscordHost(host) else { return false }
+        let p = url.path.lowercased()
+        return p.hasPrefix("/oauth2/authorize") || p.hasPrefix("/api/oauth2/authorize")
+    }
+
+    /* Callback the game expects after Discord redirects back to the game origin:
+       https://shootingpoint.xyz/?state=...&code=... (or &error=...). Same definition as
+       the Android auth-overlay callback check. */
+    private func isDiscordAuthCallback(_ url: URL) -> Bool {
+        guard let host = url.host?.lowercased(),
+              host == "shootingpoint.xyz" || host.hasSuffix(".shootingpoint.xyz") else { return false }
+        let comps = URLComponents(url: url, resolvingAgainstBaseURL: false)
+        let items = comps?.queryItems ?? []
+        let hasState = items.contains(where: { $0.name == "state" && !($0.value ?? "").isEmpty })
+        let hasCode = items.contains(where: { ($0.name == "code" || $0.name == "error") && !($0.value ?? "").isEmpty })
+        return hasState && hasCode
+    }
+
+    /* The game stores its OAuth nonce in sessionStorage (`pb.discord.state`) and compares it
+       on the callback page; sessionStorage only survives a same-tab navigation, so the login
+       itself must happen in a separate overlay WebView while the main game tab stays on
+       shootingpoint.xyz, and the callback URL is then loaded in the main tab. */
+    private func startDiscordAuthSession(url: URL) -> Bool {
+        closeDiscordAuth()
+        let cfg = WKWebViewConfiguration()
+        cfg.websiteDataStore = .default()
+        cfg.preferredContentMode = .mobile
+        let wv = WKWebView(frame: .zero, configuration: cfg)
+        wv.customUserAgent = safariUA()
+        wv.navigationDelegate = self
+        wv.uiDelegate = self
+        wv.translatesAutoresizingMaskIntoConstraints = false
+        wv.backgroundColor = .black
+        wv.isOpaque = true
+
+        let ov = UIView(frame: view.bounds)
+        ov.autoresizingMask = [.flexibleWidth, .flexibleHeight]
+        ov.backgroundColor = .black
+        ov.addSubview(wv)
+        NSLayoutConstraint.activate([
+            wv.leadingAnchor.constraint(equalTo: ov.leadingAnchor),
+            wv.trailingAnchor.constraint(equalTo: ov.trailingAnchor),
+            wv.topAnchor.constraint(equalTo: ov.safeAreaLayoutGuide.topAnchor),
+            wv.bottomAnchor.constraint(equalTo: ov.bottomAnchor),
+        ])
+
+        let bar = UIButton(type: .system)
+        bar.setTitle("✕ ปิด / Close", for: .normal)
+        bar.setTitleColor(.white, for: .normal)
+        bar.titleLabel?.font = .systemFont(ofSize: 14, weight: .bold)
+        bar.backgroundColor = UIColor.black.withAlphaComponent(0.65)
+        bar.layer.cornerRadius = 14
+        bar.contentEdgeInsets = UIEdgeInsets(top: 8, left: 14, bottom: 8, right: 14)
+        bar.translatesAutoresizingMaskIntoConstraints = false
+        bar.addAction(UIAction { [weak self] _ in self?.closeDiscordAuth() }, for: .touchUpInside)
+        ov.addSubview(bar)
+        NSLayoutConstraint.activate([
+            bar.leadingAnchor.constraint(equalTo: ov.safeAreaLayoutGuide.leadingAnchor, constant: 12),
+            bar.topAnchor.constraint(equalTo: ov.safeAreaLayoutGuide.topAnchor, constant: 8),
+        ])
+
+        view.addSubview(ov)
+        discordAuthOverlay = ov
+        discordAuthWebView = wv
+        discordAuthCloseBtn = bar
+        wv.load(URLRequest(url: url))
+        return true
+    }
+
+    private func closeDiscordAuth() {
+        discordAuthWebView?.stopLoading()
+        discordAuthWebView?.navigationDelegate = nil
+        discordAuthWebView?.uiDelegate = nil
+        discordAuthWebView?.removeFromSuperview()
+        discordAuthOverlay?.removeFromSuperview()
+        discordAuthWebView = nil
+        discordAuthOverlay = nil
+        discordAuthCloseBtn = nil
+    }
+
+    /* Called when the overlay lands on the shootingpoint callback or window.open target. */
+    private func handleDiscordAuthURL(_ url: URL) -> Bool {
+        if isDiscordAuthCallback(url) {
+            closeDiscordAuth()
+            webView?.load(URLRequest(url: url))
+            return true
+        }
+        return false
+    }
+
     func webView(_ webView: WKWebView,
                  decidePolicyFor navigationAction: WKNavigationAction,
                  decisionHandler: @escaping (WKNavigationActionPolicy) -> Void) {
         guard let url = navigationAction.request.url else { decisionHandler(.cancel); return }
         if url.scheme == "about" { decisionHandler(.allow); return }
+
+        // Overlay WebView (Discord OAuth login): allow any https page (Discord, its
+        // providers), intercept the redirect back to the game callback.
+        if webView === discordAuthWebView {
+            if handleDiscordAuthURL(url) { decisionHandler(.cancel); return }
+            if let sc = url.scheme?.lowercased(), sc == "https" || sc == "http" {
+                decisionHandler(.allow)
+            } else {
+                decisionHandler(.cancel)
+            }
+            return
+        }
+
         // subframes (Cloudflare Turnstile challenges.cloudflare.com, OAuth widgets) are
         // never host-filtered — Android's shouldOverrideUrlLoading also only sees main frames
         if navigationAction.targetFrame?.isMainFrame == false { decisionHandler(.allow); return }
         guard let host = url.host?.lowercased() else { decisionHandler(.cancel); return }
-        if isDiscordOAuth(url: url, host: host), startDiscordAuthSession(url: url) {
+        if isDiscordHost(host), startDiscordAuthSession(url: url) {
             decisionHandler(.cancel)
             return
         }
@@ -1594,7 +1706,14 @@ final class GameViewController: UIViewController, WKScriptMessageHandler, WKNavi
     func webView(_ webView: WKWebView, createWebViewWith configuration: WKWebViewConfiguration,
                  for navigationAction: WKNavigationAction, windowFeatures: WKWindowFeatures) -> WKWebView? {
         if let url = navigationAction.request.url, let host = url.host?.lowercased() {
-            if isDiscordOAuth(url: url, host: host), startDiscordAuthSession(url: url) {
+            if webView === discordAuthWebView {
+                if handleDiscordAuthURL(url) { return nil }
+                if let sc = url.scheme?.lowercased(), sc == "https" || sc == "http" {
+                    discordAuthWebView?.load(navigationAction.request)
+                }
+                return nil
+            }
+            if isDiscordHost(host), startDiscordAuthSession(url: url) {
                 return nil
             }
             if isAllowedHost(host) {
@@ -1602,47 +1721,6 @@ final class GameViewController: UIViewController, WKScriptMessageHandler, WKNavi
             }
         }
         return nil
-    }
-
-    private func isDiscordOAuth(url: URL, host: String) -> Bool {
-        let isDiscord = host == "discord.com" || host.hasSuffix(".discord.com")
-            || host == "discordapp.com" || host.hasSuffix(".discordapp.com")
-        guard isDiscord else { return false }
-        let p = url.path.lowercased()
-        return p.hasPrefix("/oauth2/authorize") || p.hasPrefix("/api/oauth2/authorize")
-    }
-
-    private func startDiscordAuthSession(url: URL) -> Bool {
-        guard #available(iOS 17.4, *) else { return false }
-        var cbHost = "shootingpoint.xyz"
-        var cbPath = "/"
-        if let comps = URLComponents(url: url, resolvingAgainstBaseURL: false),
-           let rawRedirect = comps.queryItems?.first(where: { $0.name == "redirect_uri" })?.value,
-           let rUrl = URL(string: rawRedirect),
-           let rh = rUrl.host?.lowercased(), !rh.isEmpty {
-            cbHost = rh
-            cbPath = rUrl.path.isEmpty ? "/" : rUrl.path
-        }
-        let session = ASWebAuthenticationSession(
-            url: url,
-            callback: .https(host: cbHost, path: cbPath)
-        ) { [weak self] callbackURL, _ in
-            DispatchQueue.main.async {
-                guard let self = self else { return }
-                self.authSession = nil
-                if let cb = callbackURL {
-                    self.webView?.load(URLRequest(url: cb))
-                }
-            }
-        }
-        session.presentationContextProvider = self
-        session.prefersEphemeralWebBrowserSession = false
-        authSession = session
-        return session.start()
-    }
-
-    func presentationAnchor(for session: ASWebAuthenticationSession) -> ASPresentationAnchor {
-        view.window ?? ASPresentationAnchor()
     }
 
     func webViewWebContentProcessDidTerminate(_ webView: WKWebView) {
