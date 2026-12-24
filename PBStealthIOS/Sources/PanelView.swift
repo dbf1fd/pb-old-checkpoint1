@@ -386,13 +386,18 @@ final class PanelView: UIView {
         lbl.text = label
         lbl.font = .systemFont(ofSize: 12.5, weight: .semibold)
         lbl.textColor = PanelView.cText
-        let valLbl = UILabel()
-        valLbl.text = fmt(cur)
-        valLbl.font = .monospacedDigitSystemFont(ofSize: 12, weight: .bold)
-        valLbl.textColor = PanelView.cBlue
+        let valLbl = UIButton(type: .system)
+        valLbl.setTitle(fmt(cur), for: .normal)
+        valLbl.titleLabel?.font = .monospacedDigitSystemFont(ofSize: 12, weight: .bold)
+        valLbl.setTitleColor(PanelView.cBlue, for: .normal)
+        valLbl.contentEdgeInsets = UIEdgeInsets(top: 3, left: 7, bottom: 3, right: 7)
+        valLbl.backgroundColor = UIColor(white: 1.0, alpha: 0.08)
+        valLbl.layer.cornerRadius = 6
+        valLbl.setContentHuggingPriority(.required, for: .horizontal)
         let row = UIStackView(arrangedSubviews: [lbl, valLbl])
         row.axis = .horizontal
         row.spacing = 8
+        row.alignment = .center
         box.addArrangedSubview(row)
         let s = UISlider()
         s.minimumValue = Float(min)
@@ -400,10 +405,32 @@ final class PanelView: UIView {
         s.value = Float(Swift.max(min, Swift.min(max, cur)))
         s.minimumTrackTintColor = PanelView.cBlue
         s.maximumTrackTintColor = UIColor(white: 1.0, alpha: 0.16)
+        valLbl.addAction(UIAction { [weak self] _ in
+            guard let self = self else { return }
+            let ac = UIAlertController(title: label, message: "\(min) - \(max)", preferredStyle: .alert)
+            ac.addTextField { tf in
+                tf.keyboardType = .numbersAndPunctuation
+                tf.text = String(Int(s.value.rounded()))
+                tf.clearButtonMode = .whileEditing
+                tf.textAlignment = .center
+            }
+            ac.addAction(UIAlertAction(title: "OK", style: .default) { _ in
+                let raw = (ac.textFields?.first?.text ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+                if let typed = Int(raw) {
+                    let v = Swift.max(min, Swift.min(max, typed))
+                    s.value = Float(v)
+                    onChange(v)
+                    valLbl.setTitle(fmt(v), for: .normal)
+                }
+                onDone()
+            })
+            ac.addAction(UIAlertAction(title: "Cancel", style: .cancel, handler: nil))
+            self.host?.present(ac, animated: true)
+        }, for: .touchUpInside)
         s.addAction(UIAction { _ in
             let v = Int(s.value.rounded())
             onChange(v)
-            valLbl.text = fmt(v)
+            valLbl.setTitle(fmt(v), for: .normal)
         }, for: .valueChanged)
         s.addAction(UIAction { _ in onDone() }, for: [.touchUpInside, .touchUpOutside, .touchCancel])
         box.addArrangedSubview(s)
