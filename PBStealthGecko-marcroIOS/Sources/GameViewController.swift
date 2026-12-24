@@ -1573,7 +1573,7 @@ final class GameViewController: UIViewController, WKScriptMessageHandler, WKNavi
         closeDiscordAuth()
         let cfg = WKWebViewConfiguration()
         cfg.websiteDataStore = .default()
-        cfg.preferredContentMode = .mobile
+        cfg.defaultWebpagePreferences.preferredContentMode = .mobile
         let wv = WKWebView(frame: .zero, configuration: cfg)
         wv.customUserAgent = safariUA()
         wv.navigationDelegate = self
