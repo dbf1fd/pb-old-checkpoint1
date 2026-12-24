@@ -1000,7 +1000,8 @@ final class GameViewController: UIViewController, WKScriptMessageHandler, WKNavi
         let w = root.bounds.width, h = root.bounds.height
 
         func makeBtn(_ label: String, color: UIColor, defX: CGFloat, defY: CGFloat, keyPrefix: String,
-                     onStart: @escaping () -> Void, onEnd: @escaping () -> Void) -> FloatingControlView {
+                     onStart: @escaping () -> Void, onEnd: @escaping () -> Void,
+                     onCancel: @escaping () -> Void) -> FloatingControlView {
             let sx = Prefs.int("\(keyPrefix)X", Int(defX))
             let sy = Prefs.int("\(keyPrefix)Y", Int(defY))
             let x = max(4, min(max(4, w - size - 4), CGFloat(sx)))
@@ -1010,6 +1011,8 @@ final class GameViewController: UIViewController, WKScriptMessageHandler, WKNavi
             b.accentColor = color
             b.onHoldStart = onStart
             b.onHoldEnd = onEnd
+            b.onHoldCancel = onCancel
+            b.onForwardTouch = { [weak self] pt, phase in self?.forwardFabTouch(pt, phase) }
             b.onMoved = { pt in
                 Prefs.set("\(keyPrefix)X", Int(pt.x.rounded()))
                 Prefs.set("\(keyPrefix)Y", Int(pt.y.rounded()))
@@ -1020,14 +1023,95 @@ final class GameViewController: UIViewController, WKScriptMessageHandler, WKNavi
 
         btnAim = makeBtn("AIM", color: rgb(57, 200, 232), defX: max(20, w - 160), defY: max(80, h * 0.42), keyPrefix: "floatAim",
                          onStart: { [weak self] in self?.floatAimHeld = true; self?.sendGeckoAimOnly() },
-                         onEnd: { [weak self] in self?.floatAimHeld = false; self?.sendGeckoAimOnly() })
+                         onEnd: { [weak self] in self?.floatAimHeld = false; self?.sendGeckoAimOnly() },
+                         onCancel: { [weak self] in self?.floatAimHeld = false; self?.sendGeckoAimOnly() })
         btnSwap = makeBtn("SWAP", color: rgb(255, 159, 28), defX: max(20, w - 90), defY: max(80, h * 0.42), keyPrefix: "floatSwap",
                           onStart: { [weak self] in self?.floatSwapHeld = true; self?.sendGeckoCtrlOnly() },
-                          onEnd: { [weak self] in self?.floatSwapHeld = false; self?.sendGeckoCtrlOnly() })
+                          onEnd: { [weak self] in self?.floatSwapHeld = false; self?.sendGeckoCtrlOnly() },
+                          onCancel: { [weak self] in self?.floatSwapHeld = false; self?.sendGeckoCtrlOnly() })
         btnTrig = makeBtn("TRIG", color: rgb(255, 93, 108), defX: max(20, w - 90), defY: max(150, h * 0.62), keyPrefix: "floatTrig",
                           onStart: { [weak self] in self?.floatTrigHeld = true; self?.sendGeckoCtrlOnly() },
-                          onEnd: { [weak self] in self?.floatTrigHeld = false; self?.sendGeckoCtrlOnly() })
+                          onEnd: { [weak self] in self?.floatTrigHeld = false; self?.sendGeckoCtrlOnly() },
+                          onCancel: { [weak self] in self?.floatTrigHeld = false; self?.sendGeckoCtrlOnly() })
         refreshFloatButtons()
+    }
+
+    private static let fabTouchId = 3883
+
+    /// Feeds a drag that started on a floating assist button into the game page so it rotates
+    /// the camera / scrolls (allowScrollWhileAssist) while the button hold stays active.
+    /// WKWebView exposes no synthetic UITouch path from native, so the page receives a pointer
+    /// event sequence (start/move/end/cancel -> pointerdown/move/up/cancel) pinned to the element
+    /// hit at drag start (emulates pointer capture for the game's look surface), plus touch
+    /// events when the Touch constructor is usable, with a scroll-offset fallback.
+    private func forwardFabTouch(_ pt: CGPoint, _ phase: String) {
+        guard let wv = webView else { return }
+        let x = Double(max(0, min(wv.bounds.width, pt.x)))
+        let y = Double(max(0, min(wv.bounds.height, pt.y)))
+        let js = """
+        (function(x,y,phase,id){
+          try {
+            var st = window.__pbFabFwd || (window.__pbFabFwd = {touchOk:(typeof Touch === 'function' && typeof TouchEvent === 'function'), lx:null, ly:null, target:null});
+            var ending = (phase === 'end' || phase === 'cancel');
+            var el = (phase !== 'start' && st.target && st.target.isConnected)
+              ? st.target
+              : (document.elementFromPoint(x,y) || document.documentElement);
+            if (!el) return;
+            if (phase === 'start') st.target = el;
+            var pmap = {start:'pointerdown', move:'pointermove', end:'pointerup', cancel:'pointercancel'};
+            var tmap = {start:'touchstart', move:'touchmove', end:'touchend', cancel:'touchcancel'};
+            var ptype = pmap[phase];
+            if (ptype && window.PointerEvent) {
+              try {
+                el.dispatchEvent(new PointerEvent(ptype, {bubbles:true, cancelable:true, composed:true,
+                  pointerId:id, pointerType:'touch', isPrimary:true, clientX:x, clientY:y,
+                  screenX:x, screenY:y, button:0, buttons: ending ? 0 : 1}));
+              } catch (e) {}
+            }
+            var touchSent = false;
+            if (st.touchOk) {
+              try {
+                var touch = new Touch({identifier:id, target:el, clientX:x, clientY:y,
+                  pageX:x + (window.scrollX || 0), pageY:y + (window.scrollY || 0),
+                  screenX:x, screenY:y, radiusX:10, radiusY:10, rotationAngle:0, force: ending ? 0 : 1});
+                var active = ending ? [] : [touch];
+                el.dispatchEvent(new TouchEvent(tmap[phase], {bubbles:true, cancelable:true, composed:true,
+                  touches:active, targetTouches:active, changedTouches:[touch]}));
+                touchSent = true;
+              } catch (e) {
+                st.touchOk = false;
+              }
+            }
+            if (touchSent) { st.lx = null; st.ly = null; if (ending) st.target = null; return; }
+            /* Fallback when Touch/TouchEvent cannot be constructed: scroll the nearest scrollable
+               ancestor of the element under the finger (or the page itself) by the drag delta. */
+            if (st.lx !== null && st.ly !== null && !ending) {
+              var dx = x - st.lx, dy = y - st.ly;
+              var target = null;
+              for (var n = el; n && n.nodeType === 1; n = n.parentElement) {
+                var cs = null;
+                try { cs = window.getComputedStyle(n); } catch (e) {}
+                if (!cs) continue;
+                var oy = cs.overflowY, ox = cs.overflowX;
+                var scrollY = (oy === 'auto' || oy === 'scroll') && n.scrollHeight > n.clientHeight + 1;
+                var scrollX = (ox === 'auto' || ox === 'scroll') && n.scrollWidth > n.clientWidth + 1;
+                if (scrollY || scrollX) { target = n; break; }
+              }
+              if (target) {
+                target.scrollLeft -= dx;
+                target.scrollTop -= dy;
+              } else if (document.scrollingElement) {
+                document.scrollingElement.scrollLeft -= dx;
+                document.scrollingElement.scrollTop -= dy;
+              }
+            }
+            st.lx = ending ? null : x;
+            st.ly = ending ? null : y;
+            if (ending) st.target = null;
+          } catch (e) {}
+        })(\(x),\(y),'\(phase)',\(GameViewController.fabTouchId))
+        """
+        wv.evaluateJavaScript(js, completionHandler: nil)
     }
 
     private func refreshFloatButtons() {
@@ -1044,6 +1128,7 @@ final class GameViewController: UIViewController, WKScriptMessageHandler, WKNavi
             b.center = c
             b.alpha = al
             b.editMode = edit
+            b.scrollPassthrough = Prefs.bool("allowScrollWhileAssist", true)
             b.setNeedsDisplay()
         }
     }

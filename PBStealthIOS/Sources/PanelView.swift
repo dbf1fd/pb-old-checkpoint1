@@ -648,6 +648,13 @@ final class PanelView: UIView {
 
     private func renderAssist() {
         sectionHeader(tr("ช่วยเหลือ (FIRE / TRIG)", "ASSIST (FIRE / TRIG)"))
+        addCheck("allowScrollWhileAssist",
+                 label: tr("เลื่อนหน้าจอได้ขณะใช้ปุ่มช่วย", "Allow scrolling while assist button is active"),
+                 sub: tr("ค่าเริ่มต้น: เปิด — กดค้างปุ่ม AIM/SWAP/TRIG แล้วลากนิ้วบนหน้าจอเพื่อเลื่อนมุมมองได้ทันที ปิด = ปุ่มจับท่าแตะไว้ไม่ให้หน้าจอเลื่อน (แบบเดิม)",
+                         "Default: ON — hold AIM/SWAP/TRIG and drag on the screen to move the view; OFF = button captures the gesture (old behavior)"),
+                 def: true) { [weak self] in
+            self?.onFloatUpdate?()
+        }
         addCheck("fireSwapOn", label: tr("เปิดปุ่ม FIRE ช่วยยิง/สับ", "Enable FIRE knife-swap"), sub: tr("ยิง → สับมีดเร็ว → กลับปืน", "Shoot → quick knife → gun"), def: false) { [weak self] in
             self?.onFloatUpdate?(); self?.onCfg?()
         }
