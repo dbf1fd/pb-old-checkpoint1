@@ -15,4 +15,18 @@ iOS zero-payload port scaffold of the ASSIST-only `PBStealthGecko-marcro` (v0.3.
 - **Resolved (2026-12-23):** `project.yml` was bumped to `MARKETING_VERSION: "0.8.19"` / `CURRENT_PROJECT_VERSION: "2"`, so live policy `min_app: 0.8.19` is now accepted by `GuardPolicy.swift:106`. The old default pin `pb-guard-hF8O43YM.js` (`GuardPolicy.swift:12-13`) is now only a fallback; after `refreshSync()` the active pin is `pb-guard-BpWSZSDd.js` / SHA `ac484ab6c57dd57ddd6bd888d54b957c406ead7e744bbc7ea3a29a5081599e10`.
 - If `min_app` is raised again, bump `MARKETING_VERSION` in `project.yml` or relax the version check in `GuardPolicy.swift` to match Android `GuardPolicyClient`. `PBStealthIOS` pro is `1.8.2`.
 
+## Changes (2026-12-24, ported from Android `PBStealthGecko-marcro`)
+
+- **`allowScrollWhileAssist`** (Prefs key in `UserDefaults`, default **ON** = scrolling allowed) — ASSIST tab toggle "เลื่อนหน้าจอได้ขณะใช้ปุ่มช่วย" / "Allow scrolling while assist button is active". When ON, dragging from FIRE/Q-SCOPE/NORECOIL/TRIG past touch slop (8 pt) cancels the hold (no tap / one-shot) and forwards the touch stream into the WKWebView at the gesture coordinates so the page scrolls — `pointerdown`/`pointermove`/`pointerup`/`pointercancel` always, plus `touchstart`/`touchmove`/`touchend`/`touchcancel` when the `Touch` constructor works; if `Touch` cannot be constructed the injected script falls back to nudging the nearest scrollable ancestor (or `document.scrollingElement`) by the drag delta; when OFF the button swallows the gesture (previous behavior). Implemented in `Sources/FloatingControlView.swift` (`scrollPassthrough`, `onScrollStart`, `onForwardTouch`), `Sources/GameViewController.swift` (`forwardFabTouch`, `onFabCancel`, `refreshFloatButtons`), `Sources/PanelView.swift` (toggle).
+- **Removed the top-left "Shield:" status badge** (`guardBadge` `PaddedLabel` in `GameViewController`, pref `showGuard`, I18n key `showGuard`). Guard gate/policy and the INFO tab "System / Version" row are unchanged; nothing is drawn on the left edge of the overlay anymore.
+
+## Handoff (2026-12-24)
+
+- แก้ version เป็น `0.8.19` build `2` ใน `project.yml` แล้วเพื่อให้ผ่าน guard policy `min_app: 0.8.19`; ต้อง build/sign IPA บน macOS (`xcodegen generate` หรือ `./scripts/build.sh unsigned`) และทดสอบ guard บนอุปกรณ์จริง
+- ดูสถานะรวมทุกระบบใน `../docs/HANDOFF_2026-12-24.md`
+
 See `PORTING_PLAN.md` for file-by-file tasks, contract, zero-payload publish commands and test checklist.
+
+## Discord OAuth overlay (2026-12-24)
+
+- Same fix as `PBStealthIOS`: `Sources/GameViewController.swift` replaces `ASWebAuthenticationSession` (iOS 17.4+ `.https` callback, error ignored) with an in-app overlay `WKWebView` (`safariUA()`, default data store). `discord.com`/`discordapp.com` main-frame navigation opens the overlay; callback `https://shootingpoint.xyz/?state=..&code|error=..` closes it and loads the URL in the main game WebView (game `sessionStorage["pb.discord.state"]` preserved). Overlay has a `✕ ปิด / Close` button and allows https navigation. Not compiled on macOS; version unchanged (`0.8.19` / build `2`).

@@ -10,6 +10,13 @@ top-left guard status badge + panel toggle, AES-encrypted webview asset.
 We only run our own WKWebView host + runtime page scripts; **game files are
 never modified**.
 
+## Discord OAuth — in-app WKWebView overlay (2026-12-24, supersedes v1.8.1 ASWebAuthenticationSession)
+
+- Game flow (`boot-*.js`): `location.assign("https://discord.com/oauth2/authorize?...&redirect_uri=https://shootingpoint.xyz/...")`, nonce stored in `sessionStorage["pb.discord.state"]`, callback `https://shootingpoint.xyz/?state=..&code|error=..` validated against it (same-tab only).
+- `ASWebAuthenticationSession` + `callback: .https(host:path:)` (iOS 17.4+ only) was removed: on iOS < 17.4 it fell through to navigating discord.com in the main WKWebView, and the completion error was ignored with no fallback.
+- `Sources/GameViewController.swift` now opens a full-screen overlay `WKWebView` (`.default()` data store, `safariUA()`) for any main-frame navigation to `discord.com`/`discordapp.com`; the overlay allows https navigation and intercepts the callback (`shootingpoint.xyz` host + non-empty `state` + `code|error`), closes itself and loads the callback URL in the main game WebView so `sessionStorage` survives; `✕ ปิด / Close` button; `window.open` inside the overlay is redirected into the overlay.
+- `AuthenticationServices` import / `ASWebAuthenticationPresentationContextProviding` conformance removed. Not compiled on macOS yet; source version stays `1.8.2` / build `30`.
+
 ## Current source (v1.2.1 / build 6)
 
 - Restored the pre-PB-JN guard hot-pin path: guard updates are gated again
