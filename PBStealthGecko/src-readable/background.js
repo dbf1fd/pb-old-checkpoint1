@@ -1412,9 +1412,19 @@ function ctrlStep(cfg, dtMs) {
     }
     const pl = pb.player || null;
     const w = getWeapons();
-    const active = !!(cfg && cfg.enabled && (cfg.fireOn || cfg.triggerOn || cfg.turboOn || cfg.aimFireOn));
+    const active = !!(cfg && cfg.enabled && (cfg.fireOn || cfg.triggerOn || cfg.scopeOn || cfg.scopeOff || cfg.noRecoilOn || cfg.noRecoilOnce || cfg.turboOn || cfg.aimFireOn));
     if (!active) {
+      if (ist.noRecoilTimer !== null && ist.noRecoilTimer !== undefined) { try { clearTimeout(ist.noRecoilTimer); } catch (eNR0) { } }
+      ist.noRecoilTimer = null; ist.noRecoilRun = false; ist.noRecoilFire = false;
+      ist.nrOnceDone = false; ist.nrOnceShot = false;
+      if (ist.fireDriverTimer !== null && ist.fireDriverTimer !== undefined) { try { clearTimeout(ist.fireDriverTimer); } catch (eFD0) { } }
+      ist.fireDriverTimer = null; ist.fireDriverRun = false; ist.fireDriverFire = false;
+      ist.fireDriverDone = false;
       ist.forceFire = false;
+      ist.forceAim = false;
+      ist.onceDone = false;
+      ist.scopeOffPhase = 0;
+      ist.scopeWaitReaim = false;
       ist.swState = "start";
       ist.lastAmmo = undefined;
       ist.knifeAt = 0;
@@ -1473,9 +1483,97 @@ function ctrlStep(cfg, dtMs) {
       ist.btnHooked = true;
       ist.btnOrig = origBtn;
       inp.button = function (i) {
-        if (i === 0 && ist.forceFire) return true;
+        if (i === 0 && (ist.forceFire || ist.noRecoilFire || ist.fireDriverFire)) return true;
+        if (i === 2 && ist.forceAim) return true;
         return origBtn.call(this, i);
       };
+    }
+    /* ---- NORECOIL: game fire button (button 0) pulse cycle ---- */
+    const nrOn = !!(cfg && cfg.noRecoilOn);
+    const nrOnce = !!(cfg && cfg.noRecoilOnce);
+    if (!nrOn) {
+      if (ist.noRecoilTimer !== null && ist.noRecoilTimer !== undefined) { try { clearTimeout(ist.noRecoilTimer); } catch (eNR1) { } }
+      ist.noRecoilTimer = null; ist.noRecoilRun = false; ist.noRecoilFire = false;
+      ist.nrOnceDone = false; ist.nrOnceShot = false;
+    } else if (nrOnce) {
+      if (ist.noRecoilTimer !== null && ist.noRecoilTimer !== undefined) { try { clearTimeout(ist.noRecoilTimer); } catch (eNR2) { } }
+      ist.noRecoilTimer = null; ist.noRecoilRun = false;
+      if (!ist.nrOnceShot) {
+        ist.nrOnceShot = true;
+        ist.nrOnceDone = false;
+        const cs = w.slots[w.cur];
+        const cfam = cs && cs.def ? cs.def.family : "";
+        if (cs && cs.def && cfam !== "KNIFE" && cfam !== "GRENADE") {
+          ist.nrShotSlot = w.cur;
+          ist.nrStartAmmo = num(cs.ammo, 0);
+          ist.noRecoilFire = true;
+        } else {
+          ist.noRecoilFire = false;
+          ist.nrOnceDone = true;
+          ist.nrOnceShot = false;
+        }
+      } else {
+        const gslot = typeof ist.nrShotSlot === "number" ? ist.nrShotSlot : w.cur;
+        const gs = w.slots[gslot];
+        const ammo = gs ? num(gs.ammo, 0) : 0;
+        if (!gs || ammo < num(ist.nrStartAmmo, 0)) {
+          ist.noRecoilFire = false;
+          ist.nrOnceDone = true;
+          ist.nrOnceShot = false;
+        }
+      }
+    } else {
+      ist.nrOnceShot = false;
+      ist.nrOnceDone = false;
+      ist.noRecoilRun = true;
+      ist.noRecoilCfg = {
+        ms1: Math.max(1, Math.min(500, num(cfg.nrMs1, 1))),
+        ms2: Math.max(1, Math.min(500, num(cfg.nrMs2, 5))),
+        ms3: Math.max(1, Math.min(2000, num(cfg.nrMs3, 90)))
+      };
+      if (ist.noRecoilTimer === null || ist.noRecoilTimer === undefined) {
+        if (!ist.noRecoilDriver) {
+          ist.noRecoilDriver = function () {
+            if (!ist.noRecoilRun) { ist.noRecoilFire = false; ist.noRecoilTimer = null; return; }
+            const c = ist.noRecoilCfg || { ms1: 1, ms2: 5, ms3: 90 };
+            ist.noRecoilFire = true;
+            ist.noRecoilTimer = setTimeout(function () {
+              ist.noRecoilFire = false;
+              ist.noRecoilTimer = setTimeout(function () {
+                if (!ist.noRecoilRun) { ist.noRecoilFire = false; ist.noRecoilTimer = null; return; }
+                ist.noRecoilFire = true;
+                ist.noRecoilTimer = setTimeout(function () {
+                  ist.noRecoilFire = false;
+                  ist.noRecoilTimer = null;
+                  if (ist.noRecoilRun) ist.noRecoilDriver();
+                }, c.ms3);
+              }, c.ms2);
+            }, c.ms1);
+          };
+        }
+        ist.noRecoilFire = false;
+        ist.noRecoilDriver();
+      }
+    }
+    ist.forceAim = false;
+    if (cfg && cfg.scopeOff) {
+      ist.forceFire = false;
+      ist.onceDone = false;
+      const ph = ist.scopeOffPhase || 0;
+      if (!w || w.zoomOn !== true) {
+        ist.forceAim = false; ist.scopeOffPhase = 0;
+        return JSON.stringify({ ok: true, scopeOffDone: true, zoom: !!(w && w.zoomOn) });
+      }
+      if (ph <= 1) {
+        ist.forceAim = false; ist.scopeOffPhase = ph + 1;
+        return JSON.stringify({ ok: true, scopeOffPhase: 1 });
+      }
+      if (ph <= 3) {
+        ist.forceAim = true; ist.scopeOffPhase = ph + 1;
+        return JSON.stringify({ ok: true, scopeOffPhase: 2 });
+      }
+      ist.forceAim = false; ist.scopeOffPhase = 0;
+      return JSON.stringify({ ok: true, scopeOffDone: true, zoom: !!w.zoomOn });
     }
     let gameFire = false;
     try { gameFire = (typeof ist.btnOrig === "function") ? !!ist.btnOrig.call(inp, 0) : false; } catch (eGF) { gameFire = false; }
@@ -1563,18 +1661,80 @@ function ctrlStep(cfg, dtMs) {
         } catch (eR) { }
         if (pb.me && pb.me.alive === false) {
           ist.forceFire = false;
+          ist.forceAim = false;
           ist.swState = "start";
           return JSON.stringify({ ok: false, why: "dead" });
         }
 
+        const scopeOn = !!(cfg && cfg.scopeOn);
+        const once = !!(cfg && (cfg.fireOnce || cfg.scopeOnce));
+        if (!once) ist.onceDone = false;
         const gunSlot = cfg.fireGun === "secondary" ? 1 : 0;
+        // Game aim is edge-triggered (pressZoom toggles zoom). Release the forced
+        // aim while the knife/other slot is active so returning to the gun creates
+        // a fresh edge and re-engages aim/scope for the next shot.
+        ist.forceAim = scopeOn && !!w && w.cur === gunSlot && !ist.scopeWaitReaim;
         const gunDelayMs = Math.max(-2000, Math.min(2000, num(cfg.fireGunDelayMs, 100)));
+        const plainFastFire = !!(cfg.fireOn && !scopeOn);
+        if (!ist.fireDriverDriver) {
+          // PBStealth quick-knife-swap phases: fire 20ms -> release -> Digit3 -> Digit1/2
+          // -> wait cycle delay -> repeat (non-blocking; no weapon-state waits).
+          ist.fireDriverDriver = function () {
+            if (!ist.fireDriverRun) { ist.fireDriverFire = false; ist.fireDriverTimer = null; return; }
+            ist.fireDriverFire = true;
+            ist.fireDriverTimer = setTimeout(function () {
+              ist.fireDriverFire = false;
+              const touch = inp.touch;
+              const c = ist.fireDriverCfg || {};
+              if (touch && typeof touch.sequenceKeys === "function") {
+                try { touch.sequenceKeys(-104, ["Digit3", c.backKey || "Digit1"]); } catch (eFD1) { }
+              }
+              ist.fireDriverTimer = setTimeout(function () {
+                if (!ist.fireDriverRun) { ist.fireDriverTimer = null; return; }
+                const c2 = ist.fireDriverCfg || {};
+                if (c2.once) {
+                  ist.fireDriverRun = false; ist.fireDriverTimer = null; ist.fireDriverFire = false;
+                  ist.fireDriverDone = true; ist.onceDone = true;
+                  return;
+                }
+                const waitMs = Math.max(0, Math.min(2000, Number(c2.delayMs) || 0));
+                ist.fireDriverTimer = setTimeout(function () {
+                  if (!ist.fireDriverRun) { ist.fireDriverTimer = null; return; }
+                  ist.fireDriverDriver();
+                }, waitMs);
+              }, 40);
+            }, 20);
+          };
+        }
+        if (!plainFastFire) {
+          if (ist.fireDriverTimer !== null && ist.fireDriverTimer !== undefined) { try { clearTimeout(ist.fireDriverTimer); } catch (eFD2) { } }
+          ist.fireDriverTimer = null; ist.fireDriverRun = false; ist.fireDriverFire = false;
+          if (!cfg.fireOnce) ist.fireDriverDone = false;
+        } else {
+          ist.fireDriverCfg = {
+            delayMs: Math.max(0, Math.min(2000, gunDelayMs)),
+            backKey: cfg.fireGun === "secondary" ? "Digit2" : "Digit1",
+            once: !!cfg.fireOnce
+          };
+          if (!ist.fireDriverRun && !(cfg.fireOnce && ist.fireDriverDone)) {
+            ist.fireDriverRun = true;
+            ist.fireDriverDone = false;
+            ist.fireDriverDriver();
+          }
+        }
         let wantFire = false;
         let mode = "idle";
-        let fireSwap = !!(cfg.fireOn && cfg.fireSwap);
+        // Q-SCOPE holds the game aim button and runs the FIRE assist sequence itself.
+        // Plain FIRE uses the PBStealth timed fire/knife/gun phases above.
+        let fireSwap = !!(scopeOn || (cfg.fireOn && cfg.fireSwap && !plainFastFire));
         const gun = w.slots[gunSlot];
         const knife = w.slots[2];
         if (fireSwap) {
+          if (once && ist.onceDone) {
+            ist.swState = "done";
+            wantFire = false;
+            mode = "once-done";
+          } else {
           const usableGun = gun && gun.def && gun.def.family !== "KNIFE" && gun.def.family !== "GRENADE";
           const usableKnife = knife && knife.def;
           if (!usableGun) { mode = "no-gun"; wantFire = false; ist.swState = "start"; }
@@ -1588,6 +1748,7 @@ function ctrlStep(cfg, dtMs) {
             const tnow = num(w.time, 0) > 0 ? num(w.time, 0) : Date.now() / 1000;
             if (st === "start") {
               mode = "start"; wantFire = false;
+              if (scopeOn) { ist.scopeWaitReaim = false; ist.forceAim = w.cur === gunSlot; }
               if (w.cur === gunSlot) {
                 ist.swState = "gun-wait";
                 ist.gunWaitAt = sw <= 0.0001 ? tnow + gunDelayMs / 1000 : 0;
@@ -1600,8 +1761,12 @@ function ctrlStep(cfg, dtMs) {
             } else if (st === "gun-wait") {
               mode = "ready"; wantFire = false;
               if (w.cur !== gunSlot) { ist.swState = "start"; mode = "gun-changed"; }
-              else if (sw > 0.0001 && tnow < num(ist.gunWaitAt, 0)) { mode = "draw-gun"; }
-              else if (tnow >= num(ist.gunWaitAt, 0)) {
+              else if ((scopeOn && sw > 0.0001) || tnow < num(ist.gunWaitAt, 0)) { mode = "draw-gun"; }
+              else {
+                // FIRE does not block on the weapon draw timer: forceFire stays
+                // pending so the game fires on the first ready frame. Q-SCOPE waits
+                // for switchTimer<=0 so the new AIM edge is accepted by pressZoom.
+                if (scopeOn) { ist.scopeWaitReaim = false; ist.forceAim = true; }
                 ist.swState = "gun"; ist.lastAmmo = gun.ammo; mode = "gun";
               }
             } else if (st === "gun") {
@@ -1612,6 +1777,8 @@ function ctrlStep(cfg, dtMs) {
                 if (ammo < ist.lastAmmo) {
                   ist.lastAmmo = ammo;
                   wantFire = false;
+                  ist.scopeWaitReaim = !!scopeOn;
+                  ist.forceAim = false;
                   ist.knifeAt = tnow;
                   ist.knifeSaw = false;
                   ist.knifeManual = false;
@@ -1666,14 +1833,21 @@ function ctrlStep(cfg, dtMs) {
                 if (elapsedMs > 250 && w.cur === 2 && sw <= 0.0001) {
                   try { w.switchTo(gunSlot); } catch (eKnifeBack) { }
                 }
-                if (w.cur === gunSlot && (ist.knifeSaw || elapsedMs >= 120)) {
+                if (w.cur === gunSlot && (ist.knifeSaw || elapsedMs >= 50)) {
                   ist.lastAmmo = gun.ammo;
                   ist.gunWaitAt = tnow + gunDelayMs / 1000;
-                  if (gunDelayMs <= 0) {
+                  if (once) {
+                    ist.onceDone = true;
+                    ist.swState = "done";
+                    wantFire = false;
+                    mode = "once-done";
+                  } else if (!scopeOn && gunDelayMs <= 0) {
+                    // Plain FIRE with no delay: go straight to firing pending state.
                     ist.swState = "gun";
                     wantFire = true;
                     mode = "gun";
                   } else {
+                    // Q-SCOPE waits for weapon switch + fireGunDelayMs, then re-edges AIM.
                     ist.swState = "gun-wait";
                     mode = "ready";
                   }
@@ -1683,6 +1857,10 @@ function ctrlStep(cfg, dtMs) {
               mode = "back-gun"; wantFire = false;
               if (w.cur !== gunSlot) {
                 if (sw <= 0.0001) { try { w.switchTo(gunSlot); } catch (eS5) { } }
+              } else if (once) {
+                ist.onceDone = true;
+                ist.swState = "done";
+                mode = "once-done";
               } else {
                 ist.swState = "gun-wait";
                 ist.gunWaitAt = tnow + gunDelayMs / 1000;
@@ -1690,8 +1868,16 @@ function ctrlStep(cfg, dtMs) {
                 mode = "ready";
               }
             } else {
-              ist.swState = "start";
+              if (once) {
+                ist.onceDone = true;
+                ist.swState = "done";
+                wantFire = false;
+                mode = "once-done";
+              } else {
+                ist.swState = "start";
+              }
             }
+          }
           }
         } else {
           ist.swState = "start";
@@ -1957,7 +2143,7 @@ function ctrlStep(cfg, dtMs) {
         return JSON.stringify({
           ok: true,
           mode: fireSwap ? mode : (trigBest ? "trig" : "idle"),
-          fire: !!finalFire,
+          fire: !!finalFire || !!ist.fireDriverFire,
           gameFire: !!gameFire || !!finalFire,
           fm: fm,
           trig: !!trigBest,
@@ -1967,7 +2153,10 @@ function ctrlStep(cfg, dtMs) {
           slot: gunSlot,
           ammo: gun ? Number(gun.ammo) || 0 : 0,
           sw: Number(w.switchTimer) || 0,
-          turbo: !!turboOn
+          turbo: !!turboOn,
+          scope: !!scopeOn,
+          onceDone: !!ist.onceDone,
+          nrOnceDone: !!ist.nrOnceDone
         });
       } catch (e) {
         return JSON.stringify({ ok: false, why: String((e && e.message) || e) });
@@ -1982,6 +2171,8 @@ let ctrlCfg = null;
     let ctrlLastSig = "";
     let ctrlLastReportAt = 0;
     let ctrlStopAfterTick = false;
+    let ctrlOnceSent = false;
+    let ctrlNrOnceSent = false;
 
     function clearCtrlTimer() {
       if (ctrlTimer !== null && ctrlTimer !== PENDING_TIMER) clearTimeout(ctrlTimer);
@@ -1991,16 +2182,19 @@ let ctrlCfg = null;
     function scheduleCtrlNext() {
       clearCtrlTimer();
       if (!ctrlLoopOn || !ctrlCfg || !ctrlCfg.enabled || !ctrlCfg.active || ctrlStopAfterTick || tabId === null) return;
-      const fast = !!(ctrlCfg.fireOn || ctrlCfg.triggerOn || ctrlCfg.aimFireOn);
+      const fast = !!(ctrlCfg.fireOn || ctrlCfg.triggerOn || ctrlCfg.scopeOn || ctrlCfg.scopeOff || ctrlCfg.noRecoilOn || ctrlCfg.noRecoilOnce || ctrlCfg.aimFireOn);
       ctrlTimer = setTimeout(ctrlTick, fast ? CTRL_MS : CTRL_SLOW_MS);
     }
 
     function applyCtrlConfig(msg) {
       const enabled = !!(msg && msg.enabled);
-      const any = enabled && !!(msg.fireOn || msg.triggerOn || msg.turboOn || msg.aimFireOn);
+      const any = enabled && !!(msg.fireOn || msg.triggerOn || msg.scopeOn || msg.scopeOff || msg.noRecoilOn || msg.noRecoilOnce || msg.turboOn || msg.aimFireOn);
       if (!any) {
         ctrlCfg = {
-          enabled: false, fireOn: false, triggerOn: false, turboOn: false, aimFireOn: false,
+          enabled: false, fireOn: false, triggerOn: false, scopeOn: false, scopeOff: false,
+          noRecoilOn: false, noRecoilOnce: false, nrMs1: 1, nrMs2: 5, nrMs3: 90,
+          fireOnce: false, scopeOnce: false,
+          turboOn: false, aimFireOn: false,
           fireSwap: false, fireGun: "primary", trigger: false,
           fireGunDelayMs: 100,
           turboReload: false, turboSwitch: false, noRecoil: false, noSpread: false,
@@ -2008,6 +2202,8 @@ let ctrlCfg = null;
           block: "",
           active: false
         };
+        ctrlOnceSent = false;
+        ctrlNrOnceSent = false;
         ctrlStopAfterTick = true;
         if (tabId !== null) {
           clearCtrlTimer();
@@ -2025,6 +2221,15 @@ let ctrlCfg = null;
         enabled: true,
         fireOn: !!msg.fireOn,
         triggerOn: !!msg.triggerOn,
+        scopeOn: !!msg.scopeOn,
+        scopeOff: !!msg.scopeOff,
+        fireOnce: !!msg.fireOnce,
+        scopeOnce: !!msg.scopeOnce,
+        noRecoilOn: !!msg.noRecoilOn,
+        noRecoilOnce: !!msg.noRecoilOnce,
+        nrMs1: numOr(msg.nrMs1, 1, 1, 500),
+        nrMs2: numOr(msg.nrMs2, 5, 1, 500),
+        nrMs3: numOr(msg.nrMs3, 90, 1, 2000),
         turboOn: !!msg.turboOn,
         aimFireOn: !!msg.aimFireOn,
         fireSwap: msg.fireSwap !== false,
@@ -2042,6 +2247,8 @@ let ctrlCfg = null;
         block: typeof msg.block === "string" ? msg.block : "",
         active: true
       };
+      if (!ctrlCfg.fireOnce && !ctrlCfg.scopeOnce) ctrlOnceSent = false;
+      if (!ctrlCfg.noRecoilOnce) ctrlNrOnceSent = false;
       if (tabId !== null) startCtrlLoop();
     }
 
@@ -2088,6 +2295,15 @@ let ctrlCfg = null;
           enabled: wasEnabled,
           fireOn: !!cfg.fireOn,
           triggerOn: !!cfg.triggerOn,
+          scopeOn: !!cfg.scopeOn,
+          scopeOff: !!cfg.scopeOff,
+          fireOnce: !!cfg.fireOnce,
+          scopeOnce: !!cfg.scopeOnce,
+          noRecoilOn: !!cfg.noRecoilOn,
+          noRecoilOnce: !!cfg.noRecoilOnce,
+          nrMs1: cfg.nrMs1,
+          nrMs2: cfg.nrMs2,
+          nrMs3: cfg.nrMs3,
           turboOn: !!cfg.turboOn,
           aimFireOn: !!cfg.aimFireOn,
           fireSwap: !!cfg.fireSwap,
@@ -2115,6 +2331,18 @@ let ctrlCfg = null;
         let r = { ok: false, why: "exec" };
         if (first && !first.error) r = parseStepResult(first.result, "exec");
         const sig = (r.ok ? "1" : "0") + "|" + (r.mode || "") + "|" + (r.fire ? "1" : "0") + "|" + (r.gameFire ? "1" : "0") + "|" + (r.trig ? "1" : "0") + "|" + (r.fm || "") + "|" + (r.why || "");
+        if (r.ok && r.onceDone && !ctrlOnceSent) {
+          ctrlOnceSent = true;
+          report("ctrl", { ok: true, onceDone: true, mode: String(r.mode || "") });
+        }
+        if (r.ok && r.nrOnceDone && !ctrlNrOnceSent) {
+          ctrlNrOnceSent = true;
+          report("ctrl", { ok: true, nrOnceDone: true });
+        }
+        if (r.ok && r.scopeOffDone) {
+          ctrlCfg = null;
+          ctrlStopAfterTick = true;
+        }
         if (sig !== ctrlLastSig || now - ctrlLastReportAt > 200) {
           ctrlLastSig = sig;
           ctrlLastReportAt = now;
@@ -2123,7 +2351,8 @@ let ctrlCfg = null;
             fm: String(r.fm || ""), trig: !!r.trig, trigId: String(r.trigId || ""),
             trigPart: String(r.trigPart || ""), cur: Number(r.cur) || 0,
             slot: Number(r.slot) || 0, ammo: Number(r.ammo) || 0, sw: Number(r.sw) || 0,
-            turbo: !!r.turbo, why: String(r.why || "")
+            turbo: !!r.turbo, why: String(r.why || ""),
+            onceDone: !!r.onceDone, nrOnceDone: !!r.nrOnceDone
           });
         }
       } catch (e) {

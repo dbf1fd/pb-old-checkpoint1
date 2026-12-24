@@ -66,14 +66,19 @@ final class GameViewController: UIViewController, WKScriptMessageHandler, WKNavi
     private var capturing = false
     private var physKeyHeld = false
     private var gameFireHeld = false
-    private var floatAimHeld = false
     private var floatSwapHeld = false
+    private var floatScopeHeld = false
+    private var floatNoRecoilHeld = false
     private var floatTrigHeld = false
-    private var btnAim: FloatingControlView?
+    private var fabDownAt: [String: TimeInterval] = [:]
+    private var fabOne: [String: Bool] = ["fire": false, "scope": false, "noRecoil": false]
+    private var scopeActiveSent = false
     private var btnSwap: FloatingControlView?
+    private var btnScope: FloatingControlView?
+    private var btnNoRecoil: FloatingControlView?
     private var btnTrig: FloatingControlView?
     private var editBar: UIView?
-    private var editSel = "aim"
+    private var editSel = "fire"
     private var editSizeSlider: UISlider?
     private var editAlphaSlider: UISlider?
     private var editSizeLbl: UILabel?
@@ -882,7 +887,7 @@ final class GameViewController: UIViewController, WKScriptMessageHandler, WKNavi
         topRow.axis = .horizontal
         topRow.spacing = 4
         editChips = []
-        for (key, lbl) in [("aim", "AIM"), ("swap", "FIRE"), ("trig", "TRIG")] {
+        for (key, lbl) in [("fire", "FIRE"), ("scope", "Q-SCOPE"), ("norecoil", "NORECOIL"), ("trig", "TRIG")] {
             let b = UIButton(type: .system)
             b.setTitle(lbl, for: .normal)
             b.titleLabel?.font = .systemFont(ofSize: 10.5, weight: .bold)
@@ -981,7 +986,7 @@ final class GameViewController: UIViewController, WKScriptMessageHandler, WKNavi
     }
 
     private func syncEditBar() {
-        let keys = ["aim", "swap", "trig"]
+        let keys = ["fire", "scope", "norecoil", "trig"]
         for (i, b) in editChips.enumerated() {
             let on = keys[i] == editSel
             b.backgroundColor = on ? rgb(10, 132, 255) : UIColor(white: 1.0, alpha: 0.1)
@@ -1021,19 +1026,66 @@ final class GameViewController: UIViewController, WKScriptMessageHandler, WKNavi
             return b
         }
 
-        btnAim = makeBtn("AIM", color: rgb(57, 200, 232), defX: max(20, w - 160), defY: max(80, h * 0.42), keyPrefix: "floatAim",
-                         onStart: { [weak self] in self?.floatAimHeld = true; self?.sendGeckoAimOnly() },
-                         onEnd: { [weak self] in self?.floatAimHeld = false; self?.sendGeckoAimOnly() },
-                         onCancel: { [weak self] in self?.floatAimHeld = false; self?.sendGeckoAimOnly() })
-        btnSwap = makeBtn("SWAP", color: rgb(255, 159, 28), defX: max(20, w - 90), defY: max(80, h * 0.42), keyPrefix: "floatSwap",
-                          onStart: { [weak self] in self?.floatSwapHeld = true; self?.sendGeckoCtrlOnly() },
-                          onEnd: { [weak self] in self?.floatSwapHeld = false; self?.sendGeckoCtrlOnly() },
-                          onCancel: { [weak self] in self?.floatSwapHeld = false; self?.sendGeckoCtrlOnly() })
-        btnTrig = makeBtn("TRIG", color: rgb(255, 93, 108), defX: max(20, w - 90), defY: max(150, h * 0.62), keyPrefix: "floatTrig",
+        btnSwap = makeBtn("FIRE", color: rgb(255, 159, 43), defX: max(20, w - 96), defY: max(80, h * 0.56), keyPrefix: "floatFire",
+                          onStart: { [weak self] in self?.onFabDown("fire") },
+                          onEnd: { [weak self] in self?.onFabUp("fire") },
+                          onCancel: { [weak self] in self?.onFabCancel("fire") })
+        btnScope = makeBtn("Q-SCOPE", color: rgb(57, 200, 232), defX: max(20, w - 96), defY: max(80, h * 0.40), keyPrefix: "floatScope",
+                           onStart: { [weak self] in self?.onFabDown("scope") },
+                           onEnd: { [weak self] in self?.onFabUp("scope") },
+                           onCancel: { [weak self] in self?.onFabCancel("scope") })
+        btnNoRecoil = makeBtn("NORECOIL", color: rgb(179, 136, 255), defX: max(20, w - 96), defY: max(80, h * 0.24), keyPrefix: "floatNoRecoil",
+                              onStart: { [weak self] in self?.onFabDown("noRecoil") },
+                              onEnd: { [weak self] in self?.onFabUp("noRecoil") },
+                              onCancel: { [weak self] in self?.onFabCancel("noRecoil") })
+        btnTrig = makeBtn("TRIG", color: rgb(255, 93, 108), defX: max(20, w - 96), defY: max(150, h * 0.72), keyPrefix: "floatTrig",
                           onStart: { [weak self] in self?.floatTrigHeld = true; self?.sendGeckoCtrlOnly() },
                           onEnd: { [weak self] in self?.floatTrigHeld = false; self?.sendGeckoCtrlOnly() },
-                          onCancel: { [weak self] in self?.floatTrigHeld = false; self?.sendGeckoCtrlOnly() })
+                          onCancel: { [weak self] in self?.onFabCancel("trig") })
         refreshFloatButtons()
+    }
+
+    private func onFabDown(_ key: String) {
+        fabDownAt[key] = Date().timeIntervalSince1970
+        if key == "fire" { fabOne["fire"] = false; floatSwapHeld = true }
+        else if key == "scope" { fabOne["scope"] = false; floatScopeHeld = true }
+        else if key == "noRecoil" { fabOne["noRecoil"] = false; floatNoRecoilHeld = true }
+        sendGeckoCtrlOnly()
+    }
+
+    private func onFabUp(_ key: String) {
+        let now = Date().timeIntervalSince1970
+        let dur = now - (fabDownAt[key] ?? 0)
+        if key == "fire" {
+            floatSwapHeld = false
+            if dur < 0.26 && Prefs.bool("fireSwapOn", true) { fabOne["fire"] = true; armFabOnceClear("fire") }
+        } else if key == "scope" {
+            floatScopeHeld = false
+            if dur < 0.26 && Prefs.bool("scopeOn", true) { fabOne["scope"] = true; armFabOnceClear("scope") }
+        } else if key == "noRecoil" {
+            floatNoRecoilHeld = false
+            if dur < 0.26 && Prefs.bool("nrPulseOn", true) { fabOne["noRecoil"] = true; armFabOnceClear("noRecoil") }
+        }
+        sendGeckoCtrlOnly()
+    }
+
+    /// Hold cancelled because the drag turned into a scroll — no tap/one-shot, mirroring Android endHold(false).
+    private func onFabCancel(_ key: String) {
+        if key == "fire" { floatSwapHeld = false }
+        else if key == "scope" { floatScopeHeld = false }
+        else if key == "noRecoil" { floatNoRecoilHeld = false }
+        else if key == "trig" { floatTrigHeld = false }
+        sendGeckoCtrlOnly()
+    }
+
+    private func armFabOnceClear(_ key: String) {
+        DispatchQueue.main.asyncAfter(deadline: .now() + 3.5) { [weak self] in
+            guard let self = self else { return }
+            if self.fabOne[key] ?? false {
+                self.fabOne[key] = false
+                self.sendGeckoCtrlOnly()
+            }
+        }
     }
 
     private static let fabTouchId = 3883
@@ -1116,10 +1168,11 @@ final class GameViewController: UIViewController, WKScriptMessageHandler, WKNavi
 
     private func refreshFloatButtons() {
         let edit = Prefs.bool("editFloatBtns", false)
-        btnAim?.isHidden = !Prefs.bool("floatAimOn", false)
         btnSwap?.isHidden = !Prefs.bool("fireSwapOn", true)
-        btnTrig?.isHidden = !Prefs.bool("triggerOn", false)
-        for (btn, key) in [(btnAim, "aim"), (btnSwap, "swap"), (btnTrig, "trig")] {
+        btnScope?.isHidden = !Prefs.bool("scopeOn", true)
+        btnNoRecoil?.isHidden = !Prefs.bool("nrPulseOn", true)
+        btnTrig?.isHidden = !Prefs.bool("triggerOn", true)
+        for (btn, key) in [(btnSwap, "fire"), (btnScope, "scope"), (btnNoRecoil, "norecoil"), (btnTrig, "trig")] {
             guard let b = btn else { continue }
             let sz = CGFloat(Prefs.int("float_\(key)_size", 62))
             let al = CGFloat(Prefs.int("float_\(key)_alpha", 92)) / 100.0
@@ -1249,6 +1302,15 @@ final class GameViewController: UIViewController, WKScriptMessageHandler, WKNavi
         case "frame":
             if !guardBlocked { overlay?.update(o["data"] as? String ?? "") }
         case "ctrl":
+            var changed = false
+            if (o["onceDone"] as? Bool) == true {
+                if fabOne["fire"] ?? false { fabOne["fire"] = false; changed = true }
+                if fabOne["scope"] ?? false { fabOne["scope"] = false; changed = true }
+            }
+            if (o["nrOnceDone"] as? Bool) == true, (fabOne["noRecoil"] ?? false) {
+                fabOne["noRecoil"] = false; changed = true
+            }
+            if changed { sendGeckoCtrlOnly() }
             let gf = (o["gameFire"] as? Bool) ?? false
             if gf != gameFireHeld {
                 gameFireHeld = gf
@@ -1326,7 +1388,7 @@ final class GameViewController: UIViewController, WKScriptMessageHandler, WKNavi
     private func geckoAimMsg() -> [String: Any] {
         let aimOn = Prefs.bool("aimOn", false)
         let aimHold = Prefs.string("aimHold", "hold")
-        let aimActive = aimOn && (aimHold == "always" || physKeyHeld || gameFireHeld || floatAimHeld)
+        let aimActive = aimOn && (aimHold == "always" || physKeyHeld || gameFireHeld)
         let aimMode = Prefs.string("aimMode", "auto")
         let degMode = Prefs.bool("aimFovDegMode", false)
         return [
@@ -1349,14 +1411,31 @@ final class GameViewController: UIViewController, WKScriptMessageHandler, WKNavi
         let fs = Prefs.bool("fastSwapOn", false)
         let nr = Prefs.bool("noRecoilOn", false)
         let ns = Prefs.bool("noSpreadOn", false)
-        let swapEnabled = Prefs.bool("fireSwapOn", true)
-        let trigEnabled = Prefs.bool("triggerOn", false)
+        let fireEnabled = Prefs.bool("fireSwapOn", true)
+        let scopeEnabled = Prefs.bool("scopeOn", true)
+        let nrEnabled = Prefs.bool("nrPulseOn", true)
+        let trigEnabled = Prefs.bool("triggerOn", true)
+        let fireActive = fireEnabled && (floatSwapHeld || (fabOne["fire"] ?? false))
+        let scopeActive = scopeEnabled && (floatScopeHeld || (fabOne["scope"] ?? false))
+        let nrActive = nrEnabled && (floatNoRecoilHeld || (fabOne["noRecoil"] ?? false))
+        let scopeOff = scopeActiveSent && !scopeActive
+        scopeActiveSent = scopeActive
         return [
             "type": "ctrl_config", "enabled": true,
-            "fireOn": swapEnabled && floatSwapHeld, "fireSwap": swapEnabled,
+            "fireOn": fireActive,
+            "fireOnce": fireEnabled && (fabOne["fire"] ?? false) && !floatSwapHeld,
+            "fireSwap": fireEnabled,
             "fireGun": Prefs.string("fireGun", "primary"),
-            "fireGunDelayMs": Prefs.int("fireGunDelayMs", 100),
+            "fireGunDelayMs": max(-2000, min(2000, Prefs.int("fireGunDelayMs", 100))),
+            "scopeOn": scopeActive,
+            "scopeOnce": scopeEnabled && (fabOne["scope"] ?? false) && !floatScopeHeld,
+            "scopeOff": scopeOff,
             "triggerOn": trigEnabled && floatTrigHeld, "trigger": trigEnabled,
+            "noRecoilOn": nrActive,
+            "noRecoilOnce": nrEnabled && (fabOne["noRecoil"] ?? false) && !floatNoRecoilHeld,
+            "nrMs1": max(1, min(500, Prefs.int("noRecoilMs1", 1))),
+            "nrMs2": max(1, min(500, Prefs.int("noRecoilMs2", 5))),
+            "nrMs3": max(1, min(2000, Prefs.int("noRecoilMs3", 90))),
             "turboOn": fr || fs || nr || ns, "aimFireOn": aimFireOn,
             "turboReload": fr, "turboSwitch": fs, "noRecoil": nr, "noSpread": ns,
             "reloadPct": Prefs.int("fastReloadLevel", 40), "swapPct": Prefs.int("fastSwapLevel", 60),

@@ -646,48 +646,187 @@ final class PanelView: UIView {
                   onChange: { Prefs.set("noSpreadLevel", $0) }, onDone: { [weak self] in self?.onCfg?() }, fmt: { "\($0)%" })
     }
 
-    private func addNote(_ text: String) {
-        let l = UILabel()
-        l.text = text
-        l.font = .systemFont(ofSize: 11)
-        l.textColor = PanelView.cMuted
-        l.numberOfLines = 0
-        content.addArrangedSubview(l)
+    private func addActionButton(_ title: String, sub: String = "", color: UIColor = PanelView.cBlue,
+                                 onTap: @escaping () -> Void) {
+        let box = rowBox()
+        if !sub.isEmpty {
+            let l = UILabel()
+            l.text = sub
+            l.font = .systemFont(ofSize: 10.5)
+            l.textColor = PanelView.cMuted
+            l.numberOfLines = 0
+            box.addArrangedSubview(l)
+        }
+        let b = UIButton(type: .system)
+        b.setTitle(title, for: .normal)
+        b.setTitleColor(.white, for: .normal)
+        b.titleLabel?.font = .systemFont(ofSize: 12.5, weight: .bold)
+        b.backgroundColor = color
+        b.layer.cornerRadius = 8
+        b.contentEdgeInsets = UIEdgeInsets(top: 8, left: 10, bottom: 8, right: 10)
+        b.addAction(UIAction { [weak self] _ in
+            AudioServicesPlaySystemSound(1104)
+            self?.endEditing(true)
+            onTap()
+        }, for: .touchUpInside)
+        box.addArrangedSubview(b)
+    }
+
+    private func nrLoadProfiles() -> [[String: Any]] {
+        if let raw = UserDefaults.standard.string(forKey: "noRecoilProfiles"),
+           let d = raw.data(using: .utf8),
+           let obj = try? JSONSerialization.jsonObject(with: d),
+           let arr = obj as? [[String: Any]],
+           !arr.isEmpty {
+            return arr
+        }
+        let def: [[String: Any]] = [[
+            "name": "ค่าเริ่มต้น",
+            "ms1": Prefs.int("noRecoilMs1", 1),
+            "ms2": Prefs.int("noRecoilMs2", 5),
+            "ms3": Prefs.int("noRecoilMs3", 90),
+        ]]
+        nrSaveProfiles(def, idx: 0)
+        return def
+    }
+
+    private func nrSaveProfiles(_ arr: [[String: Any]], idx: Int) {
+        if let d = try? JSONSerialization.data(withJSONObject: arr),
+           let s = String(data: d, encoding: .utf8) {
+            UserDefaults.standard.set(s, forKey: "noRecoilProfiles")
+        }
+        Prefs.set("noRecoilProfileIndex", idx)
+    }
+
+    private func nrSelectProfile(_ i: Int) {
+        let arr = nrLoadProfiles()
+        let idx = Swift.max(0, Swift.min(arr.count - 1, i))
+        let p = arr[idx]
+        Prefs.set("noRecoilMs1", Swift.max(1, Swift.min(500, p["ms1"] as? Int ?? 1)))
+        Prefs.set("noRecoilMs2", Swift.max(1, Swift.min(500, p["ms2"] as? Int ?? 5)))
+        Prefs.set("noRecoilMs3", Swift.max(1, Swift.min(2000, p["ms3"] as? Int ?? 90)))
+        Prefs.set("noRecoilProfileIndex", idx)
+    }
+
+    private func nrUpdateActiveProfile() {
+        var arr = nrLoadProfiles()
+        let idx = Swift.max(0, Swift.min(arr.count - 1, Prefs.int("noRecoilProfileIndex", 0)))
+        arr[idx]["ms1"] = Swift.max(1, Swift.min(500, Prefs.int("noRecoilMs1", 1)))
+        arr[idx]["ms2"] = Swift.max(1, Swift.min(500, Prefs.int("noRecoilMs2", 5)))
+        arr[idx]["ms3"] = Swift.max(1, Swift.min(2000, Prefs.int("noRecoilMs3", 90)))
+        nrSaveProfiles(arr, idx: idx)
+    }
+
+    private func nrPromptName(_ title: String, _ initial: String, onOk: @escaping (String) -> Void) {
+        let ac = UIAlertController(title: title, message: nil, preferredStyle: .alert)
+        ac.addTextField { tf in
+            tf.text = initial
+            tf.placeholder = "M4A1 / AK / SMG"
+            tf.clearButtonMode = .whileEditing
+        }
+        ac.addAction(UIAlertAction(title: "Save", style: .default) { _ in
+            let name = (ac.textFields?.first?.text ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+            onOk(name)
+        })
+        ac.addAction(UIAlertAction(title: "Cancel", style: .cancel, handler: nil))
+        host?.present(ac, animated: true)
     }
 
     private func renderAssist() {
-        sectionHeader(tr("ช่วยเหลือ (ปุ่ม FIRE / TRIG)", "ASSIST (FIRE / TRIG buttons)"))
-        addCheck("fireSwapOn", label: tr("เปิดปุ่ม FIRE ช่วยยิง/สับ", "Enable FIRE assist button"),
-                 sub: tr("กดค้าง FIRE: ยิง → สับมีดเร็วสุด → กลับปืน → รอดีเลย์ → ยิงซ้ำ; ปิดแล้วปุ่มจะหายจากแท็บ ปุ่ม",
-                         "Hold FIRE: shoot → quick knife swap → back to gun → wait delay → repeat; off hides it from BUTTONS"),
-                 def: true) { [weak self] in
-            self?.onFloatUpdate?(); self?.onCfg?()
-        }
-        addDropdown(label: tr("ปืนที่ใช้สับ", "Gun to swap"),
-                    items: ["primary", "secondary"],
-                    displays: [tr("ปืนหลัก → มีด", "Primary → knife"), tr("ปืนรอง → มีด", "Secondary → knife")],
-                    curIdx: Prefs.string("fireGun", "primary") == "secondary" ? 1 : 0) { [weak self] v in
-            Prefs.set("fireGun", v); self?.onCfg?()
-        }
-        addSlider(label: tr("ดีเลย์รอให้ยิงซ้ำ", "Re-fire delay"), max: 2000, min: -2000, cur: Prefs.int("fireGunDelayMs", 100),
-                  onChange: { Prefs.set("fireGunDelayMs", $0) }, onDone: { [weak self] in self?.onCfg?() }, fmt: { "\($0) ms" })
-        addNote(tr("-2000 ถึง 2000 ms (ค่าเริ่มต้น 100) — ค่าติดลบ = จ่อไว้ก่อน/เร็วสุด ปรับละเอียดทีละ 1 ms",
-                   "-2000 to 2000 ms (default 100) — negative = queue fire earlier / fastest, 1 ms steps"))
-        addCheck("triggerOn", label: tr("เปิดปุ่ม TRIG", "Enable TRIG button"),
-                 sub: tr("กดค้างเท่านั้น: ยิงเมื่อศัตรูอยู่ในเส้นเล็งและไม่ติดกำแพง; ปิดแล้วปุ่มจะหายจากแท็บ ปุ่ม",
-                         "Hold only: fires when an enemy is under the crosshair with clear line; off hides it from BUTTONS"),
-                 def: false) { [weak self] in
-            self?.onFloatUpdate?(); self?.onCfg?()
-        }
+        sectionHeader(tr("ช่วยเหลือ (FIRE / Q-SCOPE / NORECOIL / TRIG)", "ASSIST (FIRE / Q-SCOPE / NORECOIL / TRIG)"))
         addCheck("allowScrollWhileAssist",
                  label: tr("เลื่อนหน้าจอได้ขณะใช้ปุ่มช่วย", "Allow scrolling while assist button is active"),
-                 sub: tr("ค่าเริ่มต้น: เปิด — กดค้างปุ่ม AIM/SWAP/TRIG แล้วลากนิ้วบนหน้าจอเพื่อเลื่อนมุมมองได้ทันที ปิด = ปุ่มจับท่าแตะไว้ไม่ให้หน้าจอเลื่อน (แบบเดิม)",
-                         "Default: ON — hold AIM/SWAP/TRIG and drag on the screen to move the view; OFF = button captures the gesture (old behavior)"),
+                 sub: tr("ค่าเริ่มต้น: เปิด — ลากนิ้วออกจากปุ่ม FIRE/Q-SCOPE/NORECOIL/TRIG เพื่อเลื่อนหน้าจอได้ทันที ปิด = ปุ่มจับท่าแตะไว้ไม่ให้หน้าจอเลื่อน (แบบเดิม)",
+                         "Default: ON — dragging off FIRE/Q-SCOPE/NORECOIL/TRIG scrolls the screen instead of being swallowed; OFF = button captures the gesture (old behavior)"),
                  def: true) { [weak self] in
             self?.onFloatUpdate?()
         }
-        addNote(tr("ปุ่ม FIRE/TRIG ที่เปิดในหน้านี้จะไปโผล่ในแท็บ ปุ่ม และตั้งค่าขนาด/ความโปร่งใส/ตำแหน่งได้ที่นั่น",
-                   "Enabled FIRE/TRIG buttons appear in the BUTTONS tab with size/opacity/position settings"))
+        addCheck("fireSwapOn", label: tr("เปิดปุ่ม FIRE ช่วยยิง/สับ", "Enable FIRE knife-swap"), sub: tr("ยิง → สับมีดเร็ว → กลับปืน → ดีเลย์ → ซ้ำ", "Shoot → quick knife → gun → delay → repeat"), def: true) { [weak self] in
+            self?.onFloatUpdate?(); self?.onCfg?()
+        }
+        addChips(label: tr("ปืนที่ใช้สับ", "Gun to swap"), items: ["primary", "secondary"], cur: Prefs.string("fireGun", "primary"),
+                 displays: [tr("ปืนหลัก", "Primary"), tr("ปืนรอง", "Secondary")]) { [weak self] v in
+            Prefs.set("fireGun", v); self?.onCfg?()
+        }
+        addSlider(label: tr("ดีเลย์ยิงซ้ำ", "Re-fire delay"), max: 2000, min: -2000, cur: Prefs.int("fireGunDelayMs", 100),
+                  onChange: { Prefs.set("fireGunDelayMs", $0) }, onDone: { [weak self] in self?.onCfg?() }, fmt: { "\($0)ms" })
+
+        addCheck("scopeOn", label: tr("เปิดปุ่ม Q-SCOPE", "Enable Q-SCOPE button"), sub: tr("กดค้าง = Aim/สโคป + FIRE; แตะ = 1 รอบ", "Hold = Aim/scope + FIRE; tap = one round"), def: true) { [weak self] in
+            self?.onFloatUpdate?(); self?.onCfg?()
+        }
+
+        addCheck("triggerOn", label: tr("เปิดปุ่ม TRIG ยิงอัตโนมัติ", "Enable TRIG triggerbot"), sub: tr("ยิงเมื่อศัตรูอยู่ในเป้า", "Fires when enemy in crosshair"), def: true) { [weak self] in
+            self?.onFloatUpdate?(); self?.onCfg?()
+        }
+        addCheck("nrPulseOn", label: tr("เปิดปุ่ม NORECOIL", "Enable NORECOIL button"), sub: tr("กดค้าง = ยิงเป็นจังหวะ; แตะ = ยิง 1 นัด", "Hold = pulse fire; tap = one shot"), def: true) { [weak self] in
+            self?.onFloatUpdate?(); self?.onCfg?()
+        }
+        addSlider(label: tr("NORECOIL กดสั้น (ms)", "NORECOIL short press (ms)"), max: 500, min: 1, cur: Prefs.int("noRecoilMs1", 1),
+                  onChange: { Prefs.set("noRecoilMs1", $0) }, onDone: { [weak self] in self?.nrUpdateActiveProfile(); self?.onCfg?() }, fmt: { "\($0)ms" })
+        addSlider(label: tr("NORECOIL เว้นจังหวะ (ms)", "NORECOIL release gap (ms)"), max: 500, min: 1, cur: Prefs.int("noRecoilMs2", 5),
+                  onChange: { Prefs.set("noRecoilMs2", $0) }, onDone: { [weak self] in self?.nrUpdateActiveProfile(); self?.onCfg?() }, fmt: { "\($0)ms" })
+        addSlider(label: tr("NORECOIL กดยาว (ms)", "NORECOIL long press (ms)"), max: 2000, min: 1, cur: Prefs.int("noRecoilMs3", 90),
+                  onChange: { Prefs.set("noRecoilMs3", $0) }, onDone: { [weak self] in self?.nrUpdateActiveProfile(); self?.onCfg?() }, fmt: { "\($0)ms" })
+        let profs = nrLoadProfiles()
+        let pidx = Swift.max(0, Swift.min(profs.count - 1, Prefs.int("noRecoilProfileIndex", 0)))
+        let pnames = profs.enumerated().map { (i, p) in (p["name"] as? String).flatMap { $0.isEmpty ? nil : $0 } ?? "โปรไฟล์ \(i + 1)" }
+        addDropdown(label: tr("โปรไฟล์ NORECOIL", "NORECOIL profile"),
+                    items: profs.indices.map { String($0) }, displays: pnames, curIdx: pidx) { [weak self] v in
+            guard let self = self, let i = Int(v) else { return }
+            self.nrSelectProfile(i)
+            self.onCfg?()
+            self.render()
+        }
+        addActionButton(tr("บันทึกเป็นโปรไฟล์ใหม่", "Save as new profile"),
+                        sub: tr("ใช้ค่าดีเลย์ปัจจุบันสร้างโปรไฟล์ใหม่ (ตั้งชื่อตามปืน)", "Create a new profile from current delays")) { [weak self] in
+            guard let self = self else { return }
+            self.nrPromptName(tr("บันทึกโปรไฟล์ NORECOIL ใหม่", "New NORECOIL profile"), "") { name in
+                var arr = self.nrLoadProfiles()
+                var nm = name
+                if nm.isEmpty { nm = "โปรไฟล์ \(arr.count + 1)" }
+                arr.append([
+                    "name": nm,
+                    "ms1": Swift.max(1, Swift.min(500, Prefs.int("noRecoilMs1", 1))),
+                    "ms2": Swift.max(1, Swift.min(500, Prefs.int("noRecoilMs2", 5))),
+                    "ms3": Swift.max(1, Swift.min(2000, Prefs.int("noRecoilMs3", 90))),
+                ])
+                self.nrSaveProfiles(arr, idx: arr.count - 1)
+                self.onCfg?()
+                self.render()
+            }
+        }
+        if profs.count > 1 {
+            addActionButton(tr("เปลี่ยนชื่อโปรไฟล์นี้", "Rename this profile"), color: PanelView.cBlue) { [weak self] in
+                guard let self = self else { return }
+                let curName = pnames[pidx]
+                self.nrPromptName(tr("เปลี่ยนชื่อโปรไฟล์ NORECOIL", "Rename NORECOIL profile"), curName) { name in
+                    if name.isEmpty { return }
+                    var arr = self.nrLoadProfiles()
+                    arr[pidx]["name"] = name
+                    self.nrSaveProfiles(arr, idx: pidx)
+                    self.onCfg?()
+                    self.render()
+                }
+            }
+            addActionButton(tr("ลบโปรไฟล์นี้", "Delete this profile"), color: PanelView.cRed) { [weak self] in
+                guard let self = self else { return }
+                let ac = UIAlertController(title: tr("ลบโปรไฟล์ NORECOIL?", "Delete NORECOIL profile?"),
+                                           message: pnames[pidx], preferredStyle: .alert)
+                ac.addAction(UIAlertAction(title: tr("ลบ", "Delete"), style: .destructive) { _ in
+                    var arr = self.nrLoadProfiles()
+                    if arr.count > 1 {
+                        arr.remove(at: pidx)
+                        let ni = Swift.min(pidx, arr.count - 1)
+                        self.nrSaveProfiles(arr, idx: ni)
+                        self.nrSelectProfile(ni)
+                        self.onCfg?()
+                        self.render()
+                    }
+                })
+                ac.addAction(UIAlertAction(title: tr("ยกเลิก", "Cancel"), style: .cancel, handler: nil))
+                self.host?.present(ac, animated: true)
+            }
+        }
     }
 
     private func renderDisplay() {
@@ -698,25 +837,10 @@ final class PanelView: UIView {
 
     private func renderButtons() {
         sectionHeader(tr("ปุ่มลอยทั้งหมด", "ALL FLOATING BUTTONS"))
-        addCheck("floatAimOn", label: tr("ปุ่ม AIM", "AIM button"), sub: tr("แสดง/ซ่อนปุ่มกดค้าง AIM บนจอ", "Show/hide AIM button"), def: false) { [weak self] in self?.onFloatUpdate?() }
-        let fireOn = Prefs.bool("fireSwapOn", true)
-        if fireOn {
-            addNote(tr("ปุ่ม FIRE เปิดอยู่ — ปรับขนาด/ความโปร่งใส/ตำแหน่งที่ปุ่มตั้งค่าด้านล่าง",
-                       "FIRE button enabled — adjust size/opacity/position from Customize buttons below"))
-        }
-        if Prefs.bool("triggerOn", false) {
-            addNote(tr("ปุ่ม TRIG เปิดอยู่ — ปรับขนาด/ความโปร่งใส/ตำแหน่งที่ปุ่มตั้งค่าด้านล่าง",
-                       "TRIG button enabled — adjust size/opacity/position from Customize buttons below"))
-        }
-        if !Prefs.bool("floatAimOn", false) && !fireOn && !Prefs.bool("triggerOn", false) {
-            let l = UILabel()
-            l.text = tr("ยังไม่มีปุ่มที่เปิดใช้ • เปิด Aim หรือเปิด FIRE/TRIG ในแท็บ ช่วยเหลือ",
-                        "No active buttons • enable Aim or enable FIRE/TRIG in ASSIST")
-            l.font = .systemFont(ofSize: 11.5)
-            l.textColor = PanelView.cRed
-            l.numberOfLines = 0
-            content.addArrangedSubview(l)
-        }
+        addCheck("fireSwapOn", label: tr("ปุ่ม FIRE", "FIRE button"), sub: tr("แสดง/ซ่อนปุ่มกดค้าง FIRE", "Show/hide FIRE button"), def: true) { [weak self] in self?.onFloatUpdate?(); self?.onCfg?() }
+        addCheck("scopeOn", label: tr("ปุ่ม Q-SCOPE", "Q-SCOPE button"), sub: tr("แสดง/ซ่อนปุ่มกดค้าง Q-SCOPE", "Show/hide Q-SCOPE button"), def: true) { [weak self] in self?.onFloatUpdate?(); self?.onCfg?() }
+        addCheck("nrPulseOn", label: tr("ปุ่ม NORECOIL", "NORECOIL button"), sub: tr("แสดง/ซ่อนปุ่มกดค้าง NORECOIL", "Show/hide NORECOIL button"), def: true) { [weak self] in self?.onFloatUpdate?(); self?.onCfg?() }
+        addCheck("triggerOn", label: tr("ปุ่ม TRIG", "TRIG button"), sub: tr("แสดง/ซ่อนปุ่มกดค้าง TRIG", "Show/hide TRIG button"), def: true) { [weak self] in self?.onFloatUpdate?(); self?.onCfg?() }
 
         sectionHeader(tr("จัดวาง & ปรับแต่ง", "LAYOUT & STYLE"))
         let btn = UIButton(type: .system)
