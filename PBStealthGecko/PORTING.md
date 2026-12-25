@@ -222,3 +222,14 @@ node .\scripts\pack-ext.mjs
   - `dist/PBStealthGecko-v0.4.0.apk` 169,265,140 B SHA-256 `f5d13b63450db92821f147068cdd69c22e2298292dca13c4730f2981e8ad9b3f`
   - `dist/PBStealthGecko-v0.4.0-emu.apk` 251,857,959 B SHA-256 `922f10c5fb427d7994a309f94e7fcbd47fe79937ad6bc7ffcc2a652bcc5571b7`
 - Not device-tested (no adb device attached).
+
+
+## 16. v0.4.1 (2026-12-25) — browser-id reset + guard patch minimized after re-ban
+
+- **Guard**: `patchGuardSource` now only disables top-level foreign-code watcher (`try{Jt(window)}catch` -> `try{void 0}catch`); removed host-flag `g0=!0`, `__pb.*` allowlist, and `debugger` strip edits. No `pb.attest` function body is touched; `check-patch-digest` confirms all 4 legacy anchors are outside attested fns and live test patches `slotCore-BR0xPf0R.js` 56219 -> 56215 with `ok:true`.
+- **rAF unlock**: `__pbUnlockedRaf` is defined non-enumerable; bound `requestAnimationFrame` passes guard `patchedNatives` in Firefox/SpiderMonkey harness (patched guard, clean findings; ~240fps).
+- **Browser identity reset**: before opening game after key activation, `MainActivity.clearSiteIdentityThenOpen()` calls `StorageController.clearDataFromBaseDomain("shootingpoint.xyz", COOKIES|DOM_STORAGES|AUTH_SESSIONS)` and waits (5s fallback) before creating the game session. This removes `pbweb.mac` localStorage and `pbweb_bid` cookie (game `browserId`) plus stale game login cookies, preventing server `browser-evade` auto-ban from a previously banned browser id; Discord cookies on discord.com are untouched.
+- **Ban clue**: game `browserId-CSbIHQT1.js` persists `pbweb.mac`+`pbweb_bid`; GM panel docs mark `browser-evade` as auto-ban for same browser id and `ban-evade` for same IP if any mid-level signal. v0.4.0 only cleared license SharedPreferences, not GeckoView site data.
+- **Payload**: plain 7,684 B sha256 `c085f62caea07f2f6b16d5f80a3ee8bf0fd098ef4ec70a98b4cba6e258f3673a` -> `build/android-payload.dat` 7,720 B SHA-256 `2eb7b20e0dab95c24a5b2ca8740888604e9f0e2f27c656d6ec60b7f2895479a3`; uploaded `payload:android:latest` (read-back verified).
+- **Version/build**: ARM versionCode 116 / `0.4.1`, emu 117 / `0.4.1-emu`; assembleRelease + universalTest pass; sign v2+v3; zipalign `-P 16` pass; assets only loader 3 files; DEX no pro markers. `dist/PBStealthGecko-v0.4.1.apk` 169,265,140 B SHA-256 `e1befe36ba33ea12397c3f8f24ea10f67e78d6ccf2d25ca6e2aa692a94f4c14d`; `dist/PBStealthGecko-v0.4.1-emu.apk` 251,857,959 B SHA-256 `f0862c93f0485ee347f6e36dac60ccf3f27ef32155aff5f1cd92aa8cea57f489`.
+- Not device-tested (no adb device).

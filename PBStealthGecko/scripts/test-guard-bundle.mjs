@@ -14,7 +14,7 @@ const source = await response.text();
 const sha = createHash("sha256").update(source).digest("hex");
 
 const background = await readFile(new URL("../src-readable/background.js", import.meta.url), "utf8");
-const start = background.indexOf("function exprEnd(");
+const start = background.indexOf("function patchGuardSource(");
 const end = background.indexOf("function onBeforeRequest(", start);
 if (start < 0 || end < 0) throw new Error("guard patch functions not found");
 const patch = vm.runInNewContext(`${background.slice(start, end)}\npatchGuardSource`);

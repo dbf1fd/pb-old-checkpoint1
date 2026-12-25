@@ -63,54 +63,10 @@ async function sha256Hex(bytes) {
   return hex(new Uint8Array(digest));
 }
 
-function exprEnd(src, eq) {
-  let depth = 0;
-  let quote = "";
-  for (let i = eq + 1; i < src.length; i++) {
-    const ch = src[i];
-    if (quote) {
-      if (ch === "\\") i++;
-      else if (ch === quote) quote = "";
-      continue;
-    }
-    if (ch === '"' || ch === "'" || ch === "`") { quote = ch; continue; }
-    if (ch === "(" || ch === "[" || ch === "{") depth++;
-    else if (ch === ")" || ch === "]" || ch === "}") depth--;
-    else if (depth === 0 && (ch === "," || ch === ";")) return i;
-  }
-  return src.length;
-}
-
-// Same digest-neutral top-level guard edits as PBStealth PC; no pb.attest function body is edited.
+// Only disable the top-level foreign-code watcher call. No attested function body is edited.
 function patchGuardSource(src) {
-  let s = src;
-  const allowNeedle = "(?:\\d+|__cf.*|";
-  if (s.indexOf(allowNeedle) >= 0) {
-    s = s.replace(allowNeedle, "(?:__pb.*|\\d+|__cf.*|");
-  }
-
-  const flagPatterns = [
-    /const\s+([A-Za-z_$][\w$]*)\s*=\s*typeof\s+location\s*!==[^;,]{0,160}?location\s*\[\s*[^\]]*\+\s*["']me["']\s*\]/,
-    /const\s+([A-Za-z_$][\w$]*)\s*=\s*typeof\s+location\s*!==[^;,]{0,160}?location\s*\.\s*hostname/,
-    /const\s+([A-Za-z_$][\w$]*)\s*=\s*typeof\s+location\s*!==\s*[A-Za-z_$][\w$]*\(\d+\)\s*&&\s*[A-Za-z_$][\w$]*\(location\[[A-Za-z_$][\w$]*\(\d+\)\]\)/
-  ];
-
-  let flagPatched = false;
-  for (const re of flagPatterns) {
-    const m = re.exec(s);
-    if (!m) continue;
-    const eq = s.indexOf("=", m.index);
-    if (eq < 0) continue;
-    const end = exprEnd(s, eq);
-    if (end <= eq) continue;
-    s = s.slice(0, eq + 1) + "!0" + s.slice(end);
-    flagPatched = true;
-    break;
-  }
-  if (!flagPatched) return null;
-
-  s = s.replace(/(^|[^\w$.])debugger\s*;?/g, "$1");
-  s = s.replace(/(\)try\{)([A-Za-z_$][\w$]*)\(window\)(\}catch)/g, "$1void 0$3");
+  let s = src.replace(/(\)try\{)([A-Za-z_$][\w$]*)\(window\)(\}catch)/g, "$1void 0$3");
+  if (s === src) return null;
   return s;
 }
 
@@ -239,8 +195,14 @@ browser.runtime.onMessage.addListener((message, sender) => {
       target: { tabId: tab, allFrames: true },
       world: "MAIN",
       func: () => {
-        if (window.__pbUnlockedRaf) return;
-        window.__pbUnlockedRaf = true;
+        let already = false;
+        try { already = !!(Object.getOwnPropertyDescriptor(window, "__pbUnlockedRaf") || window.__pbUnlockedRaf); } catch (e) { }
+        if (already) return;
+        try {
+          Object.defineProperty(window, "__pbUnlockedRaf", { value: true, enumerable: false, configurable: true });
+        } catch (e) {
+          window.__pbUnlockedRaf = true;
+        }
         const callbacks = new Map();
         let nextId = 1;
         let timer = null;

@@ -60,8 +60,8 @@ public final class MainActivity extends Activity {
     private static final String EXT_LOCATION = "resource://android/assets/pbgecko_ext/";
     private static final String EXT_ID = "pbgecko@local";
     private static final String NATIVE_APP = "pbgecko";
-    public static final String BRAND = "YORUR5R5 PBMTH-v0.4.0 (MOBILE)";
-    public static final String VERSION_LABEL = "0.4.0";
+    public static final String BRAND = "YORUR5R5 PBMTH-v0.4.1 (MOBILE)";
+    public static final String VERSION_LABEL = "0.4.1";
 
     private static final String KEY_PREFS = "pbgecko_key_session";
     private static final String CRASH_PREFS = "pbgecko_crash";
@@ -116,6 +116,7 @@ public final class MainActivity extends Activity {
     private boolean inGame;
     private boolean resumed;
     private boolean tickerRunning;
+    private boolean sessionOpenRequested;
     private long keyExpiresAt;
     private String keyTail = "";
     private boolean guardPassed;
@@ -828,8 +829,9 @@ public final class MainActivity extends Activity {
             showCrashReport(report, false);
             return;
         }
+        sessionOpenRequested = false;
         showGameScreen();
-        openGameAfterKey();
+        clearSiteIdentityThenOpen();
         startGuardRefreshLoop();
     }
 
@@ -1165,6 +1167,30 @@ public final class MainActivity extends Activity {
                 err -> runOnUiThread(() ->
                         Toast.makeText(this, "extension error: " + err.getMessage(), Toast.LENGTH_LONG).show())
         );
+    }
+
+    private void clearSiteIdentityThenOpen() {
+        final Runnable open = () -> {
+            if (sessionOpenRequested || !inGame) return;
+            sessionOpenRequested = true;
+            openGameAfterKey();
+        };
+        try {
+            if (runtime == null) {
+                open.run();
+                return;
+            }
+            long flags = StorageController.ClearFlags.COOKIES
+                    | StorageController.ClearFlags.DOM_STORAGES
+                    | StorageController.ClearFlags.AUTH_SESSIONS;
+            runtime.getStorageController().clearDataFromBaseDomain("shootingpoint.xyz", flags).accept(
+                    unused -> runOnUiThread(open),
+                    err -> runOnUiThread(open)
+            );
+            mainHandler.postDelayed(open, 5000L);
+        } catch (Throwable t) {
+            open.run();
+        }
     }
 
     private void openGameAfterKey() {
