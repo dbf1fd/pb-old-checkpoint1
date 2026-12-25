@@ -11,7 +11,10 @@ internal static class Program
 
         string configPath = "config.esp-only.json";
         string modeOverride = null;
+        string backendOverride = null;
         bool demo = false;
+        bool listProcesses = false;
+        bool selftestMem = false;
         int pidOverride = 0;
         for (int i = 0; i < args.Length; i++)
         {
@@ -19,7 +22,10 @@ internal static class Program
             {
                 case "--config": if (i + 1 < args.Length) configPath = args[++i]; break;
                 case "--mode": if (i + 1 < args.Length) modeOverride = args[++i].Trim().ToLowerInvariant(); break;
+                case "--backend": if (i + 1 < args.Length) backendOverride = args[++i].Trim().ToLowerInvariant(); break;
                 case "--demo": demo = true; break;
+                case "--list-processes": listProcesses = true; break;
+                case "--selftest-mem": selftestMem = true; break;
                 case "--pid": if (i + 1 < args.Length) int.TryParse(args[++i], out pidOverride); break;
             }
         }
@@ -44,10 +50,25 @@ internal static class Program
             return 2;
         }
         if (!string.IsNullOrWhiteSpace(modeOverride)) cfg.Mode = modeOverride == "assist" ? "assist" : "esp";
+        if (!string.IsNullOrWhiteSpace(backendOverride)) cfg.Backend = backendOverride == "dma" ? "dma" : "memory";
         if (pidOverride > 0) cfg.Pid = pidOverride;
 
-        Console.WriteLine("PBExternalDMA 0.1.1");
-        Console.WriteLine("mode: " + cfg.Mode + (demo ? " (demo)" : "") + "  config: " + Path.GetFullPath(configPath));
+        if (listProcesses)
+        {
+            var procs = Win32MemorySource.ListProcesses(cfg.ProcessName);
+            Console.WriteLine("processes matching '" + cfg.ProcessName + "' (pid | mem MB | title):");
+            foreach (var p in procs) Console.WriteLine($"  {p.Pid,6} | {p.WorkingSetMb,5} MB | {p.Title}");
+            return 0;
+        }
+        if (selftestMem)
+        {
+            bool ok = SelfTestMemory(out string msg);
+            Console.WriteLine("selftest-mem: " + msg);
+            return ok ? 0 : 1;
+        }
+
+        Console.WriteLine("PBExternalDMA 0.1.2");
+        Console.WriteLine("mode: " + cfg.Mode + (demo ? " (demo)" : "") + "  backend: " + cfg.Backend + "  config: " + Path.GetFullPath(configPath));
         if (cfg.Mode == "assist")
             Console.WriteLine("WARNING: assist mode sends mouse input (aimbot/triggerbot); server-side behavior detection is possible.");
 
@@ -58,7 +79,16 @@ internal static class Program
             {
                 browserProc = BrowserLauncher.Launch(cfg, Console.WriteLine);
                 if (browserProc != null)
+                {
                     Console.WriteLine("browser pid=" + browserProc.Id + " (closing browser exits this app)");
+                    string launched = browserProc.ProcessName + ".exe";
+                    if (cfg.ProcessName == "chrome.exe" && !launched.Equals("chrome.exe", StringComparison.OrdinalIgnoreCase))
+                    {
+                        cfg.ProcessName = launched;
+                        if (cfg.ModuleName == "chrome.exe") cfg.ModuleName = launched;
+                        Console.WriteLine("processName auto-set to launched browser: " + launched);
+                    }
+                }
             }
             catch (Exception e)
             {
@@ -67,42 +97,68 @@ internal static class Program
         }
 
         VmmDma dma = null;
+        Win32MemorySource memSource = null;
         GameReader reader = null;
         string fatal = null;
         if (!demo)
         {
-            dma = new VmmDma();
-            if (!dma.Open(cfg.DmaArgs, out string dmaErr))
+            if (cfg.Backend == "dma")
             {
-                fatal = "DMA unavailable: " + dmaErr;
-            }
-            else
-            {
-                uint pid = 0;
-                if (cfg.Pid > 0)
+                dma = new VmmDma();
+                if (!dma.Open(cfg.DmaArgs, out string dmaErr))
                 {
-                    pid = (uint)cfg.Pid;
-                    if (!dma.SetPid(pid)) fatal = "invalid pid: " + cfg.Pid;
-                }
-                else if (!dma.ResolvePid(cfg.ProcessName, out pid) || pid == 0)
-                {
-                    fatal = "process not found by DMA: " + cfg.ProcessName + " (set Pid in config)";
+                    fatal = "DMA unavailable: " + dmaErr;
                 }
                 else
                 {
-                    dma.SetPid(pid);
+                    uint pid = 0;
+                    if (cfg.Pid > 0)
+                    {
+                        pid = (uint)cfg.Pid;
+                        if (!dma.SetPid(pid)) fatal = "invalid pid: " + cfg.Pid;
+                    }
+                    else if (!dma.ResolvePid(cfg.ProcessName, out pid) || pid == 0)
+                    {
+                        fatal = "process not found by DMA: " + cfg.ProcessName + " (set Pid in config)";
+                    }
+                    else
+                    {
+                        dma.SetPid(pid);
+                    }
+                    if (fatal == null)
+                    {
+                        Console.WriteLine("DMA ready: pid=" + pid + " process=" + cfg.ProcessName);
+                        reader = new GameReader(cfg, new DmaMemorySource(dma), (int)pid, Console.WriteLine);
+                    }
                 }
-                if (fatal == null)
+                if (fatal != null)
                 {
-                    Console.WriteLine("DMA ready: pid=" + pid + " process=" + cfg.ProcessName);
-                    reader = new GameReader(cfg, new DmaMemorySource(dma), (int)pid, Console.WriteLine);
+                    Console.Error.WriteLine(fatal);
+                    Console.Error.WriteLine("Put 64-bit vmm.dll (MemProcFS) in " + AppContext.BaseDirectory + " or PATH, and check dmaArgs / DMA device.");
+                    Console.WriteLine("Overlay will show this error on screen; press End to exit.");
                 }
             }
-            if (fatal != null)
+            else
             {
-                Console.Error.WriteLine(fatal);
-                Console.Error.WriteLine("Put 64-bit vmm.dll (MemProcFS) in " + AppContext.BaseDirectory + " or PATH, and check dmaArgs / DMA device.");
-                Console.WriteLine("Overlay will show this error on screen; press End to exit.");
+                int pid = cfg.Pid > 0 ? cfg.Pid : WaitPickProcess(cfg.ProcessName, browserProc != null ? 6000 : 1500);
+                if (pid == 0)
+                {
+                    fatal = "process not found: " + cfg.ProcessName + " (launching browser late? use --list-processes and set pid in config)";
+                }
+                else if (!Win32MemorySource.TryOpen(pid, out memSource, out string openErr))
+                {
+                    fatal = "ReadProcessMemory open failed for pid " + pid + ": " + openErr;
+                }
+                else
+                {
+                    Console.WriteLine("memory backend ready (ReadProcessMemory): pid=" + pid + " process=" + cfg.ProcessName);
+                    reader = new GameReader(cfg, memSource, pid, Console.WriteLine);
+                }
+                if (fatal != null)
+                {
+                    Console.Error.WriteLine(fatal);
+                    Console.WriteLine("Overlay will show this error on screen; press End to exit.");
+                }
             }
         }
 
@@ -208,9 +264,59 @@ internal static class Program
             stop = true;
             try { engine.Join(2000); } catch { }
             dma?.Dispose();
+            memSource?.Dispose();
         }
         if (fatal != null) PauseInteractive();
         return 0;
+    }
+
+    static int WaitPickProcess(string processName, int waitMs)
+    {
+        string bare = (processName ?? "").Trim();
+        if (bare.EndsWith(".exe", StringComparison.OrdinalIgnoreCase)) bare = bare[..^4];
+        int waited = 0;
+        while (true)
+        {
+            var list = Win32MemorySource.ListProcesses(processName);
+            if (list.Count > 0 && (waited >= Math.Min(waitMs, 2500) || list.Any(p => p.WorkingSetMb >= 80)))
+            {
+                var pick = list[0];
+                Console.WriteLine("auto-picked pid " + pick.Pid + " (" + pick.WorkingSetMb + " MB) among " + list.Count + " " + bare + " process(es); set pid in config to force.");
+                return pick.Pid;
+            }
+            if (waited >= waitMs) return list.Count > 0 ? list[0].Pid : 0;
+            Thread.Sleep(250);
+            waited += 250;
+        }
+    }
+
+    static bool SelfTestMemory(out string message)
+    {
+        try
+        {
+            int pid = Environment.ProcessId;
+            if (!Win32MemorySource.TryOpen(pid, out var src, out string err))
+            {
+                message = "open own process failed: " + err;
+                return false;
+            }
+            using (src)
+            {
+                System.Diagnostics.Process p = System.Diagnostics.Process.GetCurrentProcess();
+                ulong baseAddr = 0;
+                try { baseAddr = (ulong)p.MainModule.BaseAddress.ToInt64(); } catch { }
+                if (baseAddr == 0) { message = "main module base unavailable"; return false; }
+                byte[] hdr = new byte[2];
+                bool ok = src.TryRead(baseAddr, hdr);
+                message = ok ? $"read own module at 0x{baseAddr:X} bytes 0x{hdr[0]:X2}{hdr[1]:X2} (MZ={(hdr[0] == (byte)'M' && hdr[1] == (byte)'Z')})" : "ReadProcessMemory failed";
+                return ok && hdr[0] == (byte)'M' && hdr[1] == (byte)'Z';
+            }
+        }
+        catch (Exception e)
+        {
+            message = e.Message;
+            return false;
+        }
     }
 
     static void PauseInteractive()

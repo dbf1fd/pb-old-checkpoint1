@@ -3,6 +3,7 @@
   "mode": "assist",
   "processName": "chrome.exe",
   "pid": 0,
+  "backend": "memory",
   "dmaArgs": ["-device", "fpga"],
 
   "launchBrowser": true,

@@ -8,7 +8,7 @@
     <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
     <AssemblyName>PBExternalDMA</AssemblyName>
     <RootNamespace>PBExternalDMA</RootNamespace>
-    <Version>0.1.1</Version>
+    <Version>0.1.2</Version>
   </PropertyGroup>
   <ItemGroup>
     <None Update="config.esp-only.json"><CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory></None>

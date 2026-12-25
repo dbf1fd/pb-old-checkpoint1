@@ -7,7 +7,7 @@
   "targets": {
     ".NETCoreApp,Version=v8.0": {},
     ".NETCoreApp,Version=v8.0/win-x64": {
-      "PBExternalDMA/0.1.1": {
+      "PBExternalDMA/0.1.2": {
         "runtime": {
           "PBExternalDMA.dll": {}
         }
@@ -15,7 +15,7 @@
     }
   },
   "libraries": {
-    "PBExternalDMA/0.1.1": {
+    "PBExternalDMA/0.1.2": {
       "type": "project",
       "serviceable": false,
       "sha512": ""
