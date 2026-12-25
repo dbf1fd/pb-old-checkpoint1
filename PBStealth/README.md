@@ -1,6 +1,6 @@
 # PBStealth â€” YORUR5R5 Pc
 
-Current version: **0.8.69** (`Program.Version`, `PBStealth.csproj <Version>`)
+Current version: **0.8.70** (`Program.Version`, `PBStealth.csproj <Version>`)
 Brand: **YORUR5R5 Pc**
 
 Windows Chromium/CDP game companion. We only run our own host application and
@@ -468,6 +468,30 @@ Build the current standalone EXE with `./PBStealth/build-customer.ps1` from the 
 - Verified launcher scriptblock syntax pass; framework-dependent app `--selftest`
   runs via `dotnet RuntimeHost.dll` (`56219 -> 56170`); no config.json in output.
 - Not live-tested; KV payload NOT uploaded.
+
+## Build v0.8.70 (2026-12-25): detailed exit cleanup (PowerShell / Prefetch / UserAssist / MUICache / BAM / logs)
+
+- `start.ps1` now performs detailed cleanup on exit (and accepts `-CleanOnly`):
+  - PSReadLine `ConsoleHost_history.txt` lines matching RuntimeHost/RuntimeCache/start.ps1/powershell/dotnet/root (both Windows PowerShell + PS 7 paths)
+  - **UserAssist** `HKCU:\...\Explorer\UserAssist\*\Count` — delete values whose ROT13 name or data matches needles
+  - **MUICache** `HKCU:\...\Shell\MuiCache` and **RunMRU** — delete matching values
+  - **BAM** `HKLM:\SYSTEM\CurrentControlSet\Services\bam\State\UserSettings` (requires admin) — delete matching value names
+  - **Prefetch** `%SystemRoot%\Prefetch\*.pf` matching RuntimeHost/powershell/pwsh/dotnet/start.ps1/PBStealth/root (requires admin)
+  - **PowerShell event logs**: clears logs whose name matches `PowerShell` via `wevtutil cl` (requires admin)
+  - **Recent** shortcuts matching our names; `%TEMP%\svc-*.dll`; `selftest.txt`
+- Launcher waits for app exit, then if running as admin runs cleanup directly; otherwise
+  spawns elevated `powershell.exe -Verb RunAs -CleanOnly -RootOverride <root>` (UAC prompt on close);
+  if elevation fails, runs user-level cleanup.
+- Honest limits: Security 4688/Sysmon, SRUM (SRUDB), Amcache/ShimCache, Windows Search index,
+  and Application/System logs cannot be selectively erased without full log/DB tampering;
+  clearing whole Security log is destructive and detectable. `start.ps1` itself is a visible
+  script file containing cleanup keywords — scanner that reads script content may flag it.
+- Artifacts: `PBStealth/dist/RuntimeApp-0.8.70/`
+  - `RuntimeHost.dll` 2,610,688 B — SHA-256 `0c528bab66c0cb1225f98ef002b5819878dc46225416235f37d78246b8849da5`
+  - `RuntimeHost.exe` 151,552 B — SHA-256 `b98dd8f8d326b06d87817a4f7dcc691bf67d65a904ac8e105fbabe9f3390ca19`
+  - `start.ps1` 6,296 B — SHA-256 `99069715e3b1dd8da9d30dc26eca4ad08ab087a2b002f6463940df0cb9378f7b`
+  - no `config.json`; requires .NET 8 Desktop Runtime x64.
+- Not live-tested; cleanup not executed on dev machine (syntax only).
 
 ## Guard safety changes (slotCore, 2026-12-25)
 
