@@ -404,6 +404,8 @@ public static class Probe
     {
         string f = Math.Clamp(rel, 0f, 0.9f).ToString("0.###", CultureInfo.InvariantCulture);
         string s = Math.Clamp(swap, 0f, 0.9f).ToString("0.###", CultureInfo.InvariantCulture);
+        string relCap = (BuiltinEsp.MaxItemReloadMs / 1000f).ToString("0.###", CultureInfo.InvariantCulture);
+        string swCap = (BuiltinEsp.MaxItemSwapMs / 1000f).ToString("0.###", CultureInfo.InvariantCulture);
         return $$"""
 (() => {
   try {
@@ -420,7 +422,7 @@ public static class Probe
             : pb.player && typeof pb.player.pbWeapons === 'function' ? pb.player.pbWeapons() : null;
     if (!w) return '{"ok":false,"why":"no-weapons"}';
 
-    const relDef = {{f}}, swp = {{s}};
+    const relDef = {{f}}, swp = {{s}}, relCap = {{relCap}}, swCap = {{swCap}};
 
     /* live itemFx/abilities objects (new match/respawn replaces them); the
        weapon instance's own method copies stay untouched. */
@@ -443,8 +445,25 @@ public static class Probe
           if (!(fr[keys[i]] > 0)) fr[keys[i]] = 0.0001;
         }
         ab.fastReload = fr;
-        const baseRel = (typeof ab.reloadTime === 'number' && isFinite(ab.reloadTime)) ? ab.reloadTime : 0;
-        ab.reloadTime = Math.min(0.9, Math.max(0, baseRel + relDef));
+        let baseRel = (typeof ab.reloadTime === 'number' && isFinite(ab.reloadTime)) ? ab.reloadTime : 0;
+        /* absolute-time safety cap: never shorten reload by more than relCap
+           seconds for the current weapon (server/worker fast-reload budget). */
+        const calcRel = () => {
+          let nat = 0;
+          try {
+            const cur = w.slots && w.slots[w.cur];
+            nat = cur && cur.def && cur.def.params && isFinite(cur.def.params.reloadTime) ? Number(cur.def.params.reloadTime) : 0;
+          } catch (eS) { }
+          const cap = nat > 0 ? Math.min(0.9, relCap / nat) : Math.min(0.9, 0.10);
+          return Math.min(0.9, Math.max(0, baseRel + Math.min(relDef, cap)));
+        };
+        try {
+          Object.defineProperty(ab, 'reloadTime', {
+            configurable: true, enumerable: true,
+            get: calcRel,
+            set: function (v) { baseRel = (typeof v === 'number' && isFinite(v)) ? v : 0; }
+          });
+        } catch (eR) { ab.reloadTime = calcRel(); }
         st.abBase = base;
         st.abApplied = ab;
         w.abilities = ab;
@@ -462,7 +481,11 @@ public static class Probe
         let raw = (typeof w.switchTotal === 'number') ? w.switchTotal : 0;
         Object.defineProperty(w, 'switchTotal', {
           configurable: true, enumerable: true,
-          get: function () { return raw * (st.swK == null ? 1 : st.swK); },
+          get: function () {
+            const k = (st.swK == null ? 1 : st.swK);
+            if (k >= 0.999) return raw;
+            return Math.max(0, raw - Math.min(swCap, raw * (1 - k)));
+          },
           set: function (v) { raw = (typeof v === 'number' && isFinite(v)) ? v : 0; }
         });
         st.swDefined = true;

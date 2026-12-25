@@ -1,6 +1,6 @@
 # PBStealth â€” YORUR5R5 Pc
 
-Current version: **0.8.59** (`Program.Version`, `PBStealth.csproj <Version>`)
+Current version: **0.8.60** (`Program.Version`, `PBStealth.csproj <Version>`)
 Brand: **YORUR5R5 Pc**
 
 Windows Chromium/CDP game companion. We only run our own host application and
@@ -211,6 +211,35 @@ Build the current standalone EXE with `./PBStealth/build-customer.ps1` from the 
   - `PBStealthHost/payload.bin` - 1,978,493 B - SHA-256
     `d0100cb716479eb549ecc0f6e70747a03c8420793070fa3c01c8b7a73b0920b1`
     (local only; KV `payload:pc:latest` NOT uploaded - waiting for user test).
+- Not live-tested in-game yet.
+
+## Build v0.8.60 (2026-12-25): server-safe NoSpread + ItemBoost pacing
+
+- **NoSpread cap lowered** from 85% to 60% reduction (`MaxNoSpread = 0.60f`),
+  leaving at least 40% natural spread to avoid statistical `farAccuracy`/
+  `headshot`/behaviour spikes while keeping packet geometry coherent.
+- **ItemBoost absolute-time pacing** in `Probe.ItemBoostJs`:
+  - reload bonus now capped dynamically per current weapon so effective reload
+    reduction is never more than 250 ms (`BuiltinEsp.MaxItemReloadMs = 250`);
+  - swap scaling now clamps `switchTotal` reduction to at most 250 ms
+    (`MaxItemSwapMs = 250`) instead of a fixed percentage;
+  - UI/cap `MaxItemReload` / `MaxItemSwap` lowered to 25%;
+  - keeps shots inside server/P2P worker `fast-reload`/`fast-swap` budget
+    (worker clears reload run when gap + 350 ms >= reloadMs; expects drawMs).
+- Verified: C# `ItemBoostJs`/ `AssistJs`/`AimJs` generated JS pass `node --check`;
+  VM ItemBoost test: reload 2.5s -> bonus 0.1 (250 ms), reload 1.0s -> bonus
+  0.25, switch 0.6 -> 0.45 (-150 ms), switch 1.2 -> 0.95 (-250 ms); dist exe
+  `--selftest` guard patch `56219 -> 56170`.
+- Artifacts:
+  - `PBStealth/dist/PBStealth-0.8.60.exe` - 67,831,355 B - SHA-256
+    `c5a8d17752c5dacf3a4124e85665b3d631246e9fe52aca7905deb05292d31f26`
+  - `PBStealth/bin/Release-old-protected/PBStealth.dll` - 2,553,856 B - SHA-256
+    `7943d6a630e828ba9c1a75d60c3b869a7178240484df9d44dc29f21ed96c8118`
+  - `PBStealth/bin/Release-packed/PBStealthHost.exe` - 65,953,518 B - SHA-256
+    `76e8009226b7d360ab26e5f3801d9e6885b70335123489bfbaa2335ca591893a`
+  - `PBStealthHost/payload.bin` - 1,979,391 B - SHA-256
+    `cc96a8169c94f9cf4b3405ab644c4760aa4ce283fdad176733c50d08501816aa`
+    (local only; KV NOT uploaded - waiting for user test).
 - Not live-tested in-game yet.
 
 ## Guard safety changes (slotCore, 2026-12-25)
