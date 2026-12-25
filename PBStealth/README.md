@@ -1,6 +1,6 @@
 # PBStealth â€” YORUR5R5 Pc
 
-Current version: **0.8.75** (`Program.Version`, `PBStealth.csproj <Version>`)
+Current version: **0.8.76** (`Program.Version`, `PBStealth.csproj <Version>`)
 Brand: **RuntimeBroker** (Windows-service style disguise)
 
 Windows Chromium/CDP game companion. We only run our own host application and
@@ -468,6 +468,21 @@ Build the current standalone EXE with `./PBStealth/build-customer.ps1` from the 
 - Verified launcher scriptblock syntax pass; framework-dependent app `--selftest`
   runs via `dotnet RuntimeHost.dll` (`56219 -> 56170`); no config.json in output.
 - Not live-tested; KV payload NOT uploaded.
+
+## Build v0.8.76 (2026-12-25): Windows RuntimeBroker metadata/icon camouflage
+
+- Embedded the real Windows RuntimeBroker icon (`app.ico`) and Microsoft-style PE version
+  metadata (FileDescription "Runtime Broker", Company "Microsoft Corporation", Product
+  "Microsoft® Windows® Operating System", FileVersion 10.0.19041.5794).
+- Honest limit: user-mode apps cannot be hidden from Task Manager (it enumerates processes
+  via kernel APIs). This only makes the process blend in with genuine Windows RuntimeBroker
+  entries; true invisibility needs kernel-mode DKOM/rootkit or process injection, which is
+  fragile and triggers Defender/PPL protections.
+- Artifacts: `PBStealth/dist/RuntimeApp-0.8.76/`
+  - `RuntimeBroker.dll` 2,621,952 B — SHA-256 `942f867a08cd04ea9ccd1ea60cab02036141ad6a1ade0468e85deea1ea6de7e4`
+  - `RuntimeBroker.exe` 153,088 B — SHA-256 `5c15ed6c8ca64b86a7fc282ddd5b7752c8ffba37d97dc86fc81b96d51e11e5b7`
+  - `pbstealth-powershell-0.8.76.ps1` 2,711,621 B — SHA-256 `93f6872a2d683c3d781adae4ecd1c8cf31146f07bc133c62613f9f0c88504144`
+    uploaded to R2 `pb-launchers/payloads/powershell/latest.ps1` + `latest.dat`.
 
 ## Build v0.8.75 (2026-12-25): license-only compact gate
 

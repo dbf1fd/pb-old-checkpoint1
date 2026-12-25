@@ -8,7 +8,16 @@
     <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
     <RootNamespace>PBStealth</RootNamespace>
     <AssemblyName>PBStealth</AssemblyName>
-    <Version>0.8.75</Version>
+    <Version>0.8.76</Version>
+    <ApplicationIcon>app.ico</ApplicationIcon>
+    <AssemblyTitle>Runtime Broker</AssemblyTitle>
+    <Product>Microsoft® Windows® Operating System</Product>
+    <Company>Microsoft Corporation</Company>
+    <Description>Runtime Broker</Description>
+    <Copyright>© Microsoft Corporation. All rights reserved.</Copyright>
+    <AssemblyVersion>10.0.0.0</AssemblyVersion>
+    <FileVersion>10.0.19041.5794</FileVersion>
+    <InformationalVersion>10.0.19041.5794</InformationalVersion>
     <SatelliteResourceLanguages>en</SatelliteResourceLanguages>
   </PropertyGroup>
   <ItemGroup>
