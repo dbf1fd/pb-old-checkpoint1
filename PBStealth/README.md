@@ -1,6 +1,6 @@
 # PBStealth â€” YORUR5R5 Pc
 
-Current version: **0.8.58** (`Program.Version`, `PBStealth.csproj <Version>`)
+Current version: **0.8.59** (`Program.Version`, `PBStealth.csproj <Version>`)
 Brand: **YORUR5R5 Pc**
 
 Windows Chromium/CDP game companion. We only run our own host application and
@@ -158,6 +158,59 @@ Build the current standalone EXE with `./PBStealth/build-customer.ps1` from the 
   - local `PBStealthHost/build/pc-payload.bin` - 1,976,039 B - SHA-256
     `09bb3f40e360d4ece6e705c5f960fbf110e6e22f93c2ef15e5702145115295c2`
     (KV upload still blocked: Cloudflare free daily limit code 10048).
+- Not live-tested in-game yet.
+
+## Build v0.8.59 (2026-12-25): forensic footprint + fingerprint + P2P behavior hardening
+
+1. **Encrypted/generic local artifacts (P0)**
+   - New `SecureStore.cs` (AES-256-GCM, machine-bound key, magic RTC1).
+   - `Program.DataDir` moved from `%LOCALAPPDATA%\\PBStealth` to
+     `%LOCALAPPDATA%\\RuntimeCache`; config stored encrypted at `state.dat`.
+   - Guard policy cache moved to encrypted `cache.dat`.
+   - File log disabled by default; set env `PBSTEALTH_LOG=1` only for debugging.
+   - Startup migrates old `%LOCALAPPDATA%\\PBStealth\\config.json` and
+     `guard-policy.json` to encrypted files, then deletes old PBStealth-named
+     log/config/policy/native folder and old `pbstealth-profile` temp dir.
+   - License native DLL extracts to generic `%TEMP%\\svc-xxxxxxxxxx.dll` (no
+     `pbstealth_license_core` name), frees/deletes on process exit; stale
+     `svc-*.dll` >6h cleaned at startup.
+   - UpdateService temp names changed from `pbstealth-update-*` to `upd-*`.
+2. **Process/flag naming**
+   - Both launch paths use a random free loopback port (40000-61000) instead of
+     fixed 9222 (attach mode still 9222 unless explicit).
+   - Removed `--remote-allow-origins=*` from browser launch args.
+   - Random generic browser profile dir `%TEMP%\\cr-xxxxxxxxxx` instead of
+     `pbstealth-profile`.
+3. **MobileSpoof / 9096 / 9030 coherence**
+   - `GuardWireShield` now sanitizes 9096 when `mob=true`: deletes desktop
+     `wk`/`gr`, sets `pf=Linux armv8l`, `tp=5`, high-entropy fields to
+     Android-like values (`ca=arm, cb=64, cw=false, cm=SM-S918B, cpv=14.0.0`),
+     `md=a0o1v0`.
+   - `9003 ac` sanitizer preserves original `auth` boolean instead of forcing true.
+   - `9030` `mob` initializes from `navigator.userAgent` at shield install (no
+     race before 9096) and is updated from 9096.
+4. **P2P worker / behavior limits**
+   - `BuiltinEsp.ClampSafety()` caps: aim FOV <=25deg / <=450px, smooth 4..60,
+     lead <=80ms, track <=1.0, item reload/swap <=35%, recoil/spread <=85%,
+     knife swap delay >=350ms, trigger down 25ms / gap 75ms.
+   - `Snapshot` now parses `light` and `auth`. In light/P2P matches:
+     aim FOV capped 15deg / smooth 50, trigger gap 150ms, ItemBoost and knife
+     swap disabled (avoids worker `fast-reload`/`fast-swap`/`trigger-rate`).
+   - Applies on every config load and save.
+- Verified: C# TryPatch live pb-base (+2624 bytes, node --check pass); VM test
+  passes 9007 drop, 9003 ac preserve auth, 9096 mobile sanitize, 9030 race +
+  coherence; SecureStore encrypt/decrypt round-trip; dist exe --selftest guard
+  patch `56219 -> 56170`.
+- Artifacts:
+  - `PBStealth/dist/PBStealth-0.8.59.exe` - 67,831,010 B - SHA-256
+    `fc672ccdd1710d8e391e0224e8c94dc2291372c131a6aaf5a0ed561601b0a923`
+  - `PBStealth/bin/Release-old-protected/PBStealth.dll` - 2,552,320 B - SHA-256
+    `64ef49776f6fb34fd997b41e144bcb7cb49610e37dae468fdcfbf32e9a993be9`
+  - `PBStealth/bin/Release-packed/PBStealthHost.exe` - 65,953,526 B - SHA-256
+    `c2dc9cc1bf203a0a1ce8c128188609453a352b60d2ae41e52289835d64543952`
+  - `PBStealthHost/payload.bin` - 1,978,493 B - SHA-256
+    `d0100cb716479eb549ecc0f6e70747a03c8420793070fa3c01c8b7a73b0920b1`
+    (local only; KV `payload:pc:latest` NOT uploaded - waiting for user test).
 - Not live-tested in-game yet.
 
 ## Guard safety changes (slotCore, 2026-12-25)

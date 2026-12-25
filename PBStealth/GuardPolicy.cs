@@ -35,7 +35,7 @@ internal static class GuardPolicy
     static GuardPolicyInfo _active;
     static int _started;
 
-    static string CachePath => Path.Combine(Program.DataDir, "guard-policy.json");
+    static string CachePath => Path.Combine(Program.DataDir, "cache.dat");
 
     public static GuardPolicyInfo Active
     {
@@ -132,11 +132,7 @@ internal static class GuardPolicy
             }
 
             lock (_lock) _active = info;
-            try
-            {
-                Directory.CreateDirectory(Program.DataDir);
-                File.WriteAllText(CachePath, text);
-            }
+            try { SecureStore.WriteText(CachePath, text); }
             catch { }
             log($"guard policy: active seq={info.Seq} {info.File} {info.Sha256[..12]} min_app={info.MinApp}");
             return true;
@@ -148,8 +144,8 @@ internal static class GuardPolicy
     {
         try
         {
-            if (!File.Exists(CachePath)) return;
-            string text = File.ReadAllText(CachePath);
+            string text = SecureStore.ReadText(CachePath);
+            if (string.IsNullOrWhiteSpace(text)) return;
             if (TryParsePolicy(text, out var info, out string err))
             {
                 lock (_lock) _active = info;

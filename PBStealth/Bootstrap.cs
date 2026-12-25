@@ -31,10 +31,10 @@ internal static class Bootstrap
         public string LicenseKey;
         public string LicenseServerUrl = LicenseClient.DefaultServer;
         public string BrowserPath;
-        public string Profile = Path.Combine(Path.GetTempPath(), "pbstealth-profile");
+        public string Profile = "";
         public string Url = "https://shootingpoint.xyz/";
         public string UserAgent;
-        public int Port = 9222;
+        public int Port = 0;
 
         public static Options Parse(string[] args)
         {
@@ -86,6 +86,7 @@ internal static class Bootstrap
     public static int Run(string[] args)
     {
         var opt = Options.Parse(args);
+        if (string.IsNullOrWhiteSpace(opt.Profile)) opt.Profile = Program.NewStateProfileDir();
         Program.SetProfileDir(opt.Profile);
         Program.LoadConfigFile();
         Program.Log("bootstrap: " + string.Join(' ', args));
@@ -145,6 +146,7 @@ internal static class Bootstrap
             else if ((port = BrowserLocator.ScanPorts()) != 0) haveEndpoint = true;
             Program.Log(haveEndpoint ? "chrome: attached to port " + port : "chrome: no DevTools endpoint found");
         }
+        if (port == 0) port = opt.AttachOnly ? 9222 : Program.PickFreePort(Random.Shared.Next(40000, 61000));
 
 #if LEGACY_DEFAULT
         // Customer builds are LEGACY_DEFAULT: Probe/StealthProbe only. The old

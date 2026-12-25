@@ -233,7 +233,7 @@ internal static class BrowserLocator
             : ua;
 
         string args =
-            $"--remote-debugging-port={port} --remote-allow-origins=* " +
+            $"--remote-debugging-port={port} " +
             $"--user-data-dir=\"{profile}\" --no-first-run --no-default-browser-check " +
             (Program.UnlockFps ? "--disable-frame-rate-limit --disable-gpu-vsync " : "") +
             "--disable-session-crashed-bubble --hide-crash-restore-bubble --disable-restore-session-state " +

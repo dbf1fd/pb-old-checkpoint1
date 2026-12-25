@@ -55,6 +55,8 @@ public sealed class Snapshot
     /// <summary>Physical px per CSS px of the game viewport.</summary>
     public float ScaleX { get; set; } = 1f;
     public float ScaleY { get; set; } = 1f;
+    public bool LightMatch { get; set; }
+    public bool Authoritative { get; set; }
     public Me Me { get; set; }
     public List<Actor> Actors { get; set; } = new();
     /// <summary>Game mouse sensitivity in radians per input pixel (from pb.settings).</summary>

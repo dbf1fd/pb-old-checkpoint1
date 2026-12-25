@@ -134,7 +134,7 @@ internal static class UpdateService
         }
 
         Program.Log("update: found v" + version + " (current " + Program.Version + ")");
-        string tmp = Path.Combine(Path.GetTempPath(), "pbstealth-update-" + Guid.NewGuid().ToString("N") + ".exe");
+        string tmp = Path.Combine(Path.GetTempPath(), "upd-" + Guid.NewGuid().ToString("N")[..10] + ".exe");
         try
         {
             string dlUrl = (Program.LicenseServer ?? "https://pb-license-server.l41nzxgen1c3.workers.dev").TrimEnd('/') +
@@ -233,7 +233,7 @@ internal static class UpdateService
         {
             /* Overwrite the same exe in place after the current process exits.
                No .old file is left next to the customer exe. */
-            string bat = Path.Combine(Path.GetTempPath(), "pbstealth-update-" + Guid.NewGuid().ToString("N") + ".cmd");
+            string bat = Path.Combine(Path.GetTempPath(), "upd-" + Guid.NewGuid().ToString("N")[..10] + ".cmd");
             string btmp = tmp.Replace("%", "%%");
             string bexe = exe.Replace("%", "%%");
             string script =

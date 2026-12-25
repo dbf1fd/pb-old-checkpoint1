@@ -13,15 +13,13 @@ public static class Program
     [DllImport("winmm.dll")] static extern uint timeBeginPeriod(uint uPeriod);
     [DllImport("winmm.dll")] static extern uint timeEndPeriod(uint uPeriod);
 
-    /// <summary>Per-user app data folder: keeps config/log out of the exe folder
-    /// where a customer would notice them. Hidden at the filesystem level too.</summary>
-    public static string DataDir { get; } = Path.Combine(
-        Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "PBStealth");
+    /// <summary>Generic per-user state folder (encrypted config, no descriptive names).</summary>
+    public static string DataDir => SecureStore.DataDir;
 
-    public static string ConfigPath => Path.Combine(DataDir, "config.json");
+    public static string ConfigPath => Path.Combine(DataDir, "state.dat");
 
-    static string _logPath = Path.Combine(DataDir, "PBStealth.log");
-    static bool _logHidden;
+    static string _logPath = Path.Combine(DataDir, "trace.log");
+    static readonly bool LogToDisk = Environment.GetEnvironmentVariable("PBSTEALTH_LOG") == "1";
     static CdpClient _cdp;
     static int _guardInputLocked;
     static readonly CancellationTokenSource _cts = new();
@@ -52,7 +50,7 @@ public static class Program
     const int SwapKeyMs = 12;
 
     public static string Status { get; private set; } = "starting";
-    public const string Version = "0.8.58";
+    public const string Version = "0.8.59";
     public static string ProfileDir { get; private set; } = "";
     public static string LogPath => _logPath;
     /// <summary>Evaluate a JS snippet in the game page (read-only callers only). Null until CDP attaches.</summary>
@@ -428,15 +426,12 @@ public static class Program
     {
         try
         {
+            BuiltinEsp.ClampSafety();
             var d = SnapshotConfig();
             lock (_configFileLock)
             {
-                /* clearing the attributes first: a Hidden/ReadOnly leftover makes
-                   File.WriteAllText fail with "Access to the path is denied" */
-                try { if (File.Exists(ConfigPath)) File.SetAttributes(ConfigPath, FileAttributes.Normal); } catch { }
-                File.WriteAllText(ConfigPath,
+                SecureStore.WriteText(ConfigPath,
                     JsonSerializer.Serialize(d, new JsonSerializerOptions { WriteIndented = true }));
-                try { File.SetAttributes(ConfigPath, FileAttributes.Hidden); } catch { }
             }
         }
         catch (Exception e) { Log("save config: " + e.Message); }
@@ -805,9 +800,11 @@ public static class Program
         try
         {
             string path = ConfigPath;
-            if (!File.Exists(path)) return;
-            using var doc = JsonDocument.Parse(File.ReadAllText(path));
+            string text = SecureStore.ReadText(path);
+            if (string.IsNullOrWhiteSpace(text)) return;
+            using var doc = JsonDocument.Parse(text);
             if (doc.RootElement.ValueKind == JsonValueKind.Object) ApplyConfig(doc.RootElement);
+            BuiltinEsp.ClampSafety();
         }
         catch (Exception e) { Log("config: " + e.Message); }
         /* remote mode is opt-in per launch: never auto-hide the PC panel/tray on startup
@@ -1067,8 +1064,11 @@ public static class Program
         Thread.Sleep(1200);
     }
 
-    /// <summary>Create the data folder (hidden) and migrate files an older build
-    /// left next to the exe.</summary>
+    public static string NewStateProfileDir() =>
+        Path.Combine(Path.GetTempPath(), "cr-" + Guid.NewGuid().ToString("N")[..10]);
+
+    /// <summary>Create generic state folder, migrate old state encrypted once, and scrub old
+    /// PBStealth-named files/logs/native drops from LocalAppData.</summary>
     public static void EnsureDataDir()
     {
         try
@@ -1080,20 +1080,65 @@ public static class Program
         }
         catch { }
 
-        foreach (var name in new[] { "config.json", "PBStealth.log" })
+        // migrate legacy config.json -> encrypted state.dat, then remove old artifacts
+        try
         {
+            string oldConfig = Path.Combine(SecureStore.LegacyDir, "config.json");
+            if (File.Exists(oldConfig) && !File.Exists(ConfigPath))
+            {
+                string text = File.ReadAllText(oldConfig);
+                if (!string.IsNullOrWhiteSpace(text)) SecureStore.WriteText(ConfigPath, text);
+            }
+            string oldPolicy = Path.Combine(SecureStore.LegacyDir, "guard-policy.json");
+            string newPolicy = Path.Combine(DataDir, "cache.dat");
+            if (File.Exists(oldPolicy) && !File.Exists(newPolicy))
+            {
+                string text = File.ReadAllText(oldPolicy);
+                if (!string.IsNullOrWhiteSpace(text)) SecureStore.WriteText(newPolicy, text);
+            }
+        }
+        catch { }
+
+        // remove old descriptive files/folders; hidden or not
+        try
+        {
+            foreach (var name in new[] { "config.json", "PBStealth.log", "guard-policy.json" })
+            {
+                string p = Path.Combine(SecureStore.LegacyDir, name);
+                if (File.Exists(p)) { try { File.SetAttributes(p, FileAttributes.Normal); File.Delete(p); } catch { } }
+            }
+            string oldNative = Path.Combine(SecureStore.LegacyDir, "native");
+            if (Directory.Exists(oldNative))
+            {
+                try { Directory.Delete(oldNative, true); } catch { }
+            }
             try
             {
-                string oldPath = Path.Combine(AppContext.BaseDirectory, name);
-                string newPath = Path.Combine(DataDir, name);
-                if (File.Exists(oldPath) && !File.Exists(newPath))
-                {
-                    File.Move(oldPath, newPath);
-                    File.SetAttributes(newPath, FileAttributes.Hidden);
-                }
+                if (Directory.Exists(SecureStore.LegacyDir) && Directory.GetFileSystemEntries(SecureStore.LegacyDir).Length == 0)
+                    Directory.Delete(SecureStore.LegacyDir);
             }
             catch { }
         }
+        catch { }
+
+        // clean old temp profile name / stale native drops if present
+        try
+        {
+            string oldProfile = Path.Combine(Path.GetTempPath(), "pbstealth-profile");
+            if (Directory.Exists(oldProfile))
+            {
+                try { Directory.Delete(oldProfile, true); } catch { }
+            }
+            foreach (var f in Directory.EnumerateFiles(Path.GetTempPath(), "svc-*.dll"))
+            {
+                try
+                {
+                    if ((DateTime.UtcNow - File.GetLastWriteTimeUtc(f)).TotalHours > 6) File.Delete(f);
+                }
+                catch { }
+            }
+        }
+        catch { }
     }
 
     public static void Log(string msg)    {
@@ -1101,10 +1146,12 @@ public static class Program
         lock (_logLock)
         {
             try { Console.WriteLine(line); } catch { }
+            if (!LogToDisk) return;
             try
             {
+                Directory.CreateDirectory(DataDir);
                 File.AppendAllText(_logPath, line + Environment.NewLine);
-                if (!_logHidden) { File.SetAttributes(_logPath, FileAttributes.Hidden); _logHidden = true; }
+                try { File.SetAttributes(_logPath, FileAttributes.Hidden); } catch { }
             }
             catch { }
         }
@@ -1118,6 +1165,7 @@ public static class Program
         timeBeginPeriod(1);
         try
         {
+            EnsureDataDir();
             Log("PBStealth v" + Version);
             AntiTamper.Start();
 #if LEGACY_DEFAULT
@@ -1385,10 +1433,10 @@ public static class Program
 
         string url = "https://shootingpoint.xyz/";
         _gameUrl = url;
-        int port = 9222;
+        int port = 0;
         bool portExplicit = false;
         string browser = !string.IsNullOrWhiteSpace(BrowserPath) && File.Exists(BrowserPath) ? BrowserPath : null;
-        string profile = Path.Combine(Path.GetTempPath(), "pbstealth-profile");
+        string profile = NewStateProfileDir();
         bool attach = false, noFetch = false, mobile = MobileBypass, openSettings = false, noNav = false;
         string ua = null;
         string cleanAction = null;
@@ -1419,6 +1467,7 @@ public static class Program
 
         _config = LoadConfig(ConfigPath);
         ApplyConfig(JsonSerializer.SerializeToElement(_config));
+        BuiltinEsp.ClampSafety();
 
         if (cleanAction != null)
         {
@@ -1449,19 +1498,9 @@ public static class Program
         try
         {
             if (FeaturesLocked) throw new InvalidOperationException("license required");
+            if (!portExplicit) port = attach ? 9222 : PickFreePort(Random.Shared.Next(40000, 61000));
             if (!attach)
             {
-                /* another app (LDPlayer adb, a debug browser) may occupy 9222;
-                   pick a free loopback port instead of silently failing CDP */
-                if (!portExplicit)
-                {
-                    int freePort = PickFreePort(port);
-                    if (freePort > 0 && freePort != port)
-                    {
-                        Log("port " + port + " busy, using " + freePort);
-                        port = freePort;
-                    }
-                }
                 LaunchBrowser(browser, port, profile, false, ua);
                 WaitForPort(port, 25000);
             }
@@ -1711,6 +1750,7 @@ public static class Program
                 Thread.Sleep(20);
                 continue;
             }
+            bool p2pSafe = snap.Ok && snap.LightMatch;
             if (GuardGate.IsBlocked || !GuardGate.Passed)
             {
                 ReleaseSwap();
@@ -1736,7 +1776,10 @@ public static class Program
                             BuiltinEsp.AimBaseFov = Math.Min(120f, snap.CamFov);
                         /* aim step is applied inside AimJs via the game's own
                            player.addLook (angular radians, smooth rate there). */
-                        var ar = Probe.ParseAim(EvalCdp(Probe.AimJs(BuiltinEsp.ActiveFov, BuiltinEsp.AimSmooth, snap.ScaleX, dtMs, BuiltinEsp.AimVisibleOnly, prefer, BuiltinEsp.AimBone, BuiltinEsp.AimBlock, BuiltinEsp.AimFovMode, BuiltinEsp.AimBaseFov, (int)BuiltinEsp.AimPredictMs, BuiltinEsp.AimTrack, AimHistoryJson(), dryRun: false)));
+                        float aimFov = BuiltinEsp.ActiveFov;
+                        float aimSmooth = BuiltinEsp.AimSmooth;
+                        if (p2pSafe) { aimFov = Math.Min(aimFov, 15f); aimSmooth = Math.Min(aimSmooth, 50f); }
+                        var ar = Probe.ParseAim(EvalCdp(Probe.AimJs(aimFov, aimSmooth, snap.ScaleX, dtMs, BuiltinEsp.AimVisibleOnly, prefer, BuiltinEsp.AimBone, BuiltinEsp.AimBlock, BuiltinEsp.AimFovMode, BuiltinEsp.AimBaseFov, (int)BuiltinEsp.AimPredictMs, BuiltinEsp.AimTrack, AimHistoryJson(), dryRun: false)));
                         BuiltinEsp.LastAim = ar;
                         AimHistoryUpdate(ar.Heads, nowMs);
                         if (ar.Ok) { BuiltinEsp.AimLockId = ar.Id; BuiltinEsp.AimLockAt = Environment.TickCount64; }
@@ -1771,7 +1814,7 @@ public static class Program
                    the crosshair; auto weapons hold, other fire modes pulse-click so the
                    game's triggerLatched resets between shots */
                 int swapVk = BuiltinEsp.KnifeSwapOn ? VkForAimKey(BuiltinEsp.KnifeSwapKey) : 0;
-                bool swapHeld = !FeaturesLocked && WindowMap.IsForeground && swapVk != 0 && KeyHeld(swapVk);
+                bool swapHeld = !p2pSafe && !FeaturesLocked && WindowMap.IsForeground && swapVk != 0 && KeyHeld(swapVk);
                 bool wantFire = false;
                 bool autoWeapon = false;
                 try
@@ -1803,12 +1846,12 @@ public static class Program
                         {
                             try { _input.LeftUp(); } catch { }
                             _trigDown = false;
-                            _trigNextTap = nowTrig + 22;
+                            _trigNextTap = nowTrig + (p2pSafe ? BuiltinEsp.P2PTriggerGapMs : BuiltinEsp.TriggerMinGapMs);
                         }
                     }
                     else if (nowTrig >= _trigNextTap)
                     {
-                        try { _input.LeftDown(); _trigDown = true; _trigUpAt = nowTrig + 18; }
+                        try { _input.LeftDown(); _trigDown = true; _trigUpAt = nowTrig + BuiltinEsp.TriggerDownMs; }
                         catch (Exception e) { Log("trigger: click: " + e.Message); }
                     }
                 }
@@ -1867,7 +1910,7 @@ public static class Program
                    Reload/swap use the game's own abilities/switchTotal fields;
                    recoil/spread hook the writable local-player methods and
                    weapon state fields, never the locked weapon methods. */
-                if (snap.Ok && Program.PageEval != null &&
+                if (!p2pSafe && snap.Ok && Program.PageEval != null &&
                     Environment.TickCount64 - _lastItemBoost > 500)
                 {
                     _lastItemBoost = Environment.TickCount64;
@@ -1905,8 +1948,9 @@ public static class Program
         var d = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
         try
         {
-            if (!File.Exists(path)) return d;
-            using var doc = JsonDocument.Parse(File.ReadAllText(path));
+            string text = SecureStore.ReadText(path);
+            if (string.IsNullOrWhiteSpace(text)) return d;
+            using var doc = JsonDocument.Parse(text);
             foreach (var p in doc.RootElement.EnumerateObject())
                 d[p.Name] = p.Value.ValueKind == JsonValueKind.String ? p.Value.GetString() : p.Value.ToString();
         }
@@ -1924,7 +1968,7 @@ public static class Program
         if (!string.IsNullOrEmpty(ua)) mob = "--user-agent=\"" + ua + "\"";
 
         string arguments =
-            $"--remote-debugging-port={port} --remote-allow-origins=* " +
+            $"--remote-debugging-port={port} " +
             $"--user-data-dir=\"{profile}\" --no-first-run --no-default-browser-check " +
             (UnlockFps ? "--disable-frame-rate-limit --disable-gpu-vsync " : "") +
             "--disable-session-crashed-bubble --hide-crash-restore-bubble --disable-restore-session-state " +
@@ -1959,7 +2003,7 @@ public static class Program
         return candidates.FirstOrDefault(File.Exists);
     }
 
-    static int PickFreePort(int start)
+    public static int PickFreePort(int start)
     {
         for (int p = start; p < start + 100 && p < 65535; p++)
         {

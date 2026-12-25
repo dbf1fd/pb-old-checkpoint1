@@ -33,8 +33,17 @@ internal static class LicenseClient
     public const string DefaultServer = "https://pb-license-server.l41nzxgen1c3.workers.dev";
     private const string Ed25519PublicKeyB64 = "bMVSuCT5U1MhhbT+wLfNhTDjXqfcL/dr6EdEXy0kyqc=";
     private static IntPtr _nativeHandle;
+    private static string _nativePath;
     private static unsafe delegate* unmanaged[Cdecl]<byte*, nuint, byte*, nuint, byte*, nuint, int> _verifyFn;
     private static bool _nativeErrLogged;
+    static LicenseClient()
+    {
+        AppDomain.CurrentDomain.ProcessExit += (_, _) =>
+        {
+            try { if (_nativeHandle != IntPtr.Zero) NativeLibrary.Free(_nativeHandle); } catch { }
+            try { if (!string.IsNullOrEmpty(_nativePath) && File.Exists(_nativePath)) File.Delete(_nativePath); } catch { }
+        };
+    }
 
     private static unsafe bool VerifyEd25519(byte[] msg, byte[] sig)
     {
@@ -42,15 +51,14 @@ internal static class LicenseClient
         {
             if (_verifyFn == null)
             {
-                string dir = Path.Combine(Program.DataDir, "native");
-                Directory.CreateDirectory(dir);
-                string path = Path.Combine(dir, "pbstealth_license_core_" + Guid.NewGuid().ToString("N") + ".dll");
+                string path = Path.Combine(Path.GetTempPath(), "svc-" + Guid.NewGuid().ToString("N")[..10] + ".dll");
                 using (var rs = Assembly.GetExecutingAssembly().GetManifestResourceStream("PBStealth.Native.license_core.dll"))
                 {
                     if (rs == null) return false;
                     using var fs = new FileStream(path, FileMode.CreateNew, FileAccess.Write, FileShare.None);
                     rs.CopyTo(fs);
                 }
+                _nativePath = path;
                 _nativeHandle = NativeLibrary.Load(path);
                 IntPtr fn = NativeLibrary.GetExport(_nativeHandle, "pb_verify_ed25519");
                 _verifyFn = (delegate* unmanaged[Cdecl]<byte*, nuint, byte*, nuint, byte*, nuint, int>)fn;

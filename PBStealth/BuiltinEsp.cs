@@ -51,6 +51,36 @@ public static class BuiltinEsp
     public static string KnifeSwapGun = "primary";   // primary | secondary
     public static int KnifeSwapDelayMs = 500;
 
+    // Conservative behavior caps to stay under server/P2P anti-cheat behaviour thresholds.
+    public const float MaxAimFovDeg = 25f;
+    public const float MaxAimFovPx = 450f;
+    public const float MinAimSmooth = 4f;
+    public const float MaxAimSmooth = 60f;
+    public const float MaxAimPredictMs = 80f;
+    public const float MaxAimTrack = 1.0f;
+    public const float MaxItemReload = 0.35f;
+    public const float MaxItemSwap = 0.35f;
+    public const float MaxNoRecoil = 0.85f;
+    public const float MaxNoSpread = 0.85f;
+    public const int MinKnifeSwapDelayMs = 350;
+    public const int TriggerDownMs = 25;
+    public const int TriggerMinGapMs = 75;
+    public const int P2PTriggerGapMs = 150;
+
+    public static void ClampSafety()
+    {
+        AimFovDeg = Math.Clamp(AimFovDeg, 1f, MaxAimFovDeg);
+        AimFovPx = Math.Clamp(AimFovPx, 1f, MaxAimFovPx);
+        AimSmooth = Math.Clamp(AimSmooth, MinAimSmooth, MaxAimSmooth);
+        AimPredictMs = Math.Clamp(AimPredictMs, 0f, MaxAimPredictMs);
+        AimTrack = Math.Clamp(AimTrack, 0f, MaxAimTrack);
+        ItemReload = Math.Clamp(ItemReload, 0f, MaxItemReload);
+        ItemSwap = Math.Clamp(ItemSwap, 0f, MaxItemSwap);
+        NoRecoilLevel = Math.Clamp(NoRecoilLevel, 0f, MaxNoRecoil);
+        NoSpreadLevel = Math.Clamp(NoSpreadLevel, 0f, MaxNoSpread);
+        KnifeSwapDelayMs = Math.Max(KnifeSwapDelayMs, MinKnifeSwapDelayMs);
+    }
+
     public static string AimLockId = "";   // preferred target (hysteresis)
     public static long AimLockAt;
     /// <summary>Result of the last AimJs call — the exact point the game aimed at.</summary>

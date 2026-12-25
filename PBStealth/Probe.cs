@@ -1542,6 +1542,8 @@ public static class Probe
             s.PlayerRecoilPitch = F(r, "prp", 0f);
             s.ScaleX = s.Dpr;
             s.ScaleY = s.Dpr;
+            s.LightMatch = r.TryGetProperty("light", out var lEl) && lEl.ValueKind == JsonValueKind.True;
+            s.Authoritative = r.TryGetProperty("auth", out var aEl) && aEl.ValueKind == JsonValueKind.True;
             if (r.TryGetProperty("me", out var me) && me.ValueKind == JsonValueKind.Object)
             {
                 s.Me = new Me
