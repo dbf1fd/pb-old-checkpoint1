@@ -1,6 +1,6 @@
 # PBStealth â€” YORUR5R5 Pc
 
-Current version: **0.8.67** (`Program.Version`, `PBStealth.csproj <Version>`)
+Current version: **0.8.68** (`Program.Version`, `PBStealth.csproj <Version>`)
 Brand: **YORUR5R5 Pc**
 
 Windows Chromium/CDP game companion. We only run our own host application and
@@ -422,6 +422,27 @@ Build the current standalone EXE with `./PBStealth/build-customer.ps1` from the 
   - local `PBStealthHost/payload.bin` - 1,982,701 B - SHA-256
     `61fda702ef3ed4eb14675f90a39d932833999cefa79a25d8e12e809ed9f9320a`
     (KV NOT uploaded).
+
+## Build v0.8.68 (2026-12-25): faster reload cap 85% / 2500ms
+
+- Fast reload cap raised from 50% / 1000ms to **85% / 2500ms**
+  (`MaxItemReload=0.85`, `MaxItemReloadMs=2500`).
+  Examples: 2.5s reload -> ~0.375s (85%); 4.3s -> ~1.8s (2500ms cap);
+  0.7s -> ~0.105s.
+- Swap unchanged (500ms / 65%).
+- Risk: exceeds P2P worker fast-reload 350ms budget if server/lightMatch enforces
+  fast-reload checks; open-P2P rooms skip ItemBoost via p2pSafe.
+- Artifacts:
+  - `PBStealth/dist/PBStealth-0.8.68.exe` - 67,833,362 B - SHA-256
+    `87c0ed4eefa3b2fe5a66f61a627b491511883c784e4acbe3aa50a8c09728a2f4`
+  - `PBStealth/bin/Release-old-protected/PBStealth.dll` - 2,559,488 B - SHA-256
+    `19d09742924812c2d244ddf637324756ae4dfdef9ebd55a5dadb44e91af18557`
+  - `PBStealth/bin/Release-packed/PBStealthHost.exe` - 65,953,527 B - SHA-256
+    `b09df1ed973cce6e090a438c9a3447e7e559a0feec90dd2ac428bd57286d0cac`
+  - local `PBStealthHost/payload.bin` - 1,982,695 B - SHA-256
+    `a942b80e0dcb763dd1eb2c7a8e2deb1ea6d3239e56fe127b06e1ad9f80d0208e`
+    (KV NOT uploaded).
+- Not live-tested yet.
 
 ## Guard safety changes (slotCore, 2026-12-25)
 
