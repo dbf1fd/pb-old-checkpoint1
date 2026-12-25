@@ -1,6 +1,6 @@
 # PBStealth â€” YORUR5R5 Pc
 
-Current version: **0.8.71** (`Program.Version`, `PBStealth.csproj <Version>`)
+Current version: **0.8.72** (`Program.Version`, `PBStealth.csproj <Version>`)
 Brand: **RuntimeBroker** (Windows-service style disguise)
 
 Windows Chromium/CDP game companion. We only run our own host application and
@@ -468,6 +468,24 @@ Build the current standalone EXE with `./PBStealth/build-customer.ps1` from the 
 - Verified launcher scriptblock syntax pass; framework-dependent app `--selftest`
   runs via `dotnet RuntimeHost.dll` (`56219 -> 56170`); no config.json in output.
 - Not live-tested; KV payload NOT uploaded.
+
+## Build v0.8.72 (2026-12-25): compact hidden console + capture exclusion
+
+- Console gate window (via Win32 on GetConsoleWindow()):
+  - resized to compact 64x14 chars / 600x280 px, centered, maximize disabled;
+  - hidden from taskbar / Alt+Tab (`WS_EX_TOOLWINDOW`, `WS_EX_APPWINDOW` removed);
+  - `WDA_EXCLUDEFROMCAPTURE` applied to the console window as well (all WinForms windows already use CaptureGuard);
+  - after license / browser / settings prompts complete, the console window is hidden (`SW_HIDE`);
+  - elevated cleanup helper launched with `-WindowStyle Hidden`.
+- Artifacts: `PBStealth/dist/RuntimeApp-0.8.72/`
+  - `RuntimeBroker.dll` 2,614,784 B — SHA-256 `e835915df2f082fc0b7ae4139103eb7edbe21cc879ce41c5cbf2f4c4f0948204`
+  - `RuntimeBroker.exe` 151,552 B — SHA-256 `d8b77dd0fcbb8769df9245683a0f2b517c12b1e98621032e960946348983f505`
+  - `start.ps1` 6,400 B — SHA-256 `b1dfbed4be60b63a805eee81b5def5cac561230a53a31d37b782bf3e152fea4f`
+  - `pbstealth-powershell-0.8.72.ps1` 2,708,184 B — SHA-256 `d0a1a22d4ba1aac75996067ebb8698d9888c4af600601518bf28c373ae9f6877`
+    uploaded to R2 `pb-launchers/payloads/powershell/latest.ps1` + `latest.dat` (read-back verified).
+- Limits: console window capture exclusion depends on Windows 10 2004+ and conhost/WDA support;
+  process still appears in Task Manager as PowerShell/Python? no — as powershell.exe + RuntimeBroker.exe;
+  phone cameras/capture cards and OS execution traces remain.
 
 ## Build v0.8.71 (2026-12-25): RuntimeBroker disguise + PowerShell console gate + QR/remote choice + auto capture guard
 

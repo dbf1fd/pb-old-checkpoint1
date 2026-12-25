@@ -159,7 +159,7 @@ try {
         } else {
             try {
                 $args = @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', ('"' + $PSCommandPath + '"'), '-CleanOnly', '-RootOverride', ('"' + $root + '"'))
-                Start-Process -FilePath 'powershell.exe' -Verb RunAs -ArgumentList $args -Wait -ErrorAction Stop
+                Start-Process -FilePath 'powershell.exe' -Verb RunAs -ArgumentList $args -WindowStyle Hidden -Wait -ErrorAction Stop
             } catch {
                 Invoke-CleanTrace
             }

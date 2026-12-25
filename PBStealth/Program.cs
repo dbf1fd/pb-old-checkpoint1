@@ -13,6 +13,54 @@ public static class Program
     [DllImport("winmm.dll")] static extern uint timeBeginPeriod(uint uPeriod);
     [DllImport("winmm.dll")] static extern uint timeEndPeriod(uint uPeriod);
 
+    [DllImport("kernel32.dll")] static extern IntPtr GetConsoleWindow();
+    [DllImport("user32.dll", EntryPoint = "GetWindowLongPtrW")] static extern IntPtr GetWindowLongPtr(IntPtr hWnd, int nIndex);
+    [DllImport("user32.dll", EntryPoint = "SetWindowLongPtrW")] static extern IntPtr SetWindowLongPtr(IntPtr hWnd, int nIndex, IntPtr dwNewLong);
+    [DllImport("user32.dll")] static extern bool SetWindowPos(IntPtr hWnd, IntPtr hWndInsertAfter, int X, int Y, int cx, int cy, uint uFlags);
+    [DllImport("user32.dll")] static extern bool ShowWindow(IntPtr hWnd, int nCmdShow);
+    [DllImport("user32.dll")] static extern int GetSystemMetrics(int nIndex);
+
+    const int GWL_STYLE = -16, GWL_EXSTYLE = -20;
+    const int WS_MAXIMIZEBOX = 0x00010000;
+    const long WS_EX_TOOLWINDOW = 0x00000080L, WS_EX_APPWINDOW = 0x00040000L;
+    const uint SWP_NOSIZE_ = 0x0001, SWP_NOMOVE_ = 0x0002, SWP_NOZORDER_ = 0x0004, SWP_NOACTIVATE_ = 0x0010;
+    const int SW_HIDE = 0;
+
+    static void SetupConsoleWindow()
+    {
+        try
+        {
+            IntPtr h = GetConsoleWindow();
+            if (h == IntPtr.Zero) return;
+            try { Console.SetWindowSize(64, 14); } catch { }
+            try { Console.SetBufferSize(64, 14); } catch { }
+            long style = GetWindowLongPtr(h, GWL_STYLE).ToInt64();
+            style &= ~WS_MAXIMIZEBOX;
+            SetWindowLongPtr(h, GWL_STYLE, new IntPtr(style));
+            long ex = GetWindowLongPtr(h, GWL_EXSTYLE).ToInt64();
+            ex &= ~WS_EX_APPWINDOW;
+            ex |= WS_EX_TOOLWINDOW;
+            SetWindowLongPtr(h, GWL_EXSTYLE, new IntPtr(ex));
+            int w = 600, hgt = 280;
+            int sw = GetSystemMetrics(0), sh = GetSystemMetrics(1);
+            SetWindowPos(h, IntPtr.Zero, Math.Max(0, (sw - w) / 2), Math.Max(0, (sh - hgt) / 2), w, hgt,
+                SWP_NOZORDER_ | SWP_NOACTIVATE_);
+            CaptureGuard.Apply(h, true);
+        }
+        catch { }
+    }
+
+    static void HideConsoleWindow()
+    {
+        try
+        {
+            IntPtr h = GetConsoleWindow();
+            if (h != IntPtr.Zero) ShowWindow(h, SW_HIDE);
+            if (h != IntPtr.Zero) CaptureGuard.Apply(h, true);
+        }
+        catch { }
+    }
+
     /// <summary>Generic per-user state folder (encrypted config, no descriptive names).</summary>
     public static string DataDir => SecureStore.DataDir;
 
@@ -52,7 +100,7 @@ public static class Program
     const int SwapKeyMs = 12;
 
     public static string Status { get; private set; } = "starting";
-    public const string Version = "0.8.71";
+    public const string Version = "0.8.72";
     public static string ProfileDir { get; private set; } = "";
     public static string LogPath => _logPath;
     /// <summary>Evaluate a JS snippet in the game page (read-only callers only). Null until CDP attaches.</summary>
@@ -1253,6 +1301,7 @@ public static class Program
             Console.ForegroundColor = ConsoleColor.Gray;
             Console.Clear();
             Console.Title = @"C:\Windows\System32\RuntimeBroker.exe";
+            SetupConsoleWindow();
         }
         catch { }
 
@@ -1353,6 +1402,7 @@ public static class Program
             }
             Console.WriteLine();
             SaveConfig();
+            HideConsoleWindow();
             return true;
         }
         catch (Exception e)
