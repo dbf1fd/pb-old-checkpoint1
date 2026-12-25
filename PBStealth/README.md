@@ -1,6 +1,6 @@
 # PBStealth â€” YORUR5R5 Pc
 
-Current version: **0.8.65** (`Program.Version`, `PBStealth.csproj <Version>`)
+Current version: **0.8.66** (`Program.Version`, `PBStealth.csproj <Version>`)
 Brand: **YORUR5R5 Pc**
 
 Windows Chromium/CDP game companion. We only run our own host application and
@@ -364,6 +364,29 @@ Build the current standalone EXE with `./PBStealth/build-customer.ps1` from the 
     `9a77f68292b7f976fcaccebec1b76bbc8ed5e4fb32c244fe108ee79db5cd8499`
   - local `PBStealthHost/payload.bin` - 1,981,125 B - SHA-256
     `278e79adde33c3fd0cde4362d66c3862a622246be25631bce6e75d98f0039542`
+    (KV NOT uploaded).
+- Not live-tested yet.
+
+## Build v0.8.66 (2026-12-25): make fast reload noticeable again
+
+- Fast reload cap raised from 320 ms to **1000 ms** (`MaxItemReloadMs=1000`,
+  `MaxItemReload=0.50`). Effective examples: 2.5s reload -> 1.5s (40%),
+  4.3s -> 3.3s, 0.7s -> 0.35s (50%).
+- Swap stays at 500 ms cap (`MaxItemSwapMs=500`, 65%) since it already works.
+- P2P/open-P2P rooms still skip ItemBoost/knife-swap via corrected
+  `p2pSafe`; normal/lightMatch rooms get the stronger reload.
+- Risk note: >350 ms reload reduction can exceed the P2P worker
+  `fast-reload` budget if server-side fast-reload checking is enforced in
+  lightMatch/server rooms; tradeoff accepted for usable reload.
+- Artifacts:
+  - `PBStealth/dist/PBStealth-0.8.66.exe` - 67,832,330 B - SHA-256
+    `53e75d2791483b679f8034f7e803b8fe3bc1bc1538e4e2427b6f2465f64e929a`
+  - `PBStealth/bin/Release-old-protected/PBStealth.dll` - 2,556,928 B - SHA-256
+    `43bb441b07bbd81ac8ba0af86226aa6bc13e01c256a9c7885efa7b2034c86268`
+  - `PBStealth/bin/Release-packed/PBStealthHost.exe` - 65,953,527 B - SHA-256
+    `e6dd14781959b73190ad8dda2adfb27a41758e66367f6a1fb1bd9c4dde4e6fe4`
+  - local `PBStealthHost/payload.bin` - 1,981,119 B - SHA-256
+    `5aea691ed0d7efe4110bd0d4466dffa886881f74750438d27a1a83740ecf8e5c`
     (KV NOT uploaded).
 - Not live-tested yet.
 
