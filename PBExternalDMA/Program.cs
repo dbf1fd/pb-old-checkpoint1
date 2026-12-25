@@ -50,7 +50,8 @@ internal static class Program
             return 2;
         }
         if (!string.IsNullOrWhiteSpace(modeOverride)) cfg.Mode = modeOverride == "assist" ? "assist" : "esp";
-        if (!string.IsNullOrWhiteSpace(backendOverride)) cfg.Backend = backendOverride == "dma" ? "dma" : "memory";
+        if (!string.IsNullOrWhiteSpace(backendOverride))
+            cfg.Backend = backendOverride == "dma" ? "dma" : backendOverride == "memory" ? "memory" : "v8scan";
         if (pidOverride > 0) cfg.Pid = pidOverride;
 
         if (listProcesses)
@@ -67,7 +68,7 @@ internal static class Program
             return ok ? 0 : 1;
         }
 
-        Console.WriteLine("PBExternalDMA 0.2.0 (ESP + Aimbot External)");
+        Console.WriteLine("PBExternalDMA 0.3.0 (External V8 Memory Scanner — ESP + Aimbot)");
         Console.WriteLine("mode: " + cfg.Mode + (demo ? " (demo)" : "") + "  backend: " + cfg.Backend + "  config: " + Path.GetFullPath(configPath));
 
         Process browserProc = null;
@@ -97,10 +98,18 @@ internal static class Program
         VmmDma dma = null;
         Win32MemorySource memSource = null;
         GameReader reader = null;
+        V8MatrixScanner v8Scanner = null;
         string fatal = null;
         if (!demo)
         {
-            if (cfg.Backend == "dma")
+            bool useV8Scan = cfg.Backend == "v8scan" ||
+                (cfg.Backend == "memory" && cfg.ViewMatrixAddress == 0 && cfg.ViewMatrixOffset == 0 && string.IsNullOrWhiteSpace(cfg.BaseSignature));
+            if (useV8Scan)
+            {
+                Console.WriteLine("v8scan backend active: pure external ReadProcessMemory scanner for Three.js WebGL");
+                v8Scanner = new V8MatrixScanner(cfg, Console.WriteLine);
+            }
+            else if (cfg.Backend == "dma")
             {
                 dma = new VmmDma();
                 if (!dma.Open(cfg.DmaArgs, out string dmaErr))
@@ -198,6 +207,11 @@ internal static class Program
                     {
                         frame = BuildDemoFrame(sw.Elapsed.TotalSeconds, cfg);
                     }
+                    else if (v8Scanner != null)
+                    {
+                        frame = v8Scanner.ReadFrame();
+                        if (cfg.Mode == "assist") aim.Process(frame, ingest);
+                    }
                     else if (reader == null)
                     {
                         var vs = SystemInformation.VirtualScreen;
@@ -261,6 +275,7 @@ internal static class Program
         {
             stop = true;
             try { engine.Join(2000); } catch { }
+            v8Scanner?.Dispose();
             dma?.Dispose();
             memSource?.Dispose();
         }

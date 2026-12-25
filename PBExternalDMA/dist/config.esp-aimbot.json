@@ -2,7 +2,7 @@
   "mode": "assist",
   "processName": "chrome.exe",
   "pid": 0,
-  "backend": "memory",
+  "backend": "v8scan",
   "dmaArgs": ["-device", "fpga"],
 
   "launchBrowser": true,

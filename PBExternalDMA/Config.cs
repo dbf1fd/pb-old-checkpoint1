@@ -23,8 +23,8 @@ public sealed class AppConfig
     public string ProcessName { get; set; } = "chrome.exe";
     public int Pid { get; set; } = 0;
     public string[] DmaArgs { get; set; } = new[] { "-device", "fpga" };
-    // memory = external ReadProcessMemory (no DMA hardware); dma = MemProcFS vmm.dll + DMA device
-    public string Backend { get; set; } = "memory";
+    // v8scan = pure external Three.js/V8 live memory scanner; memory = static offsets; dma = MemProcFS vmm.dll
+    public string Backend { get; set; } = "v8scan";
 
     // browser/game launch (the DMA reader itself does not launch the game)
     public bool LaunchBrowser { get; set; } = true;
