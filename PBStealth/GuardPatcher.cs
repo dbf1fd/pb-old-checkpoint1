@@ -70,17 +70,6 @@ public sealed class GuardPatcher
             await ContinueAsync(reqId).ConfigureAwait(false);
             return;
         }
-        if (!GuardGate.MatchesFile(fileName))
-        {
-            /* future guard rename: probe the signed policy once while the gate is open */
-            if (!GuardGate.Passed && GuardGate.TryBeginPolicyRefresh())
-                GuardPolicy.RefreshSync(_log, 8000);
-            if (!GuardGate.MatchesFile(fileName))
-            {
-                await ContinueAsync(reqId).ConfigureAwait(false);
-                return;
-            }
-        }
 
         try
         {
@@ -91,51 +80,37 @@ public sealed class GuardPatcher
                 ? Encoding.UTF8.GetString(Convert.FromBase64String(res.GetProperty("body").GetString()))
                 : res.GetProperty("body").GetString();
 
-            string sha = GuardGate.Sha256(body);
-            if (!GuardGate.Matches(fileName, body))
+            if (GuardWireShield.IsGuardSource(body))
             {
-                _log($"guard gate: {fileName} sha={sha[..12]} not in active pin {GuardGate.ActiveFile} {GuardGate.ActiveSha256[..12]} - refreshing policy");
-                for (int attempt = 0; attempt < 2 && !GuardGate.Matches(fileName, body); attempt++)
-                    await GuardPolicy.RefreshAsync(_log, 8000).ConfigureAwait(false);
-            }
-            if (!GuardGate.Matches(fileName, body))
-            {
-                _log($"guard gate: mismatch {fileName} sha={sha[..12]} len={body.Length} expected={GuardGate.ActiveFile} {GuardGate.ActiveSha256[..12]}");
-                GuardGate.Block(fileName, sha, _log);
-                await FulfillAsync(reqId, "throw new Error('pb-guard: blocked by client gate');").ConfigureAwait(false);
-                return;
-            }
-            Volatile.Write(ref _gatePassed, 1);
-
-            var patched = PatchGuard(body, out bool allowPatched);
-            if (patched == null)
-            {
-                _log("guard patch: host flag not found, serving original");
-                await ContinueAsync(reqId).ConfigureAwait(false);
-                return;
-            }
-
-            GuardGate.MarkOk(fileName, sha);
-            var outB64 = Convert.ToBase64String(Encoding.UTF8.GetBytes(patched));
-            await _cdp.CommandAsync("Fetch.fulfillRequest", new
-            {
-                requestId = reqId,
-                responseCode = 200,
-                responseHeaders = new object[]
+                /* accept guard by content, not by pinned filename/SHA */
+                Volatile.Write(ref _gatePassed, 1);
+                string sha = GuardGate.Sha256(body);
+                GuardGate.MarkOk(fileName, sha);
+                var patched = PatchGuard(body, out bool allowPatched);
+                if (patched == null)
                 {
-                    new { name = "Content-Type", value = "text/javascript; charset=utf-8" },
-                    new { name = "Cache-Control", value = "no-store" },
-                    new { name = "Access-Control-Allow-Origin", value = "*" }
-                },
-                body = outB64
-            }).ConfigureAwait(false);
+                    _log($"guard accepted unpatched: {fileName} {body.Length} bytes");
+                    await ContinueAsync(reqId).ConfigureAwait(false);
+                    return;
+                }
+                await FulfillAsync(reqId, patched).ConfigureAwait(false);
+                _hits++;
+                _log($"guard patched: {fileName} {body.Length}->{patched.Length} bytes (#{_hits}) allowlist:{allowPatched}");
+                return;
+            }
 
-            _hits++;
-            _log($"guard patched: {url.Split('/').Last()} {body.Length}->{patched.Length} bytes (#{_hits}) allowlist:{allowPatched}");
+            if (GuardWireShield.TryPatch(body, out string shielded, out string chatVar))
+            {
+                await FulfillAsync(reqId, shielded).ConfigureAwait(false);
+                _log($"guard wire shield: {fileName} +{shielded.Length - body.Length} bytes chat={chatVar}");
+                return;
+            }
+
+            await ContinueAsync(reqId).ConfigureAwait(false);
         }
         catch (Exception e)
         {
-            _log("guard patch failed: " + e.Message);
+            _log("bundle intercept failed: " + e.Message);
             await ContinueAsync(reqId).ConfigureAwait(false);
         }
     }

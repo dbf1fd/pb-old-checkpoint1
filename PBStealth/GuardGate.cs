@@ -101,8 +101,10 @@ internal static class GuardGate
                         || !string.Equals(_loadedSha, p.Sha256, StringComparison.OrdinalIgnoreCase);
         if (mismatch && playing)
         {
-            log($"guard monitor: loaded {_loadedFile} ({Short(_loadedSha)}) != policy {p.File} ({Short(p.Sha256)}) - stopping play");
-            Block(_loadedFile, _loadedSha, log);
+            /* Wire-shield bypass: guard rebuilds no longer stop play.
+               The loaded guard keeps its heartbeat/attestation; cheat reports
+               are dropped at the pb-base connection, so a policy lag is safe. */
+            log($"guard monitor: loaded {_loadedFile} ({Short(_loadedSha)}) != policy {p.File} ({Short(p.Sha256)}) - bypass, continuing");
         }
     }
 

@@ -1,6 +1,6 @@
 # PBStealth â€” YORUR5R5 Pc
 
-Current version: **0.8.56** (`Program.Version`, `PBStealth.csproj <Version>`)
+Current version: **0.8.57** (`Program.Version`, `PBStealth.csproj <Version>`)
 Brand: **YORUR5R5 Pc**
 
 Windows Chromium/CDP game companion. We only run our own host application and
@@ -95,6 +95,41 @@ Build the current standalone EXE with `./PBStealth/build-customer.ps1` from the 
   `PBStealthHost/build/pc-payload.bin` 1,973,800 B — SHA-256
   `4712b5c4de107a4afe66b719af1f8f1ef8252fbfe66e18afb9fee0b23104fbbc`
   — uploaded to KV `payload:pc:latest` and read-back verified.
+
+## Build v0.8.57 (2026-12-25): guard wire-shield bypass (no guard pin chasing)
+
+- Added `GuardWireShield.cs`: injects a heartbeat-preserving opcode-9007 shield as
+  top-level code at the end of the game `pb-base-*.js` script response. It wraps
+  the chat connection `send` on the instance and drops only non-`guard-beat`
+  9007 cheat reports; `guard-beat`, 9097/9098 attestation and normal game opcodes
+  pass through. No guard filename/SHA pin, no guard function-body edit; appended
+  top-level code changes no `Symbol.for("pb.attest")`-listed function source.
+- Both PC guard interceptors (`GuardPatcher` legacy, `GuardFetchPatcher`
+  bootstrap) now read bundle script bodies and:
+  - detect the guard module by content markers (`Symbol.for("pb.attest")`,
+    `sendCheatSelfReport`, `cheatReportBody`) instead of filename/SHA; accept and
+    mark ok even if the guard updates, apply the existing digest-neutral patch
+    best-effort, and continue original bytes if patch anchors are missing;
+  - append the wire shield to pb-base and fulfill that script.
+- `GuardGate.MonitorLoaded` now logs policy/loaded mismatch as bypass instead of
+  stopping play. `GuardPolicy.Outdated` app-version gate unchanged.
+- Verified: `GuardWireShield.TryPatch` on live `pb-base-C8BTsFbo.js` (chat=gs,
+  +961 bytes, `node --check` pass); guard source detection true on live
+  `slotCore-Bt-v408P.js` and old `pb-guard`; embedded JS functional test passes
+  (beat/attest/normal forwarded, reports dropped, reconnect wrapped). Standalone
+  exe `--selftest` guard patch still `56219 -> 56170`.
+- Artifacts:
+  - `PBStealth/dist/PBStealth-0.8.57.exe` - 67,827,623 B - SHA-256
+    `21e6e92beb8eec4176b5d5d1656a3531461ebca1b9858ce93cd555cc1c807185`
+  - `PBStealth/bin/Release-old-protected/PBStealth.dll` - 2,546,688 B - SHA-256
+    `b218f9a091de628c6a11a112cd28e4a1909e702ad8ea6107b922fb4378f5bb25`
+  - `PBStealth/bin/Release-packed/PBStealthHost.exe` - 65,953,524 B - SHA-256
+    `4d1d756cfb9c3b5e1b48ccbedd4b7d62817d8002eabd8d25adf394cdcaa90f57`
+  - local `PBStealthHost/build/pc-payload.bin` - 1,974,735 B - SHA-256
+    `de6ff24428a24105ef385177cccad40a15a55da7ef4fb8aa7e0fb7e48a058184`
+    (KV `payload:pc:latest` upload failed: Cloudflare free daily operation
+    limit code 10048; retry later).
+- Not device/live-tested in-game yet.
 
 ## Guard safety changes (slotCore, 2026-12-25)
 

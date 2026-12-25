@@ -75,17 +75,6 @@ internal sealed class GuardFetchPatcher
             Continue(reqId);
             return;
         }
-        if (!GuardGate.MatchesFile(fileName))
-        {
-            /* future guard rename: probe the signed policy once while the gate is open */
-            if (!GuardGate.Passed && GuardGate.TryBeginPolicyRefresh())
-                GuardPolicy.RefreshSync(_log, 8000);
-            if (!GuardGate.MatchesFile(fileName))
-            {
-                Continue(reqId);
-                return;
-            }
-        }
 
         try
         {
@@ -95,51 +84,40 @@ internal sealed class GuardFetchPatcher
                 ? Encoding.UTF8.GetString(Convert.FromBase64String(res.GetProperty("body").GetString()))
                 : res.GetProperty("body").GetString();
 
-            /* every launch: is this still the guard build we audited? */
-            if (!GuardGate.Matches(fileName, body))
+            if (GuardWireShield.IsGuardSource(body))
             {
-                _log($"guard gate: {fileName} not in active pin {GuardGate.ActiveFile} - refreshing policy");
-                for (int attempt = 0; attempt < 2 && !GuardGate.Matches(fileName, body); attempt++)
-                    GuardPolicy.RefreshSync(_log, 8000);
-            }
-            if (!GuardGate.Matches(fileName, body))
-            {
-                GuardGate.Block(fileName, GuardGate.Sha256(body), _log);
-                Fulfill(reqId, BlockStub);
-                return;
-            }
-            Volatile.Write(ref _gatePassed, 1);
-
-            var patched = GuardPatcher.PatchGuard(body, out bool allowPatched);
-            if (patched != null) GuardGate.MarkOk(fileName, GuardGate.Sha256(body));
-            if (patched == null)
-            {
-                _log("guard patch: host flag not found, serving original");
-                Continue(reqId);
-                return;
-            }
-
-            _cdp.Call("Fetch.fulfillRequest", new
-            {
-                requestId = reqId,
-                responseCode = 200,
-                responseHeaders = new object[]
+                /* guard is accepted by content, never by filename/SHA pin, so a
+                   guard rebuild cannot pause play. It runs unmodified enough for
+                   9097/9098 attestation + guard-beat; the wire shield drops reports. */
+                Volatile.Write(ref _gatePassed, 1);
+                string sha = GuardGate.Sha256(body);
+                GuardGate.MarkOk(fileName, sha);
+                var patched = GuardPatcher.PatchGuard(body, out bool allowPatched);
+                if (patched == null)
                 {
-                    new { name = "Content-Type", value = "text/javascript; charset=utf-8" },
-                    new { name = "Cache-Control", value = "no-store" },
-                    new { name = "Access-Control-Allow-Origin", value = "*" }
-                },
-                body = Convert.ToBase64String(Encoding.UTF8.GetBytes(patched))
-            }, 8000);
+                    _log($"guard accepted unpatched: {fileName} {body.Length} bytes");
+                    Continue(reqId);
+                    return;
+                }
+                Fulfill(reqId, patched);
+                _hits++;
+                _log($"guard patched: {fileName} {body.Length}->{patched.Length} bytes (#{_hits}) allowlist:{allowPatched}");
+                return;
+            }
 
-            _hits++;
-            _log($"guard patched: {url.Split('/').Last()} {body.Length}->{patched.Length} bytes (#{_hits}) allowlist:{allowPatched}");
+            if (GuardWireShield.TryPatch(body, out string shielded, out string chatVar))
+            {
+                Fulfill(reqId, shielded);
+                _log($"guard wire shield: {fileName} +{shielded.Length - body.Length} bytes chat={chatVar}");
+                return;
+            }
+
+            Continue(reqId);
         }
         catch (Exception e)
         {
-            _log("guard patch failed: " + e.Message);
-            GuardGate.Block("pb-guard (verify error)", "", _log);
-            Fulfill(reqId, BlockStub);
+            _log("bundle intercept failed: " + e.Message);
+            Continue(reqId);
         }
     }
 
