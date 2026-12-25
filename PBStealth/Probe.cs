@@ -433,37 +433,50 @@ public static class Probe
     })();
     if (!st) return '{"ok":false,"why":"no-stash"}';
 
-    /* 1) reload: the game's own abilities formula uses abilities.reloadTime
-          (0..0.9) and the presence of fastReload[family] > 0. */
+    /* 1) reload & quick-change swap: uses the game's own avatarCombat formulas:
+          reload -> abilities.fastReload[family] > 0 + abilities.reloadTime (0..0.9)
+          swap   -> abilities.quickChange > 0 + abilities.swapTime (0..0.9) */
     try {
       const base = (st.abApplied && w.abilities === st.abApplied) ? st.abBase : w.abilities;
-      if (relDef > 0.0001) {
+      if (relDef > 0.0001 || swp > 0.0001) {
         const ab = Object.assign({}, base || {});
-        const fr = Object.assign({}, ab.fastReload || {});
-        const keys = ['AR', 'MG', 'HG', 'SG', 'SMG', 'SR'];
-        for (let i = 0; i < keys.length; i++) {
-          if (!(fr[keys[i]] > 0)) fr[keys[i]] = 0.0001;
-        }
-        ab.fastReload = fr;
-        let baseRel = (typeof ab.reloadTime === 'number' && isFinite(ab.reloadTime)) ? ab.reloadTime : 0;
-        /* absolute-time safety cap: never shorten reload by more than relCap
-           seconds for the current weapon (server/worker fast-reload budget). */
-        const calcRel = () => {
-          let nat = 0;
+        if (relDef > 0.0001) {
+          const fr = Object.assign({}, ab.fastReload || {});
+          const keys = ['AR', 'MG', 'HG', 'SG', 'SMG', 'SR'];
+          for (let i = 0; i < keys.length; i++) {
+            if (!(fr[keys[i]] > 0)) fr[keys[i]] = 0.0001;
+          }
+          ab.fastReload = fr;
+          let baseRel = (typeof ab.reloadTime === 'number' && isFinite(ab.reloadTime)) ? ab.reloadTime : 0;
+          const calcRel = () => {
+            let nat = 0;
+            try {
+              const cur = w.slots && w.slots[w.cur];
+              nat = cur && cur.def && cur.def.params && isFinite(cur.def.params.reloadTime) ? Number(cur.def.params.reloadTime) : 0;
+            } catch (eS) { }
+            const cap = nat > 0 ? Math.min(0.9, relCap / nat) : Math.min(0.9, relDef);
+            return Math.min(0.9, Math.max(0, baseRel + Math.min(relDef, cap)));
+          };
           try {
-            const cur = w.slots && w.slots[w.cur];
-            nat = cur && cur.def && cur.def.params && isFinite(cur.def.params.reloadTime) ? Number(cur.def.params.reloadTime) : 0;
-          } catch (eS) { }
-          const cap = nat > 0 ? Math.min(0.9, relCap / nat) : Math.min(0.9, 0.10);
-          return Math.min(0.9, Math.max(0, baseRel + Math.min(relDef, cap)));
-        };
-        try {
-          Object.defineProperty(ab, 'reloadTime', {
-            configurable: true, enumerable: true,
-            get: calcRel,
-            set: function (v) { baseRel = (typeof v === 'number' && isFinite(v)) ? v : 0; }
-          });
-        } catch (eR) { ab.reloadTime = calcRel(); }
+            Object.defineProperty(ab, 'reloadTime', {
+              configurable: true, enumerable: true,
+              get: calcRel,
+              set: function (v) { baseRel = (typeof v === 'number' && isFinite(v)) ? v : 0; }
+            });
+          } catch (eR) { ab.reloadTime = calcRel(); }
+        }
+        if (swp > 0.0001) {
+          ab.quickChange = Math.max(1, (typeof ab.quickChange === 'number' && isFinite(ab.quickChange)) ? ab.quickChange : 0);
+          let baseSwp = (typeof ab.swapTime === 'number' && isFinite(ab.swapTime)) ? ab.swapTime : 0;
+          const calcSwp = () => Math.min(0.9, Math.max(0, baseSwp + swp));
+          try {
+            Object.defineProperty(ab, 'swapTime', {
+              configurable: true, enumerable: true,
+              get: calcSwp,
+              set: function (v) { baseSwp = (typeof v === 'number' && isFinite(v)) ? v : 0; }
+            });
+          } catch (eQ) { ab.swapTime = calcSwp(); }
+        }
         st.abBase = base;
         st.abApplied = ab;
         w.abilities = ab;

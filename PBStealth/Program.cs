@@ -87,6 +87,8 @@ public static class Program
     static long _lastAimLog;
     static long _lastCenterLog;
     static long _lastItemBoost;
+    static long _lastTurboLog;
+    static bool _assistWasOn;
     static int _aimOkN, _aimMissN, _aimBlockedN, _aimErrN;   // 5-second aim summary
     static bool _trigDown;
     static long _trigUpAt;
@@ -100,7 +102,7 @@ public static class Program
     const int SwapKeyMs = 12;
 
     public static string Status { get; private set; } = "starting";
-    public const string Version = "0.8.79";
+    public const string Version = "0.8.80";
     public static string ProfileDir { get; private set; } = "";
     public static string LogPath => _logPath;
     /// <summary>Evaluate a JS snippet in the game page (read-only callers only). Null until CDP attaches.</summary>
@@ -2225,7 +2227,7 @@ public static class Program
                    the crosshair; auto weapons hold, other fire modes pulse-click so the
                    game's triggerLatched resets between shots */
                 int swapVk = BuiltinEsp.KnifeSwapOn ? VkForAimKey(BuiltinEsp.KnifeSwapKey) : 0;
-                bool swapHeld = !p2pSafe && !FeaturesLocked && WindowMap.IsForeground && swapVk != 0 && KeyHeld(swapVk);
+                bool swapHeld = !FeaturesLocked && WindowMap.IsForeground && swapVk != 0 && KeyHeld(swapVk);
                 bool wantFire = false;
                 bool autoWeapon = false;
                 try
@@ -2316,32 +2318,44 @@ public static class Program
                     catch (Exception e) { Log("knife swap: " + e.Message); ReleaseSwap(); }
                 }
 
-                /* TURBO/assist: re-apply instance-state hooks every 500 ms
-                   (weapon/player objects are recreated on respawn / swap).
-                   Reload/swap use the game's own abilities/switchTotal fields;
-                   recoil/spread hook the writable local-player methods and
-                   weapon state fields, never the locked weapon methods. */
-                if (!p2pSafe && snap.Ok && Program.PageEval != null &&
+                /* TURBO/assist: re-apply instance-state hooks every 500 ms across all
+                   room modes (authoritative, light, P2P, and bot rooms). Weapon/player
+                   objects are recreated on respawn/swap. */
+                if (!FeaturesLocked && snap.Ok && Program.PageEval != null &&
                     Environment.TickCount64 - _lastItemBoost > 500)
                 {
                     _lastItemBoost = Environment.TickCount64;
                     try
                     {
-                        Program.PageEval(Probe.ItemBoostJs(
+                        string r1 = Program.PageEval(Probe.ItemBoostJs(
                             BuiltinEsp.ItemReloadOn ? BuiltinEsp.ItemReload : 0f,
                             BuiltinEsp.ItemSwapOn ? BuiltinEsp.ItemSwap : 0f, null));
+                        if (!string.IsNullOrEmpty(r1) && r1.Contains("\"ok\":false", StringComparison.Ordinal) &&
+                            Environment.TickCount64 - _lastTurboLog > 5000)
+                        {
+                            _lastTurboLog = Environment.TickCount64;
+                            Log("turbo itemBoost: " + r1);
+                        }
                     }
-                    catch { }
-                    if (BuiltinEsp.RecoilAssistEnabled &&
-                        (BuiltinEsp.NoRecoilOn || BuiltinEsp.NoSpreadOn))
+                    catch (Exception ex) { Log("turbo itemBoost err: " + ex.Message); }
+
+                    bool wantAssist = BuiltinEsp.RecoilAssistEnabled && (BuiltinEsp.NoRecoilOn || BuiltinEsp.NoSpreadOn);
+                    if (wantAssist || _assistWasOn)
                     {
+                        _assistWasOn = wantAssist;
                         try
                         {
-                            Program.PageEval(Probe.AssistJs(
+                            string r2 = Program.PageEval(Probe.AssistJs(
                                 BuiltinEsp.NoRecoilOn, BuiltinEsp.NoRecoilLevel,
                                 BuiltinEsp.NoSpreadOn, BuiltinEsp.NoSpreadLevel));
+                            if (!string.IsNullOrEmpty(r2) && r2.Contains("\"ok\":false", StringComparison.Ordinal) &&
+                                Environment.TickCount64 - _lastTurboLog > 5000)
+                            {
+                                _lastTurboLog = Environment.TickCount64;
+                                Log("turbo assist: " + r2);
+                            }
                         }
-                        catch { }
+                        catch (Exception ex) { Log("turbo assist err: " + ex.Message); }
                     }
                 }
             }
