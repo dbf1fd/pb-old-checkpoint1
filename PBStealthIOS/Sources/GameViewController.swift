@@ -570,6 +570,7 @@ final class GameViewController: UIViewController, WKScriptMessageHandler, WKNavi
             let preload = "window.__pbGuardPreload={file:\(jsQuote(prefetchedGuardFile)),sha:\(jsQuote(prefetchedGuardSha)),src:\(jsQuote(prefetchedGuardSrc))};"
             injectScripts.append(preload)
         }
+        injectScripts.append("window.__pbUnlockFps = \(Prefs.bool("unlockFps", true) ? "true" : "false");")
         injectScripts.append(gjs)
 
         let root = UIView()
@@ -1455,6 +1456,7 @@ final class GameViewController: UIViewController, WKScriptMessageHandler, WKNavi
            gs.range(of: "^[0-9a-f]{64}$", options: .regularExpression) != nil {
             msgs.append(["type": "guard_policy", "file": gf, "sha256": gs])
         }
+        msgs.append(["type": "fps_config", "unlock": Prefs.bool("unlockFps", true)])
         msgs.append(["type": "poll_config", "enabled": true,
                      "esp": Prefs.bool("espOn", true), "bones": true, "maxDist": 0])
         msgs.append(geckoAimMsg())
