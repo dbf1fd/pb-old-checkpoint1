@@ -102,7 +102,7 @@ public static class Program
     const int SwapKeyMs = 12;
 
     public static string Status { get; private set; } = "starting";
-    public const string Version = "0.8.83";
+    public const string Version = "0.8.84";
     public static string ProfileDir { get; private set; } = "";
     public static string LogPath => _logPath;
     /// <summary>Evaluate a JS snippet in the game page (read-only callers only). Null until CDP attaches.</summary>
@@ -502,57 +502,10 @@ public static class Program
             if (on)
             {
                 try { cdp.CommandAsync("Page.enable", null, 4000).GetAwaiter().GetResult(); } catch { }
-                // Match HTTP User-Agent + Sec-CH-UA-* Client Hints + Worker UA to Android 14 SM-S918B
-                // while preserving the browser's real Chromium major version (avoids TLS/UA mismatch).
-                try
-                {
-                    string major = "124";
-                    string fullVer = "124.0.0.0";
-                    try
-                    {
-                        var ver = cdp.CommandAsync("Browser.getVersion", null, 2000).GetAwaiter().GetResult();
-                        string prod = ver.GetProperty("result").GetProperty("product").GetString() ?? "";
-                        int sl = prod.IndexOf('/');
-                        if (sl > 0 && sl + 1 < prod.Length)
-                        {
-                            fullVer = prod[(sl + 1)..];
-                            int dot = fullVer.IndexOf('.');
-                            major = dot > 0 ? fullVer[..dot] : fullVer;
-                        }
-                    }
-                    catch { }
-                    string androidUa = $"Mozilla/5.0 (Linux; Android 14; SM-S918B) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/{major}.0.0.0 Mobile Safari/537.36";
-                    cdp.CommandAsync("Emulation.setUserAgentOverride", new
-                    {
-                        userAgent = androidUa,
-                        acceptLanguage = "th-TH,th;q=0.9,en-US;q=0.8,en;q=0.7",
-                        platform = "Linux armv8l",
-                        userAgentMetadata = new
-                        {
-                            brands = new object[]
-                            {
-                                new { brand = "Chromium", version = major },
-                                new { brand = "Google Chrome", version = major },
-                                new { brand = "Not-A.Brand", version = "99" }
-                            },
-                            fullVersionList = new object[]
-                            {
-                                new { brand = "Chromium", version = fullVer },
-                                new { brand = "Google Chrome", version = fullVer },
-                                new { brand = "Not-A.Brand", version = "99.0.0.0" }
-                            },
-                            fullVersion = fullVer,
-                            platform = "Android",
-                            platformVersion = "14.0.0",
-                            architecture = "arm",
-                            model = "SM-S918B",
-                            mobile = true,
-                            bitness = "64",
-                            wow64 = false
-                        }
-                    }, 3000).GetAwaiter().GetResult();
-                }
-                catch { }
+                // Do NOT call Emulation.setUserAgentOverride: it applies globally to the
+                // challenges.cloudflare.com Turnstile iframe, causing Turnstile to fail
+                // on Windows GPU/font vs Android UA mismatch. MobileSpoofJs skips Turnstile
+                // and GuardWireShield sanitizes 9096/j.wk/9003/9030 on shootingpoint.xyz.
                 if (string.IsNullOrEmpty(_mobileScriptId))
                 {
                     var res = cdp.CommandAsync("Page.addScriptToEvaluateOnNewDocument",
