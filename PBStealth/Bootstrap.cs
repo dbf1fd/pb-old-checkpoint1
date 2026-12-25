@@ -86,7 +86,7 @@ internal static class Bootstrap
     public static int Run(string[] args)
     {
         var opt = Options.Parse(args);
-        if (string.IsNullOrWhiteSpace(opt.Profile)) opt.Profile = Program.NewStateProfileDir();
+        if (string.IsNullOrWhiteSpace(opt.Profile)) opt.Profile = Program.DefaultProfileDir;
         Program.SetProfileDir(opt.Profile);
         Program.LoadConfigFile();
         Program.Log("bootstrap: " + string.Join(' ', args));

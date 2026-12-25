@@ -1,6 +1,6 @@
 # PBStealth â€” YORUR5R5 Pc
 
-Current version: **0.8.62** (`Program.Version`, `PBStealth.csproj <Version>`)
+Current version: **0.8.63** (`Program.Version`, `PBStealth.csproj <Version>`)
 Brand: **YORUR5R5 Pc**
 
 Windows Chromium/CDP game companion. We only run our own host application and
@@ -299,6 +299,30 @@ Build the current standalone EXE with `./PBStealth/build-customer.ps1` from the 
     `3e988985edfa3daffdf9bbc09ea07ca85567ec7fd3d18be298223b5509abcd98`
     (KV NOT uploaded).
 - Not live-tested yet.
+
+## Build v0.8.63 (2026-12-25): persistent browser profile (identity stays until 1-Click Clean)
+
+- Browser profile is now **persistent** at `%LOCALAPPDATA%\RuntimeCache\profile`
+  (`Program.DefaultProfileDir`) instead of a fresh random temp folder every launch.
+  Cookies / localStorage / `pbweb.mac` / `pbweb_bid` / login stay the same across
+  enter/exit and relaunch.
+- On first run after upgrade, `EnsureDataDir` adopts the newest existing temp profile
+  (`pbstealth-profile` or `cr-*` from v0.8.59-61) into the persistent path so the
+  current identity is kept; older temp profiles are removed.
+- Identity changes only when user presses **1-Click Clean** (Settings or tray):
+  `Cleaner.ResetProfile` deletes the persistent profile; next launch starts fresh.
+- `--profile <path>` still overrides; Bootstrap/legacy both use DefaultProfileDir.
+- Artifacts:
+  - `PBStealth/dist/PBStealth-0.8.63.exe` - 67,832,287 B - SHA-256
+    `705016dd0a9ab3b597d24cc00652ebc75615ce85970cdbc53ba2705704d65a47`
+  - `PBStealth/bin/Release-old-protected/PBStealth.dll` - 2,556,416 B - SHA-256
+    `41ae84fa38f13f028eb376bb6298a0b6ff5d4df505abd092cb7b669e5e2f58de`
+  - `PBStealth/bin/Release-packed/PBStealthHost.exe` - 65,953,526 B - SHA-256
+    `1ca52d6508c026eff6706f4a52a6dfb39234864751df00ecb4f14ab9106a0127`
+  - local `PBStealthHost/payload.bin` - 1,980,923 B - SHA-256
+    `4387d6bffcb3b9babd8167d7441ea69ba39caa2a839df4a3cc1fca9d9d6b88fc`
+    (KV NOT uploaded).
+- Verified dist exe --selftest guard patch `56219 -> 56170`; not live-tested yet.
 
 ## Guard safety changes (slotCore, 2026-12-25)
 

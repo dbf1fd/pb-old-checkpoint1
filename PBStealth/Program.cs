@@ -50,7 +50,7 @@ public static class Program
     const int SwapKeyMs = 12;
 
     public static string Status { get; private set; } = "starting";
-    public const string Version = "0.8.62";
+    public const string Version = "0.8.63";
     public static string ProfileDir { get; private set; } = "";
     public static string LogPath => _logPath;
     /// <summary>Evaluate a JS snippet in the game page (read-only callers only). Null until CDP attaches.</summary>
@@ -1067,6 +1067,58 @@ public static class Program
     public static string NewStateProfileDir() =>
         Path.Combine(Path.GetTempPath(), "cr-" + Guid.NewGuid().ToString("N")[..10]);
 
+    /// <summary>Persistent browser profile: cookies/localStorage/pbweb.mac stay the
+    /// same across launches until the user presses 1-Click Clean.</summary>
+    public static string DefaultProfileDir => Path.Combine(DataDir, "profile");
+
+    static bool DirHasEntries(string dir)
+    {
+        try { return Directory.Exists(dir) && Directory.EnumerateFileSystemEntries(dir).Any(); }
+        catch { return false; }
+    }
+
+    /// <summary>One-time migration: adopt the newest temp profile (old pbstealth-profile
+    /// or cr-* from v0.8.59-61) as the persistent profile so identity does not change.</summary>
+    static void AdoptTempProfileIfNeeded()
+    {
+        string target = DefaultProfileDir;
+        if (DirHasEntries(target)) return;
+        var candidates = new List<string>();
+        try
+        {
+            string old = Path.Combine(Path.GetTempPath(), "pbstealth-profile");
+            if (DirHasEntries(old)) candidates.Add(old);
+            foreach (var d in Directory.EnumerateDirectories(Path.GetTempPath(), "cr-*"))
+                if (DirHasEntries(d)) candidates.Add(d);
+        }
+        catch { }
+        if (candidates.Count == 0) return;
+        string src = candidates
+            .OrderByDescending(d => { try { return Directory.GetLastWriteTimeUtc(d); } catch { return DateTime.MinValue; } })
+            .First();
+        try
+        {
+            if (Directory.Exists(target)) Directory.Delete(target, true);
+            Directory.Move(src, target);
+        }
+        catch { }
+        // clean remaining old temp profiles after migration (best effort)
+        try
+        {
+            foreach (var d in Directory.EnumerateDirectories(Path.GetTempPath(), "cr-*"))
+            {
+                if (string.Equals(d, target, StringComparison.OrdinalIgnoreCase)) continue;
+                try { Directory.Delete(d, true); } catch { }
+            }
+            string old2 = Path.Combine(Path.GetTempPath(), "pbstealth-profile");
+            if (Directory.Exists(old2) && Directory.Exists(target))
+            {
+                try { Directory.Delete(old2, true); } catch { }
+            }
+        }
+        catch { }
+    }
+
     /// <summary>Create generic state folder, migrate old state encrypted once, and scrub old
     /// PBStealth-named files/logs/native drops from LocalAppData.</summary>
     public static void EnsureDataDir()
@@ -1099,6 +1151,8 @@ public static class Program
         }
         catch { }
 
+        try { AdoptTempProfileIfNeeded(); } catch { }
+
         // remove old descriptive files/folders; hidden or not
         try
         {
@@ -1121,14 +1175,9 @@ public static class Program
         }
         catch { }
 
-        // clean old temp profile name / stale native drops if present
+        // clean stale native drops if present
         try
         {
-            string oldProfile = Path.Combine(Path.GetTempPath(), "pbstealth-profile");
-            if (Directory.Exists(oldProfile))
-            {
-                try { Directory.Delete(oldProfile, true); } catch { }
-            }
             foreach (var f in Directory.EnumerateFiles(Path.GetTempPath(), "svc-*.dll"))
             {
                 try
@@ -1436,7 +1485,7 @@ public static class Program
         int port = 0;
         bool portExplicit = false;
         string browser = !string.IsNullOrWhiteSpace(BrowserPath) && File.Exists(BrowserPath) ? BrowserPath : null;
-        string profile = NewStateProfileDir();
+        string profile = DefaultProfileDir;
         bool attach = false, noFetch = false, mobile = MobileBypass, openSettings = false, noNav = false;
         string ua = null;
         string cleanAction = null;
