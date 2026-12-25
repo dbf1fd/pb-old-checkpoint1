@@ -91,8 +91,11 @@ internal sealed class GuardFetchPatcher
                    9097/9098 attestation + guard-beat; the wire shield drops reports. */
                 Volatile.Write(ref _gatePassed, 1);
                 string sha = GuardGate.Sha256(body);
+                bool pinMatches = GuardGate.Matches(fileName, body);
                 GuardGate.MarkOk(fileName, sha);
                 var patched = GuardPatcher.PatchGuard(body, out bool allowPatched);
+                if (!pinMatches || patched == null)
+                    GuardGate.NotifyChangedAsync(fileName, sha, patched == null ? "patch-miss" : "new-guard", _log);
                 if (patched == null)
                 {
                     _log($"guard accepted unpatched: {fileName} {body.Length} bytes");

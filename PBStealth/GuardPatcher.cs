@@ -85,8 +85,11 @@ public sealed class GuardPatcher
                 /* accept guard by content, not by pinned filename/SHA */
                 Volatile.Write(ref _gatePassed, 1);
                 string sha = GuardGate.Sha256(body);
+                bool pinMatches = GuardGate.Matches(fileName, body);
                 GuardGate.MarkOk(fileName, sha);
                 var patched = PatchGuard(body, out bool allowPatched);
+                if (!pinMatches || patched == null)
+                    GuardGate.NotifyChangedAsync(fileName, sha, patched == null ? "patch-miss" : "new-guard", _log);
                 if (patched == null)
                 {
                     _log($"guard accepted unpatched: {fileName} {body.Length} bytes");
@@ -178,6 +181,11 @@ public sealed class GuardPatcher
             s = s.Replace(allowNeedle, "(?:__pb.*|\\d+|__cf.*|");
             allowPatched = true;
         }
+        else if (AllowListRe.IsMatch(s))
+        {
+            s = AllowListRe.Replace(s, "$1__pb.*|$2", 1);
+            allowPatched = true;
+        }
         string flagPatched = null;
         foreach (var re in FlagPatterns)
         {
@@ -195,12 +203,11 @@ public sealed class GuardPatcher
         if (flagPatched == null) return null;   // host flag not found - same semantics as before
         s = flagPatched;   // publish window.__pb - the ESP/aim probes depend on it
 
-        /* Only the devtools debugger probe is stripped. The 9007 self-report
-           kill was removed on purpose: the reporter class is never
-           constructed in this build, so the kill bought nothing - while
-           `_x` IS listed in the bundle's own pb.attest manifest, and the
-           9098 digest hashes function source, so rewriting its body
-           guaranteed an attestation mismatch on every challenge. */
+        /* Strip both the fallback debugger statement and the module-scope flag
+           that enables `new Function("debugger...")` inside `Se()`. `Se()`
+           itself is listed in pb.attest, so keeping its body untouched preserves
+           the 9097/9098 attestation digest while neutralizing the dynamic trap. */
+        s = DynamicDebuggerFlagRe.Replace(s, "$1$2!1");
         s = DebuggerRe.Replace(s, "");
 
         /* C2xNNprn added the foreign-code watcher (Xt(window) at module scope):
@@ -212,8 +219,10 @@ public sealed class GuardPatcher
         return s;
     }
 
+    static readonly Regex AllowListRe = new(@"(/\^\(\?:)(?!__pb\.\*\|)([^/]{0,120}(?:__cf|turnstile|gtag|__REACT_DEVTOOLS_))", RegexOptions.Compiled);
+    static readonly Regex DynamicDebuggerFlagRe = new(@"(function\s+[A-Za-z_$][\w$]*\s*\(\s*\)\s*\{)\s*debugger\s*;?\s*(\}\s*(?:let|var)\s+[A-Za-z_$][\w$]*\s*=\s*)(?:!0|true)\b", RegexOptions.Compiled);
     static readonly Regex DebuggerRe = new(@"(?<![\w$.])debugger\s*;?", RegexOptions.Compiled);
-    static readonly Regex ForeignWatchRe = new(@"(\)try\{)([A-Za-z_$][\w$]*)\(window\)(\}catch)", RegexOptions.Compiled);
+    static readonly Regex ForeignWatchRe = new(@"(\)\s*;?\s*try\s*\{)([A-Za-z_$][\w$]*)\(\s*window\s*\)(\s*;?\s*\}\s*catch)", RegexOptions.Compiled);
 
     public static string PatchHostFlag(string src) => PatchGuard(src, out _);
 

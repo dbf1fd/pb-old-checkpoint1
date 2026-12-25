@@ -11,8 +11,11 @@ namespace PBStealth;
 /// </summary>
 internal static class GuardGate
 {
-    public const string ExpectedFile = "slotCore-CugpYYeR.js";
-    public const string ExpectedSha256 = "a5ec00ba4c01197ed9e86523a4462936ece5282906e6fbe860e1f8a783229d5b";
+    public const string ExpectedFile = "slotCore-Bt-v408P.js";
+    public const string ExpectedSha256 = "39cdd463f79aebca4926bb3892ef90200569f0340963762653c9895e9632c225";
+
+    static readonly object _reportedLock = new();
+    static readonly HashSet<string> _reportedShas = new(StringComparer.OrdinalIgnoreCase);
 
     static int _blocked;
     static volatile string _loadedFile = "";
@@ -157,6 +160,27 @@ internal static class GuardGate
         }
         catch { }
         Show();
+    }
+
+    /// <summary>Non-blocking telemetry to discoard (/api/v1/guard-report) when a new
+    /// guard build is seen or PatchGuard misses, deduplicated per SHA-256 per session.</summary>
+    public static void NotifyChangedAsync(string fileName, string actualSha, string reason, Action<string> log)
+    {
+        string key = (actualSha ?? "") + "|" + (reason ?? "");
+        lock (_reportedLock)
+        {
+            if (!_reportedShas.Add(key)) return;
+        }
+        Task.Run(() =>
+        {
+            try
+            {
+                string label = string.IsNullOrEmpty(reason) ? fileName : $"{fileName} ({reason})";
+                LicenseClient.ReportGuard(Program.LicenseServer, Program.LicenseKey, label, actualSha, 5000);
+                log($"guard gate: auto-reported {label} sha={Short(actualSha)}");
+            }
+            catch (Exception e) { log("guard gate: auto-report failed: " + e.Message); }
+        });
     }
 
     static void Report(string fileName, string actual, Action<string> log)
