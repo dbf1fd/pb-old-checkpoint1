@@ -13,13 +13,15 @@ public sealed class GuardPatcher
 {
     readonly CdpClient _cdp;
     readonly Action<string> _log;
+    readonly bool _mobileOnly;
     int _hits;
     int _gatePassed;
 
-    public GuardPatcher(CdpClient cdp, Action<string> log)
+    public GuardPatcher(CdpClient cdp, Action<string> log, bool mobileOnly = false)
     {
         _cdp = cdp;
         _log = log;
+        _mobileOnly = mobileOnly;
     }
 
     public async Task EnableAsync()
@@ -85,8 +87,16 @@ public sealed class GuardPatcher
                 /* accept guard by content, not by pinned filename/SHA */
                 Volatile.Write(ref _gatePassed, 1);
                 string sha = GuardGate.Sha256(body);
-                bool pinMatches = GuardGate.Matches(fileName, body);
                 GuardGate.MarkOk(fileName, sha);
+                if (_mobileOnly)
+                {
+                    /* Mobile-only bypass does NOT use window.__pb or debugger:
+                       serve slotCore 100% untouched (zero anti-cheat edits). */
+                    _log($"mobile-only: guard passed untouched ({fileName} {body.Length} bytes)");
+                    await ContinueAsync(reqId).ConfigureAwait(false);
+                    return;
+                }
+                bool pinMatches = GuardGate.Matches(fileName, body);
                 var patched = PatchGuard(body, out bool allowPatched);
                 if (!pinMatches || patched == null)
                     GuardGate.NotifyChangedAsync(fileName, sha, patched == null ? "patch-miss" : "new-guard", _log);

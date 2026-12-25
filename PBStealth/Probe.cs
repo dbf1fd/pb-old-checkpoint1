@@ -666,8 +666,10 @@ public static class Probe
     const FAKE_UA = "Mozilla/5.0 (Linux; Android 14; SM-S918B) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Mobile Safari/537.36";
     const def = (o, p, get) => { try { Object.defineProperty(o, p, { configurable: true, enumerable: false, get }); } catch (e) {} };
     const nav = navigator;
-    def(nav, "userAgent", () => FAKE_UA);
-    def(nav, "appVersion", () => FAKE_UA.replace(/^Mozilla\//, ""));
+    if (!/Android/i.test(String(nav.userAgent || ""))) {
+      def(nav, "userAgent", () => FAKE_UA);
+      def(nav, "appVersion", () => FAKE_UA.replace(/^Mozilla\//, ""));
+    }
     def(nav, "platform", () => "Linux armv8l");
     def(nav, "maxTouchPoints", () => 5);
     try { if (nav.userAgentData) { def(nav.userAgentData, "mobile", () => true); def(nav.userAgentData, "platform", () => "Android"); } } catch (e) {}
