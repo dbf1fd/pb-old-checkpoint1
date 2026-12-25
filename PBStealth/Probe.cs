@@ -651,7 +651,7 @@ public static class Probe
   } catch (e) {}
   try {
     const FAKE_UA = "Mozilla/5.0 (Linux; Android 14; SM-S918B) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Mobile Safari/537.36";
-    const def = (o, p, get) => { try { Object.defineProperty(o, p, { configurable: true, enumerable: true, get }); } catch (e) {} };
+    const def = (o, p, get) => { try { Object.defineProperty(o, p, { configurable: true, enumerable: false, get }); } catch (e) {} };
     const nav = navigator;
     def(nav, "userAgent", () => FAKE_UA);
     def(nav, "appVersion", () => FAKE_UA.replace(/^Mozilla\//, ""));
@@ -659,23 +659,40 @@ public static class Probe
     def(nav, "maxTouchPoints", () => 5);
     try { if (nav.userAgentData) { def(nav.userAgentData, "mobile", () => true); def(nav.userAgentData, "platform", () => "Android"); } } catch (e) {}
 
-    const origMM = window.matchMedia ? window.matchMedia.bind(window) : null;
+    const origMM = window.matchMedia ? window.matchMedia : null;
     const fakeMQL = (media, matches) => ({
       media, matches, onchange: null,
       addListener() {}, removeListener() {}, addEventListener() {}, removeEventListener() {},
       dispatchEvent() { return false; }
     });
     if (origMM) {
-      window.matchMedia = function (query) {
+      const pickMM = function (query) {
         const ql = String(query || "").toLowerCase();
-        let m = null;
-        if (/any-pointer\s*:\s*fine|pointer\s*:\s*fine/.test(ql)) m = false;
-        else if (/any-pointer\s*:\s*coarse|pointer\s*:\s*coarse/.test(ql)) m = true;
-        else if (/any-hover\s*:\s*hover|hover\s*:\s*hover/.test(ql)) m = false;
-        else if (/any-hover\s*:\s*none|hover\s*:\s*none/.test(ql)) m = true;
-        return m === null ? origMM(query) : fakeMQL(query, m);
+        if (/any-pointer\s*:\s*fine|pointer\s*:\s*fine/.test(ql)) return false;
+        if (/any-pointer\s*:\s*coarse|pointer\s*:\s*coarse/.test(ql)) return true;
+        if (/any-hover\s*:\s*hover|hover\s*:\s*hover/.test(ql)) return false;
+        if (/any-hover\s*:\s*none|hover\s*:\s*none/.test(ql)) return true;
+        return null;
       };
-      try { Object.defineProperty(window.matchMedia, "name", { value: "matchMedia", configurable: true }); } catch (e) {}
+      const fallbackMM = function (query) {
+        const m = pickMM(query);
+        return m === null ? origMM.call(window, query) : fakeMQL(query, m);
+      };
+      let mm = fallbackMM;
+      try {
+        if (typeof Proxy === "function") {
+          mm = new Proxy(origMM, {
+            apply(target, thisArg, args) {
+              const q = args && args.length ? args[0] : "";
+              const m = pickMM(q);
+              return m === null ? Reflect.apply(target, thisArg || window, args) : fakeMQL(q, m);
+            }
+          });
+        } else {
+          try { Object.defineProperty(fallbackMM, "name", { value: "matchMedia", configurable: true }); } catch (e) {}
+        }
+      } catch (eP) { }
+      try { window.matchMedia = mm; } catch (eM) {}
     }
     try { if (!("ontouchstart" in window)) Object.defineProperty(window, "ontouchstart", { value: null, configurable: true, enumerable: false }); } catch (e) {}
     try { sessionStorage.removeItem("pb.room.pcInput.v2"); } catch (e) {}

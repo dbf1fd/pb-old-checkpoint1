@@ -1,6 +1,6 @@
 # PBStealth â€” YORUR5R5 Pc
 
-Current version: **0.8.66** (`Program.Version`, `PBStealth.csproj <Version>`)
+Current version: **0.8.67** (`Program.Version`, `PBStealth.csproj <Version>`)
 Brand: **YORUR5R5 Pc**
 
 Windows Chromium/CDP game companion. We only run our own host application and
@@ -389,6 +389,39 @@ Build the current standalone EXE with `./PBStealth/build-customer.ps1` from the 
     `5aea691ed0d7efe4110bd0d4466dffa886881f74750438d27a1a83740ecf8e5c`
     (KV NOT uploaded).
 - Not live-tested yet.
+
+## Build v0.8.67 (2026-12-25): mobile fingerprint coherence (9003 + 9096) + MobileSpoof hardening
+
+- **9003 perfReport mobile sanitize** (when `__mob=true`):
+  `mobile=true`, `gpu=Adreno (TM) 740`, `screen=[412,915,2.625]`,
+  `res=[1082,2402]`, mobile UA if non-mobile, clamp `fps`/`fps_low` <= 120;
+  `ac` sanitizer still runs (patched/synth, preserves auth).
+- **9096 extra fields** when mobile: `sw=412 sh=915 aw=412 ahh=915 cd=24 dpr=2.625`,
+  `hc=8 dm=8 ar=48000`, `gr=Adreno (TM) 740`, `br=Chromium 124|Google Chrome 124`,
+  `cp=Android`, `c2` replaced by deterministic 14-hex from bid, `ua` mobile.
+- **MobileSpoofJs hardening**:
+  - navigator getters now non-enumerable (less own-property footprint);
+  - `matchMedia` uses `new Proxy(origMM,{apply})` so
+    `Function.prototype.toString` still reports native; fallback wrapper only
+    when Proxy unavailable.
+- **Remaining risks (cannot be fixed client-side)**:
+  - old banned account / same IP -> `ban-evade` / `browser-evade`: use 1-Click
+    Clean (fresh profile/browserId) + fresh account/IP if banned.
+  - server-side behaviour checks (aim/trigger/ItemBoost): keep human-like
+    caps/settings; p2pSafe still skips ItemBoost in open-P2P rooms.
+- Verified: 9096/9003 mobile sanitize VM test pass; generated
+  MobileSpoofJs/ItemBoostJs/AssistJs node --check pass; C# TryPatch pb-base
+  +4006 bytes; not live-tested.
+- Artifacts:
+  - `PBStealth/dist/PBStealth-0.8.67.exe` - 67,833,383 B - SHA-256
+    `23df137fb0c62235c99143d74d2196dae6b46c74da887ab379a5873c71d4efaf`
+  - `PBStealth/bin/Release-old-protected/PBStealth.dll` - 2,559,488 B - SHA-256
+    `df468e6000f8a9aa27ed3880ec3a784c26045175df4604781381aaaa9903a30e`
+  - `PBStealth/bin/Release-packed/PBStealthHost.exe` - 65,953,528 B - SHA-256
+    `cf31abe1af3957364481b15b825d5554f7585ac37268d9fe30aa30f230849335`
+  - local `PBStealthHost/payload.bin` - 1,982,701 B - SHA-256
+    `61fda702ef3ed4eb14675f90a39d932833999cefa79a25d8e12e809ed9f9320a`
+    (KV NOT uploaded).
 
 ## Guard safety changes (slotCore, 2026-12-25)
 
