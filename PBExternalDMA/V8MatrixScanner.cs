@@ -7,14 +7,9 @@ namespace PBExternalDMA;
 /// inside a Chromium renderer process. Uses only ReadProcessMemory + VirtualQueryEx
 /// (no JS injection, no CDP, no game file edits).
 ///
-/// Strategy:
-/// 1. Locate Three.js PerspectiveCamera.projectionMatrix (uncompressed 64B Float32Array
-///    in PartitionAlloc matching viewport aspect ratio + m[11]==-1 + m[15]==0).
-/// 2. Locate paired camera.matrixWorldInverse (orthonormal 3x3 rigid transform near the
-///    projectionMatrix, or dynamically changing on camera rotation).
-/// 3. Periodically scan private RW pages on a background thread for moving 64B Matrix4
-///    actor transforms (bottom row 0,0,0,1; position delta over 250ms), cluster nearby
-///    bones into player boxes, and project at 60 FPS on the render loop.
+/// Three.js Matrix4.elements is a V8 PACKED_DOUBLE_ELEMENTS JS Array (FixedDoubleArray):
+/// 16 consecutive IEEE-754 64-bit doubles (128 bytes), 4-byte aligned inside the V8
+/// pointer-compression cage.
 /// </summary>
 public sealed class V8MatrixScanner : IDisposable
 {
@@ -24,17 +19,19 @@ public sealed class V8MatrixScanner : IDisposable
 
     Win32MemorySource _mem;
     int _attachedPid;
+    ulong _cageBase;
     ulong _projAddr;
     ulong _viewAddr;
     List<ulong> _actorAddrs = new();
-    string _scanStatus = "v8scan: waiting for match...";
+    string _scanStatus = "v8scan: scanning Chrome for Three.js camera...";
     bool _disposed;
+    volatile bool _forceRescan;
     readonly Thread _bgThread;
 
-    readonly float[] _proj = new float[16];
-    readonly float[] _view = new float[16];
-    readonly float[] _matBuf = new float[16];
-    readonly byte[] _raw64 = new byte[64];
+    readonly double[] _proj = new double[16];
+    readonly double[] _view = new double[16];
+    readonly double[] _matBuf = new double[16];
+    readonly byte[] _raw128 = new byte[128];
 
     public V8MatrixScanner(AppConfig cfg, Action<string> log)
     {
@@ -42,6 +39,18 @@ public sealed class V8MatrixScanner : IDisposable
         _log = log ?? (_ => { });
         _bgThread = new Thread(BackgroundLoop) { IsBackground = true, Name = "V8MatrixScanner" };
         _bgThread.Start();
+    }
+
+    public void RequestRescan()
+    {
+        _forceRescan = true;
+        lock (_lock)
+        {
+            _projAddr = 0;
+            _viewAddr = 0;
+            _actorAddrs = new List<ulong>();
+            _scanStatus = "v8scan: rescanning...";
+        }
     }
 
     public void Dispose()
@@ -80,44 +89,38 @@ public sealed class V8MatrixScanner : IDisposable
             return frame;
         }
 
+        double aspect = (double)frame.ViewportWidth / Math.Max(1.0, frame.ViewportHeight);
         if (!ReadMat4(mem, projAddr, _proj) || !ReadMat4(mem, viewAddr, _view) ||
-            !LooksLikeProjection(_proj, (float)frame.ViewportWidth / MathF.Max(1f, frame.ViewportHeight)) ||
-            !LooksLikeRigidTransform(_view))
+            !LooksLikeProjection(_proj, aspect) || !LooksLikeRigidTransform(_view))
         {
-            lock (_lock)
-            {
-                _projAddr = 0;
-                _viewAddr = 0;
-                _actorAddrs = new List<ulong>();
-                _scanStatus = "v8scan: camera moved/GC, rescanning...";
-            }
+            RequestRescan();
             frame.Status = "v8scan: camera moved/GC, rescanning...";
             return frame;
         }
 
         // Camera world position from inverse view matrix: pos = -R^T * t
-        float camX = -(_view[0] * _view[12] + _view[1] * _view[13] + _view[2] * _view[14]);
-        float camY = -(_view[4] * _view[12] + _view[5] * _view[13] + _view[6] * _view[14]);
-        float camZ = -(_view[8] * _view[12] + _view[9] * _view[13] + _view[10] * _view[14]);
+        double camX = -(_view[0] * _view[12] + _view[1] * _view[13] + _view[2] * _view[14]);
+        double camY = -(_view[4] * _view[12] + _view[5] * _view[13] + _view[6] * _view[14]);
+        double camZ = -(_view[8] * _view[12] + _view[9] * _view[13] + _view[10] * _view[14]);
 
         // Read live actor world positions and cluster bones within 0.85m horizontally
-        var clusters = new List<(float X, float MinY, float MaxY, float Z, float Dist)>();
+        var clusters = new List<(double X, double MinY, double MaxY, double Z, double Dist)>();
         foreach (ulong addr in actors)
         {
             if (!ReadMat4(mem, addr, _matBuf) || !LooksLikeActorMatrix(_matBuf)) continue;
-            float x = _matBuf[12], y = _matBuf[13], z = _matBuf[14];
-            float dx = x - camX, dy = y - camY, dz = z - camZ;
-            float dist = MathF.Sqrt(dx * dx + dy * dy + dz * dz);
-            if (dist < 1.6f || (_cfg.MaxDistance > 0 && dist > _cfg.MaxDistance)) continue;
+            double x = _matBuf[12], y = _matBuf[13], z = _matBuf[14];
+            double dx = x - camX, dy = y - camY, dz = z - camZ;
+            double dist = Math.Sqrt(dx * dx + dy * dy + dz * dz);
+            if (dist < 1.6 || (_cfg.MaxDistance > 0 && dist > _cfg.MaxDistance)) continue;
 
             bool merged = false;
             for (int i = 0; i < clusters.Count; i++)
             {
                 var c = clusters[i];
-                float hdx = x - c.X, hdz = z - c.Z;
-                if (hdx * hdx + hdz * hdz < 0.75f && MathF.Abs(y - c.MinY) < 2.2f)
+                double hdx = x - c.X, hdz = z - c.Z;
+                if (hdx * hdx + hdz * hdz < 0.75 && Math.Abs(y - c.MinY) < 2.2)
                 {
-                    clusters[i] = ((c.X + x) * 0.5f, MathF.Min(c.MinY, y), MathF.Max(c.MaxY, y), (c.Z + z) * 0.5f, MathF.Min(c.Dist, dist));
+                    clusters[i] = ((c.X + x) * 0.5, Math.Min(c.MinY, y), Math.Max(c.MaxY, y), (c.Z + z) * 0.5, Math.Min(c.Dist, dist));
                     merged = true;
                     break;
                 }
@@ -128,9 +131,9 @@ public sealed class V8MatrixScanner : IDisposable
 
         foreach (var c in clusters)
         {
-            float feetY = c.MinY;
-            float headY = (c.MaxY - c.MinY > 0.55f) ? c.MaxY + 0.18f : feetY + _cfg.HeadHeight;
-            float aimY = _cfg.AimBone == "chest" ? (feetY + (headY - feetY) * 0.65f) : (headY - 0.12f);
+            double feetY = c.MinY;
+            double headY = (c.MaxY - c.MinY > 0.55) ? c.MaxY + 0.18 : feetY + _cfg.HeadHeight;
+            double aimY = _cfg.AimBone == "chest" ? (feetY + (headY - feetY) * 0.65) : (headY - 0.12);
 
             if (!Project(frame, c.X, feetY, c.Z, out float fx, out float fy)) continue;
             if (!Project(frame, c.X, headY, c.Z, out float hx, out float hy)) continue;
@@ -152,7 +155,7 @@ public sealed class V8MatrixScanner : IDisposable
                 H = h,
                 Health = 100f,
                 MaxHealth = 100f,
-                Distance = c.Dist,
+                Distance = (float)c.Dist,
                 Name = "",
                 AimX = ax,
                 AimY = ay
@@ -171,26 +174,28 @@ public sealed class V8MatrixScanner : IDisposable
             try
             {
                 var vp = BuildViewportFrame();
-                float aspect = (float)vp.ViewportWidth / MathF.Max(1f, vp.ViewportHeight);
+                double aspect = (double)vp.ViewportWidth / Math.Max(1.0, vp.ViewportHeight);
 
                 Win32MemorySource mem;
-                ulong projAddr, viewAddr;
-                lock (_lock) { mem = _mem; projAddr = _projAddr; viewAddr = _viewAddr; }
+                ulong projAddr, viewAddr, cageBase;
+                lock (_lock) { mem = _mem; projAddr = _projAddr; viewAddr = _viewAddr; cageBase = _cageBase; }
 
-                // 1. Find renderer PID & camera matrices if not locked
-                if (mem == null || !mem.IsOpen || projAddr == 0 || viewAddr == 0)
+                if (_forceRescan || mem == null || !mem.IsOpen || projAddr == 0 || viewAddr == 0)
                 {
+                    _forceRescan = false;
                     if (!TryFindCameraAcrossRenderers(aspect, chunkBuf, out var foundMem, out int foundPid, out ulong pAddr, out ulong vAddr))
                     {
                         SetStatus($"v8scan: scanning {_cfg.ProcessName} for Three.js camera (enter a match)...");
                         SleepCancelable(1500);
                         continue;
                     }
+                    cageBase = pAddr & 0xFFFF_0000_0000UL;
                     lock (_lock)
                     {
                         if (_mem != null && _mem != foundMem) _mem.Dispose();
                         _mem = foundMem;
                         _attachedPid = foundPid;
+                        _cageBase = cageBase;
                         _projAddr = pAddr;
                         _viewAddr = vAddr;
                         _scanStatus = $"v8scan: camera locked pid={foundPid}, scanning moving actors...";
@@ -199,14 +204,13 @@ public sealed class V8MatrixScanner : IDisposable
                     mem = foundMem;
                 }
 
-                // 2. Refresh moving actor Matrix4 list (2-pass delta scan over 260ms)
-                var moving = ScanMovingActors(mem, chunkBuf);
+                var moving = ScanMovingActors(mem, cageBase, chunkBuf);
                 lock (_lock)
                 {
                     if (_projAddr != 0 && _viewAddr != 0)
                         _actorAddrs = moving;
                 }
-                SleepCancelable(1800);
+                SleepCancelable(1600);
             }
             catch (Exception e)
             {
@@ -216,7 +220,7 @@ public sealed class V8MatrixScanner : IDisposable
         }
     }
 
-    bool TryFindCameraAcrossRenderers(float aspect, byte[] chunkBuf, out Win32MemorySource bestMem, out int bestPid, out ulong projAddr, out ulong viewAddr)
+    bool TryFindCameraAcrossRenderers(double aspect, byte[] chunkBuf, out Win32MemorySource bestMem, out int bestPid, out ulong projAddr, out ulong viewAddr)
     {
         bestMem = null; bestPid = 0; projAddr = 0; viewAddr = 0;
         var candidates = new List<int>();
@@ -226,7 +230,7 @@ public sealed class V8MatrixScanner : IDisposable
         }
         else
         {
-            foreach (var p in Win32MemorySource.ListProcesses(_cfg.ProcessName).Take(4))
+            foreach (var p in Win32MemorySource.ListProcesses(_cfg.ProcessName).Take(5))
                 if (p.WorkingSetMb >= 40) candidates.Add(p.Pid);
         }
 
@@ -234,7 +238,7 @@ public sealed class V8MatrixScanner : IDisposable
         {
             if (_disposed) return false;
             if (!Win32MemorySource.TryOpen(pid, out var src, out _)) continue;
-            var regions = src.EnumeratePrivateRwRegions();
+            var regions = src.EnumeratePrivateRwRegions(256UL * 1024 * 1024);
             var projHits = new List<ulong>();
 
             foreach (var (rBase, rSize) in regions)
@@ -243,50 +247,67 @@ public sealed class V8MatrixScanner : IDisposable
                 for (ulong off = 0; off < rSize; off += (ulong)chunkBuf.Length)
                 {
                     int len = (int)Math.Min((ulong)chunkBuf.Length, rSize - off);
-                    if (len < 64 || !src.TryReadBytes(rBase + off, chunkBuf, len)) continue;
-                    var floats = MemoryMarshal.Cast<byte, float>(chunkBuf.AsSpan(0, len));
-                    for (int i = 0; i <= floats.Length - 16; i += 4)
+                    if (len < 128 || !src.TryReadBytes(rBase + off, chunkBuf, len)) continue;
+                    // V8 FixedDoubleArray can be 4-byte aligned (addr % 8 == 0 or 4)
+                    for (int b = 0; b <= len - 128; b += 4)
                     {
-                        if (floats[i + 11] != -1.0f || floats[i + 15] != 0.0f) continue;
-                        if (LooksLikeProjection(floats.Slice(i, 16), aspect))
+                        double m11 = BitConverter.ToDouble(chunkBuf, b + 88);
+                        if (m11 != -1.0) continue;
+                        double m15 = BitConverter.ToDouble(chunkBuf, b + 120);
+                        if (m15 != 0.0) continue;
+                        if (LooksLikeProjectionBytes(chunkBuf, b, aspect))
                         {
-                            projHits.Add(rBase + off + (ulong)(i * 4));
-                            if (projHits.Count >= 24) break;
+                            projHits.Add(rBase + off + (ulong)b);
+                            if (projHits.Count >= 16) break;
                         }
                     }
-                    if (projHits.Count >= 24) break;
+                    if (projHits.Count >= 16) break;
                 }
-                if (projHits.Count >= 24) break;
+                if (projHits.Count >= 16) break;
             }
 
             if (projHits.Count == 0) { src.Dispose(); continue; }
 
-            // Look for paired matrixWorldInverse within +/- 128 KB of each projectionMatrix hit
-            byte[] nearBuf = new byte[256 * 1024];
+            // Find paired matrixWorldInverse (look for inverse pair A*B ≈ I near projectionMatrix, or non-identity rigid transform)
+            byte[] nearBuf = new byte[512 * 1024];
             foreach (ulong pAddr in projHits)
             {
-                ulong start = pAddr > 128 * 1024 ? pAddr - 128 * 1024 : pAddr;
+                ulong start = pAddr > 256 * 1024 ? pAddr - 256 * 1024 : pAddr;
                 if (!src.TryReadBytes(start, nearBuf, nearBuf.Length)) continue;
-                var floats = MemoryMarshal.Cast<byte, float>(nearBuf.AsSpan());
-                ulong fallbackView = 0;
-                for (int i = 0; i <= floats.Length - 16; i += 4)
+                var rigids = new List<(ulong Addr, double[] Mat)>();
+                for (int b = 0; b <= nearBuf.Length - 128; b += 4)
                 {
-                    ulong cand = start + (ulong)(i * 4);
-                    if (cand == pAddr) continue;
-                    if (floats[i + 3] != 0f || floats[i + 7] != 0f || floats[i + 11] != 0f || floats[i + 15] != 1.0f) continue;
-                    if (!LooksLikeRigidTransform(floats.Slice(i, 16))) continue;
-                    // Prefer non-identity camera transform (player in-game)
-                    bool nonIdentity = MathF.Abs(floats[i + 12]) + MathF.Abs(floats[i + 13]) + MathF.Abs(floats[i + 14]) > 0.05f;
-                    if (nonIdentity)
+                    if (BitConverter.ToDouble(nearBuf, b + 120) != 1.0) continue;
+                    if (BitConverter.ToDouble(nearBuf, b + 24) != 0.0 ||
+                        BitConverter.ToDouble(nearBuf, b + 56) != 0.0 ||
+                        BitConverter.ToDouble(nearBuf, b + 88) != 0.0) continue;
+                    double[] mat = new double[16];
+                    Buffer.BlockCopy(nearBuf, b, mat, 0, 128);
+                    if (!LooksLikeRigidTransform(mat)) continue;
+                    bool nonId = Math.Abs(mat[12]) + Math.Abs(mat[13]) + Math.Abs(mat[14]) > 0.05;
+                    if (nonId)
                     {
-                        bestMem = src; bestPid = pid; projAddr = pAddr; viewAddr = cand;
+                        rigids.Add((start + (ulong)b, mat));
+                        if (rigids.Count >= 64) break;
+                    }
+                }
+
+                // Prefer exact inverse pair (matrixWorld & matrixWorldInverse): pick the one whose inverse has positive Y (camera world height)
+                for (int i = 0; i < rigids.Count; i++)
+                {
+                    for (int j = i + 1; j < rigids.Count; j++)
+                    {
+                        if (!AreInverses(rigids[i].Mat, rigids[j].Mat)) continue;
+                        // Camera world matrix has Y > 0; its inverse is matrixWorldInverse
+                        double yi = rigids[i].Mat[13], yj = rigids[j].Mat[13];
+                        ulong chosen = (yi >= yj) ? rigids[j].Addr : rigids[i].Addr;
+                        bestMem = src; bestPid = pid; projAddr = pAddr; viewAddr = chosen;
                         return true;
                     }
-                    if (fallbackView == 0) fallbackView = cand;
                 }
-                if (fallbackView != 0)
+                if (rigids.Count > 0)
                 {
-                    bestMem = src; bestPid = pid; projAddr = pAddr; viewAddr = fallbackView;
+                    bestMem = src; bestPid = pid; projAddr = pAddr; viewAddr = rigids[0].Addr;
                     return true;
                 }
             }
@@ -295,24 +316,30 @@ public sealed class V8MatrixScanner : IDisposable
         return false;
     }
 
-    List<ulong> ScanMovingActors(Win32MemorySource mem, byte[] chunkBuf)
+    List<ulong> ScanMovingActors(Win32MemorySource mem, ulong cageBase, byte[] chunkBuf)
     {
-        var snap1 = new List<(ulong Addr, float X, float Y, float Z)>(2048);
-        var regions = mem.EnumeratePrivateRwRegions();
+        var snap1 = new List<(ulong Addr, double X, double Y, double Z)>(2048);
+        var regions = mem.EnumeratePrivateRwRegions(256UL * 1024 * 1024);
+        double[] m = new double[16];
+
         foreach (var (rBase, rSize) in regions)
         {
             if (_disposed) break;
+            // Stay inside the V8 4 GB pointer-compression cage where Three.js JS arrays live
+            if (cageBase != 0 && (rBase & 0xFFFF_0000_0000UL) != cageBase) continue;
             for (ulong off = 0; off < rSize; off += (ulong)chunkBuf.Length)
             {
                 int len = (int)Math.Min((ulong)chunkBuf.Length, rSize - off);
-                if (len < 64 || !mem.TryReadBytes(rBase + off, chunkBuf, len)) continue;
-                var floats = MemoryMarshal.Cast<byte, float>(chunkBuf.AsSpan(0, len));
-                for (int i = 0; i <= floats.Length - 16; i += 4)
+                if (len < 128 || !mem.TryReadBytes(rBase + off, chunkBuf, len)) continue;
+                for (int b = 0; b <= len - 128; b += 4)
                 {
-                    if (floats[i + 3] != 0f || floats[i + 7] != 0f || floats[i + 11] != 0f || floats[i + 15] != 1.0f) continue;
-                    var m = floats.Slice(i, 16);
+                    if (BitConverter.ToDouble(chunkBuf, b + 120) != 1.0) continue;
+                    if (BitConverter.ToDouble(chunkBuf, b + 24) != 0.0 ||
+                        BitConverter.ToDouble(chunkBuf, b + 56) != 0.0 ||
+                        BitConverter.ToDouble(chunkBuf, b + 88) != 0.0) continue;
+                    Buffer.BlockCopy(chunkBuf, b, m, 0, 128);
                     if (!LooksLikeActorMatrix(m)) continue;
-                    ulong addr = rBase + off + (ulong)(i * 4);
+                    ulong addr = rBase + off + (ulong)b;
                     if (addr == _viewAddr || addr == _projAddr) continue;
                     snap1.Add((addr, m[12], m[13], m[14]));
                     if (snap1.Count >= 6000) break;
@@ -326,13 +353,13 @@ public sealed class V8MatrixScanner : IDisposable
         if (_disposed) return new List<ulong>();
 
         var moving = new List<ulong>();
-        float[] m2 = new float[16];
+        double[] m2 = new double[16];
         foreach (var item in snap1)
         {
             if (!ReadMat4(mem, item.Addr, m2) || !LooksLikeActorMatrix(m2)) continue;
-            float dx = m2[12] - item.X, dy = m2[13] - item.Y, dz = m2[14] - item.Z;
-            float d2 = dx * dx + dy * dy + dz * dz;
-            if (d2 > 0.0016f && d2 < 625f) // moved between 4cm and 25m in 260ms
+            double dx = m2[12] - item.X, dy = m2[13] - item.Y, dz = m2[14] - item.Z;
+            double d2 = dx * dx + dy * dy + dz * dz;
+            if (d2 > 0.0016 && d2 < 625.0) // moved 4cm..25m in 260ms
             {
                 moving.Add(item.Addr);
                 if (moving.Count >= 160) break;
@@ -341,71 +368,97 @@ public sealed class V8MatrixScanner : IDisposable
         return moving;
     }
 
-    bool ReadMat4(Win32MemorySource mem, ulong addr, float[] dst)
+    bool ReadMat4(Win32MemorySource mem, ulong addr, double[] dst)
     {
-        if (!mem.TryReadBytes(addr, _raw64, 64)) return false;
-        Buffer.BlockCopy(_raw64, 0, dst, 0, 64);
+        if (!mem.TryReadBytes(addr, _raw128, 128)) return false;
+        Buffer.BlockCopy(_raw128, 0, dst, 0, 128);
         return true;
     }
 
-    static bool LooksLikeProjection(ReadOnlySpan<float> m, float aspect)
+    static bool LooksLikeProjectionBytes(byte[] buf, int b, double aspect)
     {
-        if (m[11] != -1.0f || m[15] != 0.0f) return false;
-        if (m[1] != 0f || m[2] != 0f || m[3] != 0f || m[4] != 0f ||
-            m[6] != 0f || m[7] != 0f || m[8] != 0f || m[9] != 0f ||
-            m[12] != 0f || m[13] != 0f) return false;
-        float m0 = m[0], m5 = m[5], m10 = m[10], m14 = m[14];
-        if (!float.IsFinite(m0) || !float.IsFinite(m5) || !float.IsFinite(m10) || !float.IsFinite(m14)) return false;
-        if (m0 < 0.25f || m0 > 5.0f || m5 < 0.45f || m5 > 7.0f) return false;
-        if (m10 > -0.98f || m10 < -1.15f) return false;
-        if (m14 > -0.005f || m14 < -20.0f) return false;
-        float ratio = m5 / m0;
-        return MathF.Abs(ratio - aspect) <= MathF.Max(0.18f, aspect * 0.12f);
+        if (BitConverter.ToDouble(buf, b + 8) != 0.0 || BitConverter.ToDouble(buf, b + 16) != 0.0 || BitConverter.ToDouble(buf, b + 24) != 0.0 ||
+            BitConverter.ToDouble(buf, b + 32) != 0.0 || BitConverter.ToDouble(buf, b + 48) != 0.0 || BitConverter.ToDouble(buf, b + 56) != 0.0 ||
+            BitConverter.ToDouble(buf, b + 64) != 0.0 || BitConverter.ToDouble(buf, b + 72) != 0.0 ||
+            BitConverter.ToDouble(buf, b + 96) != 0.0 || BitConverter.ToDouble(buf, b + 104) != 0.0) return false;
+        double m0 = BitConverter.ToDouble(buf, b);
+        double m5 = BitConverter.ToDouble(buf, b + 40);
+        double m10 = BitConverter.ToDouble(buf, b + 80);
+        double m14 = BitConverter.ToDouble(buf, b + 112);
+        if (!double.IsFinite(m0) || !double.IsFinite(m5) || !double.IsFinite(m10) || !double.IsFinite(m14)) return false;
+        if (m0 < 0.25 || m0 > 5.0 || m5 < 0.45 || m5 > 7.0) return false;
+        if (m10 > -0.95 || m10 < -1.15) return false;
+        if (m14 > -0.005 || m14 < -20.0) return false;
+        double ratio = m5 / m0;
+        return Math.Abs(ratio - aspect) <= Math.Max(0.22, aspect * 0.15);
     }
 
-    static bool LooksLikeRigidTransform(ReadOnlySpan<float> m)
+    static bool LooksLikeProjection(double[] m, double aspect)
     {
-        if (m[3] != 0f || m[7] != 0f || m[11] != 0f || m[15] != 1.0f) return false;
-        for (int i = 0; i < 16; i++) if (!float.IsFinite(m[i])) return false;
-        float c0 = m[0] * m[0] + m[1] * m[1] + m[2] * m[2];
-        float c1 = m[4] * m[4] + m[5] * m[5] + m[6] * m[6];
-        float c2 = m[8] * m[8] + m[9] * m[9] + m[10] * m[10];
-        if (MathF.Abs(c0 - 1f) > 0.03f || MathF.Abs(c1 - 1f) > 0.03f || MathF.Abs(c2 - 1f) > 0.03f) return false;
-        float dot01 = m[0] * m[4] + m[1] * m[5] + m[2] * m[6];
-        float dot02 = m[0] * m[8] + m[1] * m[9] + m[2] * m[10];
-        if (MathF.Abs(dot01) > 0.03f || MathF.Abs(dot02) > 0.03f) return false;
-        return MathF.Abs(m[12]) < 5000f && MathF.Abs(m[13]) < 5000f && MathF.Abs(m[14]) < 5000f;
+        if (m[11] != -1.0 || m[15] != 0.0) return false;
+        if (m[1] != 0 || m[2] != 0 || m[3] != 0 || m[4] != 0 ||
+            m[6] != 0 || m[7] != 0 || m[8] != 0 || m[9] != 0 ||
+            m[12] != 0 || m[13] != 0) return false;
+        if (!double.IsFinite(m[0]) || !double.IsFinite(m[5]) || !double.IsFinite(m[10]) || !double.IsFinite(m[14])) return false;
+        if (m[0] < 0.25 || m[0] > 5.0 || m[5] < 0.45 || m[5] > 7.0) return false;
+        if (m[10] > -0.95 || m[10] < -1.15) return false;
+        if (m[14] > -0.005 || m[14] < -20.0) return false;
+        double ratio = m[5] / m[0];
+        return Math.Abs(ratio - aspect) <= Math.Max(0.22, aspect * 0.15);
     }
 
-    static bool LooksLikeActorMatrix(ReadOnlySpan<float> m)
+    static bool LooksLikeRigidTransform(double[] m)
     {
-        if (m[3] != 0f || m[7] != 0f || m[11] != 0f || m[15] != 1.0f) return false;
-        float x = m[12], y = m[13], z = m[14];
-        if (!float.IsFinite(x) || !float.IsFinite(y) || !float.IsFinite(z)) return false;
-        if ((x == 0f && z == 0f) || MathF.Abs(x) > 1500f || MathF.Abs(y) > 400f || MathF.Abs(z) > 1500f) return false;
-        float s0 = m[0] * m[0] + m[1] * m[1] + m[2] * m[2];
-        float s1 = m[4] * m[4] + m[5] * m[5] + m[6] * m[6];
-        float s2 = m[8] * m[8] + m[9] * m[9] + m[10] * m[10];
-        return s0 >= 0.00005f && s0 <= 9f && s1 >= 0.00005f && s1 <= 9f && s2 >= 0.00005f && s2 <= 9f;
+        if (m[3] != 0 || m[7] != 0 || m[11] != 0 || m[15] != 1.0) return false;
+        for (int i = 0; i < 16; i++) if (!double.IsFinite(m[i])) return false;
+        double c0 = m[0] * m[0] + m[1] * m[1] + m[2] * m[2];
+        double c1 = m[4] * m[4] + m[5] * m[5] + m[6] * m[6];
+        double c2 = m[8] * m[8] + m[9] * m[9] + m[10] * m[10];
+        if (Math.Abs(c0 - 1.0) > 0.03 || Math.Abs(c1 - 1.0) > 0.03 || Math.Abs(c2 - 1.0) > 0.03) return false;
+        double dot01 = m[0] * m[4] + m[1] * m[5] + m[2] * m[6];
+        double dot02 = m[0] * m[8] + m[1] * m[9] + m[2] * m[10];
+        if (Math.Abs(dot01) > 0.03 || Math.Abs(dot02) > 0.03) return false;
+        return Math.Abs(m[12]) < 5000 && Math.Abs(m[13]) < 5000 && Math.Abs(m[14]) < 5000;
     }
 
-    bool Project(Frame f, float x, float y, float z, out float sx, out float sy)
+    static bool AreInverses(double[] a, double[] b)
+    {
+        // Check translation part of A * B ≈ (0, 0, 0)
+        double tx = a[0] * b[12] + a[4] * b[13] + a[8] * b[14] + a[12];
+        double ty = a[1] * b[12] + a[5] * b[13] + a[9] * b[14] + a[13];
+        double tz = a[2] * b[12] + a[6] * b[13] + a[10] * b[14] + a[14];
+        return Math.Abs(tx) < 0.05 && Math.Abs(ty) < 0.05 && Math.Abs(tz) < 0.05;
+    }
+
+    static bool LooksLikeActorMatrix(double[] m)
+    {
+        if (m[3] != 0 || m[7] != 0 || m[11] != 0 || m[15] != 1.0) return false;
+        double x = m[12], y = m[13], z = m[14];
+        if (!double.IsFinite(x) || !double.IsFinite(y) || !double.IsFinite(z)) return false;
+        if ((x == 0 && z == 0) || Math.Abs(x) > 1500 || Math.Abs(y) > 400 || Math.Abs(z) > 1500) return false;
+        double s0 = m[0] * m[0] + m[1] * m[1] + m[2] * m[2];
+        double s1 = m[4] * m[4] + m[5] * m[5] + m[6] * m[6];
+        double s2 = m[8] * m[8] + m[9] * m[9] + m[10] * m[10];
+        return s0 >= 0.00005 && s0 <= 9.0 && s1 >= 0.00005 && s1 <= 9.0 && s2 >= 0.00005 && s2 <= 9.0;
+    }
+
+    bool Project(Frame f, double x, double y, double z, out float sx, out float sy)
     {
         sx = sy = 0;
-        float vx = _view[0] * x + _view[4] * y + _view[8] * z + _view[12];
-        float vy = _view[1] * x + _view[5] * y + _view[9] * z + _view[13];
-        float vz = _view[2] * x + _view[6] * y + _view[10] * z + _view[14];
-        float vw = _view[3] * x + _view[7] * y + _view[11] * z + _view[15];
+        double vx = _view[0] * x + _view[4] * y + _view[8] * z + _view[12];
+        double vy = _view[1] * x + _view[5] * y + _view[9] * z + _view[13];
+        double vz = _view[2] * x + _view[6] * y + _view[10] * z + _view[14];
+        double vw = _view[3] * x + _view[7] * y + _view[11] * z + _view[15];
 
-        float cx = _proj[0] * vx + _proj[4] * vy + _proj[8] * vz + _proj[12] * vw;
-        float cy = _proj[1] * vx + _proj[5] * vy + _proj[9] * vz + _proj[13] * vw;
-        float cw = _proj[3] * vx + _proj[7] * vy + _proj[11] * vz + _proj[15] * vw;
-        if (cw <= 0.0001f || !float.IsFinite(cw)) return false;
-        float ndcX = cx / cw;
-        float ndcY = cy / cw;
-        if (!float.IsFinite(ndcX) || !float.IsFinite(ndcY)) return false;
-        sx = f.ViewportX + (ndcX * 0.5f + 0.5f) * f.ViewportWidth;
-        sy = f.ViewportY + (1f - (ndcY * 0.5f + 0.5f)) * f.ViewportHeight;
+        double cx = _proj[0] * vx + _proj[4] * vy + _proj[8] * vz + _proj[12] * vw;
+        double cy = _proj[1] * vx + _proj[5] * vy + _proj[9] * vz + _proj[13] * vw;
+        double cw = _proj[3] * vx + _proj[7] * vy + _proj[11] * vz + _proj[15] * vw;
+        if (cw <= 0.0001 || !double.IsFinite(cw)) return false;
+        double ndcX = cx / cw;
+        double ndcY = cy / cw;
+        if (!double.IsFinite(ndcX) || !double.IsFinite(ndcY)) return false;
+        sx = (float)(f.ViewportX + (ndcX * 0.5 + 0.5) * f.ViewportWidth);
+        sy = (float)(f.ViewportY + (1.0 - (ndcY * 0.5 + 0.5)) * f.ViewportHeight);
         return float.IsFinite(sx) && float.IsFinite(sy);
     }
 

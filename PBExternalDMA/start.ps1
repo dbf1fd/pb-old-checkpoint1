@@ -2,6 +2,7 @@ param(
     [string]$Config = "config.esp-aimbot.json",
     [string]$Mode = "",
     [string]$Backend = "",
+    [switch]$Attach,
     [switch]$Demo
 )
 
@@ -29,6 +30,7 @@ function Clear-History {
 $argList = @('--config', $cfgPath)
 if ($Mode) { $argList += @('--mode', $Mode) }
 if ($Backend) { $argList += @('--backend', $Backend) }
+if ($Attach) { $argList += '--no-browser' }
 if ($Demo) { $argList += '--demo' }
 
 Clear-History

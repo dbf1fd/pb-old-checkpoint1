@@ -15,6 +15,7 @@ internal static class Program
         bool demo = false;
         bool listProcesses = false;
         bool selftestMem = false;
+        bool cfg_noBrowser = false;
         int pidOverride = 0;
         for (int i = 0; i < args.Length; i++)
         {
@@ -27,6 +28,7 @@ internal static class Program
                 case "--list-processes": listProcesses = true; break;
                 case "--selftest-mem": selftestMem = true; break;
                 case "--pid": if (i + 1 < args.Length) int.TryParse(args[++i], out pidOverride); break;
+                case "--no-browser": cfg_noBrowser = true; break;
             }
         }
 
@@ -53,6 +55,7 @@ internal static class Program
         if (!string.IsNullOrWhiteSpace(backendOverride))
             cfg.Backend = backendOverride == "dma" ? "dma" : backendOverride == "memory" ? "memory" : "v8scan";
         if (pidOverride > 0) cfg.Pid = pidOverride;
+        if (cfg_noBrowser) cfg.LaunchBrowser = false;
 
         if (listProcesses)
         {
@@ -68,7 +71,7 @@ internal static class Program
             return ok ? 0 : 1;
         }
 
-        Console.WriteLine("PBExternalDMA 0.3.0 (External V8 Memory Scanner — ESP + Aimbot)");
+        Console.WriteLine("PBExternalDMA 0.4.0 (External V8 64-bit Matrix Scanner — ESP + Aimbot + GUI)");
         Console.WriteLine("mode: " + cfg.Mode + (demo ? " (demo)" : "") + "  backend: " + cfg.Backend + "  config: " + Path.GetFullPath(configPath));
 
         Process browserProc = null;
@@ -171,13 +174,25 @@ internal static class Program
 
         var overlay = new OverlayForm(cfg);
         bool stop = false;
-        bool ingest = true; // F9 toggles aim/trigger (assist mode)
+        bool ingest = cfg.Mode == "assist"; // F9 toggles aimbot
         bool overlayVisible = true;
+        SettingsPanelForm settingsForm = null;
+        overlay.Shown += (_, _) =>
+        {
+            settingsForm = new SettingsPanelForm(
+                cfg,
+                Path.GetFullPath(configPath),
+                () => v8Scanner?.RequestRescan(),
+                v => { overlayVisible = v; overlay.SetOverlayVisible(v); },
+                () => ingest,
+                v => { ingest = v; });
+            settingsForm.Show(overlay);
+        };
         var aim = new AimController(cfg);
         var engine = new Thread(() =>
         {
             var sw = Stopwatch.StartNew();
-            bool prevF8 = false, prevF9 = false, prevEnd = false;
+            bool prevF8 = false, prevF9 = false, prevIns = false, prevEnd = false;
             long lastLog = 0;
             string lastStatus = "";
             int interval = Math.Max(4, 1000 / Math.Clamp(cfg.Fps, 10, 240));
@@ -188,6 +203,7 @@ internal static class Program
                 {
                     bool f8 = InputSender.IsKeyDown("F8");
                     bool f9 = InputSender.IsKeyDown("F9");
+                    bool ins = InputSender.IsKeyDown("Insert");
                     bool end = InputSender.IsKeyDown("End");
                     if (f8 && !prevF8)
                     {
@@ -197,10 +213,15 @@ internal static class Program
                     if (f9 && !prevF9)
                     {
                         ingest = !ingest;
-                        Console.WriteLine("assist input: " + (ingest ? "ON" : "OFF"));
+                        cfg.Mode = ingest ? "assist" : "esp";
+                        Console.WriteLine("aimbot: " + (ingest ? "ON" : "OFF"));
+                    }
+                    if (ins && !prevIns)
+                    {
+                        settingsForm?.ToggleVisibility();
                     }
                     if (end && !prevEnd) { stop = true; overlay.RequestClose(); break; }
-                    prevF8 = f8; prevF9 = f9; prevEnd = end;
+                    prevF8 = f8; prevF9 = f9; prevIns = ins; prevEnd = end;
 
                     Frame frame;
                     if (demo)
@@ -235,7 +256,8 @@ internal static class Program
                     {
                         lastLog = tick;
                         lastStatus = frame.Status;
-                        Console.WriteLine("status: " + frame.Status + (cfg.Mode == "assist" ? "  assist=" + (ingest ? "on" : "off") : ""));
+                        settingsForm?.SetStatus(frame.Status);
+                        Console.WriteLine("status: " + frame.Status + (cfg.Mode == "assist" ? "  aim=" + (ingest ? "on" : "off") : ""));
                     }
                 }
                 catch (Exception e)
