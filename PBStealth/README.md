@@ -484,7 +484,7 @@ Build the current standalone EXE with `./PBStealth/build-customer.ps1` from the 
   - `pbstealth-powershell-0.8.72.ps1` 2,708,184 B — SHA-256 `d0a1a22d4ba1aac75996067ebb8698d9888c4af600601518bf28c373ae9f6877`
     uploaded to R2 `pb-launchers/payloads/powershell/latest.ps1` + `latest.dat` (read-back verified).
 - Limits: console window capture exclusion depends on Windows 10 2004+ and conhost/WDA support;
-  process still appears in Task Manager as PowerShell/Python? no — as powershell.exe + RuntimeBroker.exe;
+  process still appears in Task Manager as powershell.exe + RuntimeBroker.exe;
   phone cameras/capture cards and OS execution traces remain.
 
 ## Build v0.8.71 (2026-12-25): RuntimeBroker disguise + PowerShell console gate + QR/remote choice + auto capture guard
