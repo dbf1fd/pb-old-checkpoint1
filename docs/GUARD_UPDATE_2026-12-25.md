@@ -63,7 +63,7 @@ Worker `pb-license-server` (`discoard/license-server/live-download/worker.js`):
 | PC `PBStealth` | `pc` | done + live tested (0.8.54) | local `pc-payload.bin` ready; **not uploaded** | rebuilt 0.8.54 |
 | APK macroc `PBStealthGecko-marcro` | `android_macro` | Java validators generic + default pin | updated `payload:android_macro:latest` SHA `496A56BB...12D91` | rebuild APK only |
 | APK pro `PBStealthGecko` | `mobile` (payload `android`) | **v0.3.41** prefix-agnostic guard + auto policy + lockdown + safe defaults (offensive off) | **updated** `payload:android:latest` SHA `8d9feef2...ffaec6` (97,313 B, read-back verified) | rebuilt v0.3.41 (ARM/emu) |
-| iOS pro `PBStealthIOS` | `ios` | Swift/prelude still old | old `payload:ios:latest` | update Swift + prelude + pro payload -> upload -> rebuild IPA |
+| iOS pro `PBStealthIOS` | `ios` | **done source 2026-12-25** generic `slotCore-*` policy + auto guard + 60s heartbeat/lockdown + platform reporting; safe payload defaults | **updated** `payload:ios:latest` SHA `61b42123...c5443` (105,870 B, read-back verified) | Swift source changed; **IPA rebuild required on macOS** |
 | iOS macroc `PBStealthGecko-marcroIOS` | `ios_macro` | Swift/prelude still old | old `payload:ios_macro:latest` | update Swift + prelude -> pack/upload -> rebuild IPA |
 
 All Android/iOS clients need one rebuild to drop the hard-coded

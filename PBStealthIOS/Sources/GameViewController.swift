@@ -54,6 +54,8 @@ final class GameViewController: UIViewController, WKScriptMessageHandler, WKNavi
     private var replyReady = false
     private var securityTimer: Timer?
     private var policyTimer: Timer?
+    private var heartbeatTimer: Timer?
+    private var heartbeatBusy = false
     private var discordAuthOverlay: UIView?
     private var discordAuthWebView: WKWebView?
     private var discordAuthCloseBtn: UIButton?
@@ -104,6 +106,9 @@ final class GameViewController: UIViewController, WKScriptMessageHandler, WKNavi
         policyTimer = Timer.scheduledTimer(withTimeInterval: 5 * 60, repeats: true) { [weak self] _ in
             self?.pollPolicy()
         }
+        heartbeatTimer = Timer.scheduledTimer(withTimeInterval: 60.0, repeats: true) { [weak self] _ in
+            self?.pollHeartbeat()
+        }
     }
 
     override func viewDidAppear(_ animated: Bool) {
@@ -114,6 +119,7 @@ final class GameViewController: UIViewController, WKScriptMessageHandler, WKNavi
     deinit {
         securityTimer?.invalidate()
         policyTimer?.invalidate()
+        heartbeatTimer?.invalidate()
     }
 
     private func blockGame() {
@@ -387,6 +393,7 @@ final class GameViewController: UIViewController, WKScriptMessageHandler, WKNavi
                 AssetVault.loadFromRemote(key: k, hwid: License.hwid()) { [weak self] ok, errMsg in
                     guard let self = self else { return }
                     if !ok {
+                        self.sessionKey = ""
                         self.goButton?.isEnabled = true
                         self.statusLabel?.text = errMsg.isEmpty ? "โหลดระบบจากเซิร์ฟเวอร์ไม่สำเร็จ" : errMsg
                         return
@@ -400,6 +407,7 @@ final class GameViewController: UIViewController, WKScriptMessageHandler, WKNavi
                     }
                 }
             } else {
+                self.sessionKey = ""
                 self.goButton?.isEnabled = true
                 self.statusLabel?.text = r.message
             }
@@ -1438,7 +1446,7 @@ final class GameViewController: UIViewController, WKScriptMessageHandler, WKNavi
         var msgs: [[String: Any]] = []
         let gf = GuardPolicy.activeFile
         let gs = GuardPolicy.activeSha
-        if gf.range(of: "^pb-guard-[A-Za-z0-9_-]+[.]js$", options: .regularExpression) != nil,
+        if GuardPolicy.isValidFile(gf),
            gs.range(of: "^[0-9a-f]{64}$", options: .regularExpression) != nil {
             msgs.append(["type": "guard_policy", "file": gf, "sha256": gs])
         }
@@ -1504,6 +1512,38 @@ final class GameViewController: UIViewController, WKScriptMessageHandler, WKNavi
             self.hideGuardGate()
             self.refreshGuardBadge()
         }
+    }
+
+    private func pollHeartbeat() {
+        guard !guardBlocked, !heartbeatBusy, !sessionKey.isEmpty else { return }
+        heartbeatBusy = true
+        let k = sessionKey
+        License.heartbeat(key: k) { [weak self] r in
+            guard let self = self else { return }
+            self.heartbeatBusy = false
+            if !r.ok {
+                if self.sessionKey == k { self.handleLicenseLost(r.message) }
+            } else if self.sessionKey == k {
+                Prefs.set("expires", r.expires)
+                Prefs.set("plan", r.plan)
+            }
+        }
+    }
+
+    private func handleLicenseLost(_ message: String) {
+        let msg = message.isEmpty ? "เซสชันหมดอายุ กรุณาใส่คีย์ใหม่" : message
+        sessionKey = ""
+        heartbeatBusy = false
+        AssetVault.clear()
+        webView?.stopLoading()
+        webView = nil
+        overlay = nil
+        guardBlocked = false
+        prefetchedGuardFile = ""
+        prefetchedGuardSha = ""
+        prefetchedGuardSrc = ""
+        showKeyScreen()
+        statusLabel?.text = msg
     }
 
     private func pollPolicy() {
@@ -1572,7 +1612,7 @@ final class GameViewController: UIViewController, WKScriptMessageHandler, WKNavi
     private func blockGuardUpdate(_ actual: String, _ guardSha: String) {
         if guardBlocked || guardRefreshing { return }
         let candidate = actual.split(separator: " ").first.map(String.init) ?? actual
-        if candidate.hasPrefix("pb-guard-") && candidate.hasSuffix(".js") {
+        if GuardPolicy.isValidFile(candidate) {
             /* PC-like hot-pin: on mismatch refresh the signed guard policy once;
                if it approves this guard, reload with the new pin instead of
                locking the customer out. */

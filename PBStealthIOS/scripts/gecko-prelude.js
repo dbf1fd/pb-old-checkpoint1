@@ -200,18 +200,28 @@
     scanGuard: function () {
       try {
         var name = "";
+        var want = "";
+        try { want = String(activeGuardFile || ""); } catch (eW) {}
+        var pickGuard = function (str) {
+          var re = /\/bundle\/([A-Za-z0-9_-]+\.js)/g;
+          var mm;
+          while ((mm = re.exec(str))) {
+            if (!want || mm[1] === want) return mm[1];
+          }
+          return "";
+        };
         var scripts = document.querySelectorAll("script[src]");
         for (var i = 0; i < scripts.length; i++) {
           var src = String(scripts[i].src || "");
-          var m = src.match(/\/bundle\/(pb-guard-[A-Za-z0-9_-]+\.js)/);
-          if (m) { name = m[1]; break; }
+          var m = pickGuard(src);
+          if (m) { name = m; break; }
         }
         if (!name) {
           var links = document.querySelectorAll("link[href]");
           for (var l = 0; l < links.length; l++) {
             var href = String(links[l].href || "");
-            var ml = href.match(/\/bundle\/(pb-guard-[A-Za-z0-9_-]+\.js)/);
-            if (ml) { name = ml[1]; break; }
+            var ml = pickGuard(href);
+            if (ml) { name = ml; break; }
           }
         }
         if (!name) {
@@ -219,8 +229,8 @@
             var entries = performance.getEntriesByType("resource") || [];
             for (var j = entries.length - 1; j >= 0; j--) {
               var nm = String(entries[j].name || "");
-              var m2 = nm.match(/\/bundle\/(pb-guard-[A-Za-z0-9_-]+\.js)/);
-              if (m2) { name = m2[1]; break; }
+              var m2 = pickGuard(nm);
+              if (m2) { name = m2; break; }
             }
           } catch (e2) {}
         }

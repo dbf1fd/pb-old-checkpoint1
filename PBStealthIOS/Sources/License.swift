@@ -60,6 +60,14 @@ enum License {
     }
 
     static func activate(key: String, completion: @escaping (Result) -> Void) {
+        request(path: "/api/v1/activate", key: key, requireAsset: true, completion: completion)
+    }
+
+    static func heartbeat(key: String, completion: @escaping (Result) -> Void) {
+        request(path: "/api/v1/heartbeat", key: key, requireAsset: false, completion: completion)
+    }
+
+    private static func request(path: String, key: String, requireAsset: Bool, completion: @escaping (Result) -> Void) {
         let hw = hwid()
         hwidCache = hw
         let body: [String: Any] = [
@@ -71,7 +79,7 @@ enum License {
             "app_version": (Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String) ?? "",
         ]
         guard let json = try? JSONSerialization.data(withJSONObject: body),
-              let url = URL(string: server + "/api/v1/activate") else {
+              let url = URL(string: server + path) else {
             DispatchQueue.main.async { completion(Result(ok: false, message: "เชื่อมต่อเซิร์ฟเวอร์ไม่ได้", plan: "", expires: "")) }
             return
         }
@@ -91,7 +99,7 @@ enum License {
                     let tp = obj["token_payload_b64"] as? String ?? ""
                     let ts = obj["token_sig_b64"] as? String ?? ""
                     let assetB64 = obj["asset_key_b64"] as? String ?? ""
-                    let assetOk = (Data(base64Encoded: assetB64)?.count ?? 0) == 32
+                    let assetOk = !requireAsset || (Data(base64Encoded: assetB64)?.count ?? 0) == 32
                     let trimmed = key.trimmingCharacters(in: .whitespacesAndNewlines)
                     if plan.isEmpty || !assetOk ||
                         !verifyToken(key: trimmed, payloadB64: tp, sigB64: ts, expectExpires: expAt, expectPlan: plan, serverTime: st) {
@@ -139,6 +147,7 @@ enum License {
             "guard_file": guardFile,
             "guard_sha256": guardSha,
             "app_version": appVersion,
+        ]
         guard let json = try? JSONSerialization.data(withJSONObject: body),
               let url = URL(string: server + "/api/v1/guard-report") else { return }
         var req = URLRequest(url: url)
