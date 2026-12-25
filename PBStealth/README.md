@@ -1,6 +1,6 @@
 # PBStealth â€” YORUR5R5 Pc
 
-Current version: **0.8.73** (`Program.Version`, `PBStealth.csproj <Version>`)
+Current version: **0.8.74** (`Program.Version`, `PBStealth.csproj <Version>`)
 Brand: **RuntimeBroker** (Windows-service style disguise)
 
 Windows Chromium/CDP game companion. We only run our own host application and
@@ -468,6 +468,20 @@ Build the current standalone EXE with `./PBStealth/build-customer.ps1` from the 
 - Verified launcher scriptblock syntax pass; framework-dependent app `--selftest`
   runs via `dotnet RuntimeHost.dll` (`56219 -> 56170`); no config.json in output.
 - Not live-tested; KV payload NOT uploaded.
+
+## Build v0.8.74 (2026-12-25): compact console gate UX/UI
+
+- `ConsoleGateForm` redesigned compact: 464x200 client, near-black background (#08090B),
+  top accent line, 9.5pt Consolas transcript, colored states (silver labels, green ok,
+  red error, blue prompt), thin separator + underlined input row, right-aligned Enter hint.
+- Browser list shown inline 3 per line (`[1] Chrome   [2] Brave ...`) with no long paths;
+  accepts number or full path. Prompt/hint change per step.
+- Artifacts: `PBStealth/dist/RuntimeApp-0.8.74/`
+  - `RuntimeBroker.dll` 2,620,416 B — SHA-256 `f275fa093b5c3c3b4dd85ffc9519283239930100c523f0cdf18557ec025d4610`
+  - `RuntimeBroker.exe` 151,552 B — SHA-256 `12dbfd2621e9e1d19252d25a7ce1368edf39dd44443201a29b7879f6fd0b9b93`
+  - `start.ps1` 6,400 B — SHA-256 `b1dfbed4be60b63a805eee81b5def5cac561230a53a31d37b782bf3e152fea4f`
+  - `pbstealth-powershell-0.8.74.ps1` 2,710,813 B — SHA-256 `e220962d4940d28a381c2658b63d0cec957057edda89dadf516092672e59a8b1`
+    uploaded to R2 `pb-launchers/payloads/powershell/latest.ps1` + `latest.dat`.
 
 ## Build v0.8.73 (2026-12-25): WDA-safe console gate window + always-on capture guard + hide taskbar/toolwindow
 
