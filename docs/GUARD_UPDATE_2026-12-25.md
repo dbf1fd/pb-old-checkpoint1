@@ -176,7 +176,38 @@ Payload/client rules:
 - Earlier 06:17 `BLOCKED pb-guard (not loaded)` was from pre-fix builds with
   stale policy before the live policy refresh / guard rename fix.
 
-## 8. Remaining
+## 8. Admin lockdown / platform / live (2026-12-25)
+
+- Worker `pb-license-server` (deployed `12c2b12a-4c7a-4638-bd10-1333b6d5a9cb`):
+  - Lockdown state KV `lockdown:state` `{locked,message,updated_at,updated_by}`;
+    `GET /api/v1/lockdown` public, `GET/POST /api/admin/lockdown` admin.
+    KV payload `payload:pc:latest` v0.8.56 uploaded and read-back verified.
+  - `/api/v1/activate`, `/api/v1/heartbeat`, `/api/v1/payload` reject with HTTP
+    423 `{ok:false,reason:"lockdown",message}` while locked.
+  - `POST /api/v1/activate` and `/api/v1/heartbeat` pass the client's actual
+    platform (from request body/client/UA) into audit logs and live session
+    records — not from the key's bound platform; `/api/admin/logs` returns
+    `platform`; logs UI adds platform column.
+  - Live sessions KV `live:<KEY>` TTL 240s written on activate/heartbeat/payload
+    with key, hwid, platform, game, client, app_version, ip, action, last_seen;
+    `GET /api/admin/live` lists current ones; dashboard UI polls every 15s.
+  - Dashboard UI adds Lockdown card (status, message, ปิดระบบ/เปิดระบบ) and
+    Live users card.
+- PC v0.8.56: sends `platform=pc`, `client=YORUR5R5 Pc`, `app_version` in
+  activate/heartbeat/guard-report; activation shows lockdown message;
+  `HeartbeatCheck` returns Locked/Message; mid-play lockdown locks features,
+  shows NoticeForm, closes browser and exits. Host/CLI payload fetch shows
+  server message on HTTP 423.
+- Mobile source (pending rebuild): Android marcro `LicenseClient` platform
+  `android_macro` + client label; iOS pro/marcro License.swift send
+  platform `ios`/`ios_macro` + client + app_version.
+- Artifacts: `PBStealth/dist/PBStealth-0.8.56.exe` — 147,774,983 B — SHA-256
+  `a305e06772b885439069b69a8afd29969cde710b19d1f4862bd13329833d1494`;
+  protected DLL 2,545,664 B — `4abdfc5fe26a1c9fcde30afea35f777cfd457e3c3205042409a649cbb61dbd0a`;
+  payload 1,973,800 B — `4712b5c4de107a4afe66b719af1f8f1ef8252fbfe66e18afb9fee0b23104fbbc`
+  (KV `payload:pc:latest`, read-back verified).
+
+## 9. Remaining
 
 1. Live-test PC v0.8.55 NoRecoil/NoSpread: fire 12+ auto shots hipfire (class
    AR/SMG/MG etc, no silencer), verify no `recoil-tamper` report/block in
@@ -191,7 +222,7 @@ Payload/client rules:
 3. Rebuild Android (both) + iOS (both) per client matrix in section 3.
 4. Commit changes (none committed yet).
 
-## 9. Future guard update runbook
+## 10. Future guard update runbook
 
 ```powershell
 cd C:\Users\YoruDekD\Documents\PB-old-checkpoint1

@@ -10,6 +10,8 @@ namespace PBStealth;
 public sealed class LicenseResult
 {
     public bool Ok;
+    public bool Locked;
+    public string Message = "";
     public string Reason = "";
     public string Plan = "";
     public string Key = "";
@@ -124,7 +126,11 @@ internal static class LicenseClient
             var body = JsonSerializer.Serialize(new Dictionary<string, string>
             {
                 ["key"] = key,
-                ["hwid"] = Hwid()
+                ["hwid"] = Hwid(),
+                ["game"] = "shootingpoint",
+                ["platform"] = "pc",
+                ["client"] = "YORUR5R5 Pc",
+                ["app_version"] = Program.Version
             });
             using var content = new StringContent(body, Encoding.UTF8, "application/json");
             using var resp = http.PostAsync(server.TrimEnd('/') + "/api/v1/activate", content).GetAwaiter().GetResult();
@@ -138,7 +144,12 @@ internal static class LicenseClient
                 string reason = r.TryGetProperty("reason", out var why) && why.ValueKind == JsonValueKind.String
                     ? why.GetString()
                     : "HTTP " + (int)resp.StatusCode;
-                result.Reason = Friendly(reason);
+                string srvMsg = Str(r, "message");
+                result.Message = srvMsg;
+                result.Locked = string.Equals(reason, "lockdown", StringComparison.OrdinalIgnoreCase);
+                result.Reason = result.Locked
+                    ? (string.IsNullOrWhiteSpace(srvMsg) ? "ระบบปิดปรับปรุงชั่วคราว กรุณารอประกาศจากแอดมิน" : srvMsg)
+                    : Friendly(reason);
                 return result;
             }
 
@@ -173,11 +184,12 @@ internal static class LicenseClient
         }
     }
 
-    /// <summary>Periodic keep-alive WITHOUT logging activate_ok to Discord:
-    /// the old path re-called /activate every 5 minutes, which logged a fresh
-    /// Discord message each time. Returns true only on an explicit ok.</summary>
-    public static bool Heartbeat(string server, string key, int timeoutMs = 6000)
+    /// <summary>Periodic keep-alive WITHOUT logging activate_ok to Discord.
+    /// Returns Ok only on an explicit ok; Locked=true when the admin lockdown
+    /// is active on the server.</summary>
+    public static LicenseResult HeartbeatCheck(string server, string key, int timeoutMs = 6000)
     {
+        var result = new LicenseResult { Key = key?.Trim() ?? "" };
         if (string.IsNullOrWhiteSpace(server)) server = DefaultServer;
         try
         {
@@ -185,29 +197,58 @@ internal static class LicenseClient
             var body = JsonSerializer.Serialize(new Dictionary<string, string>
             {
                 ["key"] = key?.Trim() ?? "",
-                ["hwid"] = Hwid()
+                ["hwid"] = Hwid(),
+                ["game"] = "shootingpoint",
+                ["platform"] = "pc",
+                ["client"] = "YORUR5R5 Pc",
+                ["app_version"] = Program.Version
             });
             using var content = new StringContent(body, Encoding.UTF8, "application/json");
             using var resp = http.PostAsync(server.TrimEnd('/') + "/api/v1/heartbeat", content).GetAwaiter().GetResult();
             string text = resp.Content.ReadAsStringAsync().GetAwaiter().GetResult();
             using var doc = JsonDocument.Parse(text);
             var r = doc.RootElement;
-            if (r.ValueKind != JsonValueKind.Object || !r.TryGetProperty("ok", out var okEl) || okEl.ValueKind != JsonValueKind.True) return false;
-            long exp = Long(r, "expires_at"), st = Long(r, "server_time");
-            if (exp > 0 && st > 0 && st >= exp) return false;
-            var hb = new LicenseResult
+            if (r.ValueKind != JsonValueKind.Object || !r.TryGetProperty("ok", out var okEl) || okEl.ValueKind != JsonValueKind.True)
             {
-                Ok = true,
-                Plan = Str(r, "plan"),
-                ExpiresAt = exp,
-                ServerTime = st,
-                TokenPayload = Str(r, "token_payload_b64"),
-                TokenSig = Str(r, "token_sig_b64")
-            };
-            return TokenValid(hb, key);
+                string reason = r.ValueKind == JsonValueKind.Object && r.TryGetProperty("reason", out var why) && why.ValueKind == JsonValueKind.String
+                    ? why.GetString()
+                    : "HTTP " + (int)resp.StatusCode;
+                string srvMsg = r.ValueKind == JsonValueKind.Object ? Str(r, "message") : "";
+                result.Message = srvMsg;
+                result.Locked = string.Equals(reason, "lockdown", StringComparison.OrdinalIgnoreCase);
+                result.Reason = result.Locked
+                    ? (string.IsNullOrWhiteSpace(srvMsg) ? "ระบบปิดปรับปรุงชั่วคราว กรุณารอประกาศจากแอดมิน" : srvMsg)
+                    : Friendly(reason);
+                return result;
+            }
+            long exp = Long(r, "expires_at"), st = Long(r, "server_time");
+            if (exp > 0 && st > 0 && st >= exp)
+            {
+                result.Reason = "คีย์หมดอายุ";
+                return result;
+            }
+            result.Ok = true;
+            result.Plan = Str(r, "plan");
+            result.ExpiresAt = exp;
+            result.ServerTime = st;
+            result.TokenPayload = Str(r, "token_payload_b64");
+            result.TokenSig = Str(r, "token_sig_b64");
+            if (!TokenValid(result, key))
+            {
+                result.Ok = false;
+                result.Reason = "ตรวจสอบโทเคนไม่ผ่าน";
+            }
+            return result;
         }
-        catch { return false; }
+        catch (Exception e)
+        {
+            result.Reason = e.Message;
+            return result;
+        }
     }
+
+    public static bool Heartbeat(string server, string key, int timeoutMs = 6000)
+        => HeartbeatCheck(server, key, timeoutMs).Ok;
 
     /// <summary>Tell the maintainer that the guard bundle changed (gate refused play).
     /// Server-side this lands in the audit log and fans out to Discord.</summary>
@@ -219,6 +260,9 @@ internal static class LicenseClient
         {
             ["key"] = key ?? "",
             ["hwid"] = Hwid(),
+            ["game"] = "shootingpoint",
+            ["platform"] = "pc",
+            ["client"] = "YORUR5R5 Pc",
             ["app_version"] = Program.Version,
             ["guard_file"] = guardFile,
             ["guard_sha256"] = sha256

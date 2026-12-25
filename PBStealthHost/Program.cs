@@ -105,6 +105,7 @@ internal static class Program
             key = trimmed,
             hwid = Hwid(),
             platform = "pc",
+            client = "YORUR5R5 Pc",
             game = Game
         });
 
@@ -120,6 +121,19 @@ internal static class Program
 
                 if (resp.StatusCode == HttpStatusCode.Unauthorized || resp.StatusCode == HttpStatusCode.Forbidden)
                     return (false, null, $"คีย์ไม่ถูกต้องหรือไม่มีสิทธิ์ใช้งาน (HTTP {(int)resp.StatusCode})");
+                if ((int)resp.StatusCode == 423)
+                {
+                    string lockBody = await resp.Content.ReadAsStringAsync().ConfigureAwait(false);
+                    string lockMsg = "";
+                    try
+                    {
+                        using var ldoc = JsonDocument.Parse(lockBody);
+                        if (ldoc.RootElement.TryGetProperty("message", out var mEl) && mEl.ValueKind == JsonValueKind.String)
+                            lockMsg = mEl.GetString() ?? "";
+                    }
+                    catch { }
+                    return (false, null, string.IsNullOrWhiteSpace(lockMsg) ? "ระบบปิดปรับปรุงชั่วคราว" : lockMsg);
+                }
 
                 if (!resp.IsSuccessStatusCode)
                     throw new InvalidOperationException($"HTTP {(int)resp.StatusCode}");

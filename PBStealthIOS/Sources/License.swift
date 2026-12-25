@@ -65,6 +65,10 @@ enum License {
         let body: [String: Any] = [
             "key": key.trimmingCharacters(in: .whitespacesAndNewlines),
             "hwid": hw,
+            "game": "shootingpoint",
+            "platform": "ios",
+            "client": "PBStealthIOS",
+            "app_version": (Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String) ?? "",
         ]
         guard let json = try? JSONSerialization.data(withJSONObject: body),
               let url = URL(string: server + "/api/v1/activate") else {
@@ -111,6 +115,7 @@ enum License {
                     case "key_revoked": msg = "คีย์ถูกถอนแล้ว"
                     case "key_expired": msg = "คีย์หมดอายุแล้ว"
                     case "key_frozen": msg = "คีย์ถูกระงับชั่วคราว"
+                    case "lockdown": msg = (obj["message"] as? String).flatMap { $0.isEmpty ? nil : $0 } ?? "ระบบปิดปรับปรุงชั่วคราว กรุณารอประกาศจากแอดมิน"
                     default: msg = "ยืนยันไม่สำเร็จ (\(reason))"
                     }
                     res = Result(ok: false, message: msg, plan: "", expires: "")
@@ -128,11 +133,12 @@ enum License {
         let body: [String: Any] = [
             "key": key,
             "hwid": hw,
+            "game": "shootingpoint",
+            "platform": "ios",
+            "client": "PBStealthIOS",
             "guard_file": guardFile,
             "guard_sha256": guardSha,
             "app_version": appVersion,
-            "game": "shootingpoint",
-        ]
         guard let json = try? JSONSerialization.data(withJSONObject: body),
               let url = URL(string: server + "/api/v1/guard-report") else { return }
         var req = URLRequest(url: url)

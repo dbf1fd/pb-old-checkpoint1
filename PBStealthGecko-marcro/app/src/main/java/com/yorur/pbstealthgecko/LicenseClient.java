@@ -21,8 +21,8 @@ import java.util.Locale;
 /** License client for the PB-LICENSE Cloudflare worker (discoard project). */
 final class LicenseClient {
     static final String SERVER = "https://pb-license-server.l41nzxgen1c3.workers.dev";
-    static final String CLIENT_LABEL = "ShootingPoint MOBILE";
-    static final String PLATFORM = "mobile";
+    static final String CLIENT_LABEL = "ShootingPoint MOBILE (Macro)";
+    static final String PLATFORM = "android_macro";
     static final String GAME = "shootingpoint";
     private static final String PUB_B64 = "bMVSuCT5U1MhhbT+wLfNhTDjXqfcL/dr6EdEXy0kyqc=";
     private static final String KEY_PREFS = "pbgecko_key_session";
@@ -116,7 +116,11 @@ final class LicenseClient {
                 return out;
             }
             if (!r.optBoolean("ok", false)) {
-                out.reason = friendly(r.optString("reason", "HTTP " + reply.code));
+                String reason = r.optString("reason", "HTTP " + reply.code);
+                String srvMsg = r.optString("message", "");
+                out.reason = "lockdown".equals(reason) && srvMsg != null && !srvMsg.trim().isEmpty()
+                        ? srvMsg.trim()
+                        : friendly(reason);
                 return out;
             }
             out.plan = r.optString("plan", "");

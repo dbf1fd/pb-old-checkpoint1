@@ -52,7 +52,7 @@ public static class Program
     const int SwapKeyMs = 12;
 
     public static string Status { get; private set; } = "starting";
-    public const string Version = "0.8.55";
+    public const string Version = "0.8.56";
     public static string ProfileDir { get; private set; } = "";
     public static string LogPath => _logPath;
     /// <summary>Evaluate a JS snippet in the game page (read-only callers only). Null until CDP attaches.</summary>
@@ -897,6 +897,7 @@ public static class Program
     }
 
     static long _lastLicCheck;
+    static int _lockdownNotified;
     /// <summary>Last successful activation, so CheckLicense does not re-hit the
     /// server seconds after the gate already activated.</summary>
     static (long Tick, string Message)? _lastLicOk;
@@ -905,7 +906,31 @@ public static class Program
     /// CheckLicense call reuses it instead of activating a second time.</summary>
     public static void NoteLicenseOk(string status) => _lastLicOk = (Environment.TickCount64, status);
 
-    /// <summary>Re-check the server key every 5 minutes; lock features if it fails.</summary>
+    static void ShowLockdownNotice(string message)
+    {
+        void Show()
+        {
+            try
+            {
+                using var notice = new NoticeForm(
+                    I18n.L("ระบบปิดปรับปรุงชั่วคราว", "Service temporarily locked"),
+                    string.IsNullOrWhiteSpace(message)
+                        ? I18n.L("แอดมินปิดระบบชั่วคราว กรุณารอประกาศจากแอดมิน", "The admin has temporarily locked the service. Please wait for an announcement.")
+                        : message,
+                    I18n.BrandVersion);
+                notice.ShowDialog();
+            }
+            catch (Exception e) { Log("notice: " + e.Message); }
+            try { BrowserCloser?.Invoke(); } catch { }
+            try { RequestExit(); } catch { }
+        }
+        var ui = UiContext;
+        if (ui != null) { ui.Post(_ => Show(), null); return; }
+        try { Show(); } catch { }
+    }
+
+    /// <summary>Re-check the server key every 5 minutes; lock features if it fails.
+    /// Admin lockdown (HTTP 423) also locks features and exits with the message.</summary>
     public static void RevalidateIfDue()
     {
         if (TestMode) return;
@@ -919,12 +944,28 @@ public static class Program
         _lastLicCheck = now;
         /* /heartbeat, not /activate: a periodic /activate logged activate_ok to
            Discord every 5 minutes while the customer was playing */
-        bool ok = LicenseClient.Heartbeat(LicenseServer, LicenseKey);
-        if (!ok)
+        var hb = LicenseClient.HeartbeatCheck(LicenseServer, LicenseKey);
+        if (!hb.Ok)
         {
             LockFeatures();
+            if (hb.Locked)
+            {
+                LicenseStatus = "lockdown: " + hb.Reason;
+                if (Interlocked.Exchange(ref _lockdownNotified, 1) == 0)
+                {
+                    Log("license: LOCKDOWN - " + hb.Reason);
+                    ShowLockdownNotice(hb.Reason);
+                }
+                return;
+            }
             LicenseStatus = "revalidation failed";
             Log("license: revalidation failed - features locked");
+            return;
+        }
+        if (Interlocked.Exchange(ref _lockdownNotified, 0) == 1)
+        {
+            LicenseStatus = "active";
+            Log("license: lockdown lifted");
         }
     }
 

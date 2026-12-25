@@ -1,6 +1,6 @@
 # PBStealth â€” YORUR5R5 Pc
 
-Current version: **0.8.55** (`Program.Version`, `PBStealth.csproj <Version>`)
+Current version: **0.8.56** (`Program.Version`, `PBStealth.csproj <Version>`)
 Brand: **YORUR5R5 Pc**
 
 Windows Chromium/CDP game companion. We only run our own host application and
@@ -70,6 +70,26 @@ Build the current standalone EXE with `./PBStealth/build-customer.ps1` from the 
   byte-identical.
 - Pending: live match test (fire 12+ auto shots hipfire, check no
   `recoil-tamper` report).
+
+## Build v0.8.56 (2026-12-25): admin lockdown + platform reporting
+
+- Activate/heartbeat/guard-report now send `platform=pc`, `client=YORUR5R5 Pc`,
+  `app_version`, `game=shootingpoint`; the worker logs platform from the
+  incoming program, not from the key's bound platform.
+- Server lockdown: activate/heartbeat/payload return HTTP 423
+  `{reason:"lockdown",message}` while admin lockdown is on; PC activation
+  shows the admin message, and mid-play heartbeat locks features, shows a
+  blocking notice, closes the browser and exits.
+- Server `/api/v1/lockdown` exposes state; admin UI adds Lockdown controls and
+  live users (KV `live:<key>` TTL 240s, refreshed by activate/heartbeat/payload)
+  plus a platform column in usage logs.
+- Artifacts: `PBStealth/dist/PBStealth-0.8.56.exe` — 147,774,983 B — SHA-256
+  `a305e06772b885439069b69a8afd29969cde710b19d1f4862bd13329833d1494`;
+  `bin/Release-old-protected/PBStealth.dll` 2,545,664 B — SHA-256
+  `4abdfc5fe26a1c9fcde30afea35f777cfd457e3c3205042409a649cbb61dbd0a`;
+  `PBStealthHost/build/pc-payload.bin` 1,973,800 B — SHA-256
+  `4712b5c4de107a4afe66b719af1f8f1ef8252fbfe66e18afb9fee0b23104fbbc`
+  — uploaded to KV `payload:pc:latest` and read-back verified.
 
 ## Guard safety changes (slotCore, 2026-12-25)
 

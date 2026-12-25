@@ -116,7 +116,11 @@ final class LicenseClient {
                 return out;
             }
             if (!r.optBoolean("ok", false)) {
-                out.reason = friendly(r.optString("reason", "HTTP " + reply.code));
+                String reason = r.optString("reason", "HTTP " + reply.code);
+                String srvMsg = r.optString("message", "");
+                out.reason = "lockdown".equals(reason) && srvMsg != null && !srvMsg.trim().isEmpty()
+                        ? srvMsg.trim()
+                        : friendly(reason);
                 return out;
             }
             out.plan = r.optString("plan", "");
