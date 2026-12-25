@@ -493,6 +493,24 @@ Build the current standalone EXE with `./PBStealth/build-customer.ps1` from the 
   - no `config.json`; requires .NET 8 Desktop Runtime x64.
 - Not live-tested; cleanup not executed on dev machine (syntax only).
 
+
+### PowerShell payload uploaded (2026-12-25)
+
+- File: `PBStealth/dist/pbstealth-powershell-0.8.70.ps1` — 2,705,989 B — SHA-256
+  `e5a2625347dcb1a496fe9af21898f97d30ded21a217ed6a4e91cfa604abf509d`
+  (self-extracting PS1: embedded zip of RuntimeApp-0.8.70, extracts to
+  `%LOCALAPPDATA%\RuntimeCache\app` then runs `start.ps1`; supports
+  `-NoLaunch -Dest <path>` for testing).
+- Uploaded to R2 bucket `pb-launchers`:
+  - `payloads/powershell/latest.ps1`
+  - `payloads/powershell/latest.dat`
+  - read-back verified byte-identical SHA-256 above.
+- KV `payload:powershell:latest` upload **failed**: Cloudflare free daily limit
+  `code 10048` (same account quota as previous payload uploads); retry later.
+- Worker `/api/v1/payload` currently only allows platforms
+  `android/android_wv/android_macro/ios/ios_macro/pc` — `powershell` route not
+  added/ deployed yet.
+
 ## Guard safety changes (slotCore, 2026-12-25)
 
 Audit of the `slotCore` guard (same engine across `CugpYYeR` / `BR0xPf0R`)
