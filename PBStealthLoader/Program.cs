@@ -21,7 +21,7 @@ internal static class Program
     const string Secret = "pbstealth-host-2f9c4e7a1b6d8053";
     const int IvLen = 12;
     const int TagLen = 16;
-    const string Version = "0.8.85";
+    const string Version = "0.8.86";
 
     static readonly HttpClient Http = new() { Timeout = TimeSpan.FromSeconds(20) };
 
@@ -43,8 +43,7 @@ internal static class Program
             Environment.SetEnvironmentVariable("COMPlus_EnableCrashReport", "0");
             Environment.SetEnvironmentVariable("DOTNET_DbgEnableMiniDump", "0");
             Application.SetUnhandledExceptionMode(UnhandledExceptionMode.CatchException);
-            Application.ThreadException += (_, _) => { };
-            AppDomain.CurrentDomain.UnhandledException += (_, _) => { };
+            Application.ThreadException += (_, e) => ShowStartupError(e.Exception);
             try { FreeConsole(); } catch { }
             Application.EnableVisualStyles();
             Application.SetCompatibleTextRenderingDefault(false);
@@ -58,7 +57,21 @@ internal static class Program
                 if (form.ShowDialog() != DialogResult.OK) return 0;
                 key = form.Key;
                 if (string.IsNullOrWhiteSpace(key)) continue;
-                var (ok, data, err) = FetchPayloadAsync(key, platform).GetAwaiter().GetResult();
+                bool ok = false; byte[] data = null; string err = "";
+                using (var st = new StatusForm("verifying license..."))
+                {
+                    st.Show();
+                    Application.DoEvents();
+                    var task = Task.Run(() => FetchPayloadAsync(key, platform));
+                    while (!task.IsCompleted) { Application.DoEvents(); Thread.Sleep(15); }
+                    try
+                    {
+                        (ok, data, err) = task.GetAwaiter().GetResult();
+                    }
+                    catch (Exception ex) { ok = false; err = ex.Message; }
+                    if (ok && data != null) { st.SetText("loading payload..."); Application.DoEvents(); }
+                    st.Close();
+                }
                 if (ok && data != null)
                 {
                     blob = data;
@@ -67,7 +80,9 @@ internal static class Program
                 lastError = string.IsNullOrWhiteSpace(err) ? "verification failed" : err;
             }
 
-            byte[] plain = Unpack(blob);
+            byte[] plain;
+            try { plain = Unpack(blob); }
+            catch (Exception ex) { ShowStartupError(ex); return 1; }
             CryptographicOperations.ZeroMemory(blob);
             Environment.SetEnvironmentVariable("PBSTEALTH_PREAUTH_KEY", key);
             Environment.SetEnvironmentVariable("PBSTEALTH_PLATFORM", platform);
@@ -99,19 +114,27 @@ internal static class Program
         }
         catch (TargetInvocationException e) when (e.InnerException != null)
         {
-            try { ExceptionDispatchInfo.Capture(e.InnerException).Throw(); } catch { }
+            ShowStartupError(e.InnerException);
             return 1;
         }
-        catch
+        catch (Exception e)
         {
-            try
-            {
-                using var errForm = new LicensePromptForm("startup error - close and retry");
-                errForm.ShowDialog();
-            }
-            catch { }
+            ShowStartupError(e);
             return 1;
         }
+    }
+
+    static void ShowStartupError(Exception e)
+    {
+        try
+        {
+            if (e == null) return;
+            string m = e.GetType().Name + ": " + (e.Message ?? "");
+            if (m.Length > 220) m = m[..220];
+            using var f = new LicensePromptForm("startup error - " + m);
+            f.ShowDialog();
+        }
+        catch { }
     }
 
     static string Hwid()
@@ -200,8 +223,7 @@ internal static class Program
         {
             using (var aes = new AesGcm(key, TagLen))
                 aes.Decrypt(iv, cipher, tag, compressed, Encoding.UTF8.GetBytes(Aad));
-            using var input = new MemoryStream(compressed, writable: false);
-            using var gz = new GZipStream(input, CompressionMode.Decompress);
+            using var input = new MemoryStream(compressed, writable: false);            using var gz = new GZipStream(input, CompressionMode.Decompress);
             using var output = new MemoryStream();
             gz.CopyTo(output);
             return output.ToArray();

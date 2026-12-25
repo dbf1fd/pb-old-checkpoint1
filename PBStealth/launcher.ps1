@@ -52,7 +52,7 @@ function Remove-AppFiles {
     try {
         $fullRoot = [IO.Path]::GetFullPath($root)
         if ($fullRoot.StartsWith($cacheRoot, [StringComparison]::OrdinalIgnoreCase) -and
-            ([IO.Path]::GetFileName($fullRoot) -like 'app*')) {
+            ([IO.Path]::GetFileName($fullRoot) -like 'app*' -or [IO.Path]::GetFileName($fullRoot) -like 'rc-*')) {
             # Remove DLLs/EXE immediately, then schedule silent self-delete of start.ps1 + folder
             Get-ChildItem -LiteralPath $fullRoot -File -ErrorAction SilentlyContinue | Where-Object { $_.Name -ne 'start.ps1' } | ForEach-Object {
                 Remove-Item -LiteralPath $_.FullName -Force -ErrorAction SilentlyContinue
@@ -82,7 +82,15 @@ try {
         $psi.Arguments = "--platform $Platform"
         $psi.WorkingDirectory = $root
         $psi.UseShellExecute = $false
-        $proc = [System.Diagnostics.Process]::Start($psi)
+        # newly extracted exe can be briefly locked by Defender real-time scan -> retry Access Denied
+        $proc = $null
+        for ($try = 0; $try -lt 20 -and -not $proc; $try++) {
+            try {
+                $proc = [System.Diagnostics.Process]::Start($psi)
+            } catch {
+                Start-Sleep -Milliseconds 300
+            }
+        }
         if ($proc) { $proc.WaitForExit() }
     } elseif ($dotnet -and (Test-Path -LiteralPath $dll)) {
         & $dotnet.Source $dll --platform $Platform

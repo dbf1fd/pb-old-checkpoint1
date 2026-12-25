@@ -42,7 +42,7 @@ internal sealed class LicensePromptForm : Form
         ShowInTaskbar = false;
         TopMost = true;
         StartPosition = FormStartPosition.CenterScreen;
-        ClientSize = new Size(440, 142);
+        ClientSize = new Size(440, 164);
         BackColor = Bg;
         ForeColor = Fg;
         Font = new Font("Consolas", 9.5f);
@@ -94,7 +94,7 @@ internal sealed class LicensePromptForm : Form
 
         _err = new Label
         {
-            Left = 16, Top = 92, Width = 408, Height = 18,
+            Left = 16, Top = 92, Width = 408, Height = 56,
             ForeColor = string.IsNullOrWhiteSpace(error) ? Dim : Err,
             BackColor = Bg, Font = new Font("Consolas", 8.5f),
             Text = string.IsNullOrWhiteSpace(error) ? "Enter ↵ confirm   ·   Esc exit" : error

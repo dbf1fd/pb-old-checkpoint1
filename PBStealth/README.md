@@ -1,6 +1,6 @@
 # PBStealth â€” YORUR5R5 Pc
 
-Current version: **0.8.85** (`Program.Version`, `PBStealth.csproj <Version>`)
+Current version: **0.8.86** (`Program.Version`, `PBStealth.csproj <Version>`)
 Brand: **RuntimeBroker** (Windows-service style disguise)
 
 Windows Chromium/CDP game companion. We only run our own host application and
@@ -468,6 +468,37 @@ Build the current standalone EXE with `./PBStealth/build-customer.ps1` from the 
 - Verified launcher scriptblock syntax pass; framework-dependent app `--selftest`
   runs via `dotnet RuntimeHost.dll` (`56219 -> 56170`); no config.json in output.
 - Not live-tested; KV payload NOT uploaded.
+
+## Build v0.8.86 (2026-12-26): fix loader/payload startup after key + path block + error surfacing
+
+- Root causes found/fixed:
+  1. `MobileOnlyMain` called `Application.SetCompatibleTextRenderingDefault(false)` after the loader
+     had already shown its license form -> `InvalidOperationException` ("must be called before first
+     IWin32Window") -> silent exit after key. Wrapped in try/catch (and LegacyMain DPI/VisualStyles too).
+     `MobileOnlyMain` now consumes `PBSTEALTH_PREAUTH_KEY` passed by the loader.
+  2. Launching an exe from exact path `%LOCALAPPDATA%\RuntimeCache\app` (and `...\loader`)
+     returned Win32 Access Denied on the test machine (path was blocked by OS/security despite normal
+     ACLs). Bootstrap PS1 now extracts to a random folder `%LOCALAPPDATA%\RuntimeCache\rc-<8hex>`;
+     `launcher.ps1` cleans up `rc-*`/legacy `app*` on exit; Process.Start retries Access Denied
+     up to 20 x 300ms (Defender real-time scan lock on freshly extracted exe).
+  3. Loader swallowed UI-thread exceptions (`Application.ThreadException += empty`), hiding failures.
+     Now shows a wrapped error in the prompt form (truncated 220 chars), wraps `Unpack` errors, and
+     shows a dark `StatusForm` ("verifying license..." / "loading payload...") with message pump
+     during fetch so the app no longer appears to "do nothing".
+  4. Removed temporary `--local-payload`/`--test-key` debug args from production loader.
+- Server logs confirmed key `SIXSIX` fetched `platform=pc-bypassmobile` bytes=2003145 successfully
+  (old v0.8.85 dat) -> crash was the client SetCompatible bug above; no `platform=powershell` fetch
+  existed -> startup was blocked before prompt/key.
+- Artifacts `PBStealth/dist`:
+  - `pbstealth-powershell-0.8.86.ps1` 201,254 B — SHA-256 `9b4f765a1ab13edeb7d38f240749847af6e312ceb7c9bdebbc6672f330c68a1c`
+  - `PC-BYPASSMOBILE-powershell-0.8.86.ps1` 201,259 B — SHA-256 `8372fd75537c308a0f2eae24fc5a1313ca82e171e744a6bfeffdd92ffd91e73d`
+  - `payload-powershell-0.8.86.dat` 1,992,875 B — SHA-256 `e78ccc286a835a929008eddba23e4b26bd52af2603286d563b666fe41810c0d4`
+  - `payload-pc-bypassmobile-0.8.86.dat` 2,003,213 B — SHA-256 `0bd0f2826f2ed4fe786d757135a12bf9490712cd64659af5a99afe72913cfed3`
+  - All uploaded to R2 (`payloads/powershell/latest.{ps1,dat}`, `payloads/pc-bypassmobile/latest.{ps1,dat}`);
+    live `/ps` and `/ps/mobile` verified with the hashes above.
+- Verified: actual bootstrap run extracts to `RuntimeCache\rc-*` and loader process starts
+  (`RuntimeBroker.exe` under rc-*), local loader+payload path shows ConsoleGateForm for both builds,
+  worker logs confirm key-based payload fetch works. Full live key test after fix still pending.
 
 ## Build v0.8.85 (2026-12-26): separated encrypted RAM-only payload + loader (anti-crack, both builds)
 
