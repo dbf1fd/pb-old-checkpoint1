@@ -1,7 +1,7 @@
 {
   "manifest_version": 2,
-  "name": "PBGecko Bridge",
-  "version": "0.1.0",
+  "name": "PBGecko Guard Bridge",
+  "version": "0.2.0",
   "browser_specific_settings": {
     "gecko": {
       "id": "pbgecko@local"

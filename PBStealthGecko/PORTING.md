@@ -1,30 +1,27 @@
 # PBStealthGecko — Porting / Handoff Guide
 
-> Current Android port: **PBStealthGecko v0.3.40** (2026-12-25) - GeckoView 162 + embedded WebExtension loader + zero-payload background runtime จาก KV `payload:android:latest` (AES-256-GCM vault, obfuscated, R8 hardened)
+> Current Android port: **PBStealthGecko v0.4.0** (2026-12-25) - GUARD + FPS UNLOCK ONLY; GeckoView 162 + embedded WebExtension loader + zero-payload guard-only background runtime จาก KV `payload:android:latest` (AES-256-GCM vault, obfuscated, R8 hardened)
 > แทน `PBStealthMobile/PORTING.md` เดิม (WebView/Kotlin) ซึ่งถูกลบออกจาก working tree แล้ว; ยังดูประวัติได้ใน git
 
-## 1. สถาปัตยกรรมย่อ
+## 1. สถาปัตยกรรมย่อ (v0.4.0 guard + FPS only)
 
 ```text
-MainActivity.java (GeckoView host + native overlay + floating buttons + menu UI)
+MainActivity.java (key gate + GeckoView host + guard gate + native high-refresh unlock)
   |
   | ensureBuiltIn("resource://android/assets/pbgecko_ext/", "pbgecko@local")
   | setMessageDelegate(..., "pbgecko")  <-> WebExtension.Port
   v
-background.js (WebExtension background, persistent)
-  |-- webRequest.onBeforeRequest (script) ดัก https://shootingpoint.xyz/bundle/pb-guard-*.js
-  |     -> ตรวจ file + SHA-256 กับ pin/policy -> patch top-level -> ส่ง Status "guard_patched"
-  |-- content.js (document_start, isolated) ส่ง "pb-gecko-page-ready"
-  |     -> background เก็บ tabId เริ่ม poll
-  |-- probeMain() ทุก 25 ms (browser.scripting.executeScript, world:"MAIN")
-  |     -> "frame" -> EspOverlayView.Frame.parse(...)
-  |-- aimStep(cfg, dtMs) (MAIN world, ตาม tick/โหมด Aim)
-  |     -> "aim" -> MainActivity -> overlay
-  |-- ctrlStep(cfg, dtMs) ทุก 20 ms (MAIN world: FIRE / TRIG / TURBO)
-        -> "ctrl" -> MainActivity
+background.js loader (assets, tiny): connectNative -> pb_boot -> eval payload from RAM
+  v
+payload background.js (KV payload:android.latest, obfuscated + AES-256-GCM)
+  |-- webRequest.onBeforeRequest: intercept /bundle/<slotCore-*.js> only
+  |     -> verify SHA-256 against signed policy -> patch top-level guard -> guard_patched
+  |-- runtime.onMessage page-ready: inject bound timer-driven requestAnimationFrame in MAIN
+  |-- native port: receive guard_policy / send guard_policy_refresh + status
 ```
 
-กฎเหล็ก: **ห้ามแก้ไฟล์/บันเดิลของเกม**; แก้ได้เฉพาะ host Java, WebExtension, overlay และสคริปต์ของเราเอง
+ถอด pro systems ทั้งหมด: ESP/AIM/TRIG/TURBO/ASSIST, overlay, floating controls, menu tabs,
+gyro fallback bridge, `probeMain`/`aimStep`/`ctrlStep`, `EspSettings`, HUD classes.
 
 ## 2. ไฟล์สำคัญ
 
@@ -159,6 +156,31 @@ node .\scripts\pack-ext.mjs
 - **Discord OAuth**: `isDiscordHostUrl` ดักทุก discord host ที่ main session + fallback `onPageStart` (load `GAME_URL` กลับ + เปิด overlay), log `PBS_DISCORD` ทุกจุด, overlay `onLoadError` log, toast เมื่อเปิด overlay พลาด; `finishDiscordAuth` load callback ใน main session (sessionStorage nonce คงอยู่)
 - **Payload / build**: `pack-ext.mjs` เขียน `build/android-payload.dat` (zero-payload, ไม่มี `bg.dat` ใน APK) → อัป KV `payload:android:latest` 97,197 B sha256 `2076d7694f5869925aedf188b5927df4cd19a782001d579f4b2aeca3ae59a8a9`; v0.3.38 versionCode 103 (ARM) / 104 (emu); `dist/PBStealthGecko-v0.3.38.apk` SHA-256 `8295310bfee9b395f3b374cf9677685663846a410d948b19ba69d3e3800158e2`, `dist/PBStealthGecko-v0.3.38-emu.apk` SHA-256 `d4944ea16e69fefd870466b75184c3a0cad4a39ee628b98a7b4311bf58d5a977`; `compileReleaseJavaWithJavac` ผ่าน; ยังไม่ทดสอบบนมือถือจริง (ต้องเก็บ logcat `PBS_DISCORD`)
 
+## 14. v0.3.42 (2026-12-25) — guard-load race, guard-gate reload, safe-defaults notice, Gecko UA
+
+- **Guard-load race (`src-readable/background.js`)**: unknown `/bundle/*.js` was passed through unpatched when the local pin was stale. Now held via `filterResponseData` until signed policy names that file (waits up to 1500 ms), then patched or passed through original. Verified `patchGuardSource` against live guard `slotCore-BR0xPf0R.js` (`af9999de...60ee9`): `OK 56219 -> 56170 allowlist=true`; guard patch bodies and the 4 digest-neutral edits unchanged.
+- **Guard-gate dead end (`MainActivity`)**: after a policy refresh on a blocked gate, reload the game once per policy seq (`lastGuardReloadSeq`).
+- **Safe-defaults notice**: one-time `guardSafeDefaults` migration had no user notice; `EspSettings.assistsResetNotice` + Toast in `MainActivity` tells the user assists were reset.
+- **GeckoView fingerprint**: Chrome-Android `CHROME_UA` override via `setUserAgentOverride` on the main game session and the Discord auth overlay.
+- **Version**: ARM `versionCode 110` / `0.3.42`; emu `versionCode 111` / `0.3.42-emu`; manifest label updated.
+- **Build**: payload `build/android-payload.dat` 97,668 B sha256 `fb9d88ae1d68c1ae48e81ce89341765a2c87323afe010169b8473f5f436740cb` (plain `background.js` 97,632 B sha256 `0e1f8d46493cbe8f5283fbeb675db557730d587cd15c8848a4c09d5cd76ec4db`; `content.js` unchanged). **NOT yet uploaded** to KV `payload:android:latest` — must upload before users receive the payload fix. `assembleRelease` + `-PuniversalTest` pass, `apksigner verify` v2+v3, `zipalign -c -P 16` pass; APK assets only loader files (no `bg.dat`).
+  - `dist/PBStealthGecko-v0.3.42.apk` 169,318,388 B SHA-256 `a50cc9de694d8bc05ac793fbdf0fc0e8595eed2663b6c4d21f18513357a87ff4` (ARM)
+  - `dist/PBStealthGecko-v0.3.42-emu.apk` 251,915,303 B SHA-256 `c6473fc398597a451b8733cfb058c6ffb6435d202990140b04bce297da43f7b6` (ARM + x86_64)
+- Not tested on device (no adb device attached). Ban rate and Gecko UA effect unverified.
+
+## 14. v0.3.42 (2026-12-25) — guard-load race, blocked-gate retry, reset notice, Chrome UA
+
+- **Guard-load race fixed** (`src-readable/background.js`): an unknown `/bundle/*.js` was passed through unpatched when the signed policy pin was stale. Now held via `filterResponseData`, waits up to 1500 ms for the signed policy to name that file, then patches or passes the original. Guard patch function bodies and the 4 digest-neutral edits are unchanged.
+- **Blocked gate retry** (`MainActivity.java`): after a successful policy refresh while the gate is blocked, reload the game once per policy seq (`lastGuardReloadSeq`) instead of dead-ending on the blocked page.
+- **Safe-defaults reset notice** (`EspSettings.java`, `MainActivity.java`): one-time `guardSafeDefaults` migration now sets transient `assistsResetNotice`; MainActivity shows a Toast so users know assists were turned off.
+- **Fingerprint** (`MainActivity.java`): `CHROME_UA` + `setUserAgentOverride` on the main game session and the Discord auth overlay session.
+- **Version**: ARM `versionCode 110` / `versionName 0.3.42`; emu `111` / `0.3.42-emu`; manifest label `0.3.42`.
+- **Build**: `assembleRelease` (ARM) + `assembleRelease -PuniversalTest` (emu) pass (JDK 21, Gradle 9.7.1); `apksigner verify` v2+v3, `zipalign -c -P 16` pass; APK assets only loader files (no `bg.dat`).
+  - `dist/PBStealthGecko-v0.3.42.apk` 169,318,388 B SHA-256 `A50CC9DE694D8BC05AC793FBDF0FC0E8595EED2663B6C4D21F18513357A87FF4` (ARM)
+  - `dist/PBStealthGecko-v0.3.42-emu.apk` 251,915,303 B SHA-256 `C6473FC398597A451B8733CFB058C6FFB6435D202990140B04BCE297DA43F7B6` (ARM + x86_64)
+- **Payload**: `build/android-payload.dat` 97,668 B sha256 `fb9d88ae1d68c1ae48e81ce89341765a2c87323afe010169b8473f5f436740cb` — uploaded to KV `payload:android:latest` (read-back verified: 97,668 B, same sha256) via `npx wrangler kv key put "payload:android:latest" --path ... --binding EMERGENCY_KV --remote` from `discoard\license-server\live-download`.
+- **Not tested on device** (no adb device attached). Unknown: actual ban rate, whether the Chrome UA changes GeckoView fingerprint scoring, and live guard-race behavior under real network timing.
+
 ## 13. v0.3.41 (2026-12-25) — ban-audit hardening (safe defaults, lower guard surface)
 
 - Audit vs PC v0.8.54 baseline: guard patch identical to PC (4 edits, 100 attested fns, none inside; output 56219->56170, allowlist true); live guard policy matches `slotCore-BR0xPf0R.js` / `af9999de...60ee9`; payload fetch `8d9feef2...` in D1 logs.
@@ -187,3 +209,16 @@ node .\scripts\pack-ext.mjs
   - `dist/PBStealthGecko-v0.3.39.apk` 169,318,388 B SHA-256 `0d2bcd74f4012957fe94141a9cf7e2397151d66a6c62e81d7ed3ceb49fd591a2` (ABIs arm64-v8a, armeabi-v7a)
   - `dist/PBStealthGecko-v0.3.39-emu.apk` 251,915,303 B SHA-256 `87019b237431c9b3f608c3e15e6c60d55b34cd963b123b721a0cfc557a8e304f` (ABIs arm64-v8a, armeabi-v7a, x86_64)
   - Not tested on a device (no adb device attached at build time). If `PBS_FPS` logs panel ≥120Hz but game FPS stays 60, the cap is inside the page → next step is a payload-side override.
+
+
+## 15. v0.4.0 (2026-12-25) — guard + FPS unlock only (pro systems removed)
+
+- Removed all gameplay assistant systems from source and payload: ESP/AIM/TRIG/TURBO/ASSIST UI and logic, overlay/fabs/menu (`EspOverlayView`, `FloatingControlView`, HUD classes, `BodyMapView`, `EspSettings`), native gyro bridge, and payload `probeMain`/`aimStep`/`ctrlStep`/`pollOnce`/gyro/assist paths. Remaining Java: `MainActivity`, `LicenseClient`, `AssetVault`, `GuardPolicyClient`, `Ed25519`.
+- Kept: license key gate, 60s heartbeat/lockdown, signed auto guard policy (`slotCore-*` validation, refresh on launch/resume/5min + on-demand), guard patch on `/bundle/<active file>.js`, native refresh-rate unlock (`PBS_FPS`) and payload bound timer `requestAnimationFrame` unlock on page-ready.
+- Payload: `src-readable/background.js` 9,045 B (plain sha256 `f55cf1a6aa496324bd1aa1d71bedc6f0f641afede647a143b6aa67867a82b0df`) -> `build/android-payload.dat` 9,081 B SHA-256 `331a26377c058f24662b70160b3a2a79026bc5fa176a4066cff0abb5747ed5d1`; uploaded `payload:android:latest` (read-back verified). This replaces the old pro payload, so old installs receive guard-only payload on next fetch.
+- Guard test: `node scripts\test-guard-bundle.mjs slotCore-BR0xPf0R.js` -> `56219 -> 56170`, `ok:true`, rotation patched after policy refresh.
+- Version: ARM versionCode 114 / `0.4.0`, emu versionCode 115 / `0.4.0-emu`; manifest label `YORUR5R5 PBMTH-v0.4.0 (MOBILE)`.
+- Build/sign: `assembleRelease` + `assembleRelease -PuniversalTest` pass (JDK21, Gradle 9.7.1); apksigner v2+v3; zipalign `-P 16` pass; APK assets only loader (`background.js`, `content.js`, `manifest.json`), no `bg.dat`; DEX no pro class strings.
+  - `dist/PBStealthGecko-v0.4.0.apk` 169,265,140 B SHA-256 `f5d13b63450db92821f147068cdd69c22e2298292dca13c4730f2981e8ad9b3f`
+  - `dist/PBStealthGecko-v0.4.0-emu.apk` 251,857,959 B SHA-256 `922f10c5fb427d7994a309f94e7fcbd47fe79937ad6bc7ffcc2a652bcc5571b7`
+- Not device-tested (no adb device attached).
