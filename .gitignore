@@ -88,3 +88,10 @@ PBStealthGecko-marcro-*.idsig
 PBStealthGecko-marcroIOS/build/
 PBStealthGecko-marcroIOS/dist/
 PBStealthGecko/app/src/main/assets/pbgecko_ext/bg.dat
+
+# PBGeckoPlain local build outputs
+PBGeckoPlain/.gradle/
+PBGeckoPlain/build/
+PBGeckoPlain/app/build/
+PBGeckoPlain/local.properties
+PBGeckoPlain/dist/
