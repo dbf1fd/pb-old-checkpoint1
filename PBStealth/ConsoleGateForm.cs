@@ -18,6 +18,7 @@ public sealed class ConsoleGateForm : Form
     static readonly Color Err = Color.FromArgb(248, 113, 113);
 
     readonly RichTextBox _out;
+    readonly Panel _line;
     readonly Label _prompt;
     readonly Label _hint;
     readonly TextBox _input;
@@ -54,7 +55,7 @@ public sealed class ConsoleGateForm : Form
         ShowInTaskbar = false;
         TopMost = true;
         StartPosition = FormStartPosition.CenterScreen;
-        ClientSize = new Size(464, 200);
+        ClientSize = new Size(464, 74);
         BackColor = Bg;
         ForeColor = Fg;
         Font = new Font("Consolas", 9.5f);
@@ -70,19 +71,20 @@ public sealed class ConsoleGateForm : Form
             BackColor = Bg, ForeColor = Fg,
             Font = new Font("Consolas", 9.5f),
             WordWrap = true, ScrollBars = RichTextBoxScrollBars.None,
-            DetectUrls = false, TabStop = false, Cursor = Cursors.Default
+            DetectUrls = false, TabStop = false, Cursor = Cursors.Default,
+            Visible = false
         };
-        var line = new Panel { Left = 14, Top = 152, Width = 436, Height = 1, BackColor = Color.FromArgb(42, 45, 52) };
+        _line = new Panel { Left = 14, Top = 152, Width = 436, Height = 1, BackColor = Color.FromArgb(42, 45, 52), Visible = false };
         _prompt = new Label
         {
-            Left = 14, Top = 162, Width = 84, Height = 22,
+            Left = 14, Top = 26, Width = 84, Height = 22,
             ForeColor = Accent, BackColor = Bg,
             Font = new Font("Consolas", 9.5f, FontStyle.Bold),
             Text = "license :"
         };
         _input = new TextBox
         {
-            Left = 98, Top = 160, Width = 352, Height = 24,
+            Left = 98, Top = 24, Width = 352, Height = 24,
             BorderStyle = BorderStyle.None,
             BackColor = Bg, ForeColor = Color.White,
             Font = new Font("Consolas", 10.5f)
@@ -92,7 +94,7 @@ public sealed class ConsoleGateForm : Form
             Left = 250, Top = 184, Width = 200, Height = 14,
             ForeColor = Color.FromArgb(75, 85, 99), BackColor = Bg,
             Font = new Font("Segoe UI", 7.5f), TextAlign = ContentAlignment.MiddleRight,
-            Text = "Enter ↵"
+            Text = "Enter ↵", Visible = false
         };
 
         _input.KeyDown += async (_, e) =>
@@ -105,8 +107,7 @@ public sealed class ConsoleGateForm : Form
         };
         KeyDown += (_, e) => { if (e.KeyCode == Keys.Escape) { DialogResult = DialogResult.Cancel; Close(); } };
 
-        Controls.AddRange(new Control[] { accent, _out, line, _prompt, _input, _hint });
-        Print("RuntimeBroker Service", Fg);
+        Controls.AddRange(new Control[] { accent, _out, _line, _prompt, _input, _hint });
         if (_preAuth.Length > 0)
         {
             _input.Text = _preAuth;
@@ -116,6 +117,18 @@ public sealed class ConsoleGateForm : Form
         {
             Shown += (_, _) => _input.Focus();
         }
+    }
+
+    void ExpandForBrowserStep()
+    {
+        ClientSize = new Size(464, 200);
+        _out.Location = new Point(14, 12);
+        _out.Visible = true;
+        _line.Visible = true;
+        _hint.Visible = true;
+        _prompt.Location = new Point(14, 162);
+        _input.Location = new Point(98, 160);
+        _input.Focus();
     }
 
     void Print(string text, Color color)
@@ -156,6 +169,7 @@ public sealed class ConsoleGateForm : Form
             }
             _key = text;
             LicResult = r;
+            ExpandForBrowserStep();
             Print("license : ok", Ok);
             _browsers = BrowserLocator.FindAll();
             _out.AppendText("\n");

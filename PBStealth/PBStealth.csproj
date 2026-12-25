@@ -8,7 +8,7 @@
     <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
     <RootNamespace>PBStealth</RootNamespace>
     <AssemblyName>PBStealth</AssemblyName>
-    <Version>0.8.74</Version>
+    <Version>0.8.75</Version>
     <SatelliteResourceLanguages>en</SatelliteResourceLanguages>
   </PropertyGroup>
   <ItemGroup>

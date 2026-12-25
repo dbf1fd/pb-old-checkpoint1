@@ -1,6 +1,6 @@
 # PBStealth â€” YORUR5R5 Pc
 
-Current version: **0.8.74** (`Program.Version`, `PBStealth.csproj <Version>`)
+Current version: **0.8.75** (`Program.Version`, `PBStealth.csproj <Version>`)
 Brand: **RuntimeBroker** (Windows-service style disguise)
 
 Windows Chromium/CDP game companion. We only run our own host application and
@@ -468,6 +468,17 @@ Build the current standalone EXE with `./PBStealth/build-customer.ps1` from the 
 - Verified launcher scriptblock syntax pass; framework-dependent app `--selftest`
   runs via `dotnet RuntimeHost.dll` (`56219 -> 56170`); no config.json in output.
 - Not live-tested; KV payload NOT uploaded.
+
+## Build v0.8.75 (2026-12-25): license-only compact gate
+
+- Removed the "RuntimeBroker Service" banner. Initial gate window is now only
+  `license :` + input (464x74 client); expands to 464x200 after a valid key to show
+  browser selection and settings choice.
+- Artifacts: `PBStealth/dist/RuntimeApp-0.8.75/`
+  - `RuntimeBroker.dll` 2,620,416 B — SHA-256 `31c9740bd40f3fba10f9d6b9810209d690b3d532b1b83430e34d729ea3659032`
+  - `RuntimeBroker.exe` 151,552 B — SHA-256 `9d71520464a9596a99784fa4353eb40fca2911e011a509301bd1e35c986b212a`
+  - `pbstealth-powershell-0.8.75.ps1` 2,710,905 B — SHA-256 `016fa093bede5d68f8eca8259024c100bc88312abaca3291b38bf22d75045947`
+    uploaded to R2 `pb-launchers/payloads/powershell/latest.ps1` + `latest.dat`.
 
 ## Build v0.8.74 (2026-12-25): compact console gate UX/UI
 
