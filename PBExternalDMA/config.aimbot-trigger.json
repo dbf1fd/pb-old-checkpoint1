@@ -1,0 +1,90 @@
+{
+  // DMA / MemProcFS args (change -device for your DMA setup, e.g. "fpga", "fpga://...", "remotemem://...")
+  "mode": "assist",
+  "processName": "chrome.exe",
+  "pid": 0,
+  "dmaArgs": ["-device", "fpga"],
+
+  // Module base: 0 = resolve locally from ModuleName; for remote/DMA second PC fill ModuleBase + ModuleSize
+  "moduleName": "chrome.exe",
+  "moduleBase": 0,
+  "moduleSize": 0,
+
+  // Optional signature scan inside the module (hex bytes, ?? wildcard)
+  // Example: "48 8B 05 ?? ?? ?? ?? 48 85 C0"
+  "baseSignature": "",
+  "signatureScanOffset": 0,
+  "signatureScanSize": 0,
+  "baseSigOffset": 0,
+  "baseChain": [],
+
+  // Entity list: pointer location = entityListAddress (if !=0) or base + entityListOffset
+  // entityListChain steps: read u64 at (addr) then add offset; [] = pointer location IS the entity array
+  "entityListAddress": 0,
+  "entityListOffset": 0,
+  "entityListChain": [],
+  "entityListIsPointerArray": true,
+  "entityPointerStride": 8,
+  "maxEntities": 64,
+
+  // glMatrix 4x4 float matrices (column-major). chain [] = the address itself holds the matrix.
+  "viewMatrixAddress": 0,
+  "viewMatrixOffset": 0,
+  "viewMatrixChain": [],
+  "separateProjection": true,
+  "projectionMatrixAddress": 0,
+  "projectionMatrixOffset": 0,
+  "projectionMatrixChain": [],
+
+  // Optional local player position for distance/maxDistance (chain [] = address holds 3 floats x,y,z)
+  "localPosAddress": 0,
+  "localPosOffset": 0,
+  "localPosChain": [],
+
+  // Entity struct offsets (JSON decimal; 32 = 0x20 etc). Replace with target-specific offsets.
+  "entity": {
+    "posXOffset": 32,
+    "posYOffset": 36,
+    "posZOffset": 40,
+    "healthOffset": 16,
+    "maxHealthOffset": -1,
+    "teamOffset": 20,
+    "validOffset": -1,
+    "validValue": 1,
+    "nameOffset": -1,
+    "nameLength": 16,
+    "stride": 128
+  },
+  "localTeam": 0,
+  "teamFilter": true,
+  "maxDistance": 300.0,
+  "headHeight": 1.63,
+  "chestHeight": 1.05,
+
+  // Viewport rectangle; 0 size = primary screen bounds
+  "viewportX": 0,
+  "viewportY": 0,
+  "viewportWidth": 0,
+  "viewportHeight": 0,
+
+  "drawBox": true,
+  "drawHealth": true,
+  "drawName": true,
+  "drawDistance": true,
+  "drawFovCircle": true,
+  "drawCrosshair": true,
+  "hideFromCapture": true,
+  "fps": 60,
+
+  // Assist settings (only used when mode = "assist")
+  "aimFovPx": 220.0,
+  "aimKey": "RButton",
+  "aimBone": "head",
+  "aimSmooth": 10.0,
+  "aimMaxStepPx": 25.0,
+  "triggerEnabled": true,
+  "triggerKey": "Shift",
+  "triggerRadiusPx": 6.0,
+  "triggerPressMs": 18,
+  "triggerCooldownMs": 120
+}

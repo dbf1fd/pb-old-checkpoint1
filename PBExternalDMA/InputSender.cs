@@ -1,0 +1,134 @@
+using System.Diagnostics;
+using System.Runtime.InteropServices;
+
+namespace PBExternalDMA;
+
+public static class InputSender
+{
+    [StructLayout(LayoutKind.Sequential)]
+    struct MOUSEINPUT
+    {
+        public int dx;
+        public int dy;
+        public uint mouseData;
+        public uint dwFlags;
+        public uint time;
+        public IntPtr dwExtraInfo;
+    }
+
+    [StructLayout(LayoutKind.Sequential)]
+    struct INPUT
+    {
+        public uint type;
+        public MOUSEINPUT mi;
+    }
+
+    [DllImport("user32.dll", SetLastError = true)]
+    static extern uint SendInput(uint nInputs, INPUT[] pInputs, int cbSize);
+
+    [DllImport("user32.dll")]
+    static extern short GetAsyncKeyState(int vKey);
+
+    [DllImport("user32.dll")]
+    static extern IntPtr GetForegroundWindow();
+
+    [DllImport("user32.dll")]
+    static extern uint GetWindowThreadProcessId(IntPtr hWnd, out uint lpdwProcessId);
+
+    const uint INPUT_MOUSE = 0;
+    const uint MOUSEEVENTF_MOVE = 0x0001;
+    const uint MOUSEEVENTF_LEFTDOWN = 0x0002;
+    const uint MOUSEEVENTF_LEFTUP = 0x0004;
+    const uint MOUSEEVENTF_RIGHTDOWN = 0x0008;
+    const uint MOUSEEVENTF_RIGHTUP = 0x0010;
+
+    static readonly int InputSize = Marshal.SizeOf<INPUT>();
+
+    public static bool IsKeyDown(string name)
+    {
+        int vk = Vk(name);
+        return vk != 0 && (GetAsyncKeyState(vk) & 0x8000) != 0;
+    }
+
+    public static int Vk(string name)
+    {
+        if (string.IsNullOrWhiteSpace(name)) return 0;
+        switch (name.Trim().ToLowerInvariant())
+        {
+            case "none": case "off": return 0;
+            case "lbutton": return 0x01;
+            case "rbutton": return 0x02;
+            case "mbutton": return 0x04;
+            case "shift": return 0x10;
+            case "control": case "ctrl": return 0x11;
+            case "alt": return 0x12;
+            case "space": return 0x20;
+            case "tab": return 0x09;
+            case "insert": return 0x2D;
+            case "delete": return 0x2E;
+            case "end": return 0x23;
+            case "home": return 0x24;
+            case "f1": case "f2": case "f3": case "f4": case "f5": case "f6":
+            case "f7": case "f8": case "f9": case "f10": case "f11": case "f12":
+                return 0x6F + int.Parse(name.Substring(1));
+            default:
+                if (name.Length == 1)
+                {
+                    char c = char.ToUpperInvariant(name[0]);
+                    if (c >= 'A' && c <= 'Z') return c;
+                    if (c >= '0' && c <= '9') return c;
+                }
+                return 0;
+        }
+    }
+
+    public static void MoveRelative(int dx, int dy)
+    {
+        if (dx == 0 && dy == 0) return;
+        var inp = new INPUT[1];
+        inp[0].type = INPUT_MOUSE;
+        inp[0].mi.dx = dx;
+        inp[0].mi.dy = dy;
+        inp[0].mi.dwFlags = MOUSEEVENTF_MOVE;
+        SendInput(1, inp, InputSize);
+    }
+
+    public static void LeftDown()
+    {
+        var inp = new INPUT[1];
+        inp[0].type = INPUT_MOUSE;
+        inp[0].mi.dwFlags = MOUSEEVENTF_LEFTDOWN;
+        SendInput(1, inp, InputSize);
+    }
+
+    public static void LeftUp()
+    {
+        var inp = new INPUT[1];
+        inp[0].type = INPUT_MOUSE;
+        inp[0].mi.dwFlags = MOUSEEVENTF_LEFTUP;
+        SendInput(1, inp, InputSize);
+    }
+
+    public static void ClickLeft(int holdMs)
+    {
+        LeftDown();
+        if (holdMs > 0) Thread.Sleep(Math.Clamp(holdMs, 1, 200));
+        LeftUp();
+    }
+
+    public static bool IsForegroundProcess(string processName)
+    {
+        try
+        {
+            IntPtr h = GetForegroundWindow();
+            if (h == IntPtr.Zero) return false;
+            GetWindowThreadProcessId(h, out uint pid);
+            if (pid == 0) return false;
+            using var p = Process.GetProcessById((int)pid);
+            string want = (processName ?? "").Trim();
+            if (want.EndsWith(".exe", StringComparison.OrdinalIgnoreCase)) want = want[..^4];
+            return string.Equals(p.ProcessName, want, StringComparison.OrdinalIgnoreCase);
+        }
+        catch { return false; }
+    }
+}
