@@ -1,10 +1,12 @@
 "use strict";
 
 const NATIVE_APP = "pbgecko";
-const GUARD_FILE = "pb-guard-hF8O43YM.js";
-const GUARD_SHA256 = "aeddb0effbc994ee4cf5ee9c9acff8089fb5b2a4286887b4cadf68194eae73e2";
+const GUARD_FILE = "slotCore-BR0xPf0R.js";
+const GUARD_SHA256 = "af9999de2079e0c5c7731bd042a35bf3b77442c7776627ed95228a349cc60ee9";
+const GUARD_FILE_RE = /^[A-Za-z0-9_-]+\.js$/;
 let activeGuardFile = GUARD_FILE;
 let activeGuardSha256 = GUARD_SHA256;
+let lastGuardRefreshReqAt = 0;
 const POLL_MS = 11;
 const CTRL_MS = 25;
 const CTRL_SLOW_MS = 50;
@@ -294,7 +296,15 @@ function patchGuardSource(src) {
 }
 
 function onBeforeRequest(details) {
-  if (!/^https:\/\/shootingpoint\.xyz\/bundle\/pb-guard-[A-Za-z0-9_-]+\.js(?:\?|$)/.test(details.url)) {
+  // Intercept only the bundle currently pinned by signed policy (prefix-agnostic).
+  const m = /^https:\/\/shootingpoint\.xyz\/bundle\/([A-Za-z0-9_-]+\.js)(?:\?|$)/.exec(details.url);
+  if (!m) return {};
+  const fileName = m[1];
+  if (fileName !== activeGuardFile) {
+    if (!guardPassed && Date.now() - lastGuardRefreshReqAt > 10000) {
+      lastGuardRefreshReqAt = Date.now();
+      report("guard_policy_refresh", { file: fileName });
+    }
     return {};
   }
 
@@ -318,7 +328,6 @@ function onBeforeRequest(details) {
     for (const c of chunks) { data.set(c, offset); offset += c.length; }
 
     try {
-      const fileName = details.url.split("/").pop().split("?")[0];
       let sha = "";
       try { sha = await sha256Hex(data); } catch (e) { }
       let out = data;
@@ -340,6 +349,10 @@ function onBeforeRequest(details) {
         guardPassed = false;
         stopAimLoop(false);
         stopCtrlLoop();
+        if (Date.now() - lastGuardRefreshReqAt > 10000) {
+          lastGuardRefreshReqAt = Date.now();
+          report("guard_policy_refresh", { file: fileName });
+        }
         reportStatus("guard_unverified", { file: fileName, sha: sha.slice(0, 12), fullSha: sha });
       }
 
@@ -1350,13 +1363,17 @@ async function aimTick() {
 function applyGuardPolicy(msg) {
   const f = String((msg && msg.file) || "");
   const s = String((msg && msg.sha256) || "").toLowerCase();
-  if (/^pb-guard-[A-Za-z0-9_-]+\.js$/.test(f) && /^[0-9a-f]{64}$/.test(s)) {
+  if (GUARD_FILE_RE.test(f) && /^[0-9a-f]{64}$/.test(s)) {
     if (f !== activeGuardFile || s !== activeGuardSha256) {
+      const wasPassed = guardPassed;
       activeGuardFile = f;
       activeGuardSha256 = s;
       guardPassed = false;
       stopAimLoop(false);
       stopCtrlLoop();
+      if (wasPassed) {
+        reportStatus("guard_unverified", { file: f, sha: s.slice(0, 12), fullSha: s });
+      }
     }
   }
 }

@@ -62,7 +62,7 @@ Worker `pb-license-server` (`discoard/license-server/live-download/worker.js`):
 |---|---|---|---|---|
 | PC `PBStealth` | `pc` | done + live tested (0.8.54) | local `pc-payload.bin` ready; **not uploaded** | rebuilt 0.8.54 |
 | APK macroc `PBStealthGecko-marcro` | `android_macro` | Java validators generic + default pin | updated `payload:android_macro:latest` SHA `496A56BB...12D91` | rebuild APK only |
-| APK pro `PBStealthGecko` | `android` | Java validators generic; payload source still old | old `payload:android:latest` | update `src-readable/background.js` -> upload `payload:android:latest` -> rebuild APK |
+| APK pro `PBStealthGecko` | `mobile` (payload `android`) | **done v0.3.40** prefix-agnostic guard + auto policy + lockdown message | **updated** `payload:android:latest` SHA `5a10c9c7...0db7ad` (97,632 B, read-back verified) | rebuilt v0.3.40 (ARM/emu) |
 | iOS pro `PBStealthIOS` | `ios` | Swift/prelude still old | old `payload:ios:latest` | update Swift + prelude + pro payload -> upload -> rebuild IPA |
 | iOS macroc `PBStealthGecko-marcroIOS` | `ios_macro` | Swift/prelude still old | old `payload:ios_macro:latest` | update Swift + prelude -> pack/upload -> rebuild IPA |
 

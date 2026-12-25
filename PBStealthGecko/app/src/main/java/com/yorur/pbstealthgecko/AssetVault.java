@@ -50,6 +50,8 @@ final class AssetVault {
         reqBody.put("key", key.trim());
         reqBody.put("hwid", hwid == null ? "" : hwid);
         reqBody.put("platform", "android");
+        reqBody.put("client", LicenseClient.CLIENT_LABEL);
+        reqBody.put("app_version", MainActivity.VERSION_LABEL);
         reqBody.put("game", LicenseClient.GAME);
         byte[] payloadBytes = reqBody.toString().getBytes(StandardCharsets.UTF_8);
 
@@ -72,11 +74,14 @@ final class AssetVault {
                     os.write(payloadBytes);
                 }
                 int code = conn.getResponseCode();
-                if (code == 401 || code == 403) {
-                    throw new SecurityException("คีย์ไม่ถูกต้องหรือไม่มีสิทธิ์โหลดระบบ (HTTP " + code + ")");
+                if (code == 423 || code == 401 || code == 403) {
+                    String errMsg = readServerMessage(conn.getErrorStream());
+                    if (code == 423) throw new SecurityException(errMsg.isEmpty() ? "ระบบปิดปรับปรุงชั่วคราว" : errMsg);
+                    throw new SecurityException(errMsg.isEmpty() ? "คีย์ไม่ถูกต้องหรือไม่มีสิทธิ์โหลดระบบ (HTTP " + code + ")" : errMsg);
                 }
                 if (code < 200 || code >= 300) {
-                    throw new IllegalStateException("payload HTTP " + code);
+                    String errMsg = readServerMessage(conn.getErrorStream());
+                    throw new IllegalStateException(errMsg.isEmpty() ? "payload HTTP " + code : errMsg);
                 }
                 serverSha = conn.getHeaderField("X-Payload-Sha256");
                 try (InputStream in = conn.getInputStream()) {
@@ -122,6 +127,31 @@ final class AssetVault {
             throw new IllegalStateException("runtime payload not loaded (activate license first)");
         }
         return source;
+    }
+
+    private static String readServerMessage(InputStream in) {
+        if (in == null) return "";
+        try {
+            ByteArrayOutputStream out = new ByteArrayOutputStream();
+            byte[] buf = new byte[2048];
+            int n;
+            while (out.size() < 8192 && (n = in.read(buf)) > 0) out.write(buf, 0, n);
+            String raw = out.toString("UTF-8").trim();
+            if (raw.isEmpty()) return "";
+            try {
+                JSONObject o = new JSONObject(raw);
+                String msg = o.optString("message", "").trim();
+                if (!msg.isEmpty()) return msg;
+                String reason = o.optString("reason", "").trim();
+                return "lockdown".equals(reason) ? "ระบบปิดปรับปรุงชั่วคราว" : reason;
+            } catch (Throwable ignored) {
+                return raw.length() > 200 ? raw.substring(0, 200) : raw;
+            }
+        } catch (Throwable ignored) {
+            return "";
+        } finally {
+            try { in.close(); } catch (Throwable ignored) {}
+        }
     }
 
     private static String decryptVault(byte[] file) throws Exception {

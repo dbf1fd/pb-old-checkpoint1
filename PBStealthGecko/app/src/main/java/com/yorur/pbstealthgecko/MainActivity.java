@@ -68,8 +68,8 @@ public final class MainActivity extends Activity {
     private static final String EXT_LOCATION = "resource://android/assets/pbgecko_ext/";
     private static final String EXT_ID = "pbgecko@local";
     private static final String NATIVE_APP = "pbgecko";
-    public static final String BRAND = "YORUR5R5 PBMTH-v0.3.39 (MOBILE)";
-    public static final String VERSION_LABEL = "0.3.39";
+    public static final String BRAND = "YORUR5R5 PBMTH-v0.3.40 (MOBILE)";
+    public static final String VERSION_LABEL = "0.3.40";
 
     private static final int MODE_NONE = 0;
     private static final int MODE_MENU = 1;
@@ -3016,6 +3016,10 @@ public final class MainActivity extends Activity {
             }
             // Replies go to the port that spoke; stale ports from a previous boot are ignored.
             if (bgPort == null || port != bgPort) return;
+            if ("guard_policy_refresh".equals(type)) {
+                refreshGuardPolicyAsync();
+                return;
+            }
             if ("gyro_probe_result".equals(type)) {
                 handleGyroProbeResult(m);
                 return;
@@ -3049,6 +3053,7 @@ public final class MainActivity extends Activity {
                     } else {
                         String fullSha = m.optString("fullSha", sha);
                         if ("guard_unverified".equals(code) || "guard_pattern_missing".equals(code)) {
+                            refreshGuardPolicyAsync();
                             reportGuardOnce(file, fullSha, VERSION_LABEL);
                         }
                         blockGuardGate(code, file, fullSha);

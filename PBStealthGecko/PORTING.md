@@ -1,6 +1,6 @@
 # PBStealthGecko — Porting / Handoff Guide
 
-> Current Android port: **PBStealthGecko v0.3.38** (2026-12-24) - GeckoView 162 + embedded WebExtension loader + zero-payload background runtime จาก KV `payload:android:latest` (AES-256-GCM vault, obfuscated, R8 hardened)
+> Current Android port: **PBStealthGecko v0.3.40** (2026-12-25) - GeckoView 162 + embedded WebExtension loader + zero-payload background runtime จาก KV `payload:android:latest` (AES-256-GCM vault, obfuscated, R8 hardened)
 > แทน `PBStealthMobile/PORTING.md` เดิม (WebView/Kotlin) ซึ่งถูกลบออกจาก working tree แล้ว; ยังดูประวัติได้ใน git
 
 ## 1. สถาปัตยกรรมย่อ
@@ -158,6 +158,16 @@ node .\scripts\pack-ext.mjs
 - **Scroll passthrough**: `FloatingControlView.java` เวอร์ชัน pointer-capture (จาก `PBStealthGecko-marcro` v0.3.35) — drag past slop ยังคง hold ไว้และ emit forwarded single-pointer stream (pointerId 31, real gesture downTime/source); `MainActivity` มี `forwardAssistTouch`, `dispatchAssistCancel`, `notifyAssistDrag`, `resetAssistHoldState`, `cancelAssistGestures` (เรียกใน `onPause`); loader `assets/pbgecko_ext/background.js` มี `setAssistDrag` (`assist_drag` → `touch-action:none`)
 - **Discord OAuth**: `isDiscordHostUrl` ดักทุก discord host ที่ main session + fallback `onPageStart` (load `GAME_URL` กลับ + เปิด overlay), log `PBS_DISCORD` ทุกจุด, overlay `onLoadError` log, toast เมื่อเปิด overlay พลาด; `finishDiscordAuth` load callback ใน main session (sessionStorage nonce คงอยู่)
 - **Payload / build**: `pack-ext.mjs` เขียน `build/android-payload.dat` (zero-payload, ไม่มี `bg.dat` ใน APK) → อัป KV `payload:android:latest` 97,197 B sha256 `2076d7694f5869925aedf188b5927df4cd19a782001d579f4b2aeca3ae59a8a9`; v0.3.38 versionCode 103 (ARM) / 104 (emu); `dist/PBStealthGecko-v0.3.38.apk` SHA-256 `8295310bfee9b395f3b374cf9677685663846a410d948b19ba69d3e3800158e2`, `dist/PBStealthGecko-v0.3.38-emu.apk` SHA-256 `d4944ea16e69fefd870466b75184c3a0cad4a39ee628b98a7b4311bf58d5a977`; `compileReleaseJavaWithJavac` ผ่าน; ยังไม่ทดสอบบนมือถือจริง (ต้องเก็บ logcat `PBS_DISCORD`)
+
+## 12. v0.3.40 (2026-12-25) — slotCore auto guard + lockdown/platform reporting
+
+- **Guard**: `src-readable/background.js` default pin `slotCore-BR0xPf0R.js` / `af9999de...60ee9`, prefix-agnostic bundle interception (`/bundle/<file>.js`, only active policy file rewritten), `GUARD_FILE_RE = ^[A-Za-z0-9_-]+\.js$`, policy refresh requests on unknown guard/mismatch, `guard_unverified` if policy changes after verification. `GuardPolicyClient.DEFAULT_*` refreshed; `MainActivity` handles `guard_policy_refresh` and refreshes policy on guard failure. Patch regexes unchanged (same PC digest-neutral edits, fail-closed on pattern missing).
+- **Lockdown**: `AssetVault` payload fetch parses HTTP 423 server message (and sends `client`/`app_version`); activate/heartbeat already surface server `lockdown` message via `LicenseClient` and kick to key gate.
+- **Platform/live**: Android pro sends `platform=mobile`, `client=ShootingPoint MOBILE`, `app_version` on activate/heartbeat/guard-report; payload sends `platform=android` (maps to mobile) + client/version; worker records live + logs platform from request.
+- **Build**: payload `build/android-payload.dat` 97,632 B sha256 `5a10c9c7f8a70a4ae6b2f93e59afeca649dfdace252ba20382d74015c20db7ad` uploaded KV `payload:android:latest` (read-back verified); v0.3.40 versionCode 106 (ARM)/107 (emu), label `0.3.40`; `assembleRelease` + `assembleRelease -PuniversalTest` pass, `apksigner verify` v2+v3, `zipalign -c -P 16` pass; APK assets only loader files (no bg.dat).
+  - `dist/PBStealthGecko-v0.3.40.apk` 169,318,388 B SHA-256 `307045b83b1f106f961679b88c5da48a42a80433d8df8900f8a15de547a761b0` (ARM)
+  - `dist/PBStealthGecko-v0.3.40-emu.apk` 251,915,303 B SHA-256 `474659ed88e75e36fcea9023e9407f089af322af02b914fb6ceb08028ca79c79` (ARM + x86_64)
+- Not live-tested on a device (no adb device at build time).
 
 ## 11. v0.3.39 (2026-12-24) — in-game `<select>` dropdowns (ChoicePrompt) + high-refresh fix/logging
 

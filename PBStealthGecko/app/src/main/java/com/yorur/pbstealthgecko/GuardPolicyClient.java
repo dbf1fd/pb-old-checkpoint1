@@ -23,8 +23,8 @@ import java.util.regex.Pattern;
 
 /** Signed remote guard pin, mirroring PBStealth PC GuardPolicy. */
 final class GuardPolicyClient {
-    static final String DEFAULT_FILE = "slotCore-CugpYYeR.js";
-    static final String DEFAULT_SHA = "a5ec00ba4c01197ed9e86523a4462936ece5282906e6fbe860e1f8a783229d5b";
+    static final String DEFAULT_FILE = "slotCore-BR0xPf0R.js";
+    static final String DEFAULT_SHA = "af9999de2079e0c5c7731bd042a35bf3b77442c7776627ed95228a349cc60ee9";
     private static final String PUBLIC_KEY_B64 = "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEnxJ8MWPqEYemfLEN1YUoCJ+mCgJ+XJlyZ59nwwVls0TOTYZO3Soj80N0CNkOOJo8CLxAVcJqQapg1Tql3FMBQw==";
     private static final Pattern FILE_RE = Pattern.compile("^[A-Za-z0-9_-]+\\.js$");
     private static final Pattern SHA_RE = Pattern.compile("^[0-9a-f]{64}$");
