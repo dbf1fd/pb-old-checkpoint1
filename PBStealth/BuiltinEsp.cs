@@ -58,10 +58,10 @@ public static class BuiltinEsp
     public const float MaxAimSmooth = 60f;
     public const float MaxAimPredictMs = 80f;
     public const float MaxAimTrack = 1.0f;
-    public const float MaxItemReload = 0.25f;
-    public const float MaxItemSwap = 0.25f;
-    public const float MaxItemReloadMs = 250f;
-    public const float MaxItemSwapMs = 250f;
+    public const float MaxItemReload = 0.35f;
+    public const float MaxItemSwap = 0.65f;
+    public const float MaxItemReloadMs = 320f;
+    public const float MaxItemSwapMs = 500f;
     public const float MaxNoRecoil = 0.85f;
     public const float MaxNoSpread = 0.60f;
     public const int MinKnifeSwapDelayMs = 350;
