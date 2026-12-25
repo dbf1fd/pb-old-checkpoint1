@@ -26,7 +26,13 @@ internal static class Program
 
         if (!File.Exists(configPath))
         {
+            string alt = Path.IsPathRooted(configPath) ? configPath : Path.Combine(AppContext.BaseDirectory, configPath);
+            if (File.Exists(alt)) configPath = alt;
+        }
+        if (!File.Exists(configPath))
+        {
             Console.Error.WriteLine("config not found: " + configPath);
+            PauseInteractive();
             return 2;
         }
         AppConfig cfg;
@@ -34,48 +40,70 @@ internal static class Program
         catch (Exception e)
         {
             Console.Error.WriteLine("config parse failed: " + e.Message);
+            PauseInteractive();
             return 2;
         }
         if (!string.IsNullOrWhiteSpace(modeOverride)) cfg.Mode = modeOverride == "assist" ? "assist" : "esp";
         if (pidOverride > 0) cfg.Pid = pidOverride;
 
-        Console.WriteLine("PBExternalDMA 0.1.0");
+        Console.WriteLine("PBExternalDMA 0.1.1");
         Console.WriteLine("mode: " + cfg.Mode + (demo ? " (demo)" : "") + "  config: " + Path.GetFullPath(configPath));
         if (cfg.Mode == "assist")
             Console.WriteLine("WARNING: assist mode sends mouse input (aimbot/triggerbot); server-side behavior detection is possible.");
 
+        Process browserProc = null;
+        if (cfg.LaunchBrowser)
+        {
+            try
+            {
+                browserProc = BrowserLauncher.Launch(cfg, Console.WriteLine);
+                if (browserProc != null)
+                    Console.WriteLine("browser pid=" + browserProc.Id + " (closing browser exits this app)");
+            }
+            catch (Exception e)
+            {
+                Console.Error.WriteLine("browser launch failed: " + e.Message);
+            }
+        }
+
         VmmDma dma = null;
         GameReader reader = null;
+        string fatal = null;
         if (!demo)
         {
             dma = new VmmDma();
             if (!dma.Open(cfg.DmaArgs, out string dmaErr))
             {
-                Console.Error.WriteLine("DMA open failed: " + dmaErr);
-                Console.Error.WriteLine("Put 64-bit vmm.dll (MemProcFS) beside the exe or in PATH, and ensure the DMA device/args are valid.");
-                return 3;
-            }
-            uint pid = 0;
-            if (cfg.Pid > 0)
-            {
-                pid = (uint)cfg.Pid;
-                if (!dma.SetPid(pid))
-                {
-                    Console.Error.WriteLine("invalid pid: " + cfg.Pid);
-                    return 3;
-                }
-            }
-            else if (!dma.ResolvePid(cfg.ProcessName, out pid) || pid == 0)
-            {
-                Console.Error.WriteLine("process not found by DMA: " + cfg.ProcessName + " (set Pid in config)");
-                return 3;
+                fatal = "DMA unavailable: " + dmaErr;
             }
             else
             {
-                dma.SetPid(pid);
+                uint pid = 0;
+                if (cfg.Pid > 0)
+                {
+                    pid = (uint)cfg.Pid;
+                    if (!dma.SetPid(pid)) fatal = "invalid pid: " + cfg.Pid;
+                }
+                else if (!dma.ResolvePid(cfg.ProcessName, out pid) || pid == 0)
+                {
+                    fatal = "process not found by DMA: " + cfg.ProcessName + " (set Pid in config)";
+                }
+                else
+                {
+                    dma.SetPid(pid);
+                }
+                if (fatal == null)
+                {
+                    Console.WriteLine("DMA ready: pid=" + pid + " process=" + cfg.ProcessName);
+                    reader = new GameReader(cfg, new DmaMemorySource(dma), (int)pid, Console.WriteLine);
+                }
             }
-            Console.WriteLine("DMA ready: pid=" + pid + " process=" + cfg.ProcessName);
-            reader = new GameReader(cfg, new DmaMemorySource(dma), (int)pid, Console.WriteLine);
+            if (fatal != null)
+            {
+                Console.Error.WriteLine(fatal);
+                Console.Error.WriteLine("Put 64-bit vmm.dll (MemProcFS) in " + AppContext.BaseDirectory + " or PATH, and check dmaArgs / DMA device.");
+                Console.WriteLine("Overlay will show this error on screen; press End to exit.");
+            }
         }
 
         var overlay = new OverlayForm(cfg);
@@ -116,6 +144,18 @@ internal static class Program
                     {
                         frame = BuildDemoFrame(sw.Elapsed.TotalSeconds, cfg);
                     }
+                    else if (reader == null)
+                    {
+                        var vs = SystemInformation.VirtualScreen;
+                        frame = new Frame
+                        {
+                            ViewportX = cfg.ViewportWidth > 0 ? cfg.ViewportX : vs.Left,
+                            ViewportY = cfg.ViewportHeight > 0 ? cfg.ViewportY : vs.Top,
+                            ViewportWidth = cfg.ViewportWidth > 0 ? cfg.ViewportWidth : vs.Width,
+                            ViewportHeight = cfg.ViewportHeight > 0 ? cfg.ViewportHeight : vs.Height,
+                            Status = fatal ?? "DMA not ready"
+                        };
+                    }
                     else
                     {
                         frame = reader.ReadFrame();
@@ -142,6 +182,21 @@ internal static class Program
         { IsBackground = true };
         engine.Start();
 
+        if (browserProc != null)
+        {
+            try
+            {
+                browserProc.EnableRaisingEvents = true;
+                browserProc.Exited += (_, _) =>
+                {
+                    Console.WriteLine("browser exited -> closing overlay");
+                    stop = true;
+                    overlay.RequestClose();
+                };
+            }
+            catch { }
+        }
+
         try
         {
             Application.SetHighDpiMode(HighDpiMode.PerMonitorV2);
@@ -154,7 +209,19 @@ internal static class Program
             try { engine.Join(2000); } catch { }
             dma?.Dispose();
         }
+        if (fatal != null) PauseInteractive();
         return 0;
+    }
+
+    static void PauseInteractive()
+    {
+        try
+        {
+            if (Console.IsInputRedirected) return;
+            Console.WriteLine("Press Enter to exit...");
+            Console.ReadLine();
+        }
+        catch { }
     }
 
     static Frame BuildDemoFrame(double t, AppConfig cfg)

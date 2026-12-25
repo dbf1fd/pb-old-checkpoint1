@@ -167,10 +167,17 @@ public sealed class OverlayForm : Form
             }
         }
 
-        if (!string.IsNullOrWhiteSpace(f.Status) && f.Status.StartsWith("demo", StringComparison.OrdinalIgnoreCase))
+        if (!string.IsNullOrWhiteSpace(f.Status))
         {
-            g.DrawString("DEMO OVERLAY (synthetic targets)", small, outline, vx + 12, vy + 10);
-            g.DrawString("DEMO OVERLAY (synthetic targets)", small, textBrush, vx + 11, vy + 9);
+            string label = f.Status.StartsWith("demo", StringComparison.OrdinalIgnoreCase)
+                ? "DEMO OVERLAY (synthetic targets)"
+                : f.Status;
+            Color c = f.Status.StartsWith("ok", StringComparison.OrdinalIgnoreCase)
+                ? Color.FromArgb(170, 200, 200, 200)
+                : Color.FromArgb(255, 255, 210, 80);
+            using var sb = new SolidBrush(c);
+            g.DrawString(label, small, outline, vx + 12, vy + 10);
+            g.DrawString(label, small, sb, vx + 11, vy + 9);
         }
     }
 

@@ -11,6 +11,17 @@ Standalone external DMA project inside `PB-old-checkpoint1`, with two flows:
     and triggerbot (hold `TriggerKey`, default Shift).
   - Server-side behavioral detection risk is higher than ESP-only; not 0% ban.
 
+## Startup flow
+
+1. Loads config (falls back to the config beside the exe if CWD differs).
+2. Launches Chrome/Brave/Edge with a persistent profile to `gameUrl`
+   (`launchBrowser: true`, `browserPath` empty = auto-detect, `profileDir` empty =
+   `%LOCALAPPDATA%\RuntimeCache\external-profile`). Closing that browser closes the app.
+3. Opens the DMA reader (`vmm.dll`) and attaches to the browser PID.
+4. Runs the overlay engine. If vmm.dll/DMA or offsets are missing, the overlay
+   still opens and draws the error/status text top-left on screen (and console pauses
+   on exit) instead of silently closing.
+
 ## Requirements
 
 - Windows 10/11 x64, .NET 8 Desktop Runtime (x64) — framework-dependent build.

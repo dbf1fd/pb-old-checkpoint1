@@ -5,6 +5,11 @@
   "pid": 0,
   "dmaArgs": ["-device", "fpga"],
 
+  "launchBrowser": true,
+  "browserPath": "",
+  "gameUrl": "https://shootingpoint.xyz/",
+  "profileDir": "",
+
   // Module base: 0 = resolve locally from ModuleName; for remote/DMA second PC fill ModuleBase + ModuleSize
   "moduleName": "chrome.exe",
   "moduleBase": 0,

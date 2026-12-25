@@ -24,6 +24,12 @@ public sealed class AppConfig
     public int Pid { get; set; } = 0;
     public string[] DmaArgs { get; set; } = new[] { "-device", "fpga" };
 
+    // browser/game launch (the DMA reader itself does not launch the game)
+    public bool LaunchBrowser { get; set; } = true;
+    public string BrowserPath { get; set; } = ""; // empty = auto-detect Chrome/Brave/Edge
+    public string GameUrl { get; set; } = "https://shootingpoint.xyz/";
+    public string ProfileDir { get; set; } = ""; // empty = %LOCALAPPDATA%\RuntimeCache\external-profile
+
     // module / base resolution
     public string ModuleName { get; set; } = "";
     public ulong ModuleBase { get; set; } = 0;
