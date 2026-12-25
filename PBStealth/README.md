@@ -73,6 +73,9 @@ Build the current standalone EXE with `./PBStealth/build-customer.ps1` from the 
 
 ## Build v0.8.56 (2026-12-25): admin lockdown + platform reporting
 
+- `build-customer.ps1` now publishes with `EnableCompressionInSingleFile=true`
+  (~147.8 MB -> 67.8 MB; runtime compressed, payload stays remote in KV).
+
 - Activate/heartbeat/guard-report now send `platform=pc`, `client=YORUR5R5 Pc`,
   `app_version`, `game=shootingpoint`; the worker logs platform from the
   incoming program, not from the key's bound platform.
@@ -83,8 +86,10 @@ Build the current standalone EXE with `./PBStealth/build-customer.ps1` from the 
 - Server `/api/v1/lockdown` exposes state; admin UI adds Lockdown controls and
   live users (KV `live:<key>` TTL 240s, refreshed by activate/heartbeat/payload)
   plus a platform column in usage logs.
-- Artifacts: `PBStealth/dist/PBStealth-0.8.56.exe` — 147,774,983 B — SHA-256
-  `a305e06772b885439069b69a8afd29969cde710b19d1f4862bd13329833d1494`;
+- Artifacts: `PBStealth/dist/PBStealth-0.8.56.exe` — 67,826,940 B — SHA-256
+  `723441485a3ff18d55348de4ebe8f2518cda16a503c03a4bd34ef962be6d36f2`
+  (rebuilt with `EnableCompressionInSingleFile=true`; runtime compressed
+  ~64.7 MiB, separate payload unchanged);
   `bin/Release-old-protected/PBStealth.dll` 2,545,664 B — SHA-256
   `4abdfc5fe26a1c9fcde30afea35f777cfd457e3c3205042409a649cbb61dbd0a`;
   `PBStealthHost/build/pc-payload.bin` 1,973,800 B — SHA-256

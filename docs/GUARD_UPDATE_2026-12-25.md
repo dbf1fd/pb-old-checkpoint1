@@ -201,8 +201,10 @@ Payload/client rules:
 - Mobile source (pending rebuild): Android marcro `LicenseClient` platform
   `android_macro` + client label; iOS pro/marcro License.swift send
   platform `ios`/`ios_macro` + client + app_version.
-- Artifacts: `PBStealth/dist/PBStealth-0.8.56.exe` — 147,774,983 B — SHA-256
-  `a305e06772b885439069b69a8afd29969cde710b19d1f4862bd13329833d1494`;
+- Artifacts: `PBStealth/dist/PBStealth-0.8.56.exe` — 67,826,940 B — SHA-256
+  `723441485a3ff18d55348de4ebe8f2518cda16a503c03a4bd34ef962be6d36f2`
+  (rebuilt with `EnableCompressionInSingleFile=true`; separate payload
+  unchanged);
   protected DLL 2,545,664 B — `4abdfc5fe26a1c9fcde30afea35f777cfd457e3c3205042409a649cbb61dbd0a`;
   payload 1,973,800 B — `4712b5c4de107a4afe66b719af1f8f1ef8252fbfe66e18afb9fee0b23104fbbc`
   (KV `payload:pc:latest`, read-back verified).

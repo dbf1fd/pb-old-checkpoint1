@@ -6,7 +6,8 @@ $stage = Join-Path $PSScriptRoot 'obj/customer-publish'
 # Customer startup uses the activation gate and payload pipeline in LegacyMain.
 dotnet publish PBStealth.csproj -c Release -r win-x64 --self-contained true `
     -p:DefineConstants=LEGACY_DEFAULT -p:PublishSingleFile=true `
-    -p:IncludeNativeLibrariesForSelfExtract=true -p:DebugType=None `
+    -p:EnableCompressionInSingleFile=true `
+    -p:IncludeNativeLibrariesForSelfExtract=true -p:DebugType=None -p:DebugSymbols=false `
     -o $stage --nologo
 if ($LASTEXITCODE -ne 0) { throw 'Customer publish failed' }
 $dist = Join-Path $PSScriptRoot 'dist'
