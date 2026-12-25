@@ -1,24 +1,40 @@
 using System.Drawing;
+using System.Runtime.InteropServices;
 
 namespace PBStealth;
 
 /// <summary>
-/// Compact terminal-style gate window owned by our process so
-/// WDA_EXCLUDEFROMCAPTURE applies (the conhost console belongs to another process
-/// and rejects SetWindowDisplayAffinity). Hidden from taskbar and Alt+Tab.
+/// Sleek frameless dark terminal-style gate window owned by our process so
+/// WDA_EXCLUDEFROMCAPTURE applies (OS conhost belongs to another process and
+/// cannot be capture-excluded). Hidden from taskbar and Alt+Tab.
 /// </summary>
 public sealed class ConsoleGateForm : Form
 {
     const int WS_EX_TOOLWINDOW = 0x00000080;
-    static readonly Color Bg = Color.FromArgb(8, 9, 11);
-    static readonly Color Fg = Color.FromArgb(214, 214, 220);
-    static readonly Color Dim = Color.FromArgb(120, 124, 134);
-    static readonly Color Accent = Color.FromArgb(96, 165, 250);
-    static readonly Color Ok = Color.FromArgb(74, 222, 128);
+    const int WM_NCLBUTTONDOWN = 0x00A1;
+    const int HT_CAPTION = 0x02;
+
+    [DllImport("user32.dll")]
+    static extern bool ReleaseCapture();
+
+    [DllImport("user32.dll")]
+    static extern IntPtr SendMessage(IntPtr hWnd, int msg, IntPtr wParam, IntPtr lParam);
+
+    static readonly Color Bg = Color.FromArgb(10, 12, 16);
+    static readonly Color BgHeader = Color.FromArgb(15, 18, 24);
+    static readonly Color BgInput = Color.FromArgb(17, 20, 27);
+    static readonly Color BorderCol = Color.FromArgb(38, 43, 56);
+    static readonly Color Fg = Color.FromArgb(224, 228, 236);
+    static readonly Color Dim = Color.FromArgb(116, 124, 140);
+    static readonly Color Ok = Color.FromArgb(52, 211, 153);
     static readonly Color Err = Color.FromArgb(248, 113, 113);
 
+    readonly Color _accent;
+    readonly bool _mobileOnly;
+    readonly Panel _header;
     readonly RichTextBox _out;
     readonly Panel _line;
+    readonly Panel _inputWrap;
     readonly Label _prompt;
     readonly Label _hint;
     readonly TextBox _input;
@@ -45,28 +61,61 @@ public sealed class ConsoleGateForm : Form
         }
     }
 
-    public ConsoleGateForm(string preAuthKey)
+    public ConsoleGateForm(string preAuthKey, bool mobileOnly = false)
     {
         _preAuth = preAuthKey?.Trim() ?? "";
+        _mobileOnly = mobileOnly;
+        _accent = mobileOnly ? Color.FromArgb(52, 211, 153) : Color.FromArgb(56, 189, 248);
+
         CaptureGuard.Attach(this);
-        FormBorderStyle = FormBorderStyle.FixedSingle;
-        MaximizeBox = false;
-        MinimizeBox = false;
+        FormBorderStyle = FormBorderStyle.None;
         ShowInTaskbar = false;
         TopMost = true;
         StartPosition = FormStartPosition.CenterScreen;
-        ClientSize = new Size(464, 74);
+        ClientSize = new Size(492, 118);
         BackColor = Bg;
         ForeColor = Fg;
         Font = new Font("Consolas", 9.5f);
         Text = @"C:\Windows\System32\RuntimeBroker.exe";
         KeyPreview = true;
+        DoubleBuffered = true;
 
-        var accent = new Panel { Left = 0, Top = 0, Width = 464, Height = 2, BackColor = Accent };
+        var topGlow = new Panel { Left = 0, Top = 0, Width = 492, Height = 2, BackColor = _accent };
+
+        _header = new Panel { Left = 1, Top = 2, Width = 490, Height = 32, BackColor = BgHeader };
+        _header.MouseDown += DragWindow;
+
+        var dot1 = new Label { Left = 12, Top = 8, Width = 14, Height = 16, Text = "●", ForeColor = Color.FromArgb(239, 68, 68), BackColor = BgHeader, Font = new Font("Segoe UI", 8f) };
+        var dot2 = new Label { Left = 26, Top = 8, Width = 14, Height = 16, Text = "●", ForeColor = Color.FromArgb(245, 158, 11), BackColor = BgHeader, Font = new Font("Segoe UI", 8f) };
+        var dot3 = new Label { Left = 40, Top = 8, Width = 14, Height = 16, Text = "●", ForeColor = Color.FromArgb(34, 197, 94), BackColor = BgHeader, Font = new Font("Segoe UI", 8f) };
+        var title = new Label
+        {
+            Left = 60, Top = 7, Width = 360, Height = 18,
+            Text = mobileOnly ? "terminal // runtime-mobile-bypass" : "terminal // runtime-broker",
+            ForeColor = Dim, BackColor = BgHeader,
+            Font = new Font("Consolas", 8.5f, FontStyle.Bold)
+        };
+        title.MouseDown += DragWindow;
+
+        var closeBtn = new Label
+        {
+            Left = 460, Top = 6, Width = 24, Height = 20,
+            Text = "×", TextAlign = ContentAlignment.MiddleCenter,
+            ForeColor = Dim, BackColor = BgHeader,
+            Font = new Font("Segoe UI", 11f, FontStyle.Bold),
+            Cursor = Cursors.Hand
+        };
+        closeBtn.MouseEnter += (_, _) => closeBtn.ForeColor = Err;
+        closeBtn.MouseLeave += (_, _) => closeBtn.ForeColor = Dim;
+        closeBtn.Click += (_, _) => { DialogResult = DialogResult.Cancel; Close(); };
+
+        _header.Controls.AddRange(new Control[] { dot1, dot2, dot3, title, closeBtn });
+
+        var headerSep = new Panel { Left = 1, Top = 34, Width = 490, Height = 1, BackColor = BorderCol };
 
         _out = new RichTextBox
         {
-            Left = 14, Top = 12, Width = 436, Height = 128,
+            Left = 16, Top = 44, Width = 460, Height = 138,
             ReadOnly = true, BorderStyle = BorderStyle.None,
             BackColor = Bg, ForeColor = Fg,
             Font = new Font("Consolas", 9.5f),
@@ -74,27 +123,43 @@ public sealed class ConsoleGateForm : Form
             DetectUrls = false, TabStop = false, Cursor = Cursors.Default,
             Visible = false
         };
-        _line = new Panel { Left = 14, Top = 152, Width = 436, Height = 1, BackColor = Color.FromArgb(42, 45, 52), Visible = false };
+
+        _line = new Panel { Left = 16, Top = 188, Width = 460, Height = 1, BackColor = BorderCol, Visible = false };
+
+        _inputWrap = new Panel
+        {
+            Left = 16, Top = 52, Width = 460, Height = 36,
+            BackColor = BgInput
+        };
+        _inputWrap.Paint += (_, e) =>
+        {
+            using var pen = new Pen(BorderCol, 1f);
+            e.Graphics.DrawRectangle(pen, 0, 0, _inputWrap.Width - 1, _inputWrap.Height - 1);
+        };
+
         _prompt = new Label
         {
-            Left = 14, Top = 26, Width = 84, Height = 22,
-            ForeColor = Accent, BackColor = Bg,
+            Left = 10, Top = 9, Width = 92, Height = 18,
+            ForeColor = _accent, BackColor = BgInput,
             Font = new Font("Consolas", 9.5f, FontStyle.Bold),
-            Text = "license :"
+            Text = "❯ license"
         };
         _input = new TextBox
         {
-            Left = 98, Top = 24, Width = 352, Height = 24,
+            Left = 104, Top = 8, Width = 344, Height = 20,
             BorderStyle = BorderStyle.None,
-            BackColor = Bg, ForeColor = Color.White,
+            BackColor = BgInput, ForeColor = Color.White,
             Font = new Font("Consolas", 10.5f)
         };
+        _inputWrap.Controls.AddRange(new Control[] { _prompt, _input });
+
         _hint = new Label
         {
-            Left = 250, Top = 184, Width = 200, Height = 14,
-            ForeColor = Color.FromArgb(75, 85, 99), BackColor = Bg,
-            Font = new Font("Segoe UI", 7.5f), TextAlign = ContentAlignment.MiddleRight,
-            Text = "Enter ↵", Visible = false
+            Left = 16, Top = 94, Width = 460, Height = 16,
+            ForeColor = Dim, BackColor = Bg,
+            Font = new Font("Consolas", 8f),
+            TextAlign = ContentAlignment.MiddleRight,
+            Text = "Enter ↵ confirm   ·   Esc exit"
         };
 
         _input.KeyDown += async (_, e) =>
@@ -107,7 +172,7 @@ public sealed class ConsoleGateForm : Form
         };
         KeyDown += (_, e) => { if (e.KeyCode == Keys.Escape) { DialogResult = DialogResult.Cancel; Close(); } };
 
-        Controls.AddRange(new Control[] { accent, _out, _line, _prompt, _input, _hint });
+        Controls.AddRange(new Control[] { topGlow, _header, headerSep, _out, _line, _inputWrap, _hint });
         if (_preAuth.Length > 0)
         {
             _input.Text = _preAuth;
@@ -119,15 +184,30 @@ public sealed class ConsoleGateForm : Form
         }
     }
 
-    void ExpandForBrowserStep()
+    protected override void OnPaint(PaintEventArgs e)
     {
-        ClientSize = new Size(464, 200);
-        _out.Location = new Point(14, 12);
+        base.OnPaint(e);
+        using var pen = new Pen(BorderCol, 1f);
+        e.Graphics.DrawRectangle(pen, 0, 0, ClientSize.Width - 1, ClientSize.Height - 1);
+    }
+
+    void DragWindow(object sender, MouseEventArgs e)
+    {
+        if (e.Button != MouseButtons.Left) return;
+        ReleaseCapture();
+        SendMessage(Handle, WM_NCLBUTTONDOWN, (IntPtr)HT_CAPTION, IntPtr.Zero);
+    }
+
+    void ExpandTerminal()
+    {
+        if (_out.Visible) return;
+        ClientSize = new Size(492, 260);
         _out.Visible = true;
         _line.Visible = true;
-        _hint.Visible = true;
-        _prompt.Location = new Point(14, 162);
-        _input.Location = new Point(98, 160);
+        _inputWrap.Location = new Point(16, 198);
+        _hint.Location = new Point(16, 238);
+        CenterToScreen();
+        Invalidate();
         _input.Focus();
     }
 
@@ -150,30 +230,30 @@ public sealed class ConsoleGateForm : Form
             if (text.Length == 0) return;
             _busy = true;
             _input.Enabled = false;
-            _prompt.Text = "verify :";
+            _prompt.Text = "⋯ verify";
             _prompt.ForeColor = Dim;
-            Print("license : " + Mask(text), Dim);
+            ExpandTerminal();
+            Print("❯ key      " + Mask(text), Dim);
             LicenseResult r;
             try { r = await Task.Run(() => LicenseClient.Activate(Program.LicenseServer, text)); }
             catch (Exception e) { r = new LicenseResult { Ok = false, Reason = e.Message }; }
             _busy = false;
             _input.Enabled = true;
-            _prompt.ForeColor = Accent;
+            _prompt.ForeColor = _accent;
             if (!IsDisposed) _input.Focus();
             if (r == null || !r.Ok)
             {
-                Print("license : invalid (" + (r?.Reason ?? "error") + ")", Err);
-                _prompt.Text = "license :";
+                Print("✖ auth     denied (" + (r?.Reason ?? "error") + ")", Err);
+                _prompt.Text = "❯ license";
                 _input.Clear();
                 return;
             }
             _key = text;
             LicResult = r;
-            ExpandForBrowserStep();
-            Print("license : ok", Ok);
+            Print($"✔ auth     ok · {r.Plan}", Ok);
             _browsers = BrowserLocator.FindAll();
             _out.AppendText("\n");
-            Print("browser :", Dim);
+            Print("❯ browser", Dim);
             if (_browsers.Count == 0)
             {
                 Print("  type full path to browser .exe", Dim);
@@ -190,8 +270,8 @@ public sealed class ConsoleGateForm : Form
                     else _out.AppendText("   ");
                 }
             }
-            _prompt.Text = "select :";
-            _hint.Text = _browsers.Count > 0 ? "number or path · Enter ↵" : "path to .exe · Enter ↵";
+            _prompt.Text = "❯ select";
+            _hint.Text = _browsers.Count > 0 ? "number or .exe path · Enter ↵" : "path to .exe · Enter ↵";
             _input.Clear();
             _step = 1;
             return;
@@ -207,17 +287,27 @@ public sealed class ConsoleGateForm : Form
                 chosen = _browsers[0].Path;
             if (string.IsNullOrEmpty(chosen) || !File.Exists(chosen))
             {
-                Print("select : invalid", Err);
+                Print("✖ select   invalid browser", Err);
                 _input.Clear();
                 return;
             }
             _browser = chosen;
-            Print("browser : " + Path.GetFileName(chosen), Ok);
+            Print("✔ browser  " + Path.GetFileName(chosen), Ok);
             Program.SetCaptureGuard(true);
+
+            if (_mobileOnly)
+            {
+                Print("✔ mode     mobile bypass (clean)", Ok);
+                await Task.Delay(180);
+                DialogResult = DialogResult.OK;
+                Close();
+                return;
+            }
+
             _out.AppendText("\n");
-            _prompt.Text = "select :";
-            _hint.Text = "1 PC · 2 QR · Enter ↵";
-            Print("settings : [1] PC   [2] Phone QR", Dim);
+            _prompt.Text = "❯ mode";
+            _hint.Text = "[1] PC   [2] Phone QR · Enter ↵";
+            Print("❯ panel    [1] PC   [2] Phone QR", Dim);
             _input.Clear();
             _step = 2;
             return;
@@ -229,12 +319,12 @@ public sealed class ConsoleGateForm : Form
             if (mode == "2" || mode == "phone" || mode == "qr" || mode == "mobile" || mode == "y")
             {
                 PhoneMode = true;
-                Print("settings : phone qr", Ok);
+                Print("✔ panel    phone qr", Ok);
             }
             else
             {
                 PhoneMode = false;
-                Print("settings : pc", Ok);
+                Print("✔ panel    pc", Ok);
             }
             DialogResult = DialogResult.OK;
             Close();

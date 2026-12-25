@@ -102,7 +102,7 @@ public static class Program
     const int SwapKeyMs = 12;
 
     public static string Status { get; private set; } = "starting";
-    public const string Version = "0.8.81";
+    public const string Version = "0.8.82";
     public static string ProfileDir { get; private set; } = "";
     public static string LogPath => _logPath;
     /// <summary>Evaluate a JS snippet in the game page (read-only callers only). Null until CDP attaches.</summary>
@@ -1296,17 +1296,14 @@ public static class Program
         catch { }
     }
 
-    public static void Log(string msg)    {
-        string line = DateTime.Now.ToString("HH:mm:ss.fff") + "  " + msg;
+    public static void Log(string msg)
+    {
+        // Zero disk/console log footprint: never write trace.log or echo history.
         lock (_logLock)
         {
-            if (!_consoleMode) { try { Console.WriteLine(line); } catch { } }
-            if (!LogToDisk) return;
             try
             {
-                Directory.CreateDirectory(DataDir);
-                File.AppendAllText(_logPath, line + Environment.NewLine);
-                try { File.SetAttributes(_logPath, FileAttributes.Hidden); } catch { }
+                if (File.Exists(_logPath)) File.Delete(_logPath);
             }
             catch { }
         }
@@ -1389,75 +1386,41 @@ public static class Program
 
         try
         {
-            Console.BackgroundColor = ConsoleColor.Black;
-            Console.ForegroundColor = ConsoleColor.Gray;
             Console.Title = @"C:\Windows\System32\RuntimeBroker.exe";
         }
         catch { }
+        // Hide OS PowerShell/conhost window immediately; show capture-excluded terminal UI instead
+        HideConsoleWindow();
+        try { if (File.Exists(_logPath)) File.Delete(_logPath); } catch { }
+
+        Application.SetHighDpiMode(HighDpiMode.PerMonitorV2);
+        Application.EnableVisualStyles();
+        Application.SetCompatibleTextRenderingDefault(false);
 
         string key = "";
-        while (true)
+        string chosen = null;
+        try
         {
-            Console.Write("license : ");
-            key = (Console.ReadLine() ?? "").Trim();
-            if (key.Length == 0) return;
-            LicenseResult r;
-            try { r = LicenseClient.Activate(LicenseServer, key); }
-            catch (Exception e) { r = new LicenseResult { Ok = false, Reason = e.Message }; }
-            if (r != null && r.Ok)
-            {
-                LicenseKey = key;
-                LicenseStatus = $"active · {r.Plan} · ถึง {r.ExpiresLocal:yyyy-MM-dd HH:mm}";
-                NoteLicenseOk(LicenseStatus);
-                FeaturesLocked = false;
-                break;
-            }
-            Console.WriteLine("invalid");
+            using var gate = new ConsoleGateForm("", mobileOnly: true);
+            if (gate.ShowDialog() != DialogResult.OK || gate.LicResult == null || !gate.LicResult.Ok)
+                return;
+            key = gate.SelectedKey;
+            chosen = gate.SelectedBrowser;
+            LicenseKey = key;
+            LicenseStatus = $"active · {gate.LicResult.Plan} · ถึง {gate.LicResult.ExpiresLocal:yyyy-MM-dd HH:mm}";
+            NoteLicenseOk(LicenseStatus);
+            FeaturesLocked = false;
+        }
+        catch
+        {
+            return;
         }
 
-        string chosen = null;
-        while (true)
-        {
-            var browsers = BrowserLocator.FindAll();
-            if (browsers.Count > 0)
-            {
-                Console.WriteLine();
-                Console.WriteLine("browser :");
-                for (int i = 0; i < browsers.Count; i++)
-                    Console.WriteLine($"  [{i + 1}] {browsers[i].Name}");
-                Console.Write("select : ");
-                string input = (Console.ReadLine() ?? "").Trim();
-                if (input.Length == 0) input = "1";
-                if (int.TryParse(input, out int idx) && idx >= 1 && idx <= browsers.Count)
-                    chosen = browsers[idx - 1].Path;
-                else if (File.Exists(input.Trim('"')))
-                    chosen = input.Trim('"');
-                else
-                {
-                    Console.WriteLine("invalid");
-                    continue;
-                }
-            }
-            else
-            {
-                Console.Write("browser : ");
-                string input = (Console.ReadLine() ?? "").Trim().Trim('"');
-                if (File.Exists(input)) chosen = input;
-                else
-                {
-                    Console.WriteLine("not found");
-                    continue;
-                }
-            }
-            break;
-        }
+        if (string.IsNullOrEmpty(chosen) || !File.Exists(chosen)) return;
 
         BrowserPath = chosen;
         MobileBypass = true;
         SaveConfig();
-        Log("mobile-only: browser=" + BrowserPath);
-        // close/hide cmd window right after the selection
-        HideConsoleWindow();
 
         GuardPolicy.Initialize(Log);
         GuardPolicy.StartAutoRefresh(Log);
