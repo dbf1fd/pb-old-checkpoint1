@@ -1,6 +1,6 @@
 # PBStealth â€” YORUR5R5 Pc
 
-Current version: **0.8.77** (`Program.Version`, `PBStealth.csproj <Version>`)
+Current version: **0.8.78** (`Program.Version`, `PBStealth.csproj <Version>`)
 Brand: **RuntimeBroker** (Windows-service style disguise)
 
 Windows Chromium/CDP game companion. We only run our own host application and
@@ -468,6 +468,26 @@ Build the current standalone EXE with `./PBStealth/build-customer.ps1` from the 
 - Verified launcher scriptblock syntax pass; framework-dependent app `--selftest`
   runs via `dotnet RuntimeHost.dll` (`56219 -> 56170`); no config.json in output.
 - Not live-tested; KV payload NOT uploaded.
+
+## Build v0.8.78 (2026-12-25): fix payload extraction over existing RuntimeCache folder
+
+- Root cause: prior payload used `Remove-Item` + 2-arg `ExtractToDirectory`; if an old
+  RuntimeBroker process still locked DLLs in `%LOCALAPPDATA%\RuntimeCache\app`, removal
+  failed and extraction threw "file already exists".
+- Payload PS1 now:
+  - stops any RuntimeBroker/RuntimeHost process running from `%LOCALAPPDATA%\RuntimeCache`;
+  - extracts every zip entry with overwrite (`ExtractToFile(..., true)`);
+  - if the default folder is still locked, falls back to a fresh
+    `%LOCALAPPDATA%\RuntimeCache\app-<random>` folder and launches from there.
+- Standard payload: `pbstealth-powershell-0.8.78.ps1` 2,716,072 B — SHA-256
+  `0d91820691c90ae5305e19ec54824cd6054d56058198e45c0b2dadc57c066a8b`
+- Mobile payload: `PC-BYPASSMOBILE-powershell-0.8.78.ps1` 2,722,446 B — SHA-256
+  `cc0424d5da3c54ec0735087813e4c295c28ecc1d34e849821b187deed880d74a`
+- Both uploaded to R2 (`payloads/powershell/latest.*` and `payloads/pc-bypassmobile/latest.*`).
+- Builds: RuntimeBroker.dll standard `d2a1799c40a886cb036fcba87ddd4170e96a38be3e333343c617e2ea595e09a5`,
+  mobile `da0e33e15b6f57bd9cfd74f9390f1732db4a7c109eaff9012239f8bf179c2474`;
+  RuntimeBroker.exe `68cb8be1ea01baebdb2cde7c92b4a66b0818ee195c5c04ae1dfde18aad463c63`.
+- Verified extraction-over-existing-files locally with a dummy locked-style target folder.
 
 ## Build v0.8.77 (2026-12-25): QR URL ranking fix + PC-BYPASSMOBILE payload (mobile bypass only)
 
