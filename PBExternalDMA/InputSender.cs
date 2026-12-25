@@ -41,6 +41,17 @@ public static class InputSender
     [StructLayout(LayoutKind.Sequential)]
     struct POINT { public int X, Y; }
 
+    delegate bool EnumChildProc(IntPtr hWnd, IntPtr lParam);
+
+    [DllImport("user32.dll")]
+    static extern bool EnumChildWindows(IntPtr hWndParent, EnumChildProc lpEnumFunc, IntPtr lParam);
+
+    [DllImport("user32.dll", CharSet = CharSet.Auto)]
+    static extern int GetClassName(IntPtr hWnd, System.Text.StringBuilder lpClassName, int nMaxCount);
+
+    [DllImport("user32.dll")]
+    static extern bool GetWindowRect(IntPtr hWnd, out RECT lpRect);
+
     [DllImport("user32.dll")]
     static extern bool GetClientRect(IntPtr hWnd, out RECT lpRect);
 
@@ -114,6 +125,30 @@ public static class InputSender
             string want = (processName ?? "").Trim();
             if (want.EndsWith(".exe", StringComparison.OrdinalIgnoreCase)) want = want[..^4];
             if (!string.Equals(p.ProcessName, want, StringComparison.OrdinalIgnoreCase)) return false;
+            // Prefer Chrome/Brave content child HWND (excludes tab/address bar in windowed mode)
+            Rectangle bestChild = Rectangle.Empty;
+            var clsBuf = new System.Text.StringBuilder(128);
+            EnumChildWindows(h, (ch, _) =>
+            {
+                clsBuf.Clear();
+                GetClassName(ch, clsBuf, clsBuf.Capacity);
+                string cls = clsBuf.ToString();
+                if (cls == "Chrome_RenderWidgetHostHWND" || cls == "Intermediate D3D Window")
+                {
+                    if (GetWindowRect(ch, out RECT cwr))
+                    {
+                        int cw = cwr.Right - cwr.Left, chh = cwr.Bottom - cwr.Top;
+                        if (cw >= 300 && chh >= 200 && cw * chh > bestChild.Width * bestChild.Height)
+                            bestChild = new Rectangle(cwr.Left, cwr.Top, cw, chh);
+                    }
+                }
+                return true;
+            }, IntPtr.Zero);
+            if (!bestChild.IsEmpty)
+            {
+                rect = bestChild;
+                return true;
+            }
             if (!GetClientRect(h, out RECT rc)) return false;
             int w = rc.Right - rc.Left, ht = rc.Bottom - rc.Top;
             if (w < 200 || ht < 200) return false;

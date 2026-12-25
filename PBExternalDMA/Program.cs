@@ -71,7 +71,7 @@ internal static class Program
             return ok ? 0 : 1;
         }
 
-        Console.WriteLine("PBExternalDMA 0.4.0 (External V8 64-bit Matrix Scanner — ESP + Aimbot + GUI)");
+        Console.WriteLine("PBExternalDMA 0.5.0 (Exact Three.js Camera + Skeleton Cluster — ESP + Aimbot + GUI)");
         Console.WriteLine("mode: " + cfg.Mode + (demo ? " (demo)" : "") + "  backend: " + cfg.Backend + "  config: " + Path.GetFullPath(configPath));
 
         Process browserProc = null;

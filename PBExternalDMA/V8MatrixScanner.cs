@@ -7,12 +7,21 @@ namespace PBExternalDMA;
 /// inside a Chromium renderer process. Uses only ReadProcessMemory + VirtualQueryEx
 /// (no JS injection, no CDP, no game file edits).
 ///
-/// Three.js Matrix4.elements is a V8 PACKED_DOUBLE_ELEMENTS JS Array (FixedDoubleArray):
-/// 16 consecutive IEEE-754 64-bit doubles (128 bytes), 4-byte aligned inside the V8
-/// pointer-compression cage.
+/// Verified live layout in Chromium V8 (64-bit pointer compression cage):
+/// - Three.js Matrix4.elements is a V8 FixedDoubleArray: 128 bytes (16 x double), 4-byte aligned.
+/// - Three.js PerspectiveCamera allocates consecutive Matrix4.elements spaced by 136 bytes (0x88):
+///     projAddr - 408 : camera.matrix             (equals matrixWorld when parent is Scene)
+///     projAddr - 272 : camera.matrixWorld        (t = live camera world position, w_m1 == 0)
+///     projAddr - 136 : camera.matrixWorldInverse (exact inverse of matrixWorld, inv_m4 == 0)
+///     projAddr +   0 : camera.projectionMatrix   (m11 == -1, m15 == 0, m5/m0 == aspect)
+/// - Remote player skeletons have 15-40 animated bone Matrix4s (even idle breathing moves
+///   bones by >= 1cm). Clustering moving bones (>= 3 bones within 1.0m XZ) isolates real
+///   players from stray props/particles and gives exact feet (MinY) and head (MaxY) heights.
 /// </summary>
 public sealed class V8MatrixScanner : IDisposable
 {
+    const int MatrixStep = 136; // 8-byte FixedDoubleArray header + 128-byte double[16]
+
     readonly AppConfig _cfg;
     readonly Action<string> _log;
     readonly object _lock = new();
@@ -22,14 +31,17 @@ public sealed class V8MatrixScanner : IDisposable
     ulong _cageBase;
     ulong _projAddr;
     ulong _viewAddr;
-    List<ulong> _actorAddrs = new();
-    string _scanStatus = "v8scan: scanning Chrome for Three.js camera...";
+    ulong _worldAddr;
+    HashSet<ulong> _actorSet = new();
+    List<ulong> _actorList = new();
+    string _scanStatus = "v8scan: scanning Chrome for exact Three.js camera...";
     bool _disposed;
     volatile bool _forceRescan;
     readonly Thread _bgThread;
 
     readonly double[] _proj = new double[16];
     readonly double[] _view = new double[16];
+    readonly double[] _world = new double[16];
     readonly double[] _matBuf = new double[16];
     readonly byte[] _raw128 = new byte[128];
 
@@ -48,7 +60,9 @@ public sealed class V8MatrixScanner : IDisposable
         {
             _projAddr = 0;
             _viewAddr = 0;
-            _actorAddrs = new List<ulong>();
+            _worldAddr = 0;
+            _actorSet.Clear();
+            _actorList = new List<ulong>();
             _scanStatus = "v8scan: rescanning...";
         }
     }
@@ -64,12 +78,22 @@ public sealed class V8MatrixScanner : IDisposable
         }
     }
 
+    struct BoneCluster
+    {
+        public double SumX, SumZ;
+        public double MinY, MaxY;
+        public double MinDist;
+        public int Count;
+        public double AvgX => SumX / Count;
+        public double AvgZ => SumZ / Count;
+    }
+
     public Frame ReadFrame()
     {
         var frame = BuildViewportFrame();
 
         Win32MemorySource mem;
-        ulong projAddr, viewAddr;
+        ulong projAddr, viewAddr, worldAddr;
         List<ulong> actors;
         string status;
         int pid;
@@ -78,71 +102,89 @@ public sealed class V8MatrixScanner : IDisposable
             mem = _mem;
             projAddr = _projAddr;
             viewAddr = _viewAddr;
-            actors = _actorAddrs;
+            worldAddr = _worldAddr;
+            actors = _actorList;
             status = _scanStatus;
             pid = _attachedPid;
         }
 
-        if (mem == null || !mem.IsOpen || projAddr == 0 || viewAddr == 0)
+        if (mem == null || !mem.IsOpen || projAddr == 0 || viewAddr == 0 || worldAddr == 0)
         {
             frame.Status = status;
             return frame;
         }
 
         double aspect = (double)frame.ViewportWidth / Math.Max(1.0, frame.ViewportHeight);
-        if (!ReadMat4(mem, projAddr, _proj) || !ReadMat4(mem, viewAddr, _view) ||
-            !LooksLikeProjection(_proj, aspect) || !LooksLikeRigidTransform(_view))
+        if (!ReadMat4(mem, projAddr, _proj) || !ReadMat4(mem, viewAddr, _view) || !ReadMat4(mem, worldAddr, _world) ||
+            !LooksLikeProjection(_proj, aspect) || !LooksLikeRigidTransform(_view) || !AreInverses(_world, _view))
         {
             RequestRescan();
             frame.Status = "v8scan: camera moved/GC, rescanning...";
             return frame;
         }
 
-        // Camera world position from inverse view matrix: pos = -R^T * t
-        double camX = -(_view[0] * _view[12] + _view[1] * _view[13] + _view[2] * _view[14]);
-        double camY = -(_view[4] * _view[12] + _view[5] * _view[13] + _view[6] * _view[14]);
-        double camZ = -(_view[8] * _view[12] + _view[9] * _view[13] + _view[10] * _view[14]);
+        double camX = _world[12], camY = _world[13], camZ = _world[14];
 
-        // Read live actor world positions and cluster bones within 0.85m horizontally
-        var clusters = new List<(double X, double MinY, double MaxY, double Z, double Dist)>();
+        // Cluster live skeleton bones by (X, Z) within 0.95m and Y within 2.2m
+        var clusters = new List<BoneCluster>(32);
         foreach (ulong addr in actors)
         {
             if (!ReadMat4(mem, addr, _matBuf) || !LooksLikeActorMatrix(_matBuf)) continue;
             double x = _matBuf[12], y = _matBuf[13], z = _matBuf[14];
             double dx = x - camX, dy = y - camY, dz = z - camZ;
             double dist = Math.Sqrt(dx * dx + dy * dy + dz * dz);
-            if (dist < 1.6 || (_cfg.MaxDistance > 0 && dist > _cfg.MaxDistance)) continue;
+            // Exclude local player's own viewmodel / first-person arms (within 1.35m of camera)
+            if (dist < 1.35 || (_cfg.MaxDistance > 0 && dist > _cfg.MaxDistance)) continue;
 
-            bool merged = false;
+            int match = -1;
             for (int i = 0; i < clusters.Count; i++)
             {
                 var c = clusters[i];
-                double hdx = x - c.X, hdz = z - c.Z;
-                if (hdx * hdx + hdz * hdz < 0.75 && Math.Abs(y - c.MinY) < 2.2)
+                double hdx = x - c.AvgX, hdz = z - c.AvgZ;
+                if (hdx * hdx + hdz * hdz < 0.90 && Math.Abs(y - c.MinY) < 2.2 && Math.Abs(y - c.MaxY) < 2.2)
                 {
-                    clusters[i] = ((c.X + x) * 0.5, Math.Min(c.MinY, y), Math.Max(c.MaxY, y), (c.Z + z) * 0.5, Math.Min(c.Dist, dist));
-                    merged = true;
+                    match = i;
                     break;
                 }
             }
-            if (!merged && clusters.Count < 48)
-                clusters.Add((x, y, y, z, dist));
+            if (match >= 0)
+            {
+                var c = clusters[match];
+                c.SumX += x;
+                c.SumZ += z;
+                if (y < c.MinY) c.MinY = y;
+                if (y > c.MaxY) c.MaxY = y;
+                if (dist < c.MinDist) c.MinDist = dist;
+                c.Count++;
+                clusters[match] = c;
+            }
+            else if (clusters.Count < 48)
+            {
+                clusters.Add(new BoneCluster { SumX = x, SumZ = z, MinY = y, MaxY = y, MinDist = dist, Count = 1 });
+            }
         }
 
         foreach (var c in clusters)
         {
-            double feetY = c.MinY;
-            double headY = (c.MaxY - c.MinY > 0.55) ? c.MaxY + 0.18 : feetY + _cfg.HeadHeight;
-            double aimY = _cfg.AimBone == "chest" ? (feetY + (headY - feetY) * 0.65) : (headY - 0.12);
+            // Real player skeletons have >= 3 animated bones; filters out single bullets/particles/props
+            if (c.Count < 3) continue;
 
-            if (!Project(frame, c.X, feetY, c.Z, out float fx, out float fy)) continue;
-            if (!Project(frame, c.X, headY, c.Z, out float hx, out float hy)) continue;
-            if (!Project(frame, c.X, aimY, c.Z, out float ax, out float ay)) { ax = hx; ay = hy; }
+            double px = c.AvgX, pz = c.AvgZ;
+            double spanY = c.MaxY - c.MinY;
+            double feetY = spanY >= 0.70 ? c.MinY : Math.Max(c.MaxY - _cfg.HeadHeight, c.MinY - 0.85);
+            double headY = spanY >= 0.70 ? c.MaxY + 0.16 : feetY + _cfg.HeadHeight;
+            double aimY = _cfg.AimBone == "chest"
+                ? (feetY + (headY - feetY) * 0.66)
+                : (headY - 0.14);
+
+            if (!Project(frame, px, feetY, pz, out float fx, out float fy)) continue;
+            if (!Project(frame, px, headY, pz, out float hx, out float hy)) continue;
+            if (!Project(frame, px, aimY, pz, out float ax, out float ay)) { ax = hx; ay = hy; }
 
             float top = MathF.Min(hy, fy);
             float bottom = MathF.Max(hy, fy);
             float h = MathF.Max(10f, bottom - top);
-            if (h > frame.ViewportHeight * 0.95f) continue;
+            if (h > frame.ViewportHeight * 0.92f) continue;
             float w = MathF.Max(5f, h * 0.48f);
             float cx = (fx + hx) * 0.5f;
 
@@ -155,14 +197,14 @@ public sealed class V8MatrixScanner : IDisposable
                 H = h,
                 Health = 100f,
                 MaxHealth = 100f,
-                Distance = (float)c.Dist,
+                Distance = (float)c.MinDist,
                 Name = "",
                 AimX = ax,
                 AimY = ay
             });
         }
 
-        frame.Status = $"ok v8scan pid={pid} targets={frame.Boxes.Count}/{actors.Count}";
+        frame.Status = $"ok v8scan pid={pid} players={frame.Boxes.Count} bones={actors.Count} cam=({camX:F1},{camY:F1},{camZ:F1})";
         return frame;
     }
 
@@ -183,10 +225,10 @@ public sealed class V8MatrixScanner : IDisposable
                 if (_forceRescan || mem == null || !mem.IsOpen || projAddr == 0 || viewAddr == 0)
                 {
                     _forceRescan = false;
-                    if (!TryFindCameraAcrossRenderers(aspect, chunkBuf, out var foundMem, out int foundPid, out ulong pAddr, out ulong vAddr))
+                    if (!TryFindExactCamera(aspect, chunkBuf, out var foundMem, out int foundPid, out ulong pAddr, out ulong vAddr, out ulong wAddr))
                     {
-                        SetStatus($"v8scan: scanning {_cfg.ProcessName} for Three.js camera (enter a match)...");
-                        SleepCancelable(1500);
+                        SetStatus($"v8scan: scanning {_cfg.ProcessName} for live FPS camera (enter a match)...");
+                        SleepCancelable(1400);
                         continue;
                     }
                     cageBase = pAddr & 0xFFFF_0000_0000UL;
@@ -198,31 +240,50 @@ public sealed class V8MatrixScanner : IDisposable
                         _cageBase = cageBase;
                         _projAddr = pAddr;
                         _viewAddr = vAddr;
-                        _scanStatus = $"v8scan: camera locked pid={foundPid}, scanning moving actors...";
+                        _worldAddr = wAddr;
+                        _actorSet.Clear();
+                        _actorList = new List<ulong>();
+                        _scanStatus = $"v8scan: camera locked pid={foundPid}, scanning skeletons...";
                     }
-                    _log($"v8scan: camera locked pid={foundPid} proj=0x{pAddr:X} view=0x{vAddr:X}");
+                    _log($"v8scan: exact FPS camera locked pid={foundPid} proj=0x{pAddr:X} view=0x{vAddr:X} world=0x{wAddr:X}");
                     mem = foundMem;
                 }
 
-                var moving = ScanMovingActors(mem, cageBase, chunkBuf);
+                // Scan for moving skeleton bones across full V8 cage and merge into persistent set
+                var freshMoving = ScanMovingBones(mem, cageBase, chunkBuf);
                 lock (_lock)
                 {
                     if (_projAddr != 0 && _viewAddr != 0)
-                        _actorAddrs = moving;
+                    {
+                        // Prune GC'd / invalid addresses from existing set
+                        double[] chk = new double[16];
+                        _actorSet.RemoveWhere(a => !ReadMat4Local(mem, a, chk) || !LooksLikeActorMatrix(chk));
+                        foreach (ulong a in freshMoving)
+                        {
+                            if (_actorSet.Count >= 900) break;
+                            _actorSet.Add(a);
+                        }
+                        _actorList = _actorSet.ToList();
+                    }
                 }
-                SleepCancelable(1600);
+                SleepCancelable(1400);
             }
             catch (Exception e)
             {
                 SetStatus("v8scan error: " + e.Message);
-                SleepCancelable(1500);
+                SleepCancelable(1400);
             }
         }
     }
 
-    bool TryFindCameraAcrossRenderers(double aspect, byte[] chunkBuf, out Win32MemorySource bestMem, out int bestPid, out ulong projAddr, out ulong viewAddr)
+    /// <summary>
+    /// Finds the EXACT Three.js PerspectiveCamera instance using its fixed 136-byte
+    /// constructor sequence: [matrix, matrixWorld, matrixWorldInverse, projectionMatrix].
+    /// Excludes shadow/cubemap cameras (aspect == 1) and viewmodel cameras (camWorld == 0).
+    /// </summary>
+    bool TryFindExactCamera(double aspect, byte[] chunkBuf, out Win32MemorySource bestMem, out int bestPid, out ulong projAddr, out ulong viewAddr, out ulong worldAddr)
     {
-        bestMem = null; bestPid = 0; projAddr = 0; viewAddr = 0;
+        bestMem = null; bestPid = 0; projAddr = 0; viewAddr = 0; worldAddr = 0;
         var candidates = new List<int>();
         if (_cfg.Pid > 0)
         {
@@ -234,12 +295,14 @@ public sealed class V8MatrixScanner : IDisposable
                 if (p.WorkingSetMb >= 40) candidates.Add(p.Pid);
         }
 
+        double[] mMat = new double[16], mWorld = new double[16], mInv = new double[16];
+        byte[] camBlock = new byte[MatrixStep * 3 + 128];
+
         foreach (int pid in candidates)
         {
             if (_disposed) return false;
             if (!Win32MemorySource.TryOpen(pid, out var src, out _)) continue;
             var regions = src.EnumeratePrivateRwRegions(256UL * 1024 * 1024);
-            var projHits = new List<ulong>();
 
             foreach (var (rBase, rSize) in regions)
             {
@@ -248,67 +311,36 @@ public sealed class V8MatrixScanner : IDisposable
                 {
                     int len = (int)Math.Min((ulong)chunkBuf.Length, rSize - off);
                     if (len < 128 || !src.TryReadBytes(rBase + off, chunkBuf, len)) continue;
-                    // V8 FixedDoubleArray can be 4-byte aligned (addr % 8 == 0 or 4)
                     for (int b = 0; b <= len - 128; b += 4)
                     {
-                        double m11 = BitConverter.ToDouble(chunkBuf, b + 88);
-                        if (m11 != -1.0) continue;
-                        double m15 = BitConverter.ToDouble(chunkBuf, b + 120);
-                        if (m15 != 0.0) continue;
-                        if (LooksLikeProjectionBytes(chunkBuf, b, aspect))
-                        {
-                            projHits.Add(rBase + off + (ulong)b);
-                            if (projHits.Count >= 16) break;
-                        }
-                    }
-                    if (projHits.Count >= 16) break;
-                }
-                if (projHits.Count >= 16) break;
-            }
+                        if (BitConverter.ToDouble(chunkBuf, b + 88) != -1.0 || BitConverter.ToDouble(chunkBuf, b + 120) != 0.0) continue;
+                        if (!LooksLikeProjectionBytes(chunkBuf, b, aspect)) continue;
 
-            if (projHits.Count == 0) { src.Dispose(); continue; }
+                        ulong pAddr = rBase + off + (ulong)b;
+                        if (pAddr < (ulong)(MatrixStep * 3)) continue;
+                        ulong start = pAddr - (ulong)(MatrixStep * 3);
+                        if (!src.TryReadBytes(start, camBlock, camBlock.Length)) continue;
 
-            // Find paired matrixWorldInverse (look for inverse pair A*B ≈ I near projectionMatrix, or non-identity rigid transform)
-            byte[] nearBuf = new byte[512 * 1024];
-            foreach (ulong pAddr in projHits)
-            {
-                ulong start = pAddr > 256 * 1024 ? pAddr - 256 * 1024 : pAddr;
-                if (!src.TryReadBytes(start, nearBuf, nearBuf.Length)) continue;
-                var rigids = new List<(ulong Addr, double[] Mat)>();
-                for (int b = 0; b <= nearBuf.Length - 128; b += 4)
-                {
-                    if (BitConverter.ToDouble(nearBuf, b + 120) != 1.0) continue;
-                    if (BitConverter.ToDouble(nearBuf, b + 24) != 0.0 ||
-                        BitConverter.ToDouble(nearBuf, b + 56) != 0.0 ||
-                        BitConverter.ToDouble(nearBuf, b + 88) != 0.0) continue;
-                    double[] mat = new double[16];
-                    Buffer.BlockCopy(nearBuf, b, mat, 0, 128);
-                    if (!LooksLikeRigidTransform(mat)) continue;
-                    bool nonId = Math.Abs(mat[12]) + Math.Abs(mat[13]) + Math.Abs(mat[14]) > 0.05;
-                    if (nonId)
-                    {
-                        rigids.Add((start + (ulong)b, mat));
-                        if (rigids.Count >= 64) break;
-                    }
-                }
+                        Buffer.BlockCopy(camBlock, 0, mMat, 0, 128);
+                        Buffer.BlockCopy(camBlock, MatrixStep, mWorld, 0, 128);
+                        Buffer.BlockCopy(camBlock, MatrixStep * 2, mInv, 0, 128);
 
-                // Prefer exact inverse pair (matrixWorld & matrixWorldInverse): pick the one whose inverse has positive Y (camera world height)
-                for (int i = 0; i < rigids.Count; i++)
-                {
-                    for (int j = i + 1; j < rigids.Count; j++)
-                    {
-                        if (!AreInverses(rigids[i].Mat, rigids[j].Mat)) continue;
-                        // Camera world matrix has Y > 0; its inverse is matrixWorldInverse
-                        double yi = rigids[i].Mat[13], yj = rigids[j].Mat[13];
-                        ulong chosen = (yi >= yj) ? rigids[j].Addr : rigids[i].Addr;
-                        bestMem = src; bestPid = pid; projAddr = pAddr; viewAddr = chosen;
+                        if (!LooksLikeRigidTransform(mWorld) || !LooksLikeRigidTransform(mInv)) continue;
+                        if (!AreInverses(mWorld, mInv)) continue;
+                        if (!Eq16(mMat, mWorld, 1e-3)) continue;
+
+                        // FPS camera must be non-origin (excludes viewmodel camera at 0,0,0) and zero roll
+                        double worldMag = Math.Abs(mWorld[12]) + Math.Abs(mWorld[13]) + Math.Abs(mWorld[14]);
+                        if (worldMag < 0.05) continue;
+                        if (Math.Abs(mWorld[1]) > 0.02 || Math.Abs(mInv[4]) > 0.02) continue;
+
+                        bestMem = src;
+                        bestPid = pid;
+                        projAddr = pAddr;
+                        viewAddr = pAddr - (ulong)MatrixStep;
+                        worldAddr = pAddr - (ulong)(MatrixStep * 2);
                         return true;
                     }
-                }
-                if (rigids.Count > 0)
-                {
-                    bestMem = src; bestPid = pid; projAddr = pAddr; viewAddr = rigids[0].Addr;
-                    return true;
                 }
             }
             src.Dispose();
@@ -316,16 +348,15 @@ public sealed class V8MatrixScanner : IDisposable
         return false;
     }
 
-    List<ulong> ScanMovingActors(Win32MemorySource mem, ulong cageBase, byte[] chunkBuf)
+    List<ulong> ScanMovingBones(Win32MemorySource mem, ulong cageBase, byte[] chunkBuf)
     {
-        var snap1 = new List<(ulong Addr, double X, double Y, double Z)>(2048);
+        var snap1 = new List<(ulong Addr, double X, double Y, double Z)>(8192);
         var regions = mem.EnumeratePrivateRwRegions(256UL * 1024 * 1024);
         double[] m = new double[16];
 
         foreach (var (rBase, rSize) in regions)
         {
             if (_disposed) break;
-            // Stay inside the V8 4 GB pointer-compression cage where Three.js JS arrays live
             if (cageBase != 0 && (rBase & 0xFFFF_0000_0000UL) != cageBase) continue;
             for (ulong off = 0; off < rSize; off += (ulong)chunkBuf.Length)
             {
@@ -337,32 +368,38 @@ public sealed class V8MatrixScanner : IDisposable
                     if (BitConverter.ToDouble(chunkBuf, b + 24) != 0.0 ||
                         BitConverter.ToDouble(chunkBuf, b + 56) != 0.0 ||
                         BitConverter.ToDouble(chunkBuf, b + 88) != 0.0) continue;
+                    double x = BitConverter.ToDouble(chunkBuf, b + 96);
+                    double y = BitConverter.ToDouble(chunkBuf, b + 104);
+                    double z = BitConverter.ToDouble(chunkBuf, b + 112);
+                    if (!double.IsFinite(x) || !double.IsFinite(y) || !double.IsFinite(z)) continue;
+                    if ((x == 0 && z == 0) || Math.Abs(x) > 400 || Math.Abs(y) > 120 || Math.Abs(z) > 400) continue;
                     Buffer.BlockCopy(chunkBuf, b, m, 0, 128);
                     if (!LooksLikeActorMatrix(m)) continue;
                     ulong addr = rBase + off + (ulong)b;
-                    if (addr == _viewAddr || addr == _projAddr) continue;
-                    snap1.Add((addr, m[12], m[13], m[14]));
-                    if (snap1.Count >= 6000) break;
+                    if (addr == _viewAddr || addr == _projAddr || addr == _worldAddr || addr == _projAddr - (ulong)(MatrixStep * 3)) continue;
+                    snap1.Add((addr, x, y, z));
+                    if (snap1.Count >= 45000) break;
                 }
-                if (snap1.Count >= 6000) break;
+                if (snap1.Count >= 45000) break;
             }
-            if (snap1.Count >= 6000) break;
+            if (snap1.Count >= 45000) break;
         }
 
-        SleepCancelable(260);
+        SleepCancelable(360);
         if (_disposed) return new List<ulong>();
 
         var moving = new List<ulong>();
         double[] m2 = new double[16];
         foreach (var item in snap1)
         {
-            if (!ReadMat4(mem, item.Addr, m2) || !LooksLikeActorMatrix(m2)) continue;
+            if (!ReadMat4Local(mem, item.Addr, m2) || !LooksLikeActorMatrix(m2)) continue;
             double dx = m2[12] - item.X, dy = m2[13] - item.Y, dz = m2[14] - item.Z;
             double d2 = dx * dx + dy * dy + dz * dz;
-            if (d2 > 0.0016 && d2 < 625.0) // moved 4cm..25m in 260ms
+            // >= 8mm catches even standing players' idle breathing/weapon sway; < 25m filters teleports/GC reuse
+            if (d2 > 0.000064 && d2 < 625.0)
             {
                 moving.Add(item.Addr);
-                if (moving.Count >= 160) break;
+                if (moving.Count >= 600) break;
             }
         }
         return moving;
@@ -372,6 +409,20 @@ public sealed class V8MatrixScanner : IDisposable
     {
         if (!mem.TryReadBytes(addr, _raw128, 128)) return false;
         Buffer.BlockCopy(_raw128, 0, dst, 0, 128);
+        return true;
+    }
+
+    static bool ReadMat4Local(Win32MemorySource mem, ulong addr, double[] dst)
+    {
+        byte[] tmp = new byte[128];
+        if (!mem.TryReadBytes(addr, tmp, 128)) return false;
+        Buffer.BlockCopy(tmp, 0, dst, 0, 128);
+        return true;
+    }
+
+    static bool Eq16(double[] a, double[] b, double eps)
+    {
+        for (int i = 0; i < 16; i++) if (Math.Abs(a[i] - b[i]) > eps) return false;
         return true;
     }
 
@@ -423,7 +474,6 @@ public sealed class V8MatrixScanner : IDisposable
 
     static bool AreInverses(double[] a, double[] b)
     {
-        // Check translation part of A * B ≈ (0, 0, 0)
         double tx = a[0] * b[12] + a[4] * b[13] + a[8] * b[14] + a[12];
         double ty = a[1] * b[12] + a[5] * b[13] + a[9] * b[14] + a[13];
         double tz = a[2] * b[12] + a[6] * b[13] + a[10] * b[14] + a[14];
@@ -435,7 +485,7 @@ public sealed class V8MatrixScanner : IDisposable
         if (m[3] != 0 || m[7] != 0 || m[11] != 0 || m[15] != 1.0) return false;
         double x = m[12], y = m[13], z = m[14];
         if (!double.IsFinite(x) || !double.IsFinite(y) || !double.IsFinite(z)) return false;
-        if ((x == 0 && z == 0) || Math.Abs(x) > 1500 || Math.Abs(y) > 400 || Math.Abs(z) > 1500) return false;
+        if ((x == 0 && z == 0) || Math.Abs(x) > 400 || Math.Abs(y) > 120 || Math.Abs(z) > 400) return false;
         double s0 = m[0] * m[0] + m[1] * m[1] + m[2] * m[2];
         double s1 = m[4] * m[4] + m[5] * m[5] + m[6] * m[6];
         double s2 = m[8] * m[8] + m[9] * m[9] + m[10] * m[10];
