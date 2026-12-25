@@ -67,10 +67,8 @@ internal static class Program
             return ok ? 0 : 1;
         }
 
-        Console.WriteLine("PBExternalDMA 0.1.2");
+        Console.WriteLine("PBExternalDMA 0.2.0 (ESP + Aimbot External)");
         Console.WriteLine("mode: " + cfg.Mode + (demo ? " (demo)" : "") + "  backend: " + cfg.Backend + "  config: " + Path.GetFullPath(configPath));
-        if (cfg.Mode == "assist")
-            Console.WriteLine("WARNING: assist mode sends mouse input (aimbot/triggerbot); server-side behavior detection is possible.");
 
         Process browserProc = null;
         if (cfg.LaunchBrowser)
@@ -365,58 +363,66 @@ internal static class Program
 public sealed class AimController
 {
     readonly AppConfig _cfg;
-    long _nextTriggerAt;
+    readonly Random _rng = new();
+    float _remX, _remY;
 
     public AimController(AppConfig cfg) { _cfg = cfg; }
 
     public void Process(Frame frame, bool enabled)
     {
-        if (!enabled || frame.Boxes.Count == 0) return;
-        if (!InputSender.IsForegroundProcess(_cfg.ProcessName)) return;
+        if (!enabled || frame.Boxes.Count == 0) { _remX = 0; _remY = 0; return; }
+        if (!InputSender.IsForegroundProcess(_cfg.ProcessName)) { _remX = 0; _remY = 0; return; }
+
+        bool keyHeld = string.Equals(_cfg.AimKey, "None", StringComparison.OrdinalIgnoreCase)
+                       || InputSender.IsKeyDown(_cfg.AimKey);
+        if (!keyHeld) { _remX = 0; _remY = 0; return; }
 
         float cx = frame.ViewportX + frame.ViewportWidth * 0.5f;
         float cy = frame.ViewportY + frame.ViewportHeight * 0.5f;
 
         PlayerBox bestAim = null;
         float bestD2 = float.MaxValue;
-        PlayerBox bestTrig = null;
-        float bestTrigD2 = _cfg.TriggerRadiusPx * _cfg.TriggerRadiusPx;
+        float fov2 = _cfg.AimFovPx * _cfg.AimFovPx;
 
         foreach (var b in frame.Boxes)
         {
             float dx = b.AimX - cx, dy = b.AimY - cy;
             float d2 = dx * dx + dy * dy;
-            if (_cfg.AimKey == "None" || InputSender.IsKeyDown(_cfg.AimKey))
-            {
-                if (d2 <= _cfg.AimFovPx * _cfg.AimFovPx && d2 < bestD2) { bestD2 = d2; bestAim = b; }
-            }
-            if (d2 <= bestTrigD2) { bestTrigD2 = d2; bestTrig = b; }
+            if (d2 <= fov2 && d2 < bestD2) { bestD2 = d2; bestAim = b; }
         }
 
-        if (bestAim != null)
+        if (bestAim == null) { _remX = 0; _remY = 0; return; }
+
+        float dxT = bestAim.AimX - cx;
+        float dyT = bestAim.AimY - cy;
+        float dist = MathF.Sqrt(dxT * dxT + dyT * dyT);
+        float deadzone = MathF.Max(0f, _cfg.AimDeadzonePx);
+        if (dist <= deadzone) { _remX = 0; _remY = 0; return; }
+
+        // Humanized ease-out: slightly faster at outer FOV, gentler near crosshair
+        float smooth = MathF.Max(1.5f, _cfg.AimSmooth);
+        float factor = Math.Clamp(dist / MathF.Max(1f, _cfg.AimFovPx), 0.15f, 1f);
+        float gain = (0.65f + 0.55f * factor) / smooth;
+        float stepX = dxT * gain;
+        float stepY = dyT * gain;
+
+        float jitter = MathF.Max(0f, _cfg.AimJitterPx);
+        if (jitter > 0f && dist > deadzone * 2f)
         {
-            float dx = bestAim.AimX - cx;
-            float dy = bestAim.AimY - cy;
-            float stepX = dx / _cfg.AimSmooth;
-            float stepY = dy / _cfg.AimSmooth;
-            float max = MathF.Max(0.5f, _cfg.AimMaxStepPx);
-            float len = MathF.Sqrt(stepX * stepX + stepY * stepY);
-            if (len > max) { stepX *= max / len; stepY *= max / len; }
-            int mx = (int)MathF.Round(stepX);
-            int my = (int)MathF.Round(stepY);
-            if (mx != 0 || my != 0) InputSender.MoveRelative(mx, my);
+            stepX += ((float)_rng.NextDouble() * 2f - 1f) * jitter;
+            stepY += ((float)_rng.NextDouble() * 2f - 1f) * jitter;
         }
 
-        if (_cfg.TriggerEnabled && bestTrig != null)
-        {
-            long now = Environment.TickCount64;
-            bool keyOk = string.Equals(_cfg.TriggerKey, "None", StringComparison.OrdinalIgnoreCase)
-                         || InputSender.IsKeyDown(_cfg.TriggerKey);
-            if (keyOk && now >= _nextTriggerAt)
-            {
-                _nextTriggerAt = now + Math.Clamp(_cfg.TriggerCooldownMs, 20, 2000);
-                InputSender.ClickLeft(Math.Clamp(_cfg.TriggerPressMs, 1, 100));
-            }
-        }
+        float max = MathF.Max(0.5f, _cfg.AimMaxStepPx);
+        float len = MathF.Sqrt(stepX * stepX + stepY * stepY);
+        if (len > max) { stepX *= max / len; stepY *= max / len; }
+
+        _remX += stepX;
+        _remY += stepY;
+        int mx = (int)MathF.Truncate(_remX);
+        int my = (int)MathF.Truncate(_remY);
+        _remX -= mx;
+        _remY -= my;
+        if (mx != 0 || my != 0) InputSender.MoveRelative(mx, my);
     }
 }

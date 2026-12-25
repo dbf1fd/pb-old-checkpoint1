@@ -35,12 +35,20 @@ public static class InputSender
     [DllImport("user32.dll")]
     static extern uint GetWindowThreadProcessId(IntPtr hWnd, out uint lpdwProcessId);
 
+    [StructLayout(LayoutKind.Sequential)]
+    struct RECT { public int Left, Top, Right, Bottom; }
+
+    [StructLayout(LayoutKind.Sequential)]
+    struct POINT { public int X, Y; }
+
+    [DllImport("user32.dll")]
+    static extern bool GetClientRect(IntPtr hWnd, out RECT lpRect);
+
+    [DllImport("user32.dll")]
+    static extern bool ClientToScreen(IntPtr hWnd, ref POINT lpPoint);
+
     const uint INPUT_MOUSE = 0;
     const uint MOUSEEVENTF_MOVE = 0x0001;
-    const uint MOUSEEVENTF_LEFTDOWN = 0x0002;
-    const uint MOUSEEVENTF_LEFTUP = 0x0004;
-    const uint MOUSEEVENTF_RIGHTDOWN = 0x0008;
-    const uint MOUSEEVENTF_RIGHTUP = 0x0010;
 
     static readonly int InputSize = Marshal.SizeOf<INPUT>();
 
@@ -93,27 +101,28 @@ public static class InputSender
         SendInput(1, inp, InputSize);
     }
 
-    public static void LeftDown()
+    public static bool TryGetForegroundClientRect(string processName, out Rectangle rect)
     {
-        var inp = new INPUT[1];
-        inp[0].type = INPUT_MOUSE;
-        inp[0].mi.dwFlags = MOUSEEVENTF_LEFTDOWN;
-        SendInput(1, inp, InputSize);
-    }
-
-    public static void LeftUp()
-    {
-        var inp = new INPUT[1];
-        inp[0].type = INPUT_MOUSE;
-        inp[0].mi.dwFlags = MOUSEEVENTF_LEFTUP;
-        SendInput(1, inp, InputSize);
-    }
-
-    public static void ClickLeft(int holdMs)
-    {
-        LeftDown();
-        if (holdMs > 0) Thread.Sleep(Math.Clamp(holdMs, 1, 200));
-        LeftUp();
+        rect = Rectangle.Empty;
+        try
+        {
+            IntPtr h = GetForegroundWindow();
+            if (h == IntPtr.Zero) return false;
+            GetWindowThreadProcessId(h, out uint pid);
+            if (pid == 0) return false;
+            using var p = Process.GetProcessById((int)pid);
+            string want = (processName ?? "").Trim();
+            if (want.EndsWith(".exe", StringComparison.OrdinalIgnoreCase)) want = want[..^4];
+            if (!string.Equals(p.ProcessName, want, StringComparison.OrdinalIgnoreCase)) return false;
+            if (!GetClientRect(h, out RECT rc)) return false;
+            int w = rc.Right - rc.Left, ht = rc.Bottom - rc.Top;
+            if (w < 200 || ht < 200) return false;
+            var pt = new POINT { X = rc.Left, Y = rc.Top };
+            if (!ClientToScreen(h, ref pt)) return false;
+            rect = new Rectangle(pt.X, pt.Y, w, ht);
+            return true;
+        }
+        catch { return false; }
     }
 
     public static bool IsForegroundProcess(string processName)

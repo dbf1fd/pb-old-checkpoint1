@@ -93,6 +93,9 @@ public sealed class Win32MemorySource : IMemorySource, IDisposable
             }
         }
         catch { }
-        return list.OrderByDescending(x => x.Item2).ToList();
+        return list
+            .OrderByDescending(x => string.IsNullOrEmpty(x.Item3) ? 1 : 0) // prefer renderer sub-processes (no top-level window title)
+            .ThenByDescending(x => x.Item2)
+            .ToList();
     }
 }

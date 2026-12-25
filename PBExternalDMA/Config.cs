@@ -19,7 +19,7 @@ public sealed class EntityLayout
 
 public sealed class AppConfig
 {
-    public string Mode { get; set; } = "esp"; // esp (human aim) | assist (aimbot + trigger)
+    public string Mode { get; set; } = "esp"; // esp (human aim) | assist (esp + aimbot)
     public string ProcessName { get; set; } = "chrome.exe";
     public int Pid { get; set; } = 0;
     public string[] DmaArgs { get; set; } = new[] { "-device", "fpga" };
@@ -87,19 +87,14 @@ public sealed class AppConfig
     public bool HideFromCapture { get; set; } = true;
     public int Fps { get; set; } = 60;
 
-    // aim assist (only applies when Mode = "assist")
-    public float AimFovPx { get; set; } = 220f;
+    // aimbot (only applies when Mode = "assist"; no triggerbot)
+    public float AimFovPx { get; set; } = 180f;
     public string AimKey { get; set; } = "RButton"; // RButton | LButton | Shift | Control | Alt | None
     public string AimBone { get; set; } = "head"; // head | chest
-    public float AimSmooth { get; set; } = 8f;
-    public float AimMaxStepPx { get; set; } = 25f;
-
-    // triggerbot (only applies when Mode = "assist")
-    public bool TriggerEnabled { get; set; } = true;
-    public string TriggerKey { get; set; } = "None"; // None = always armed while assist on; or hold key name
-    public float TriggerRadiusPx { get; set; } = 6f;
-    public int TriggerPressMs { get; set; } = 18;
-    public int TriggerCooldownMs { get; set; } = 120;
+    public float AimSmooth { get; set; } = 10f;
+    public float AimMaxStepPx { get; set; } = 18f;
+    public float AimDeadzonePx { get; set; } = 2.5f;
+    public float AimJitterPx { get; set; } = 0.35f;
 
     public static AppConfig Load(string path)
     {

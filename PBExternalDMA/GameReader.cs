@@ -57,11 +57,21 @@ public sealed class GameReader
         };
         if (frame.ViewportWidth <= 0 || frame.ViewportHeight <= 0)
         {
-            var vs = SystemInformation.VirtualScreen;
-            frame.ViewportX = vs.Left;
-            frame.ViewportY = vs.Top;
-            frame.ViewportWidth = vs.Width;
-            frame.ViewportHeight = vs.Height;
+            if (InputSender.TryGetForegroundClientRect(_cfg.ProcessName, out var rc))
+            {
+                frame.ViewportX = rc.Left;
+                frame.ViewportY = rc.Top;
+                frame.ViewportWidth = rc.Width;
+                frame.ViewportHeight = rc.Height;
+            }
+            else
+            {
+                var vs = SystemInformation.VirtualScreen;
+                frame.ViewportX = vs.Left;
+                frame.ViewportY = vs.Top;
+                frame.ViewportWidth = vs.Width;
+                frame.ViewportHeight = vs.Height;
+            }
         }
 
         ulong baseAddr = ResolveBase(out string baseErr);
