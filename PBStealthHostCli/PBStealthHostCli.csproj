@@ -1,0 +1,18 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net8.0-windows</TargetFramework>
+    <UseWindowsForms>true</UseWindowsForms>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>disable</Nullable>
+    <AssemblyName>PBStealthHostCli</AssemblyName>
+    <RootNamespace>PBStealthHostCli</RootNamespace>
+    <Product>YORUR5R5 Pc (CLI)</Product>
+    <AssemblyTitle>YORUR5R5 Pc (CLI)</AssemblyTitle>
+    <Version>0.8.46</Version>
+    <SatelliteResourceLanguages>en</SatelliteResourceLanguages>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="QRCoder" Version="1.6.0" />
+  </ItemGroup>
+</Project>

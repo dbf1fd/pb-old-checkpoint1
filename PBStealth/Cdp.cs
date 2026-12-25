@@ -30,6 +30,8 @@ public sealed class CdpClient : IDisposable
 
     public event Action<string, JsonElement> Event;
     public event Action<string> Log;
+    public event Action Closed;
+    int _closedSignaled;
     public bool Connected => _ws != null && _ws.State == WebSocketState.Open;
 
     public async Task ConnectAsync(string wsUrl)
@@ -141,6 +143,16 @@ public sealed class CdpClient : IDisposable
         {
             if (!_cts.IsCancellationRequested) Log?.Invoke("cdp rx: " + e.Message);
         }
+        finally
+        {
+            if (!_cts.IsCancellationRequested) FireClosed();
+        }
+    }
+
+    void FireClosed()
+    {
+        if (Interlocked.Exchange(ref _closedSignaled, 1) != 0) return;
+        try { Closed?.Invoke(); } catch { }
     }
 
     void Dispatch(string json)

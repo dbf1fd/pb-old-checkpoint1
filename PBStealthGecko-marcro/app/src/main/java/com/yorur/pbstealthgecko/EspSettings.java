@@ -27,6 +27,8 @@ public final class EspSettings {
     public int panelColor = 0xFF1C1C20;
     public int panelSize = 0;
     public boolean showPanelIcon = true;
+    // Request the display's max refresh mode while in game (unlock FPS above 60Hz).
+    public boolean unlockHighRefresh = true;
 
     // ASSIST tab: FIRE + TRIG floating buttons.
     public boolean autoFireEnabled = true;
@@ -36,6 +38,13 @@ public final class EspSettings {
     public boolean scopeEnabled = true;
     // NORECOIL: tap = one shot; hold = cycle (press ms1 -> release -> ms2 -> press ms3 -> release -> repeat)
     public boolean noRecoilEnabled = true;
+    // true = drag starting on an assist button scrolls the page (default); false = button swallows the gesture
+    public boolean allowScrollWhileAssist = true;
+    // Per-button hold+drag scroll (combined with allowScrollWhileAssist: effective = global && per-button)
+    public boolean fireAllowScroll = true;
+    public boolean scopeAllowScroll = true;
+    public boolean noRecoilAllowScroll = true;
+    public boolean trigAllowScroll = true;
     public int noRecoilMs1 = 1;
     public int noRecoilMs2 = 5;
     public int noRecoilMs3 = 90;
@@ -115,6 +124,7 @@ public final class EspSettings {
             s.panelColor = p.getInt("panelColor", s.panelColor);
             s.panelSize = clamp(p.getInt("panelSize", s.panelSize), 0, 2);
             s.showPanelIcon = p.getBoolean("showPanelIcon", s.showPanelIcon);
+            s.unlockHighRefresh = p.getBoolean("unlockHighRefresh", s.unlockHighRefresh);
             s.autoFireEnabled = p.getBoolean("autoFireEnabled", s.autoFireEnabled);
             String gun = p.getString("autoFireGun", s.autoFireGun);
             s.autoFireGun = "secondary".equals(gun) ? "secondary" : "primary";
@@ -122,6 +132,11 @@ public final class EspSettings {
             s.triggerEnabled = p.getBoolean("triggerEnabled", s.triggerEnabled);
             s.scopeEnabled = p.getBoolean("scopeEnabled", s.scopeEnabled);
             s.noRecoilEnabled = p.getBoolean("noRecoilEnabled", s.noRecoilEnabled);
+            s.allowScrollWhileAssist = p.getBoolean("allowScrollWhileAssist", s.allowScrollWhileAssist);
+            s.fireAllowScroll = p.getBoolean("fireAllowScroll", s.fireAllowScroll);
+            s.scopeAllowScroll = p.getBoolean("scopeAllowScroll", s.scopeAllowScroll);
+            s.noRecoilAllowScroll = p.getBoolean("noRecoilAllowScroll", s.noRecoilAllowScroll);
+            s.trigAllowScroll = p.getBoolean("trigAllowScroll", s.trigAllowScroll);
             s.noRecoilMs1 = clamp(p.getInt("noRecoilMs1", s.noRecoilMs1), 1, 500);
             s.noRecoilMs2 = clamp(p.getInt("noRecoilMs2", s.noRecoilMs2), 1, 500);
             s.noRecoilMs3 = clamp(p.getInt("noRecoilMs3", s.noRecoilMs3), 1, 2000);
@@ -184,12 +199,18 @@ public final class EspSettings {
                 .putInt("panelColor", panelColor)
                 .putInt("panelSize", panelSize)
                 .putBoolean("showPanelIcon", showPanelIcon)
+                .putBoolean("unlockHighRefresh", unlockHighRefresh)
                 .putBoolean("autoFireEnabled", autoFireEnabled)
                 .putString("autoFireGun", autoFireGun)
                 .putInt("fireGunDelayMs", fireGunDelayMs)
                 .putBoolean("triggerEnabled", triggerEnabled)
                 .putBoolean("scopeEnabled", scopeEnabled)
                 .putBoolean("noRecoilEnabled", noRecoilEnabled)
+                .putBoolean("allowScrollWhileAssist", allowScrollWhileAssist)
+                .putBoolean("fireAllowScroll", fireAllowScroll)
+                .putBoolean("scopeAllowScroll", scopeAllowScroll)
+                .putBoolean("noRecoilAllowScroll", noRecoilAllowScroll)
+                .putBoolean("trigAllowScroll", trigAllowScroll)
                 .putInt("noRecoilMs1", noRecoilMs1)
                 .putInt("noRecoilMs2", noRecoilMs2)
                 .putInt("noRecoilMs3", noRecoilMs3)
@@ -213,12 +234,18 @@ public final class EspSettings {
         panelColor = d.panelColor;
         panelSize = d.panelSize;
         showPanelIcon = d.showPanelIcon;
+        unlockHighRefresh = d.unlockHighRefresh;
         autoFireEnabled = d.autoFireEnabled;
         autoFireGun = d.autoFireGun;
         fireGunDelayMs = d.fireGunDelayMs;
         triggerEnabled = d.triggerEnabled;
         scopeEnabled = d.scopeEnabled;
         noRecoilEnabled = d.noRecoilEnabled;
+        allowScrollWhileAssist = d.allowScrollWhileAssist;
+        fireAllowScroll = d.fireAllowScroll;
+        scopeAllowScroll = d.scopeAllowScroll;
+        noRecoilAllowScroll = d.noRecoilAllowScroll;
+        trigAllowScroll = d.trigAllowScroll;
         noRecoilMs1 = d.noRecoilMs1;
         noRecoilMs2 = d.noRecoilMs2;
         noRecoilMs3 = d.noRecoilMs3;

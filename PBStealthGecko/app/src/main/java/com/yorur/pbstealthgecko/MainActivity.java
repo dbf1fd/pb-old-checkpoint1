@@ -13,8 +13,10 @@ import android.os.Build;
 import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
+import android.os.SystemClock;
 import android.text.InputFilter;
 import android.text.InputType;
+import android.util.Log;
 import android.util.TypedValue;
 import android.view.Gravity;
 import android.view.KeyEvent;
@@ -44,10 +46,13 @@ import org.mozilla.geckoview.GeckoResult;
 import org.mozilla.geckoview.GeckoRuntime;
 import org.mozilla.geckoview.GeckoRuntimeSettings;
 import org.mozilla.geckoview.GeckoSession;
+import org.mozilla.geckoview.GeckoSession.PromptDelegate.ChoicePrompt;
+import org.mozilla.geckoview.GeckoSession.PromptDelegate.PromptResponse;
 import org.mozilla.geckoview.GeckoSessionSettings;
 import org.mozilla.geckoview.GeckoView;
 import org.mozilla.geckoview.StorageController;
 import org.mozilla.geckoview.WebExtension;
+import org.mozilla.geckoview.WebRequestError;
 
 import java.io.PrintWriter;
 import java.io.StringWriter;
@@ -63,8 +68,8 @@ public final class MainActivity extends Activity {
     private static final String EXT_LOCATION = "resource://android/assets/pbgecko_ext/";
     private static final String EXT_ID = "pbgecko@local";
     private static final String NATIVE_APP = "pbgecko";
-    public static final String BRAND = "YORUR5R5 PBMTH-v0.3.36 (MOBILE)";
-    public static final String VERSION_LABEL = "0.3.36";
+    public static final String BRAND = "YORUR5R5 PBMTH-v0.3.39 (MOBILE)";
+    public static final String VERSION_LABEL = "0.3.39";
 
     private static final int MODE_NONE = 0;
     private static final int MODE_MENU = 1;
@@ -135,12 +140,13 @@ public final class MainActivity extends Activity {
     private EspOverlayView overlay;
     private FloatingControlView gearFab;
     private FloatingControlView holdAimFab;
-    private FloatingControlView fireFab, trigFab;
+    private FloatingControlView fireFab, scopeFab, noRecoilFab, trigFab;
     private LinearLayout buttonEditBar;
     private FrameLayout.LayoutParams buttonEditBarLp;
     private boolean buttonEditMode;
     private String editSelected = "aim";
     private int editSnapAimSize, editSnapAimOpacity, editSnapFireSize, editSnapFireOpacity, editSnapTrigSize, editSnapTrigOpacity;
+    private int editSnapScopeSize, editSnapScopeOpacity, editSnapNoRecoilSize, editSnapNoRecoilOpacity;
     private final java.util.List<FloatingControlView> editFabs = new java.util.ArrayList<>();
     private final java.util.List<int[]> editStarts = new java.util.ArrayList<>();
     private FrameLayout modalLayer;
@@ -160,6 +166,7 @@ public final class MainActivity extends Activity {
     private FrameLayout authOverlay;
     private WebExtension extension;
     private WebExtension.Port bgPort;
+    private WebExtension.Port gyroPort;
 
     // High-refresh request state (unlockHighRefresh) + gyro fallback bridge state.
     private float targetRefreshRate;
@@ -182,8 +189,22 @@ public final class MainActivity extends Activity {
     private String guardGateMode = "";
     private int guardGateEpoch = 0;
     private boolean holdPressed;
-    private boolean fireHeld, trigHeld;
+    private boolean fireHeld, scopeHeld, noRecoilHeld, trigHeld;
+    private boolean scopeActiveSent;
     private boolean gameFireHeld;
+
+    // Forwarded assist-drag touch stream into GeckoView (scroll while holding an assist button).
+    private boolean assistStreamOpen;
+    private FloatingControlView assistStreamOwner;
+    private long assistStreamDownTime;
+    private float assistStreamX;
+    private float assistStreamY;
+    private int assistStreamSource = android.view.InputDevice.SOURCE_TOUCHSCREEN;
+    private int assistStreamDeviceId = -1;
+    private int assistStreamMetaState = 0;
+    private int assistStreamToolType = MotionEvent.TOOL_TYPE_FINGER;
+    private final MotionEvent.PointerProperties[] assistCancelProps = new MotionEvent.PointerProperties[1];
+    private final MotionEvent.PointerCoords[] assistCancelCoords = new MotionEvent.PointerCoords[1];
     private String ctrlMode = "", ctrlId = "", ctrlPart = "", ctrlFm = "";
     private boolean ctrlFire, ctrlTrig;
     private String lastCtrlConfig = "";
@@ -245,11 +266,14 @@ public final class MainActivity extends Activity {
         @Override
         public void onDisconnect(WebExtension.Port port) {
             mainHandler.post(() -> {
+                if (gyroPort == port) {
+                    gyroPort = null;
+                    deactivateGyroBridge();
+                }
                 if (bgPort == port) {
                     bgPort = null;
                     lastAimConfig = "";
                     lastCtrlConfig = "";
-                    deactivateGyroBridge();
                 }
             });
         }
@@ -267,16 +291,44 @@ public final class MainActivity extends Activity {
                     }
                     return;
                 }
-                bgPort = port;
-                lastAimConfig = "";
-                lastCtrlConfig = "";
-                pushGuardPolicy();
-                pushAimConfig(true);
-                pushCtrlConfig(true);
-                pushPollConfig(resumed && inGame);
+                // Two ports per extension: the loader port (identified by pb_boot/pb_hello,
+                // kept open as the gyro channel) and the payload port (any other traffic).
+                if (gyroPort != null && port != gyroPort) {
+                    bgPort = port;
+                    lastAimConfig = "";
+                    lastCtrlConfig = "";
+                    pushGuardPolicy();
+                    pushAimConfig(true);
+                    pushCtrlConfig(true);
+                    pushPollConfig(resumed && inGame);
+                } else {
+                    mainHandler.postDelayed(() -> {
+                        if (isFinishing() || isDestroyed()) return;
+                        if (port == gyroPort || bgPort != null) return;
+                        bgPort = port;
+                        lastAimConfig = "";
+                        lastCtrlConfig = "";
+                        pushGuardPolicy();
+                        pushAimConfig(true);
+                        pushCtrlConfig(true);
+                        pushPollConfig(resumed && inGame);
+                    }, 350L);
+                }
             });
         }
     };
+
+    private void dropGyroPort() {
+        WebExtension.Port port = gyroPort;
+        gyroPort = null;
+        deactivateGyroBridge();
+        if (port != null) {
+            try {
+                port.disconnect();
+            } catch (Throwable ignored) {
+            }
+        }
+    }
 
     // Main thread only: bgPort is confined to mainHandler so Gecko callbacks cannot race pushes.
     private void dropBgPort() {
@@ -487,17 +539,20 @@ public final class MainActivity extends Activity {
                         }
                     }
                 }
-                if (bestAny != null) {
-                    best = bestAny;
-                    bestRate = bestAnyRate;
-                } else if (bestSameRes != null) {
+                // Prefer the highest refresh mode at the window's current resolution: switching
+                // to a different-resolution mode can make the panel reject the request.
+                if (bestSameRes != null) {
                     best = bestSameRes;
                     bestRate = bestSameResRate;
+                } else if (bestAny != null) {
+                    best = bestAny;
+                    bestRate = bestAnyRate;
                 }
             } catch (Throwable ignored) {
             }
             if (bestRate <= 0f) return;
             targetRefreshRate = bestRate;
+            boolean lpChanged = false;
             if (best != null) {
                 android.view.WindowManager.LayoutParams lp = getWindow().getAttributes();
                 if (lp.preferredDisplayModeId != best.getModeId()
@@ -505,12 +560,23 @@ public final class MainActivity extends Activity {
                     lp.preferredDisplayModeId = best.getModeId();
                     lp.preferredRefreshRate = bestRate;
                     getWindow().setAttributes(lp);
+                    lpChanged = true;
                 }
             }
+            Log.i("PBS_FPS", "unlock: current=" + (current != null
+                    ? current.getPhysicalWidth() + "x" + current.getPhysicalHeight()
+                            + "@" + current.getRefreshRate()
+                    : "?")
+                    + " chosen=" + (best != null
+                            ? best.getModeId() + " " + best.getPhysicalWidth() + "x"
+                                    + best.getPhysicalHeight() + "@" + best.getRefreshRate()
+                            : "?")
+                    + " target=" + bestRate + " lpChanged=" + lpChanged);
             applyFrameRateToViewTree(geckoView, bestRate);
             if (overlay != null) applyViewRequestedRate(overlay, bestRate);
             if (gearFab != null) applyViewRequestedRate(gearFab, bestRate);
-        } catch (Throwable ignored) {
+        } catch (Throwable t) {
+            Log.i("PBS_FPS", "unlock failed: " + t);
         }
     }
 
@@ -539,6 +605,7 @@ public final class MainActivity extends Activity {
                 lp.preferredDisplayModeId = 0;
                 lp.preferredRefreshRate = 0f;
                 getWindow().setAttributes(lp);
+                Log.i("PBS_FPS", "clear: window preferred mode reset to default");
             }
         } catch (Throwable ignored) {
         }
@@ -604,6 +671,7 @@ public final class MainActivity extends Activity {
     private void applySurfaceRate(android.view.Surface surface, float rate) {
         if (surface == null || rate <= 0f || !surface.isValid()) return;
         try {
+            Log.i("PBS_FPS", "surface.setFrameRate " + rate);
             if (Build.VERSION.SDK_INT >= 31) {
                 surface.setFrameRate(rate,
                         android.view.Surface.FRAME_RATE_COMPATIBILITY_FIXED_SOURCE,
@@ -748,7 +816,7 @@ public final class MainActivity extends Activity {
         }
         gyroBridgeActive = true;
         gyroDiagBridge = tr("ทำงาน (ส่ง event เข้าเกม)", "active (injecting events)");
-        if (!gyroLoopRunning && bgPort != null) {
+        if (!gyroLoopRunning && gyroPort != null) {
             gyroLoopRunning = true;
             mainHandler.removeCallbacks(gyroSendLoop);
             mainHandler.postDelayed(gyroSendLoop, GYRO_SEND_MS);
@@ -757,7 +825,7 @@ public final class MainActivity extends Activity {
     }
 
     private void forwardGyroSample() {
-        if (!gyroBridgeActive || bgPort == null) return;
+        if (!gyroBridgeActive || gyroPort == null) return;
         try {
             JSONObject rot = new JSONObject();
             // Android TYPE_GYROSCOPE is rad/s around device x/y/z; DeviceMotionEvent.rotationRate
@@ -774,7 +842,7 @@ public final class MainActivity extends Activity {
             m.put("rotationRate", rot);
             m.put("accelerationIncludingGravity", acc);
             m.put("interval", GYRO_SEND_MS);
-            bgPort.postMessage(m);
+            gyroPort.postMessage(m);
         } catch (Throwable ignored) {
         }
     }
@@ -785,7 +853,7 @@ public final class MainActivity extends Activity {
         gyroDiagProbe = tr("กำลังตรวจ devicemotion...", "probing devicemotion...");
         updateGyroDiagView();
         final int seq = ++gyroProbeSeq;
-        if (bgPort == null) {
+        if (gyroPort == null) {
             gyroDiagProbe = tr("ยังไม่เชื่อมต่อหน้าเกม", "page bridge not connected yet");
             updateGyroDiagView();
             return;
@@ -794,7 +862,7 @@ public final class MainActivity extends Activity {
             JSONObject m = new JSONObject();
             m.put("type", "gyro_probe");
             m.put("seq", seq);
-            bgPort.postMessage(m);
+            gyroPort.postMessage(m);
         } catch (Throwable ignored) {
         }
         mainHandler.postDelayed(() -> {
@@ -1363,15 +1431,28 @@ public final class MainActivity extends Activity {
             boolean anyTurbo = settings.turboFastReload || settings.turboFastSwitch || settings.turboNoRecoil || settings.turboNoSpread;
             boolean fireOn = can && fireHeld && settings.autoFireEnabled;
             boolean trigOn = can && trigHeld && settings.triggerEnabled;
+            boolean scopeActive = can && scopeHeld && settings.scopeEnabled;
+            boolean scopeOff = scopeActiveSent && !scopeActive;
+            scopeActiveSent = scopeActive;
+            boolean nrOn = can && noRecoilHeld && settings.noRecoilEnabled;
             boolean turboOn = can && anyTurbo;
             boolean aimFireOn = can && settings.aimEnabled && "fire".equals(settings.aimTrigger);
             JSONObject o = new JSONObject();
             o.put("type", "ctrl_config");
             o.put("enabled", can);
             o.put("fireOn", fireOn);
+            o.put("fireOnce", false);
             o.put("fireSwap", settings.autoFireEnabled);
             o.put("fireGun", "secondary".equals(settings.autoFireGun) ? "secondary" : "primary");
             o.put("fireGunDelayMs", settings.fireGunDelayMs);
+            o.put("scopeOn", scopeActive);
+            o.put("scopeOnce", false);
+            o.put("scopeOff", scopeOff);
+            o.put("noRecoilOn", nrOn);
+            o.put("noRecoilOnce", false);
+            o.put("nrMs1", settings.noRecoilMs1);
+            o.put("nrMs2", settings.noRecoilMs2);
+            o.put("nrMs3", settings.noRecoilMs3);
             o.put("triggerOn", trigOn);
             o.put("trigger", settings.triggerEnabled);
             o.put("turboOn", turboOn);
@@ -1415,12 +1496,16 @@ public final class MainActivity extends Activity {
     private String buttonKey(FloatingControlView fab) {
         if (fab == holdAimFab) return "aim";
         if (fab == fireFab) return "fire";
+        if (fab == scopeFab) return "scope";
+        if (fab == noRecoilFab) return "norecoil";
         if (fab == trigFab) return "trig";
         return "";
     }
 
     private int buttonSize(String key) {
         if ("fire".equals(key)) return settings.fireButtonSize;
+        if ("scope".equals(key)) return settings.scopeButtonSize;
+        if ("norecoil".equals(key)) return settings.noRecoilButtonSize;
         if ("trig".equals(key)) return settings.trigButtonSize;
         return settings.aimButtonSize;
     }
@@ -1428,12 +1513,16 @@ public final class MainActivity extends Activity {
     private void setButtonSize(String key, int value) {
         int v = EspSettings.clamp(value, 44, 96);
         if ("fire".equals(key)) settings.fireButtonSize = v;
+        else if ("scope".equals(key)) settings.scopeButtonSize = v;
+        else if ("norecoil".equals(key)) settings.noRecoilButtonSize = v;
         else if ("trig".equals(key)) settings.trigButtonSize = v;
         else settings.aimButtonSize = v;
     }
 
     private int buttonOpacity(String key) {
         if ("fire".equals(key)) return settings.fireButtonOpacity;
+        if ("scope".equals(key)) return settings.scopeButtonOpacity;
+        if ("norecoil".equals(key)) return settings.noRecoilButtonOpacity;
         if ("trig".equals(key)) return settings.trigButtonOpacity;
         return settings.aimButtonOpacity;
     }
@@ -1441,8 +1530,26 @@ public final class MainActivity extends Activity {
     private void setButtonOpacity(String key, int value) {
         int v = EspSettings.clamp(value, 30, 100);
         if ("fire".equals(key)) settings.fireButtonOpacity = v;
+        else if ("scope".equals(key)) settings.scopeButtonOpacity = v;
+        else if ("norecoil".equals(key)) settings.noRecoilButtonOpacity = v;
         else if ("trig".equals(key)) settings.trigButtonOpacity = v;
         else settings.aimButtonOpacity = v;
+    }
+
+    private boolean buttonAllowScroll(String key) {
+        if ("aim".equals(key)) return settings.aimAllowScroll;
+        if ("fire".equals(key)) return settings.fireAllowScroll;
+        if ("scope".equals(key)) return settings.scopeAllowScroll;
+        if ("norecoil".equals(key)) return settings.noRecoilAllowScroll;
+        return settings.trigAllowScroll;
+    }
+
+    private void setButtonAllowScroll(String key, boolean value) {
+        if ("aim".equals(key)) settings.aimAllowScroll = value;
+        else if ("fire".equals(key)) settings.fireAllowScroll = value;
+        else if ("scope".equals(key)) settings.scopeAllowScroll = value;
+        else if ("norecoil".equals(key)) settings.noRecoilAllowScroll = value;
+        else settings.trigAllowScroll = value;
     }
 
     private void applyControlFab(FloatingControlView fab, String key, int sizeDp, int opacityPct,
@@ -1482,12 +1589,25 @@ public final class MainActivity extends Activity {
         int sh = getResources().getDisplayMetrics().heightPixels;
         boolean showAim = settings.aimEnabled && "button".equals(settings.aimTrigger);
         boolean showFire = settings.autoFireEnabled;
+        boolean showScope = settings.scopeEnabled;
+        boolean showNoRecoil = settings.noRecoilEnabled;
         boolean showTrig = settings.triggerEnabled;
         applyControlFab(holdAimFab, "aim", settings.aimButtonSize, settings.aimButtonOpacity, showAim, sw, sh, 0.50f);
         applyControlFab(fireFab, "fire", settings.fireButtonSize, settings.fireButtonOpacity, showFire, sw, sh, 0.60f);
+        applyControlFab(scopeFab, "scope", settings.scopeButtonSize, settings.scopeButtonOpacity, showScope, sw, sh, 0.46f);
+        applyControlFab(noRecoilFab, "norecoil", settings.noRecoilButtonSize, settings.noRecoilButtonOpacity, showNoRecoil, sw, sh, 0.32f);
         applyControlFab(trigFab, "trig", settings.trigButtonSize, settings.trigButtonOpacity, showTrig, sw, sh, 0.74f);
+        // Effective per-button scroll passthrough: global switch AND that button's own toggle.
+        boolean passthrough = settings.allowScrollWhileAssist;
+        if (holdAimFab != null) holdAimFab.setScrollPassthrough(passthrough && settings.aimAllowScroll);
+        if (fireFab != null) fireFab.setScrollPassthrough(passthrough && settings.fireAllowScroll);
+        if (scopeFab != null) scopeFab.setScrollPassthrough(passthrough && settings.scopeAllowScroll);
+        if (noRecoilFab != null) noRecoilFab.setScrollPassthrough(passthrough && settings.noRecoilAllowScroll);
+        if (trigFab != null) trigFab.setScrollPassthrough(passthrough && settings.trigAllowScroll);
         if (!showAim) { holdPressed = false; if (holdAimFab != null) holdAimFab.setHolding(false); }
         if (!showFire) { fireHeld = false; if (fireFab != null) fireFab.setHolding(false); }
+        if (!showScope) { scopeHeld = false; if (scopeFab != null) scopeFab.setHolding(false); }
+        if (!showNoRecoil) { noRecoilHeld = false; if (noRecoilFab != null) noRecoilFab.setHolding(false); }
         if (!showTrig) { trigHeld = false; if (trigFab != null) trigFab.setHolding(false); }
     }
 
@@ -1667,6 +1787,8 @@ public final class MainActivity extends Activity {
     private boolean isEditKeyEnabled(String key) {
         if ("aim".equals(key)) return settings.aimEnabled && "button".equals(settings.aimTrigger);
         if ("fire".equals(key)) return settings.autoFireEnabled;
+        if ("scope".equals(key)) return settings.scopeEnabled;
+        if ("norecoil".equals(key)) return settings.noRecoilEnabled;
         if ("trig".equals(key)) return settings.triggerEnabled;
         return false;
     }
@@ -1701,9 +1823,10 @@ public final class MainActivity extends Activity {
         TextView hint = textView(tr("ลากปุ่มเพื่อย้าย • เลือกปุ่มเพื่อปรับขนาด/ความโปร่งใส",
                 "Drag a button to move • pick one to adjust size/opacity"), 12f, TEXT, true);
         top.addView(hint, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
-        for (final String key : new String[]{"aim", "fire", "trig"}) {
+        for (final String key : new String[]{"aim", "fire", "scope", "norecoil", "trig"}) {
             if (!isEditKeyEnabled(key)) continue;
-            String label = "aim".equals(key) ? "AIM" : ("fire".equals(key) ? "FIRE" : "TRIG");
+            String label = "aim".equals(key) ? "AIM" : ("fire".equals(key) ? "FIRE"
+                    : ("scope".equals(key) ? "Q-SCOPE" : ("norecoil".equals(key) ? "NORECOIL" : "TRIG")));
             boolean sel = key.equals(editSelected);
             Button selBtn = button(label, sel ? ACCENT : 0xFF1E2937, sel ? Color.WHITE : TEXT, 11f, true);
             selBtn.setPadding(dp(8), dp(4), dp(8), dp(4));
@@ -1736,12 +1859,22 @@ public final class MainActivity extends Activity {
         sliders.setPadding(0, dp(4), 0, 0);
         String selected = editSelected == null ? "" : editSelected;
         String label = "fire".equals(selected) ? tr("ปุ่ม FIRE", "FIRE button")
-                : ("trig".equals(selected) ? tr("ปุ่ม TRIG", "TRIG button") : tr("ปุ่ม AIM", "AIM button"));
+                : ("scope".equals(selected) ? tr("ปุ่ม Q-SCOPE", "Q-SCOPE button")
+                : ("norecoil".equals(selected) ? tr("ปุ่ม NORECOIL", "NORECOIL button")
+                : ("trig".equals(selected) ? tr("ปุ่ม TRIG", "TRIG button") : tr("ปุ่ม AIM", "AIM button"))));
         final String selKey = selected;
         addSliderRow(sliders, label + " • " + tr("ขนาด", "Size"), "44-96 dp", 44, 96, 1,
                 buttonSize(selKey), v -> v + " dp", v -> setButtonSize(selKey, v));
         addSliderRow(sliders, label + " • " + tr("ความโปร่งใส", "Opacity"), tr("30-100%", "30-100%"),
                 30, 100, 1, buttonOpacity(selKey), v -> v + "%", v -> setButtonOpacity(selKey, v));
+        addToggleRow(sliders, label + " • " + tr("ลากเลื่อนหน้าจอ", "Drag to scroll"),
+                tr("ON = กดค้างแล้วลากออกนอกปุ่มเพื่อเลื่อนหน้าจอ (ต้องเปิด \"เลื่อนหน้าจอได้ขณะใช้ปุ่มช่วย\" ด้วย) • OFF = ปุ่มจับท่าแตะ",
+                        "ON = press and drag off this button to scroll screen (also needs \"Allow scrolling while assist button is active\") • OFF = button captures the gesture"),
+                buttonAllowScroll(selKey), v -> {
+                    setButtonAllowScroll(selKey, v);
+                    commitSettings();
+                    applyActionButtons();
+                });
         bar.addView(sliders, new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
         return bar;
@@ -1765,7 +1898,7 @@ public final class MainActivity extends Activity {
 
     private void enterButtonEdit() {
         if (holdAimFab == null) return;
-        FloatingControlView[] all = {holdAimFab, fireFab, trigFab};
+        FloatingControlView[] all = {holdAimFab, fireFab, scopeFab, noRecoilFab, trigFab};
         editFabs.clear();
         editStarts.clear();
         for (FloatingControlView fab : all) {
@@ -1784,14 +1917,22 @@ public final class MainActivity extends Activity {
         editSnapFireOpacity = settings.fireButtonOpacity;
         editSnapTrigSize = settings.trigButtonSize;
         editSnapTrigOpacity = settings.trigButtonOpacity;
+        editSnapScopeSize = settings.scopeButtonSize;
+        editSnapScopeOpacity = settings.scopeButtonOpacity;
+        editSnapNoRecoilSize = settings.noRecoilButtonSize;
+        editSnapNoRecoilOpacity = settings.noRecoilButtonOpacity;
         editSelected = buttonKey(editFabs.get(0));
         closeModal();
         buttonEditMode = true;
         holdPressed = false;
         fireHeld = false;
+        scopeHeld = false;
+        noRecoilHeld = false;
         trigHeld = false;
         if (holdAimFab != null) holdAimFab.setHolding(false);
         if (fireFab != null) fireFab.setHolding(false);
+        if (scopeFab != null) scopeFab.setHolding(false);
+        if (noRecoilFab != null) noRecoilFab.setHolding(false);
         if (trigFab != null) trigFab.setHolding(false);
         for (FloatingControlView fab : editFabs) {
             fab.setEditMode(true);
@@ -1819,6 +1960,10 @@ public final class MainActivity extends Activity {
             settings.fireButtonOpacity = editSnapFireOpacity;
             settings.trigButtonSize = editSnapTrigSize;
             settings.trigButtonOpacity = editSnapTrigOpacity;
+            settings.scopeButtonSize = editSnapScopeSize;
+            settings.scopeButtonOpacity = editSnapScopeOpacity;
+            settings.noRecoilButtonSize = editSnapNoRecoilSize;
+            settings.noRecoilButtonOpacity = editSnapNoRecoilOpacity;
         } else {
             for (FloatingControlView fab : editFabs) {
                 int x = Math.round(fab.getX());
@@ -1853,7 +1998,9 @@ public final class MainActivity extends Activity {
             public void onHoldStart() {
                 if (buttonEditMode) return;
                 if (which == 0) fireHeld = true;
-                else trigHeld = true;
+                else if (which == 1) trigHeld = true;
+                else if (which == 2) scopeHeld = true;
+                else noRecoilHeld = true;
                 pushCtrlConfig(false);
                 if (overlay != null) overlay.setStatus(buildStatusText(lastFrame));
             }
@@ -1861,16 +2008,171 @@ public final class MainActivity extends Activity {
             @Override
             public void onHoldEnd() {
                 if (which == 0) fireHeld = false;
-                else trigHeld = false;
+                else if (which == 1) trigHeld = false;
+                else if (which == 2) scopeHeld = false;
+                else noRecoilHeld = false;
                 fab.setHolding(false);
                 pushCtrlConfig(false);
                 if (overlay != null) overlay.setStatus(buildStatusText(lastFrame));
             }
 
             @Override
+            public void onHoldCancel() {
+                onHoldEnd();
+            }
+
+            @Override
+            public void onForwardTouch(MotionEvent event) {
+                forwardAssistTouch(fab, event);
+            }
+
+            @Override
             public void onMoved(int x, int y) {
             }
         };
+    }
+
+    // ---- forwarded assist-drag touch stream into GeckoView -----------------------------------
+
+    /**
+     * Tells the page that a native assist drag (synthetic pointer) is active so the extension can
+     * force touch-action:none for the duration; otherwise Gecko APZ claims the drag as a pan and
+     * pointercancels the game's look surface mid-drag.
+     */
+    private void notifyAssistDrag(boolean active) {
+        WebExtension.Port port = gyroPort != null ? gyroPort : bgPort;
+        if (port == null) return;
+        try {
+            JSONObject m = new JSONObject();
+            m.put("type", "assist_drag");
+            m.put("active", active);
+            port.postMessage(m);
+        } catch (Throwable ignored) {
+        }
+    }
+
+    /**
+     * Feeds a forwarded single-pointer touch stream (screen coordinates) into the GeckoView below
+     * so the page scrolls/rotates while an assist button is held. The button owns the gesture via
+     * pointer capture for its whole lifetime, so the stream keeps flowing regardless of where the
+     * finger is; this method only translates and delivers what the button emits, keeping the
+     * streams well-formed (a new DOWN closes any open stream first; stray events are dropped).
+     */
+    private void forwardAssistTouch(FloatingControlView fab, MotionEvent event) {
+        if (event == null) return;
+        GeckoView target = geckoView;
+        if (target == null) {
+            assistStreamOpen = false;
+            assistStreamOwner = null;
+            notifyAssistDrag(false);
+            event.recycle();
+            return;
+        }
+        try {
+            final int action = event.getActionMasked();
+            if (action == MotionEvent.ACTION_DOWN) {
+                if (assistStreamOpen) {
+                    if (assistStreamOwner != null && assistStreamOwner != fab) {
+                        assistStreamOwner.cancelGesture();
+                    }
+                    if (assistStreamOpen) dispatchAssistCancel(target, event.getEventTime());
+                }
+                assistStreamOpen = true;
+                assistStreamOwner = fab;
+                assistStreamDownTime = event.getDownTime();
+                assistStreamMetaState = event.getMetaState();
+                assistStreamDeviceId = event.getDeviceId();
+                int src = event.getSource();
+                assistStreamSource = src != 0 ? src : android.view.InputDevice.SOURCE_TOUCHSCREEN;
+                int tt = event.getToolType(0);
+                assistStreamToolType = tt == MotionEvent.TOOL_TYPE_STYLUS || tt == MotionEvent.TOOL_TYPE_ERASER
+                        ? tt : MotionEvent.TOOL_TYPE_FINGER;
+                notifyAssistDrag(true);
+            } else {
+                if (!assistStreamOpen) return;
+                if (assistStreamOwner != fab || event.getDownTime() != assistStreamDownTime) return;
+            }
+            assistStreamX = event.getRawX();
+            assistStreamY = event.getRawY();
+            int[] gvLoc = new int[2];
+            // Stream coordinates are raw screen coordinates; convert with the view's screen
+            // location (getLocationInWindow vs screen origin differs under insets/cutouts).
+            target.getLocationOnScreen(gvLoc);
+            event.offsetLocation(-gvLoc[0], -gvLoc[1]);
+            target.dispatchTouchEvent(event);
+            if (action == MotionEvent.ACTION_UP || action == MotionEvent.ACTION_CANCEL) {
+                assistStreamOpen = false;
+                assistStreamOwner = null;
+                notifyAssistDrag(false);
+            }
+        } catch (Throwable ignored) {
+        } finally {
+            event.recycle();
+        }
+    }
+
+    private void dispatchAssistCancel(GeckoView target, long eventTime) {
+        if (target == null || !assistStreamOpen) return;
+        final boolean wasOpen = assistStreamOpen;
+        assistStreamOpen = false;
+        assistStreamOwner = null;
+        if (!wasOpen) return;
+        notifyAssistDrag(false);
+        try {
+            long downTime = assistStreamDownTime > 0 ? assistStreamDownTime : eventTime;
+            if (eventTime <= downTime) eventTime = downTime + 1L;
+            assistCancelProps[0] = new MotionEvent.PointerProperties();
+            assistCancelProps[0].id = FloatingControlView.FORWARD_POINTER_ID;
+            assistCancelProps[0].toolType = assistStreamToolType;
+            assistCancelCoords[0] = new MotionEvent.PointerCoords();
+            assistCancelCoords[0].x = assistStreamX;
+            assistCancelCoords[0].y = assistStreamY;
+            assistCancelCoords[0].pressure = 1f;
+            assistCancelCoords[0].size = 1f;
+            MotionEvent cancel = MotionEvent.obtain(downTime, eventTime, MotionEvent.ACTION_CANCEL,
+                    1, assistCancelProps, assistCancelCoords,
+                    assistStreamMetaState, 0, 1f, 1f,
+                    assistStreamDeviceId, 0, assistStreamSource, 0);
+            int[] gvLoc = new int[2];
+            target.getLocationOnScreen(gvLoc);
+            cancel.offsetLocation(-gvLoc[0], -gvLoc[1]);
+            target.dispatchTouchEvent(cancel);
+            cancel.recycle();
+        } catch (Throwable ignored) {
+        }
+    }
+
+    /** Clears assist hold flags without triggering any tap/one-shot (defensive reset). */
+    private void resetAssistHoldState() {
+        boolean changed = fireHeld || scopeHeld || noRecoilHeld || trigHeld;
+        fireHeld = false;
+        scopeHeld = false;
+        noRecoilHeld = false;
+        trigHeld = false;
+        if (fireFab != null) fireFab.setHolding(false);
+        if (scopeFab != null) scopeFab.setHolding(false);
+        if (noRecoilFab != null) noRecoilFab.setHolding(false);
+        if (trigFab != null) trigFab.setHolding(false);
+        if (changed) pushCtrlConfig(true);
+    }
+
+    /**
+     * Aborts every captured assist-button gesture (lifecycle teardown). Each button emits an
+     * ACTION_CANCEL to the page stream, closing the forwarded touch without leaving it stuck.
+     */
+    private void cancelAssistGestures() {
+        if (gearFab != null) gearFab.cancelGesture();
+        if (holdAimFab != null) holdAimFab.cancelGesture();
+        if (fireFab != null) fireFab.cancelGesture();
+        if (scopeFab != null) scopeFab.cancelGesture();
+        if (noRecoilFab != null) noRecoilFab.cancelGesture();
+        if (trigFab != null) trigFab.cancelGesture();
+        // Belt and braces: close a stream that is still open even if no button claimed it.
+        dispatchAssistCancel(geckoView, SystemClock.uptimeMillis());
+        notifyAssistDrag(false);
+        assistStreamOpen = false;
+        assistStreamOwner = null;
+        resetAssistHoldState();
     }
 
     private void buildGameScreenIfNeeded() {
@@ -1942,6 +2244,16 @@ public final class MainActivity extends Activity {
             }
 
             @Override
+            public void onHoldCancel() {
+                onHoldEnd();
+            }
+
+            @Override
+            public void onForwardTouch(MotionEvent event) {
+                forwardAssistTouch(holdAimFab, event);
+            }
+
+            @Override
             public void onMoved(int x, int y) {
                 // Position is persisted on Save inside the layout editor.
             }
@@ -1957,6 +2269,22 @@ public final class MainActivity extends Activity {
         FrameLayout.LayoutParams fireLp = new FrameLayout.LayoutParams(aimSize, aimSize);
         fireLp.gravity = Gravity.TOP | Gravity.START;
         gameRoot.addView(fireFab, fireLp);
+
+        scopeFab = new FloatingControlView(this, true);
+        scopeFab.setLabel("Q-SCOPE");
+        scopeFab.setAccent(0xFF39C8E8);
+        scopeFab.setListener(holdFabListener(scopeFab, 2));
+        FrameLayout.LayoutParams scopeLp = new FrameLayout.LayoutParams(aimSize, aimSize);
+        scopeLp.gravity = Gravity.TOP | Gravity.START;
+        gameRoot.addView(scopeFab, scopeLp);
+
+        noRecoilFab = new FloatingControlView(this, true);
+        noRecoilFab.setLabel("NORECOIL");
+        noRecoilFab.setAccent(0xFFB388FF);
+        noRecoilFab.setListener(holdFabListener(noRecoilFab, 3));
+        FrameLayout.LayoutParams nrLp = new FrameLayout.LayoutParams(aimSize, aimSize);
+        nrLp.gravity = Gravity.TOP | Gravity.START;
+        gameRoot.addView(noRecoilFab, nrLp);
 
         trigFab = new FloatingControlView(this, true);
         trigFab.setLabel("TRIG");
@@ -2233,6 +2561,19 @@ public final class MainActivity extends Activity {
         }
     }
 
+    private static boolean isDiscordHostUrl(String url) {
+        try {
+            if (url == null) return false;
+            String host = Uri.parse(url).getHost();
+            if (host == null) return false;
+            host = host.toLowerCase(Locale.US);
+            return host.equals("discord.com") || host.endsWith(".discord.com")
+                    || host.equals("discordapp.com") || host.endsWith(".discordapp.com");
+        } catch (Throwable ignored) {
+            return false;
+        }
+    }
+
     private static boolean isDiscordOAuthUri(String url) {
         try {
             Uri u = Uri.parse(url);
@@ -2269,11 +2610,13 @@ public final class MainActivity extends Activity {
     }
 
     private void openDiscordAuth(String url) {
+        Log.i("PBS_DISCORD", "openDiscordAuth: " + url + " overlay=" + (authOverlay != null) + " root=" + (rootContainer != null));
         if (authOverlay != null || rootContainer == null) return;
         final GeckoRuntime rt;
         try {
             rt = ensureRuntime();
         } catch (Throwable t) {
+            Log.i("PBS_DISCORD", "ensureRuntime failed: " + t);
             Toast.makeText(this, tr("เปิด Discord ไม่สำเร็จ", "Cannot open Discord"), Toast.LENGTH_SHORT).show();
             return;
         }
@@ -2301,19 +2644,30 @@ public final class MainActivity extends Activity {
         ss.setViewportMode(GeckoSessionSettings.VIEWPORT_MODE_MOBILE);
         ss.setDisplayMode(GeckoSessionSettings.DISPLAY_MODE_MINIMAL_UI);
         final GeckoSession as = new GeckoSession(ss);
+        installPromptDelegate(as);
         as.setNavigationDelegate(new GeckoSession.NavigationDelegate() {
             @Override
+            public GeckoResult<String> onLoadError(GeckoSession session, String uri, WebRequestError error) {
+                Log.i("PBS_DISCORD", "overlay error: " + uri + " code=" + (error != null ? error.code : "?"));
+                return null;
+            }
+
+            @Override
             public GeckoResult<AllowOrDeny> onLoadRequest(GeckoSession session, LoadRequest request) {
-                if (request != null && isDiscordAuthCallbackUri(request.uri)) {
-                    final String callback = request.uri;
-                    mainHandler.post(() -> finishDiscordAuth(callback));
+                final String uri = request != null ? request.uri : null;
+                if (uri == null) return null;
+                if (isDiscordAuthCallbackUri(uri)) {
+                    Log.i("PBS_DISCORD", "overlay callback: " + uri);
+                    mainHandler.post(() -> finishDiscordAuth(uri));
                     return GeckoResult.deny();
                 }
+                Log.i("PBS_DISCORD", "overlay load: " + uri);
                 return null;
             }
 
             @Override
             public GeckoResult<GeckoSession> onNewSession(GeckoSession session, String uri) {
+                Log.i("PBS_DISCORD", "overlay onNewSession: " + uri);
                 if (isDiscordAuthCallbackUri(uri)) {
                     mainHandler.post(() -> finishDiscordAuth(uri));
                 } else if (uri != null) {
@@ -2334,13 +2688,21 @@ public final class MainActivity extends Activity {
         rootContainer.addView(ov, new FrameLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
         ov.bringToFront();
-        as.open(rt);
-        gv.setSession(as);
-        as.setActive(true);
-        as.loadUri(url);
+        try {
+            as.open(rt);
+            gv.setSession(as);
+            as.setActive(true);
+            as.loadUri(url);
+            Log.i("PBS_DISCORD", "overlay loaded");
+        } catch (Throwable t) {
+            Log.i("PBS_DISCORD", "overlay open/load failed: " + t);
+            Toast.makeText(this, tr("เปิด Discord ไม่สำเร็จ", "Cannot open Discord"), Toast.LENGTH_SHORT).show();
+            closeDiscordAuth();
+        }
     }
 
     private void finishDiscordAuth(String callbackUrl) {
+        Log.i("PBS_DISCORD", "finishDiscordAuth: " + callbackUrl + " overlay=" + (authOverlay != null));
         if (authOverlay == null) return;
         closeDiscordAuth();
         if (callbackUrl != null && session != null) {
@@ -2405,6 +2767,21 @@ public final class MainActivity extends Activity {
         s.setProgressDelegate(new GeckoSession.ProgressDelegate() {
             @Override
             public void onPageStart(GeckoSession session, String url) {
+                if (isDiscordHostUrl(url)) {
+                    // Fallback when the OAuth navigation escaped onLoadRequest interception:
+                    // keep the game tab on shootingpoint (sessionStorage nonce survives) and open
+                    // the in-app Discord overlay for the login.
+                    Log.i("PBS_DISCORD", "main onPageStart escaped to discord: " + url);
+                    final String du = url;
+                    mainHandler.post(() -> {
+                        openDiscordAuth(du);
+                        try {
+                            if (session != null) session.loadUri(GAME_URL);
+                        } catch (Throwable ignored) {
+                        }
+                    });
+                    return;
+                }
                 if (!isShootingPointUri(url)) return;
                 mainHandler.post(() -> {
                     probeStatus = "";
@@ -2437,8 +2814,10 @@ public final class MainActivity extends Activity {
         s.setNavigationDelegate(new GeckoSession.NavigationDelegate() {
             @Override
             public GeckoResult<AllowOrDeny> onLoadRequest(GeckoSession session, LoadRequest request) {
-                if (request != null && isDiscordOAuthUri(request.uri)) {
-                    mainHandler.post(() -> openDiscordAuth(request.uri));
+                final String uri = request != null ? request.uri : null;
+                if (uri != null && isDiscordHostUrl(uri)) {
+                    Log.i("PBS_DISCORD", "main onLoadRequest intercept: " + uri);
+                    mainHandler.post(() -> openDiscordAuth(uri));
                     return GeckoResult.deny();
                 }
                 return null;
@@ -2446,7 +2825,8 @@ public final class MainActivity extends Activity {
 
             @Override
             public GeckoResult<GeckoSession> onNewSession(GeckoSession session, String uri) {
-                if (isDiscordOAuthUri(uri)) {
+                if (uri != null && isDiscordHostUrl(uri)) {
+                    Log.i("PBS_DISCORD", "main onNewSession intercept: " + uri);
                     mainHandler.post(() -> openDiscordAuth(uri));
                 }
                 return null;
@@ -2454,6 +2834,7 @@ public final class MainActivity extends Activity {
         });
 
         session = s;
+        installPromptDelegate(s);
         session.open(runtime);
         geckoView.setSession(session);
         // Explicitly active + focused: Gecko drops sensor events for a non-active top-level
@@ -2497,6 +2878,7 @@ public final class MainActivity extends Activity {
             session = null;
         }
         dropBgPort();
+        dropGyroPort();
         guardPassed = false;
         lastFrame = null;
         resetAimState();
@@ -2505,6 +2887,80 @@ public final class MainActivity extends Activity {
         pushAimConfig(true);
         pushCtrlConfig(true);
         if (overlay != null) overlay.setFrame(null);
+    }
+
+    /** GeckoView auto-dismisses <select> pickers unless a PromptDelegate handles ChoicePrompt. */
+    private void installPromptDelegate(GeckoSession s) {
+        if (s == null) return;
+        s.setPromptDelegate(new GeckoSession.PromptDelegate() {
+            @Override
+            public GeckoResult<PromptResponse> onChoicePrompt(GeckoSession session, ChoicePrompt prompt) {
+                return showChoicePrompt(prompt);
+            }
+        });
+    }
+
+    private GeckoResult<PromptResponse> showChoicePrompt(final ChoicePrompt prompt) {
+        final GeckoResult<PromptResponse> result = new GeckoResult<>();
+        try {
+            final java.util.List<ChoicePrompt.Choice> flat = new java.util.ArrayList<>();
+            if (prompt.choices != null) {
+                for (ChoicePrompt.Choice c : prompt.choices) {
+                    if (c == null) continue;
+                    if (c.items != null && c.items.length > 0) {
+                        for (ChoicePrompt.Choice sub : c.items) {
+                            if (sub != null && !sub.disabled) flat.add(sub);
+                        }
+                    } else if (!c.disabled) {
+                        flat.add(c);
+                    }
+                }
+            }
+            Log.i("PBS_SELECT", "choice prompt type=" + prompt.type + " n=" + flat.size()
+                    + " title=" + (prompt.title == null ? "" : prompt.title));
+            if (flat.isEmpty()) {
+                result.complete(prompt.dismiss());
+                return result;
+            }
+            final ChoicePrompt.Choice[] choices = flat.toArray(new ChoicePrompt.Choice[0]);
+            final CharSequence[] labels = new CharSequence[choices.length];
+            int checked = -1;
+            for (int i = 0; i < choices.length; i++) {
+                labels[i] = choices[i].label != null ? choices[i].label : "";
+                if (choices[i].selected && checked < 0) checked = i;
+            }
+            AlertDialog.Builder b = new AlertDialog.Builder(this);
+            if (prompt.title != null && !prompt.title.isEmpty()) b.setTitle(prompt.title);
+            if (prompt.type == ChoicePrompt.Type.MULTIPLE) {
+                final boolean[] picked = new boolean[choices.length];
+                for (int i = 0; i < choices.length; i++) picked[i] = choices[i].selected;
+                b.setMultiChoiceItems(labels, picked, null);
+                b.setPositiveButton(tr("ตกลง", "OK"), (d, w) -> {
+                    java.util.List<String> ids = new java.util.ArrayList<>();
+                    for (int i = 0; i < choices.length; i++) if (picked[i]) ids.add(choices[i].id);
+                    result.complete(prompt.confirm(ids.toArray(new String[0])));
+                });
+                b.setNegativeButton(tr("ยกเลิก", "Cancel"), (d, w) -> result.complete(prompt.dismiss()));
+            } else {
+                b.setSingleChoiceItems(labels, checked, (d, which) -> {
+                    result.complete(prompt.confirm(choices[which]));
+                    d.dismiss();
+                });
+                b.setNegativeButton(tr("ยกเลิก", "Cancel"), (d, w) -> result.complete(prompt.dismiss()));
+            }
+            AlertDialog dlg = b.create();
+            dlg.setOnCancelListener(d -> {
+                if (!prompt.isComplete()) result.complete(prompt.dismiss());
+            });
+            dlg.show();
+        } catch (Throwable t) {
+            Log.i("PBS_SELECT", "choice prompt failed: " + t);
+            try {
+                if (!prompt.isComplete()) result.complete(prompt.dismiss());
+            } catch (Throwable ignored) {
+            }
+        }
+        return result;
     }
 
     private void handleNativeMessage(final WebExtension.Port port, Object message) {
@@ -2518,10 +2974,15 @@ public final class MainActivity extends Activity {
         final JSONObject m = obj;
 
         mainHandler.post(() -> {
-            // Replies go to the port that spoke; stale ports from a previous boot are ignored.
-            if (bgPort == null || port != bgPort) return;
             String type = m.optString("type", "");
             if ("pb_boot".equals(type)) {
+                // Loader port: bind as gyro channel, never as bgPort.
+                gyroPort = port;
+                if (bgPort == port) {
+                    bgPort = null;
+                    lastAimConfig = "";
+                    lastCtrlConfig = "";
+                }
                 try {
                     JSONObject reply = new JSONObject();
                     reply.put("type", "pb_boot");
@@ -2530,8 +2991,31 @@ public final class MainActivity extends Activity {
                 } catch (Throwable t) {
                     Toast.makeText(this, tr("เริ่มระบบไม่สำเร็จ กรุณาเปิดแอปใหม่", "Init failed, please relaunch"), Toast.LENGTH_LONG).show();
                 }
+                if (gyroBridgeWanted && resumed && inGame) activateGyroBridge();
                 return;
             }
+            if ("pb_hello".equals(type)) {
+                gyroPort = port;
+                if (bgPort == port) {
+                    bgPort = null;
+                    lastAimConfig = "";
+                    lastCtrlConfig = "";
+                }
+                try {
+                    JSONObject reply = new JSONObject();
+                    reply.put("type", "pb_hello_ack");
+                    port.postMessage(reply);
+                } catch (Throwable ignored) {
+                }
+                if (gyroBridgeWanted && resumed && inGame) activateGyroBridge();
+                return;
+            }
+            if (port == gyroPort) {
+                if ("gyro_probe_result".equals(type)) handleGyroProbeResult(m);
+                return;
+            }
+            // Replies go to the port that spoke; stale ports from a previous boot are ignored.
+            if (bgPort == null || port != bgPort) return;
             if ("gyro_probe_result".equals(type)) {
                 handleGyroProbeResult(m);
                 return;
@@ -2929,6 +3413,26 @@ public final class MainActivity extends Activity {
         col.addView(row);
     }
 
+    private void promptNoRecoilProfileName(String initial, Consumer<String> onOk) {
+        EditText input = new EditText(this);
+        input.setSingleLine(true);
+        input.setText(initial == null ? "" : initial);
+        input.setHint(tr("ชื่อโปรไฟล์ (เช่น M4A1 / AK)", "Profile name (e.g. M4A1 / AK)"));
+        input.setFilters(new InputFilter[]{new InputFilter.LengthFilter(24)});
+        int pad = dp(16);
+        FrameLayout wrap = new FrameLayout(this);
+        wrap.setPadding(pad, dp(8), pad, dp(4));
+        wrap.addView(input, new FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+        new AlertDialog.Builder(this)
+                .setTitle(tr("บันทึกโปรไฟล์ NORECOIL ใหม่", "New NORECOIL profile"))
+                .setView(wrap)
+                .setPositiveButton(tr("บันทึก", "Save"), (d, w) -> onOk.accept(
+                        input.getText() == null ? "" : input.getText().toString().trim()))
+                .setNegativeButton(tr("ยกเลิก", "Cancel"), null)
+                .show();
+    }
+
     private void addActionRow(LinearLayout col, String title, String subtitle, int titleColor, Runnable action) {
         TextView chevron = textView("›", 18f, MUTED, false);
         LinearLayout row = rowContainer(title, subtitle, titleColor, chevron);
@@ -3184,7 +3688,14 @@ public final class MainActivity extends Activity {
             }
 
             case TAB_ASSIST: {
-                col.addView(sectionHeader(tr("ช่วยเหลือ (ปุ่ม FIRE / TRIG)", "ASSIST (FIRE / TRIG buttons)")));
+                col.addView(sectionHeader(tr("ช่วยเหลือ (FIRE / Q-SCOPE / NORECOIL / TRIG)", "ASSIST (FIRE / Q-SCOPE / NORECOIL / TRIG)")));
+                addToggleRow(col, tr("เลื่อนหน้าจอได้ขณะใช้ปุ่มช่วย", "Allow scrolling while assist button is active"),
+                        tr("ค่าเริ่มต้น: เปิด — กดค้างที่ปุ่ม FIRE/Q-SCOPE/NORECOIL/TRIG แล้วลากนิ้ว หน้าจอจะเลื่อน/หมุนต่อเนื่องจนกว่าจะยกนิ้ว (ลากออกนอกปุ่มได้) • ปิด = ปุ่มจับท่าแตะไว้ไม่ให้หน้าจอเลื่อน",
+                                "Default: ON — hold FIRE/Q-SCOPE/NORECOIL/TRIG and drag to scroll/rotate until finger up (works outside the button) • OFF = button captures the gesture"),
+                        settings.allowScrollWhileAssist, v -> {
+                            settings.allowScrollWhileAssist = v;
+                            applyActionButtons();
+                        });
                 addToggleRow(col, tr("เปิดปุ่ม FIRE ช่วยยิง/สับ", "Enable FIRE assist button"),
                         tr("กดค้าง FIRE: ยิง → สับมีดเร็วสุด → กลับปืน → รอดีเลย์ → ยิงซ้ำ; ปิดแล้วปุ่มจะหายจากแท็บ ปุ่ม",
                                 "Hold FIRE: shoot → quick knife swap → back to gun → wait delay → repeat; off hides it from BUTTONS"),
@@ -3203,6 +3714,13 @@ public final class MainActivity extends Activity {
                         tr("-2000 ถึง 2000 ms (ค่าเริ่มต้น 100) — ค่าติดลบ = จ่อไว้ก่อน/เร็วสุด ปรับละเอียดทีละ 1 ms",
                                 "-2000 to 2000 ms (default 100) — negative = queue fire earlier / fastest, 1 ms steps"),
                         -2000, 2000, 1, settings.fireGunDelayMs, v -> v + " ms", v -> settings.fireGunDelayMs = v);
+                addToggleRow(col, tr("เปิดปุ่ม Q-SCOPE", "Enable Q-SCOPE button"),
+                        tr("กดค้าง = Aim/สโคป + FIRE (ปล่อย = หยุด); ปิดแล้วปุ่มจะหายจากแท็บ ปุ่ม",
+                                "Hold = Aim/scope + FIRE (release = stop); off hides it from BUTTONS"),
+                        settings.scopeEnabled, v -> {
+                            settings.scopeEnabled = v;
+                            if (!v) scopeHeld = false;
+                        });
                 addToggleRow(col, tr("เปิดปุ่ม TRIG", "Enable TRIG button"),
                         tr("กดค้างเท่านั้น: ยิงเมื่อศัตรูอยู่ในเส้นเล็งและไม่ติดกำแพง; ปิดแล้วปุ่มจะหายจากแท็บ ปุ่ม",
                                 "Hold only: fires when an enemy is under the crosshair with clear line; off hides it from BUTTONS"),
@@ -3210,8 +3728,48 @@ public final class MainActivity extends Activity {
                             settings.triggerEnabled = v;
                             if (!v) trigHeld = false;
                         });
-                TextView assistNote = textView(tr("ปุ่ม FIRE/TRIG ที่เปิดในหน้านี้จะไปโผล่ในแท็บ ปุ่ม และตั้งค่าขนาด/ความโปร่งใส/ตำแหน่งได้ที่นั่น",
-                        "Enabled FIRE/TRIG buttons appear in the BUTTONS tab with size/opacity/position settings"), 11f, MUTED, false);
+                addToggleRow(col, tr("เปิดปุ่ม NORECOIL", "Enable NORECOIL button"),
+                        tr("กดค้าง = ยิงเป็นจังหวะตามค่าดีเลย์ (ปล่อย = หยุด); ปิดแล้วปุ่มจะหายจากแท็บ ปุ่ม",
+                                "Hold = pulse fire using the delay timings (release = stop); off hides it from BUTTONS"),
+                        settings.noRecoilEnabled, v -> {
+                            settings.noRecoilEnabled = v;
+                            if (!v) noRecoilHeld = false;
+                        });
+                addSliderRow(col, tr("NORECOIL กดสั้น (ms)", "NORECOIL short press (ms)"), tr("1-500 ms", "1-500 ms"),
+                        1, 500, 1, settings.noRecoilMs1, v -> v + " ms", v -> settings.noRecoilMs1 = v);
+                addSliderRow(col, tr("NORECOIL เว้นจังหวะ (ms)", "NORECOIL release gap (ms)"), tr("1-500 ms", "1-500 ms"),
+                        1, 500, 1, settings.noRecoilMs2, v -> v + " ms", v -> settings.noRecoilMs2 = v);
+                addSliderRow(col, tr("NORECOIL กดยาว (ms)", "NORECOIL long press (ms)"), tr("1-2000 ms", "1-2000 ms"),
+                        1, 2000, 1, settings.noRecoilMs3, v -> v + " ms", v -> settings.noRecoilMs3 = v);
+                settings.ensureNoRecoilProfiles();
+                String[] profNames = new String[settings.noRecoilProfiles.size()];
+                for (int i = 0; i < profNames.length; i++) profNames[i] = settings.noRecoilProfiles.get(i).name;
+                addDropdownRow(col, tr("โปรไฟล์ NORECOIL", "NORECOIL profile"),
+                        tr("เลือกชุดดีเลย์ที่บันทึกไว้", "Pick a saved delay set"),
+                        profNames, settings.noRecoilProfileIndex, which -> {
+                            settings.selectNoRecoilProfile(which);
+                            commitSettings();
+                            buildMenu();
+                        });
+                addActionRow(col, tr("บันทึกเป็นโปรไฟล์ NORECOIL ใหม่", "Save as new NORECOIL profile"),
+                        tr("ใช้ค่าดีเลย์ปัจจุบันสร้างโปรไฟล์ใหม่ (ตั้งชื่อตามปืน)", "Create a new profile from current delays"),
+                        ACCENT_LIGHT, () -> promptNoRecoilProfileName("", name -> {
+                            settings.addNoRecoilProfile(name);
+                            commitSettings();
+                            buildMenu();
+                        }));
+                if (settings.noRecoilProfiles.size() > 1) {
+                    addActionRow(col, tr("ลบโปรไฟล์ NORECOIL ปัจจุบัน", "Delete current NORECOIL profile"),
+                            tr("ลบโปรไฟล์ที่เลือกอยู่ (ต้องมีอย่างน้อย 1 โปรไฟล์)", "Delete the selected profile (at least 1 must remain)"),
+                            DANGER, () -> {
+                                if (settings.deleteNoRecoilProfile(settings.noRecoilProfileIndex)) {
+                                    commitSettings();
+                                    buildMenu();
+                                }
+                            });
+                }
+                TextView assistNote = textView(tr("ปุ่ม FIRE/Q-SCOPE/NORECOIL/TRIG ที่เปิดในหน้านี้จะไปโผล่ในแท็บ ปุ่ม และตั้งค่าขนาด/ความโปร่งใส/ตำแหน่งได้ที่นั่น",
+                        "Enabled FIRE/Q-SCOPE/NORECOIL/TRIG buttons appear in the BUTTONS tab with size/opacity/position settings"), 11f, MUTED, false);
                 assistNote.setPadding(dp(4), dp(6), dp(4), dp(10));
                 col.addView(assistNote);
                 break;
@@ -3242,6 +3800,14 @@ public final class MainActivity extends Activity {
                 if (settings.autoFireEnabled) {
                     anyBtn = true;
                     addButtonSettingsSection(col, "fire", tr("ปุ่ม FIRE", "FIRE button"));
+                }
+                if (settings.scopeEnabled) {
+                    anyBtn = true;
+                    addButtonSettingsSection(col, "scope", tr("ปุ่ม Q-SCOPE", "Q-SCOPE button"));
+                }
+                if (settings.noRecoilEnabled) {
+                    anyBtn = true;
+                    addButtonSettingsSection(col, "norecoil", tr("ปุ่ม NORECOIL", "NORECOIL button"));
                 }
                 if (settings.triggerEnabled) {
                     anyBtn = true;
@@ -3521,6 +4087,12 @@ public final class MainActivity extends Activity {
     }
 
     @Override
+    public void onWindowFocusChanged(boolean hasFocus) {
+        super.onWindowFocusChanged(hasFocus);
+        if (hasFocus && resumed && inGame) refreshFrameRateForState();
+    }
+
+    @Override
     protected void onResume() {
         super.onResume();
         resumed = true;
@@ -3559,13 +4131,9 @@ public final class MainActivity extends Activity {
         clearMaxRefreshRate();
         stopKeyTicker();
         if (buttonEditMode) exitButtonEdit(false, false);
+        cancelAssistGestures();
         holdPressed = false;
-        fireHeld = false;
-        trigHeld = false;
         gameFireHeld = false;
-        if (holdAimFab != null) holdAimFab.setHolding(false);
-        if (fireFab != null) fireFab.setHolding(false);
-        if (trigFab != null) trigFab.setHolding(false);
         pushAimConfig(false);
         pushCtrlConfig(true);
         pushPollConfig(false);

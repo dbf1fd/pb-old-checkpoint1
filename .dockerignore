@@ -1,0 +1,4 @@
+*
+!Dockerfile
+!scripts/guard-watch.mjs
+!scripts/pb/guard-resolve.mjs

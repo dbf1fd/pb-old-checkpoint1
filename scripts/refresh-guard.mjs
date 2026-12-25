@@ -23,7 +23,8 @@ import { copyFileSync, unlinkSync } from "node:fs";
 import { spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import path from "node:path";
-import { patchGuard, firstGuardName, patchedHeader } from "./guard-patch-core.mjs";
+import { patchGuard, patchedHeader } from "./guard-patch-core.mjs";
+import { resolveGuard } from "./pb/guard-resolve.mjs";
 
 const UA =
   "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 " +
@@ -84,14 +85,11 @@ async function get(url, tries = 3) {
 }
 
 async function fetchBuildNames() {
-  const home = await get(opt.base + "/");
-  const html = await home.text();
-  const index = [...html.matchAll(/index-[\w-]+\.js/g)].map((m) => m[0])[0];
-  if (!index) throw new Error("ไม่พบ index-*.js ในหน้าแรก");
-  const indexText = await (await get(`${opt.base}/bundle/${index}`)).text();
-  const guard = firstGuardName(indexText);
-  if (!guard) throw new Error("index ไม่ได้อ้าง pb-guard-*.js");
-  return { index, guard };
+  // Prefix-agnostic: resolves the guard module by its pb.attest markers.
+  const r = await resolveGuard({ base: opt.base });
+  if (!r.index) throw new Error("index-*.js not found in /index.html");
+  if (!r.file) throw new Error("guard bundle not found in /index.html candidates");
+  return { index: r.index, guard: r.file };
 }
 
 async function main() {

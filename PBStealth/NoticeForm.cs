@@ -8,6 +8,7 @@ internal sealed class NoticeForm : Form
 
     public NoticeForm(string title, string body, string footnote)
     {
+        CaptureGuard.Attach(this);
         FormBorderStyle = FormBorderStyle.None;
         StartPosition = FormStartPosition.CenterScreen;
         TopMost = true;
@@ -15,6 +16,7 @@ internal sealed class NoticeForm : Form
         ClientSize = new Size(W, H);
         BackColor = Color.FromArgb(24, 28, 38);
         DoubleBuffered = true;
+        Opacity = 0.99;
 
         var accent = new Panel { Left = 0, Top = 0, Width = W, Height = 4, BackColor = Color.FromArgb(255, 160, 60) };
 

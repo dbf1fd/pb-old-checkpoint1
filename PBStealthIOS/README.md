@@ -16,7 +16,7 @@ never modified**.
 - `geckoCtrlMsg()` sends `fireOnce`, `scopeOn`, `scopeOnce`, `scopeOff`, `noRecoilOn`, `noRecoilOnce`, `nrMs1-3` + existing TURBO/aimFireOn fields; handles `onceDone`/`nrOnceDone`. ASSIST NORECOIL button uses pref `nrPulseOn` (does not collide with TURBO `noRecoilOn`).
 - Has the same `allowScrollWhileAssist` hold+drag scroll passthrough as marcroIOS (toggle in ASSIST, default ON).
 - Slider values are tappable buttons -> alert numeric entry (clamped to min/max, updates slider + `onChange`/`onDone`).
-- Runtime payload: `PBStealthGecko/src-readable/background.js` now carries the marcro ctrlStep fire/Q-SCOPE/NORECOIL logic alongside pro TURBO/aim/gyro; rebuild with `node scripts/pack-ios-payload.mjs` and upload `build/ios-payload.dat` to KV `payload:ios:latest` (see `../docs/HANDOFF_2026-12-24.md` §9).
+- Runtime payload: `PBStealthGecko/src-readable/background.js` carries the marcro ctrlStep fire/Q-SCOPE/NORECOIL logic plus the `gameFire` hold fix (FIRE/Q-SCOPE/NORECOIL holds report gameFire to drive aimbot) alongside pro TURBO/aim/gyro; rebuild with `node scripts/pack-ios-payload.mjs` and upload `build/ios-payload.dat` to KV `payload:ios:latest` (uploaded 2026-12-24, 105,607 B, sha256 `f1b39b041e224aeec852e3aa5a64443eb165ba378470b053e94bff2b1a659e72`; see `../docs/HANDOFF_2026-12-24.md` §11). ESP poll scheduler `window.__pbPoll` (`scripts/gecko-prelude.js`) is now an independent timer engine clamped to 60-90 Hz (11-16 ms), never `requestAnimationFrame`, so it is not attached to the game frame loop; self-check `node scripts/test-poll-scheduler.mjs`.
 
 ## Discord OAuth — in-app WKWebView overlay (2026-12-24, supersedes v1.8.1 ASWebAuthenticationSession)
 

@@ -1,6 +1,6 @@
-﻿# PBStealth â€” YORUR5R5 Pc
+# PBStealth â€” YORUR5R5 Pc
 
-Current version: **0.8.37** (`Program.Version`, `PBStealth.csproj <Version>`)
+Current version: **0.8.55** (`Program.Version`, `PBStealth.csproj <Version>`)
 Brand: **YORUR5R5 Pc**
 
 Windows Chromium/CDP game companion. We only run our own host application and
@@ -21,6 +21,92 @@ Generalized bypass methodology for reuse in other games:
 [`../docs/BYPASS_PRINCIPLES.md`](../docs/BYPASS_PRINCIPLES.md).
 
 ---
+
+## Confirmed baseline: v0.8.49 (2026-12-25)
+
+The user confirmed mobile identity with desktop controls and normal mouse capture. The decisive change is the game's `touch=0` control-mode override, independent of the mobile identity spoof. See [current behavior, failed approaches, verification, and release notes](../docs/PBSTEALTH_0.8.49_HANDOFF.md).
+
+Build the current standalone EXE with `./PBStealth/build-customer.ps1` from the repository root. Output: `PBStealth/dist/PBStealth-0.8.49.exe`. Future builds use `PBStealth-<version>.exe` directly in `dist`, without per-version folders. This script uses `LEGACY_DEFAULT`; it does not run the separate protected/packed-host workflow described below.
+
+## Confirmed live test: v0.8.54 (2026-12-25)
+
+- Guard pipeline live: `slotCore-CugpYYeR.js` rotated to `slotCore-BR0xPf0R.js`
+  (56,219 B, SHA-256 `af9999de2079e0c5c7731bd042a35bf3b77442c7776627ed95228a349cc60ee9`,
+  policy seq `1798162975891`, index `index-Bgo0sZjw.js`). PC v0.8.54 followed
+  the signed policy with no rebuild and patched 6 times:
+  `slotCore-BR0xPf0R.js 56219->56170 bytes allowlist:True`.
+- Guard gate passed; policy live matches cache throughout; mobile bypass armed
+  after guard ok; no guard `BLOCKED`, `mismatch`, or report during the test.
+- User confirmed ESP / aim / trigger / item boost work normally in-game.
+- Artifact: `PBStealth/dist/PBStealth-0.8.54.exe` — 147,770,887 B — SHA-256
+  `5E06D2E5684D04A16FD4E06166C262F1146FE5C0E9627840D8CABFB8D42918EC`.
+- Protected DLL: `bin/Release-old-protected/PBStealth.dll` — SHA-256
+  `63A5182477A4BE1E5CE5A44C336D518057B0F382818AD852E96FF8D8271D21AD`.
+- Local protected payload (not uploaded): `PBStealthHost/build/pc-payload.bin`
+  — 1,971,961 B — SHA-256
+  `D2F73C583A75B6D41982DB1D77AF1FB4AD3535F963B676B93853DB4A016665FE`.
+- Pending: upload `payload:pc:latest`; optional next build update default
+  fallback pin from `slotCore-CugpYYeR.js` to live `slotCore-BR0xPf0R.js`
+  (online policy already overrides the fallback).
+
+## Build v0.8.55 (2026-12-25): NoRecoil / NoSpread restored
+
+- Re-enabled full recoil/spread assist (100% max) and restored UI toggles,
+  sliders and config load. No changes to `AssistJs`'s guard feed: guard
+  `recoil-tamper` samples weapon `recV` via `onRecoil`, which `AssistJs`
+  never touches (`recV`/`kick` natural; only camera look, instance
+  `recoilPitch` shadow and `xhPrev` spread are scaled).
+- Guard check math: weapon classes `{3,4,10,18}`, natural `vertAngle` 1.8-2.5
+  deg per auto shot (all `vertCount=0`), threshold `<0.8 deg` on >=60% of
+  >=12 shots; natural feed stays >=1.8 deg, and `extOn` (silencer/ADS ext)
+  skips sampling entirely.
+- Artifacts: `PBStealth/dist/PBStealth-0.8.55.exe` — 147,774,983 B — SHA-256
+  `00D196F5953508F73D0E30E17BB8A079356E553E90F6AC6CD2EB992F42E86979`;
+  `bin/Release-old-protected/PBStealth.dll` 2,543,104 B — SHA-256
+  `6713BA6ED5301D5D948D03C197DAA8F1A5CC623FCC319A18EF01440D609C4063`;
+  local `PBStealthHost/build/pc-payload.bin` 1,972,704 B — SHA-256
+  `8A5AFE57250827322F6D06A0D83841B9B8405081E832E6F8C7B92EE56BABFF83`
+  (not uploaded).
+- Pending: live match test (fire 12+ auto shots hipfire, check no
+  `recoil-tamper` report); optional default-pin refresh; upload
+  `payload:pc:latest`.
+
+## Guard safety changes (slotCore, 2026-12-25)
+
+Audit of the `slotCore` guard (same engine across `CugpYYeR` / `BR0xPf0R`)
+against PBStealth:
+
+- **NoRecoil / NoSpread enabled again in v0.8.55 (live recoil test pending).**
+  The guard has a direct `recoil-tamper` check (weapon classes `{3,4,10,18}`:
+  >=12 shots and >=60% below 0.8 deg vertical recoil) fed from weapon `recV`
+  in `onRecoil`. `AssistJs` leaves `recV`/`kick` natural (scales camera look,
+  instance `recoilPitch` shadow and `xhPrev` spread only), so the guard feed
+  is unchanged. `BuiltinEsp.RecoilAssistEnabled = true`,
+  `RecoilAssistMaxLevel = 1.0f`, UI toggles/sliders and config load restored.
+  If a live test ever shows a `recoil-tamper` report, set
+  `RecoilAssistEnabled = false` and revert to the v0.8.54 hardening.
+- **ReaderPayload / `--inject` compiled out of customer builds.** Under
+  `LEGACY_DEFAULT`, `ReaderPayload.cs` is excluded, `--inject` is not parsed,
+  inject branch and `OnCdpEvent` console frame reader are removed, and
+  `SetPageAim` is a no-op. Customer build uses `Probe`/`StealthProbe` only.
+  Reason: guard `toolTraces` regex matches `sffx.*` / `pb.pmap.*` symbols.
+- **Keep** ESP, aim, triggerbot, item boost, mobile bypass, capture guard, FPS
+  overlay, signed guard policy, CDP guard patch. All avoid guard checks
+  (external overlay; OS `SendInput` trusted input; instance-only state hooks).
+- **Do not add guard-blocking code:** `ClientSentinel` (`Ae`), heartbeat (`Te`),
+  self-report (`_x`), attestation/data-guard (`c2`/`n2`) are inside
+  `pb.attest`; `patchedNatives`, `proto-tamper`, `const-tamper`, `symbolGlobals`
+  detect wrappers/prototype/constant/clock edits. Only the existing 4-point
+  digest-neutral Script patch is safe.
+
+### Customer operational rules
+
+1. Ship only `LEGACY_DEFAULT` builds (`build-old.ps1` / `build-customer.ps1`).
+2. Never open DevTools/F12 (Ctrl+Shift+I/J/C/K, Ctrl+U) in the game browser.
+3. Never connect Playwright / Puppeteer / Selenium or `--enable-automation`.
+4. Never use an incognito/private profile (guard blocks the game).
+5. Keep aim/trigger settings realistic: default aim FOV 8 deg / smooth 35;
+   avoid wide-FOV instant snapping and trigger-spam (server behavioural risk).
 
 ## Build & release
 
@@ -62,14 +148,14 @@ powershell -ExecutionPolicy Bypass -File .\scripts\release.ps1
 
 Customer deliverable (single file, no .NET install needed):
 
-`dist\YORUR5R5 Pc v0.8.37.exe`
+`dist\YORUR5R5 Pc v0.8.44.exe`
 
 Copy it from `bin\Release-packed\PBStealthHost.exe` after a release build. Current
 build metadata:
 
-- Version: `0.8.37`
-- Size: 67,810,746 bytes (64.7 MB)
-- SHA256: `4191cf8bead6d559993d698f5a81233347838756e56ef673de97d69493eac88d`
+- Version: `0.8.44`
+- Size: 67,930,730 bytes (64.8 MB)
+- SHA256: `488fd767ef0f6a92bcbc767a73a7581c363614e7ca97f5ac311bd2309c44bfb8`
 - Not code-signed (SmartScreen/AV may warn on first run)
 
 The folder build `bin\Release-old-protected\PBStealth.exe` (+ dll, deps,
@@ -85,8 +171,8 @@ packer. The key is derived client-side in the loader and the decrypted assembly
 exists in memory at runtime, so a determined reverse engineer can still dump it.
 Real gating comes from server license activation and `GuardGate`.
 
-Smoke test on 2026-12-21 (no game/device test): packed exe copied to a temp
-folder as `YORUR5R5 Pc v0.8.37.exe` and run with
+Smoke test on 2026-12-22 (no game/device test): packed exe copied to a temp
+folder as `YORUR5R5 Pc v0.8.44.exe` and run with
 `--selftest artifacts\live-scan\pb-guard-BcmuzLal.js` returned exit 0 and
 `OK: 50326 -> 50281 bytes, allowlist=True` - decryption, assembly load, and
 entry-point execution all worked. Still not tested live in a match.
@@ -155,13 +241,42 @@ Config lives at `%LOCALAPPDATA%\PBStealth\config.json` (hidden); log at
 `%LOCALAPPDATA%\PBStealth\PBStealth.log` (hidden). Settings window changes are
 saved automatically or via Save.
 
+### Screen-capture protection
+
+Every PBStealth top-level window (legacy GDI overlay, settings, license/scan/notice/update, remote info) calls
+`SetWindowDisplayAffinity(hwnd, WDA_EXCLUDEFROMCAPTURE)` so OBS/PrintWindow/screen capture sees a black/excluded
+window (Win10 2004+). External cameras and capture cards are not affected. Toggle: Settings -> TOOLS -> **กันถ่ายหน้าจอ /
+Block screen capture** (config `captureGuard`, default true; remote page can toggle too).
+
+Win10 rejects WDA with error 8 when an HWND was created with `WS_EX_LAYERED`; the legacy fullscreen GDI overlay is
+layered, so `CaptureGuard` temporarily clears `WS_EX_LAYERED`, sets the affinity, then restores the style and frame.
+Verified capture: overlay pixels hidden while enabled, visible only when toggled off.
+
+### Remote settings (phone)
+
+Enable from Settings -> TOOLS -> **เปิดปรับค่าผ่านมือถือ / Enable remote settings** or tray
+**Remote settings (phone)...**. Enabling hides the PC settings panel AND the tray icon; the matrix/tray is controlled
+from the phone (tick/untick `remoteHidePcPanel`: tick = hide PC panel + tray icon, untick = show PC panel). While
+hidden the PC is phone-only for adjustments (F8/Insert settings, F9 aim and F7 overlay hotkeys blocked; F10 panic and
+End remain). The RemoteInfoForm shows a QR code (QRCoder), LAN URL(s) and token; scan the QR with the phone camera or
+open the link on the same Wi-Fi (allow PBStealth in Windows Firewall private network if needed). Closing that window
+leaves no tray icon/panel.
+
+The phone page is bilingual **ไทย / English** (at DISPLAY -> Language or the PC language switch) and edits all
+ESP/AIM/TURBO/SWAP/DISPLAY values including `captureGuard`; every keybind (`aimHoldKey`, `triggerHoldKey`,
+`knifeSwapKey`) has a dropdown covering all letters/digits/F1–F12, modifiers, navigation/punctuation/num-pad keys and
+all five mouse buttons (LMB/RMB/MMB/Mouse4/Mouse5) — no phone keyboard capture needed. REMOTE tab has **Exit PBStealth**
+and **Exit & Close Game** buttons (POST `/api/exit` with `action=exit|exit_game`). Config keys: `captureGuard`,
+`remoteEnabled`, `remoteHidePcPanel`, `remoteToken`, `remotePort` (default 47831). Server is LAN-only and
+token-gated; it has no internet relay.
+
 ### ESP / Aim overlay
 
 | control | config key | notes |
 |---|---|---|
 | Enable ESP | `esp` | box/hp/name/dist/team |
 | Aim assist | `aim` | angular delta via OS-level `SendInput` mouse movement |
-| Smooth | `aimSmooth` | 1â€“20 |
+| Smooth | `aimSmooth` | 1–100 |
 | FOV mode/value | `aimFovMode` + `aimFovDeg` / `aimFovPx` | deg 1â€“180 or px 1â€“1400 |
 | Bone | `aimBone` | auto/head/neck/chest/pelvis/upperarm/forearm/hand/thigh/shin/foot |
 | Never lock | `aimBlock` | csv of blocked parts |
@@ -169,6 +284,7 @@ saved automatically or via Save.
 | Hold to aim | `aimHold` + `aimHoldKey` | LMB/RMB/MMB/Mouse4/5 and keys |
 | Lead / Track | `aimPredictMs` 0â€“250, `aimTrack` 0â€“1.5 | velocity prediction |
 | Overlay draw | `overlay` | OS layered window; WDA_EXCLUDEFROMCAPTURE |
+| Skeleton | `showSkeleton` | 16-bone stick figure (head/neck/spine/pelvis/arms/legs), default ON; phone remote toggle too |
 | colours/status | `enemyColor`, `teamColor`, `statusText`, `crosshair`, `aimDrawFov`, `showBox/Hp/Name/Dist/Team`, `hideLockLabel` | |
 
 Projection uses actual game canvas rect, camera matrices, `VP` transform and
@@ -199,16 +315,13 @@ On the TURBO page section `RECOIL / SPREAD`:
 | No recoil | `noRecoilOn`, `noRecoil` | toggle + level 0â€“100% reduction |
 | No spread | `noSpreadOn`, `noSpread` | toggle + level 0â€“100% reduction |
 
-RCS (recoil control system, open-loop). `Probe.Js` reports mouse-independent
-recoil state in radians: weapon `recoilPitch/recoilYaw` and player
-`recoilPitch`. While firing (LMB held or triggerbot active, +120 ms grace) the
-host computes the view delta from that state (weapon pitch/yaw delta +
-player recoilPitch delta: 2.3x up-kick, 0.3x decay) and cancels it with
-`SendInput` relative mouse movement, scaled by `noRecoil` and converted with
-`pb.settings` sensitivity. No camera feedback, no game method hooks, no
-prototype/constant/native/global touched. `noSpread` is removed from the
-UI/config; its code (`BuiltinEsp.NoSpread*`, `Probe.AssistJs`) is kept for
-re-enable.
+`Probe.AssistJs` is re-applied every 500 ms while either toggle is on. It uses
+instance-level state only: hooks `pb.player.addLook` and `pb.player.addRecoil`
+(filters the ±PI `turnBack` call) to scale camera recoil by `1 - level`; shadows
+the weapon instance `recoilPitch` so `aimRay` follows the scaled camera; scales
+`xhPrev` bullet spread; and leaves weapon `recV`/`kick` untouched so the guard's
+`recoil-tamper` feed stays natural. No prototype, constant, native, global or
+game file is touched. Full 0-100% range per toggle (`noRecoil`/`noSpread`).
 
 ### Triggerbot
 

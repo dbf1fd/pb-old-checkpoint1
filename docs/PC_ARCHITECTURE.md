@@ -1,9 +1,16 @@
 # PC Tool Architecture — PBStealth (YORUR5R5 Pc)
 
+
+> Current baseline (2026-12-25): **v0.8.54**, live-tested in-game with the
+> slotCore guard (`slotCore-BR0xPf0R.js`). Mobile identity uses the game's
+> `touch=0` desktop-control override; CDP touch emulation is disabled. Guard
+> safety rules: `PBStealth/README.md` + `docs/GUARD_UPDATE_2026-12-25.md`.
+> Prior confirmed mobile baseline: v0.8.49 (see [v0.8.49 handoff](PBSTEALTH_0.8.49_HANDOFF.md)).
+
 Reference document for porting the PC companion architecture to another
 browser/Chromium WebGL game.
 
-Current build: **v0.8.26**, customer pipeline = **legacy** (`LEGACY_DEFAULT`),
+Current build: **v0.8.55**, customer pipeline = **legacy** (`LEGACY_DEFAULT`),
 single-file .NET 8 WinForms exe. The customer build also carries mandatory
 signed auto-update, Ed25519 license tokens verified by an embedded native Rust
 core, and signed guard-policy hot-pin.
@@ -32,7 +39,7 @@ Related docs:
 │    ├── GuardPolicy ──► signed /api/v1/guard-policy hot-pin + cache fallback                     │
 │    ├── BrowserLocator ──► find / launch Chrome/Edge with --remote-debugging-port=<free port>    │
 │    ├── CdpClient (ClientWebSocket) ──► /json/list ──► page webSocketDebuggerUrl                 │
-│    ├── GuardFetchPatcher / GuardPatcher ──► CDP Fetch: rewrite *guard*.js response (in memory)  │
+│    ├── GuardFetchPatcher / GuardPatcher ──► CDP Fetch: rewrite active guard (bundle/*.js)  │
 │    ├── Page.navigate(gameUrl) + optional Page.addScriptToEvaluateOnNewDocument(mobile spoof)    │
 │    ├── Overlay (GDI+ layered window, click-through, WDA_EXCLUDEFROMCAPTURE)                     │
 │    ├── NativeInput (SendInput: mouse move/click, keys)                                          │
@@ -42,7 +49,7 @@ Related docs:
 │           ├── Runtime.evaluate(AimJs(...))             → moves camera via game's own look API   │
 │           ├── Runtime.evaluate(TriggerJs(...))         → crosshair-on-bone test                 │
 │           ├── Runtime.evaluate(ItemBoostJs(...))       → TURBO reload/swap instance shadows     │
-│           ├── Runtime.evaluate(AssistJs(...))          → no recoil / no spread shadows          │
+│           ├── Runtime.evaluate(AssistJs(...))          → instance recoil/spread shadows (guard feed natural) │
 │           └── draws ESP shapes + drives SendInput triggerbot                                    │
 │                                                                                                 │
 └─────────────────────────────────────────────────────────────────────────────────────────────────┘
@@ -75,10 +82,10 @@ under customer conditions and needs no native DLL.
 | `BrowserLocator.cs` | enumerate installed Chromium browsers, find free CDP port, launch browser with isolated profile, list CDP targets, window class helpers |
 | `Cdp.cs` | legacy `CdpClient`: `ClientWebSocket` JSON-RPC, `EvalAsync` (`Runtime.evaluate`, returnByValue), `ListTargetsAsync` (`/json/list`), `SendAsync` generic command (Fetch, Page, Emulation) |
 | `CdpSession.cs` / `WinHttpWs.cs` | bootstrap CDP transport (not used by customer build) |
-| `GuardPatcher.cs` | legacy Fetch-stage guard verification + rewrite (host flag, `__pb.*` allowlist, `debugger;` strip, disable foreign-code watcher call); fail-closed if guard never arrives in 60 s |
-| `GuardFetchPatcher.cs` / `GuardGate.cs` / `GuardPolicy.cs` | bootstrap variants + built-in pin fallback (`pb-guard-D-Jsxe01.js` / `8123d743...`) + signed hot-pin policy with 5-minute refresh, cache, expiry/sequence checks, mid-play monitor |
-| `Probe.cs` | all injected JS payloads + JSON parsers: `Probe.Js` (snapshot), `AimJs` (aim + bone selection + visibility raycast), `TriggerJs` (triggerbot hit test), `ItemBoostJs` (TURBO), `AssistJs` (recoil/spread), `MobileSpoofJs` (document-start mobile spoof) |
-| `BuiltinEsp.cs` | mutable feature state (ESP/Aim/Recoil/Spread/Trigger/TURBO flags + values) written by settings UI, read by `ProbeLoop` |
+| `GuardPatcher.cs` | legacy Fetch-stage guard verification + rewrite (host flag, `__pb.*` allowlist, `debugger;` strip, disable foreign-code watcher call); intercept pattern `*bundle/*.js*` matched against `GuardGate.ActiveFile` (policy-driven, prefix-agnostic); fail-closed if guard never arrives in 120 s |
+| `GuardFetchPatcher.cs` / `GuardGate.cs` / `GuardPolicy.cs` | bootstrap variants + default fallback pin (`slotCore-CugpYYeR.js` / `a5ec00ba...29d5b`) + signed hot-pin policy with 5-minute refresh, cache, expiry/sequence checks, mid-play monitor; generic `FileRe = ^[A-Za-z0-9_-]+\.js$`; unknown bundle name triggers one throttled policy refresh while gate is open |
+| `Probe.cs` | all injected JS payloads + JSON parsers: `Probe.Js` (snapshot), `AimJs` (aim + bone selection + visibility raycast), `TriggerJs` (triggerbot hit test), `ItemBoostJs` (TURBO), `AssistJs` (recoil/spread instance shadows, leaves guard `recV` feed natural), `MobileSpoofJs` (document-start mobile spoof) |
+| `BuiltinEsp.cs` | mutable feature state (ESP/Aim/Trigger/TURBO flags + values); `RecoilAssistEnabled=true`, `RecoilAssistMaxLevel=1.0` (NoRecoil/NoSpread enabled) |
 | `SettingsForm.cs` | WinForms settings window (pages: AIM, TURBO, DISPLAY, etc.) and keybind capture |
 | `Overlay.cs` | GDI+ layered transparent click-through window (`UpdateLayeredWindow`), shapes/text/bar drawing, global hotkeys via `RegisterHotKey` |
 | `NativeOverlay.cs` | native ImGui overlay wrapper (bootstrap only) |
@@ -88,7 +95,8 @@ under customer conditions and needs no native DLL.
 | `LicenseForm.cs` / `LicenseClient.cs` | key + browser picker, activation, Ed25519 token verification through embedded `pbstealth_license_core.dll`, 60 s heartbeat, min-version gate |
 | `UpdateService.cs` / `UpdateForm.cs` | ECDSA P-256 signed update manifest, blocking startup self-replace without `.old`, 6 h background check / manual update UI |
 | `AntiTamper.cs` | release-only debugger / RE-tool watchdog (7 s poll); speed bump, not a security boundary |
-| `StealthProbe.cs` / `ReaderPayload.cs` | bootstrap-side probe/reader and protection probes |
+| `StealthProbe.cs` | bootstrap-side read-only probe (used by `--stealth` / probe path) |
+| `ReaderPayload.cs` | legacy inject frame reader; compiled out under `LEGACY_DEFAULT` (guard `toolTraces` flags `sffx.*` / `pb.pmap.*` symbols) |
 | `FrameData.cs` | snapshot data types shared with plugins (`Api.cs`) |
 | `Api.cs` / `Plugins.cs` | `IPlugin`/`IHost` contract, plugin loading from `<exe dir>\plugins` |
 | `Cleaner.cs` | leftover temp/profile/process cleanup |
@@ -164,8 +172,11 @@ The game ships a guard JS module that (a) hides the debug world unless a host
 flag is true, (b) checks patched natives / unknown globals / tool traces /
 synthetic input, (c) sends attestation hashes. The host never edits files; it
 intercepts the **guard script response** at CDP Fetch Response stage and serves
-a rewritten copy only for `resourceType == "Script"` and `*guard*.js` URLs.
-Everything else passes through untouched.
+a rewritten copy only for `resourceType == "Script"` and bundle URLs whose file
+name equals the signed-policy `ActiveFile` (default `slotCore-BR0xPf0R.js`; old
+`pb-guard-*` prefix is no longer required). Everything else passes through
+untouched. Unknown bundle names trigger one throttled policy refresh while the
+gate is open, so future guard renames need policy only, not a rebuild.
 
 Typical rewrite (this game):
 
@@ -178,17 +189,33 @@ Typical rewrite (this game):
 
 Rules that keep the patch safe against the game's attestation:
 
-- verify each served bundle against the active pin before rewriting: built-in
-  fallback `pb-guard-D-Jsxe01.js` / `8123d743...`, optionally overridden by a
-  signed server policy (`/api/v1/guard-policy`, ECDSA P-256, sequence/replay and
-  expiry checked, cached locally); a mismatch refreshes the policy once, then
-  refuses play;
+- verify each served bundle against the active pin before rewriting: default
+  fallback `slotCore-CugpYYeR.js` / `a5ec00ba...29d5b`, overridden by the
+  signed server policy (`/api/v1/guard-policy`, ECDSA P-256, sequence/replay
+  and expiry checked, cached locally); a mismatch refreshes the policy once,
+  then refuses play;
 - never touch function bodies that are in the guard's `pb.attest` manifest;
 - never touch the cheat self-report path;
 - close the browser / stop features on mismatch, and fail closed if the guard
-  bundle never arrives within 60 s; monitor the loaded guard during play and
+  bundle never arrives within 120 s; monitor the loaded guard during play and
   stop if the active policy moves to a newer guard;
 - re-audit the bundle after any game/guard update (`docs/GUARD_AUDIT_PLAN.md`).
+
+Guard safety hardening (2026-12-25, after auditing `slotCore`):
+
+- NoRecoil/NoSpread enabled in v0.8.55 (full 100%, live recoil test pending):
+  guard `recoil-tamper` samples weapon `recV` via `onRecoil`; `AssistJs` scales
+  only camera look, instance `recoilPitch` shadow and `xhPrev` spread, leaving
+  `recV`/`kick` natural. Disable via `RecoilAssistEnabled=false` if a report
+  ever appears.
+- Customer `LEGACY_DEFAULT` build compiles out `ReaderPayload`/`--inject`
+  (guard `toolTraces` flags `sffx.*`, `pb.pmap.*`, `pb.ui.*` symbols); use
+  `Probe`/`StealthProbe` only.
+- Do not add guard-blocking code: `ClientSentinel`, heartbeat, self-report and
+  attestation functions are attested; `patchedNatives`, `proto-tamper`,
+  `const-tamper`, `symbolGlobals` detect wrappers/prototype/constant/clock edits.
+- Operational rules: no DevTools/F12, no Playwright/Puppeteer/Selenium, no
+  incognito profile, sane aim/trigger settings.
 
 Defensive invariants for injected feature code:
 
@@ -198,7 +225,8 @@ Defensive invariants for injected feature code:
 - keep `Function.prototype.toString` untouched; prefer instance-level shadows
   over prototype overrides;
 - never alter values the guard feeds into its own detectors (this game leaves
-  `recV`/`onRecoil` natural so `recoil-tamper` stays clean);
+  `recV`/`onRecoil` natural so `recoil-tamper` stays clean); recoil/spread
+  assist restores only camera/spread instances, never `recV`/`kick`;
 - lookups that must survive re-instantiation (weapon swap/respawn) are
   re-applied on a short timer (400–500 ms), not once at load.
 

@@ -1,3 +1,4 @@
+#if !LEGACY_DEFAULT
 namespace PBStealth;
 
 /// <summary>
@@ -5,6 +6,8 @@ namespace PBStealth;
 /// frame through Symbol.for("sffx.state" / "sffx.frame" / "pb.pmap.stream"),
 /// mirroring it as console.debug("sffx.frame", json) for Runtime.consoleAPICalled.
 /// Nothing is ever placed on window.
+/// Compiled out of LEGACY_DEFAULT customer builds: the slotCore guard's toolTraces
+/// regex flags sffx.* / pb.pmap.* symbols as automation.
 /// </summary>
 internal static class ReaderPayload
 {
@@ -231,3 +234,5 @@ internal static class ReaderPayload
 })()
 """;
 }
+
+#endif

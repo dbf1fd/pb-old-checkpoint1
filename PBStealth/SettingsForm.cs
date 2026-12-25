@@ -1,5 +1,6 @@
-using System.Drawing;
+﻿using System.Drawing;
 using System.Drawing.Drawing2D;
+using System.Runtime.InteropServices;
 
 namespace PBStealth;
 
@@ -46,13 +47,23 @@ public sealed class SettingsForm : Form
     Label _status, _licStatus;
     Panel[] _pages;
     NavRail _rail;
+    Button _topClose;
     System.Windows.Forms.Timer _anim;
     float _fade;
 
+    [DllImport("user32.dll")] static extern bool ReleaseCapture();
+    [DllImport("user32.dll")] static extern IntPtr SendMessage(IntPtr hWnd, int msg, IntPtr wParam, IntPtr lParam);
+
+    void DragWindow()
+    {
+        try { ReleaseCapture(); SendMessage(Handle, 0xA1, (IntPtr)0x2, IntPtr.Zero); } catch { }
+    }
+
     public SettingsForm()
     {
+        CaptureGuard.Attach(this);
         Text = I18n.BrandVersion;
-        FormBorderStyle = FormBorderStyle.FixedSingle;
+        FormBorderStyle = FormBorderStyle.None;
         StartPosition = FormStartPosition.CenterScreen;
         TopMost = true;
         ShowInTaskbar = true;
@@ -68,6 +79,7 @@ public sealed class SettingsForm : Form
         _rail.Left = 0; _rail.Top = 0; _rail.Height = ClientSize.Height;
         _rail.Navigate += SelectPage;
         _rail.LangToggle += ToggleLang;
+        _rail.MouseDown += (_, e) => { if (e.Button == MouseButtons.Left && e.Y < 92) DragWindow(); };
         _rail.ExitGameClick += () =>
         {
             var r = MessageBox.Show(
@@ -85,14 +97,33 @@ public sealed class SettingsForm : Form
         BuildToolsPage();
 
         _pages = new Panel[] { _rail.Pages[0], _rail.Pages[1], _rail.Pages[2], _rail.Pages[3], _rail.Pages[5], _rail.Pages[4] };
-        foreach (var p in _pages) Controls.Add(p);
+        foreach (var p in _pages)
+        {
+            Controls.Add(p);
+            p.MouseDown += (_, e) => { if (e.Button == MouseButtons.Left) DragWindow(); };
+        }
+        _topClose = new Button
+        {
+            Text = "✕", Left = ClientSize.Width - 40, Top = 6, Width = 30, Height = 26,
+            FlatStyle = FlatStyle.Flat, BackColor = Color.FromArgb(40, 46, 60), ForeColor = Color.White,
+            Font = new Font("Segoe UI Symbol", 10f), Cursor = Cursors.Hand
+        };
+        _topClose.FlatAppearance.BorderSize = 0;
+        _topClose.Click += (_, _) => Hide();
+        Controls.Add(_topClose);
+        _topClose.BringToFront();
         SelectPage(0);
+        Paint += (_, pe) =>
+        {
+            using var pen = new Pen(Color.FromArgb(60, 70, 90), 1f);
+            pe.Graphics.DrawRectangle(pen, 0, 0, ClientSize.Width - 1, ClientSize.Height - 1);
+        };
 
-        // window fade-in + title bar drag from anywhere on the header strip
+        // window fade-in, keep max 0.99 so the form stays layered for clean capture exclusion
         _anim = new System.Windows.Forms.Timer { Interval = 16 };
         _anim.Tick += (_, _) =>
         {
-            if (_fade < 1f) { _fade = Math.Min(1f, _fade + 0.06f); Opacity = _fade; }
+            if (_fade < 0.99f) { _fade = Math.Min(0.99f, _fade + 0.06f); Opacity = _fade; }
         };
         _anim.Start();
 
@@ -134,6 +165,7 @@ public sealed class SettingsForm : Form
         // slide-in effect: each page shifts from a slight offset
         var p = _pages[i];
         p.BringToFront();
+        _topClose?.BringToFront();
         p.Left = 148 + 18;
         p.Visible = true;
         for (int j = 0; j < _pages.Length; j++) if (j != i) _pages[j].Visible = false;
@@ -161,17 +193,19 @@ public sealed class SettingsForm : Form
         _name = Toggle(I18n.L("ชื่อ", "Name"), 14, 146, BuiltinEsp.ShowName, v => BuiltinEsp.ShowName = v, page);
         _dist = Toggle(I18n.L("ระยะห่าง", "Distance"), 14, 180, BuiltinEsp.ShowDist, v => BuiltinEsp.ShowDist = v, page);
         _showTeam = Toggle(I18n.L("แสดงเพื่อนในทีม", "Show teammates"), 14, 214, BuiltinEsp.ShowTeam, v => BuiltinEsp.ShowTeam = v, page);
-        Toggle(I18n.L("ชื่อปืนที่ศัตรูถือ", "Held weapon label"), 14, 248, BuiltinEsp.ShowWeapon, v => BuiltinEsp.ShowWeapon = v, page);
+        Toggle(I18n.L("โครงกระดูก (Skeleton)", "Skeleton"), 14, 248, BuiltinEsp.ShowSkeleton, v => BuiltinEsp.ShowSkeleton = v, page);
+        Toggle(I18n.L("ชื่อปืนที่ศัตรูถือ", "Held weapon label"), 14, 282, BuiltinEsp.ShowWeapon, v => BuiltinEsp.ShowWeapon = v, page);
 
-        Section(page, I18n.L("สี", "COLOURS"), 14, 288);
-        _enemyColor = Swatch(I18n.L("สีศัตรู", "Enemy colour"), 14, 318, BuiltinEsp.EnemyColor, c => BuiltinEsp.EnemyColor = c, page);
-        _teamColor = Swatch(I18n.L("สีเพื่อน", "Team colour"), 14, 358, BuiltinEsp.TeamColor, c => BuiltinEsp.TeamColor = c, page);
+        Section(page, I18n.L("สี", "COLOURS"), 14, 322);
+        _enemyColor = Swatch(I18n.L("สีศัตรู", "Enemy colour"), 14, 352, BuiltinEsp.EnemyColor, c => BuiltinEsp.EnemyColor = c, page);
+        _teamColor = Swatch(I18n.L("สีเพื่อน", "Team colour"), 14, 392, BuiltinEsp.TeamColor, c => BuiltinEsp.TeamColor = c, page);
     }
 
     void ToggleLang()
     {
         I18n.Lang = I18n.IsEn ? "th" : "en";
         Program.SaveConfig();
+        Program.RefreshTrayLanguage();
         Program.Log("ui: language -> " + I18n.Lang);
         Program.RestartSettingsWindow();
     }
@@ -261,13 +295,14 @@ public sealed class SettingsForm : Form
     void _aimToggle(Control page)
     {
         var aim = new ToggleSwitch { Left = 14, Top = 40, Width = 270, Height = 30, Text = I18n.L("เปิดเอมอัสซิสต์", "Enable aim assist"), On = BuiltinEsp.AimOn };
-        aim.Changed += v => BuiltinEsp.AimOn = v;
+        aim.Changed += v => { BuiltinEsp.AimOn = v; Program.SaveConfig(); };
         page.Controls.Add(aim);
     }
 
     void BuildDisplayPage()
     {
         var page = _rail.Pages[2];
+        page.AutoScroll = true;
 
         Section(page, I18n.L("การแสดงผล", "OVERLAY"), 14, 16);
         _overlay = Toggle(I18n.L("วาดโอเวอร์เลย์", "Draw overlay"), 14, 44, Program.OverlayVisible, v => Program.SetOverlayVisible(v), page);
@@ -319,6 +354,19 @@ public sealed class SettingsForm : Form
         mNote.ForeColor = TextDim;
         mNote.Width = 470; mNote.Height = 44;
         page.Controls.Add(mNote);
+
+        Section(page, "FPS", 14, 512);
+        Toggle(I18n.L("แสดง FPS มุมซ้ายล่าง", "Show FPS at bottom left"),
+            14, 540, Program.ShowFps, v =>
+            {
+                Program.SetShowFps(v);
+            }, page);
+        Toggle(I18n.L("ปลดล็อก FPS (ปิดเบราว์เซอร์เกมแล้วเปิดใหม่)", "Unlock FPS (restart game browser)"),
+            14, 578, Program.UnlockFps, v =>
+            {
+                Program.UnlockFps = v;
+                Program.SaveConfig();
+            }, page);
     }
 
     /// <summary>TURBO page — fast reload/swap switches + the mobile bypass.</summary>
@@ -476,10 +524,10 @@ public sealed class SettingsForm : Form
         var note = Lbl(I18n.L(
             "กดปุ่มที่ตั้งค้างไว้: ยิง 1 นัด → สับมีด 3 → ปืน 1 หรือ 2 → รอดีเลย์ → ยิงซ้ำ จนกว่าจะปล่อยปุ่ม" + System.Environment.NewLine +
             "ถ้าเกมยังสับปืนไม่ทันหรือยิงไม่ออก ให้เพิ่มดีเลย์ (เริ่มราว 500 ms; TURBO ช่วยให้สับเร็วขึ้น)" + System.Environment.NewLine +
-            "ต้องเปิดหน้าต่างเกมค้างไว้ (foreground) และผ่าน guard แล้วเท่านั้น",
+            "ทำงานเฉพาะขณะเปิดหน้าต่างเกมอยู่ด้านหน้าเท่านั้น",
             "Hold the bound key: fires 1 shot, sends 3 (knife) then 1 or 2 (gun), waits the delay and repeats." + System.Environment.NewLine +
             "If the gun swap or shot does not register, raise the delay (start near 500 ms; TURBO speeds up swapping)." + System.Environment.NewLine +
-            "Runs only while the game window is in the foreground and the guard gate has passed."),
+            "Runs only while the game window is in the foreground."),
             14, 200);
         note.ForeColor = TextDim;
         note.Width = 470; note.Height = 84;
@@ -509,12 +557,42 @@ public sealed class SettingsForm : Form
         page.Controls.AddRange(new Control[] { _licStatus });
 
         Section(page, I18n.L("อัปเดต", "UPDATE"), 14, 220);
-        var chk = Btn(I18n.L("ตรวจสอบอัปเดต", "Check for updates"), 14, 248, 420, 38);
-        var chkVal = Lbl(I18n.L("เวอร์ชันปัจจุบัน v" + Program.Version, "Current version v" + Program.Version), 14, 350);
+        var chk = Btn(I18n.L("ตรวจสอบอัปเดต", "Check for updates"), 14, 246, 420, 36);
+        var chkVal = Lbl(I18n.L("เวอร์ชันปัจจุบัน v" + Program.Version, "Current version v" + Program.Version), 14, 286);
         chkVal.ForeColor = TextDim;
         chk.Click += (_, _) => UpdateService.CheckManual();
         page.Controls.AddRange(new Control[] { chk, chkVal });
 
+        Section(page, I18n.L("กันถ่ายหน้าจอ", "SCREEN CAPTURE"), 14, 316);
+        Toggle(I18n.L("กันถ่ายหน้าจอ (ซ่อน overlay/หน้าต่างจาก capture)", "Block screen capture (hide overlay/windows from capture)"), 14, 344, Program.CaptureGuardEnabled, v =>
+        {
+            Program.SetCaptureGuard(v);
+        }, page);
+        var capNote = Lbl(I18n.L(
+            "ใช้ WDA_EXCLUDEFROMCAPTURE ซ่อนทุกหน้าต่าง PBStealth จาก OBS/PrintWindow/สกรีนช็อต (Win10 2004+); กล้องมือถือ/การ์ดจับภาพยังถ่ายได้",
+            "Uses WDA_EXCLUDEFROMCAPTURE to hide every PBStealth window from OBS/PrintWindow/screenshots (Win10 2004+); phone cameras and capture cards still work."),
+            14, 378);
+        capNote.ForeColor = TextDim;
+        capNote.Width = 470; capNote.Height = 38;
+        page.Controls.Add(capNote);
+
+        Section(page, I18n.L("ตั้งค่าผ่านมือถือ", "REMOTE SETTINGS"), 14, 424);
+        Toggle(I18n.L("เปิดปรับค่าผ่านมือถือ (ซ่อน panel + tray บน PC)", "Enable remote settings (hide PC panel + tray icon)"), 14, 452, Program.RemoteEnabled, v =>
+        {
+            Program.SetRemoteEnabled(v);
+            if (v)
+            {
+                Hide();
+                RemoteInfoForm.ShowInfo();
+            }
+        }, page);
+        var remNote = Lbl(I18n.L(
+            "เปิดแล้วซ่อน settings panel + tray icon บน PC; สแกน QR/ลิงก์ในมือถือเพื่อปรับทุกค่า/ทุกปุ่ม หรือปิดโปรแกรม และเลือกจากมือถือว่าจะแสดง panel บน PC หรือไม่",
+            "Hides the PC settings panel + tray icon; scan the QR/link on the phone to adjust every value/key or exit the app, and choose on the phone whether to show the PC panel again."),
+            14, 488);
+        remNote.ForeColor = TextDim;
+        remNote.Width = 470; remNote.Height = 62;
+        page.Controls.Add(remNote);
     }
 
     void BuildItemsPage()
@@ -549,9 +627,9 @@ public sealed class SettingsForm : Form
 
         var note = Lbl(I18n.L(
             "เปิด/ปิดแยกอิสระจากกัน — ระดับ 0% = ความเร็วปกติ และการปิดจะกลับเต็มรูปแบบตอนเกิดใหม่/เปลี่ยนอาวุธ" + System.Environment.NewLine +
-            "เขียนเฉพาะค่า instance ของอาวุธตัวเอง ไม่แตะ prototype/natives/ค่าคงที่ ไม่มีอะไรให้ guard จับ",
+            "เปิด/ปิดได้ตลอดเวลาขณะเล่นเกม",
             "Each switch is independent — 0% = normal speed; full revert happens on respawn/weapon change." + System.Environment.NewLine +
-            "Writes only instance-level values; prototype/natives/constants untouched - nothing for the guard to flag."),
+            "Can be toggled on or off anytime during play."),
             14, 240);
         note.ForeColor = TextDim;
         note.Width = 470; note.Height = 90;
@@ -574,7 +652,7 @@ public sealed class SettingsForm : Form
     static ToggleSwitch Toggle(string text, int x, int y, bool on, Action<bool> apply, Control host, int width = 420)
     {
         var t = new ToggleSwitch { Left = x, Top = y, Width = width, Height = 30, Text = text, On = on };
-        t.Changed += apply;
+        t.Changed += v => { apply(v); Program.SaveConfig(); };
         host.Controls.Add(t);
         return t;
     }
@@ -981,7 +1059,7 @@ sealed class ColorSwatch : Control
     }
 }
 
-/// <summary>Custom slider: accent-filled track, draggable thumb, live value label.</summary>
+/// <summary>Custom slider: accent track + thumb and a typed number box (Enter/leave commits, clamped).</summary>
 sealed class Slider : Control
 {
     public int Min { get; set; } = 1;
@@ -990,12 +1068,20 @@ sealed class Slider : Control
     public int Value
     {
         get => _value;
-        set { _value = Math.Clamp(value, Min, Max); Changed?.Invoke(_value); _label.Text = Format(_value); Invalidate(); }
+        set
+        {
+            _value = Math.Clamp(value, Min, Max);
+            SyncEditor();
+            Changed?.Invoke(_value);
+            Invalidate();
+        }
     }
     public Action<int> Changed;
     readonly Func<int, string> _format;
-    readonly Label _label;
+    readonly TextBox _box;
+    readonly Label _unit;
     bool _drag;
+    bool _syncing;
 
     static readonly Color TrackCol = Color.FromArgb(55, 62, 80);
     static readonly Color Accent = Color.FromArgb(37, 99, 235);
@@ -1014,18 +1100,77 @@ sealed class Slider : Control
             Text = name, Left = 0, Top = 0, AutoSize = true,
             ForeColor = Color.FromArgb(150, 160, 180), BackColor = Color.Transparent
         };
-        _label = new Label
+        _box = new TextBox
         {
-            Text = format(_value), Left = width - 70, Top = 0, AutoSize = true,
-            ForeColor = Color.White, BackColor = Color.Transparent, Font = new Font("Consolas", 9f)
+            Left = Math.Max(0, width - 78), Top = 0, Width = 48, Height = 20,
+            Text = _value.ToString(), TextAlign = HorizontalAlignment.Right,
+            BackColor = Color.FromArgb(21, 28, 38), ForeColor = Color.White,
+            BorderStyle = BorderStyle.FixedSingle,
+            Font = new Font("Consolas", 9f),
+            MaxLength = Math.Max(4, max.ToString().Length + 1)
+        };
+        _unit = new Label
+        {
+            Left = width - 26, Top = 1, AutoSize = true, Text = Suffix(_value),
+            ForeColor = Color.FromArgb(150, 160, 180), BackColor = Color.Transparent,
+            Font = new Font("Segoe UI", 8.5f)
         };
         Controls.Add(nameLbl);
-        Controls.Add(_label);
+        Controls.Add(_box);
+        Controls.Add(_unit);
+
+        _box.KeyDown += (_, e) =>
+        {
+            if (e.KeyCode == Keys.Enter) { e.SuppressKeyPress = true; CommitEditor(); _box.SelectAll(); }
+            else if (e.KeyCode == Keys.Escape) { e.SuppressKeyPress = true; SyncEditor(); }
+        };
+        _box.KeyPress += (_, e) =>
+        {
+            if (char.IsControl(e.KeyChar)) return;
+            if (!char.IsDigit(e.KeyChar) && e.KeyChar != '-') e.Handled = true;
+        };
+        _box.Leave += (_, _) => CommitEditor();
 
         Changed += apply;
     }
 
     string Format(int v) => _format(v);
+
+    string Suffix(int v)
+    {
+        string s = Format(v) ?? "";
+        int i = 0;
+        while (i < s.Length && (char.IsDigit(s[i]) || s[i] == '-' || s[i] == '+' || s[i] == '.' || s[i] == ',' || s[i] == ' ')) i++;
+        return s[i..].Trim();
+    }
+
+    void SyncEditor()
+    {
+        if (_box == null) return;
+        _syncing = true;
+        _box.Text = _value.ToString();
+        _unit.Text = Suffix(_value);
+        _syncing = false;
+    }
+
+    void CommitEditor()
+    {
+        if (_syncing || _box == null) return;
+        string t = (_box.Text ?? "").Trim();
+        if (!int.TryParse(t, out int v)) { SyncEditor(); return; }
+        v = Math.Clamp(v, Min, Max);
+        if (_box.Text != v.ToString())
+        {
+            _syncing = true;
+            _box.Text = v.ToString();
+            _syncing = false;
+        }
+        _unit.Text = Suffix(v);
+        if (v == _value) return;
+        _value = v;
+        Changed?.Invoke(v);
+        Invalidate();
+    }
 
     float TrackFrac() => Max <= Min ? 0 : (float)(_value - Min) / (Max - Min);
 
@@ -1051,7 +1196,13 @@ sealed class Slider : Control
     {
         float frac = Math.Clamp(x / (float)(Width - 4), 0f, 1f);
         int v = (int)Math.Round(Min + frac * (Max - Min));
-        if (v != _value) { _value = v; Changed?.Invoke(v); _label.Text = _format(v); Invalidate(); }
+        if (v != _value)
+        {
+            _value = v;
+            Changed?.Invoke(v);
+            SyncEditor();
+            Invalidate();
+        }
     }
 
     protected override void OnMouseDown(MouseEventArgs e) { base.OnMouseDown(e); _drag = true; SetFromX(e.X); }

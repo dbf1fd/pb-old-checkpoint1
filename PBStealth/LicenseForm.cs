@@ -37,8 +37,9 @@ public sealed class LicenseForm : Form
     public bool WasActivated => _activated;
     public string KeyText => _key?.Text?.Trim() ?? "";
 
-    public LicenseForm()
+    public LicenseForm(bool browserOnly = false)
     {
+        CaptureGuard.Attach(this);
         FormBorderStyle = FormBorderStyle.None;
         StartPosition = FormStartPosition.CenterScreen;
         TopMost = true;
@@ -70,6 +71,13 @@ public sealed class LicenseForm : Form
 
         BuildKeyStep();
         BuildBrowserStep();
+
+        if (browserOnly)
+        {
+            _stepKey.Visible = false;
+            _stepBrowser.Visible = true;
+            FillBrowsers();
+        }
 
         card.Paint += CardPaint;
 
@@ -401,9 +409,9 @@ public sealed class LicenseForm : Form
             _card.Left = off;
             if (_shakeFrame < 0) { _shakeFrame = 0; _card.Left = 0; }
         }
-        if (_fade < 1f && !_activated)
+        if (_fade < 0.99f && !_activated)
         {
-            _fade = Math.Min(1f, _fade + 0.05f);
+            _fade = Math.Min(0.99f, _fade + 0.05f);
             Opacity = _fade;
         }
         else if (_activated)

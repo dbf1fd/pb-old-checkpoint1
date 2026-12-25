@@ -11,8 +11,8 @@ namespace PBStealth;
 /// </summary>
 internal static class GuardGate
 {
-    public const string ExpectedFile = "pb-guard-hF8O43YM.js";
-    public const string ExpectedSha256 = "aeddb0effbc994ee4cf5ee9c9acff8089fb5b2a4286887b4cadf68194eae73e2";
+    public const string ExpectedFile = "slotCore-CugpYYeR.js";
+    public const string ExpectedSha256 = "a5ec00ba4c01197ed9e86523a4462936ece5282906e6fbe860e1f8a783229d5b";
 
     static int _blocked;
     static volatile string _loadedFile = "";
@@ -36,6 +36,38 @@ internal static class GuardGate
     public static bool Matches(string fileName, string body) =>
         string.Equals(fileName, ActiveFile, StringComparison.OrdinalIgnoreCase)
         && string.Equals(Sha256(body), ActiveSha256, StringComparison.OrdinalIgnoreCase);
+
+    public static bool MatchesFile(string fileName) =>
+        !string.IsNullOrEmpty(fileName)
+        && string.Equals(fileName, ActiveFile, StringComparison.OrdinalIgnoreCase);
+
+    /// <summary>True for a JS bundle URL under .../bundle/, returns its file name
+    /// (no query). Guard names are prefix-agnostic (slotCore-*, future renames).</summary>
+    public static bool TryBundleFile(string url, out string fileName)
+    {
+        fileName = "";
+        if (string.IsNullOrEmpty(url)) return false;
+        string clean = url.Split('?')[0].Split('#')[0];
+        if (!clean.EndsWith(".js", StringComparison.OrdinalIgnoreCase)) return false;
+        int slash = clean.LastIndexOf('/');
+        if (slash <= 0) return false;
+        string dir = clean[..slash];
+        if (!dir.EndsWith("/bundle", StringComparison.OrdinalIgnoreCase)) return false;
+        fileName = clean[(slash + 1)..];
+        return true;
+    }
+
+    static long _lastPolicyRefresh;
+
+    /// <summary>Rate-limit the rename-probe refresh to one per 10 s while the
+    /// gate is still open (non-guard bundle chunks also pass through Fetch).</summary>
+    public static bool TryBeginPolicyRefresh()
+    {
+        long now = Environment.TickCount64;
+        long prev = Interlocked.Read(ref _lastPolicyRefresh);
+        if (now - prev < 10000) return false;
+        return Interlocked.CompareExchange(ref _lastPolicyRefresh, now, prev) == prev;
+    }
 
     public static void MarkChecking() =>
         Status = I18n.L("กำลังตรวจสอบ guard…", "checking guard…");

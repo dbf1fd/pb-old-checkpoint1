@@ -1,6 +1,6 @@
 # PBStealthGecko — Porting / Handoff Guide
 
-> Current Android port: **PBStealthGecko v0.3.4** (2026-12-21) - GeckoView 162 + embedded WebExtension (AES-256-GCM vault + JS RC4 obfuscated + R8 hardened)
+> Current Android port: **PBStealthGecko v0.3.38** (2026-12-24) - GeckoView 162 + embedded WebExtension loader + zero-payload background runtime จาก KV `payload:android:latest` (AES-256-GCM vault, obfuscated, R8 hardened)
 > แทน `PBStealthMobile/PORTING.md` เดิม (WebView/Kotlin) ซึ่งถูกลบออกจาก working tree แล้ว; ยังดูประวัติได้ใน git
 
 ## 1. สถาปัตยกรรมย่อ
@@ -38,10 +38,10 @@ background.js (WebExtension background, persistent)
 | `assets/pbgecko_ext/manifest.json` | `pbgecko@local`, permissions, content script, background persistent, CSP `script-src 'self' 'unsafe-eval'` |
 | `assets/pbgecko_ext/content.js` | isolated content script ส่ง page-ready อย่างเดียว (ไม่สร้าง DOM/global), obfuscate แล้ว |
 | `assets/pbgecko_ext/background.js` | loader เล็ก ๆ ที่อยู่ใน APK — ต่อ native port `pbgecko`, ส่ง `pb_boot`, eval source ที่ถอดแล้ว |
-| `assets/pbgecko_ext/bg.dat` | obfuscated `background.js` ที่เข้ารหัส AES-256-GCM (`PBVAULT1` + IV + ciphertext + tag) |
-| `AssetVault.java` | ถอด `bg.dat` ใน memory (key = SHA-256(CERT:SALT), AAD `pbgecko:bg:v1`); ต้องตรงกับ `scripts/pack-ext.mjs` |
+| `build/android-payload.dat` | obfuscated `background.js` ที่เข้ารหัส AES-256-GCM (`PBVAULT1` + IV + ciphertext + tag) — ไม่อยู่ใน APK (zero-payload); อัป KV `payload:android:latest` |
+| `AssetVault.java` | ดึง `/api/v1/payload` (platform `android`) → ตรวจ `X-Payload-Sha256` → ถอดใน memory (key = SHA-256(CERT:SALT), AAD `pbgecko:bg:v1`); ต้องตรงกับ `scripts/pack-ext.mjs` |
 | `src-readable/background.js` | source of truth ของ guard patch, `probeMain`, `aimStep`, `ctrlStep`, config handlers |
-| `scripts/pack-ext.mjs` | obfuscate `src-readable/*` (cache `build/ext-obf/`) + encrypt `background.js` → `bg.dat`, copy `content.js` |
+| `scripts/pack-ext.mjs` | obfuscate `src-readable/*` (cache `build/ext-obf/`) + encrypt `background.js` → `build/android-payload.dat`, copy `content.js`; ลบ `assets/pbgecko_ext/bg.dat` ถ้ามี |
 | `README.md` | build/sign/ไฟล์ APK/ประวัติ build 9 |
 
 ## 3. Contracts ที่ต้องตรงกันเมื่อ port
@@ -55,7 +55,8 @@ background.js (WebExtension background, persistent)
 | `type` | ฟิลด์หลัก |
 | --- | --- |
 | `guard_policy` | `file`, `sha256` (ชื่อไฟล์ต้องผ่าน `^pb-guard-[A-Za-z0-9_-]+\.js$`, sha 64 hex) |
-| `ctrl_config` | `enabled`, `fireOn`, `fireSwap`, `fireGun`, `fireGunDelayMs`, `triggerOn`, `trigger`, `turboOn`, `aimFireOn`, `turboReload`, `turboSwitch`, `noRecoil`, `noSpread`, `reloadPct`, `swapPct`, `recoilPct`, `spreadPct`, `block` |
+| `ctrl_config` | `enabled`, `fireOn`, `fireOnce` (false), `fireSwap`, `fireGun`, `fireGunDelayMs`, `scopeOn`, `scopeOnce` (false), `scopeOff`, `noRecoilOn`, `noRecoilOnce` (false), `nrMs1-3`, `triggerOn`, `trigger`, `turboOn`, `aimFireOn`, `turboReload`, `turboSwitch`, `noRecoil`, `noSpread`, `reloadPct`, `swapPct`, `recoilPct`, `spreadPct`, `block` |
+| `assist_drag` | `active` — ส่งไป loader port (`gyroPort`): เปิด/ปิด `html.pb-assist-drag * { touch-action: none !important; }` ในหน้าเกมระหว่าง forwarded assist drag |
 | `aim_config` | `enabled`, `active`, `smooth`, `fovDegMode`, `fovDeg`, `fovPx`, `bone`, `block`, `visibleOnly`, `predictMs`, `track`, `hideLock` |
 
 ### 3.3 background -> Main (`port.postMessage`)
@@ -77,7 +78,7 @@ background.js (WebExtension background, persistent)
 
 - **MAIN-world functions** (`probeMain`, `aimStep`, `ctrlStep`): ถูก serialize ไปรันในหน้าเกมผ่าน `browser.scripting.executeScript` — ต้อง self-contained ห้ามอ้างตัวแปรนอกฟังก์ชันนอกจาก arguments (`cfg`, `dtMs`) และห้ามพึ่ง closure ของ background
 - **ESP:** `probeMain()` อ่าน `pb.actors()`/`pb.me`/กล้อง, สร้างกรอบ/กระดูก/HP/ชื่อ/ระยะ แล้วคืน object; `frame` ส่งกลับทุก 25 ms; overlay วาดบน native View
-- **AIM:** โหมด `fire` (ปุ่มยิงเกม, ค่าเริ่มต้น) หรือ `hold` (ปุ่ม AIM ค้าง); `ctrlStep` คืน `gameFire: !!gameFire || !!finalFire` เพื่อให้ Aim ล็อกตอน FIRE กำลังยิงจริง ไม่ล็อกตอนพัก/สับมีด; occlusion raycast ผ่าน RAPIER + fallback; BodyMap block list
+- **AIM:** โหมด `fire` (ปุ่มยิงเกม, ค่าเริ่มต้น) หรือ `hold` (ปุ่ม AIM ค้าง); `ctrlStep` คืน `gameFire: !!gameFire || !!finalFire || !!ist.fireDriverFire || !!ist.noRecoilFire || !!ist.fireDriverRun || !!ist.noRecoilRun || !!(cfg && cfg.scopeOn)` เพื่อให้ Aim ล็อกตลอดที่ถือ FIRE / Q-SCOPE / NORECOIL (ไม่ล็อกตอนพัก/สับมีด); occlusion raycast ผ่าน RAPIER + fallback; BodyMap block list
 - **FIRE macro:** sequence ปุ่มเกม `inp.touch.sequenceKeys(-104, ["Digit3", "Digit1"])` (ปืนรอง `Digit2`) แล้วรอเกมกลับปืนหลัก + ดีเลย์ `-2000..2000 ms`; ถ้าไม่มี `sequenceKeys` ใช้ fallback manual; `CTRL_MS = 20`
 - **TRIG:** ตรวจเป้ากลางจอ/Visible only แล้วสั่งยิงเมื่อ `triggerOn`
 - **TURBO:**
@@ -148,3 +149,21 @@ node .\scripts\pack-ext.mjs
 - UI: INFO tab section `ประสิทธิภาพ / ไจโร`: toggles `unlockHighRefresh`, `gyroFallback` + `ตรวจไจโร / ทดสอบ devicemotion` action + diag text (sensor presence, probe counts, bridge state). `EspSettings` keys `unlockHighRefresh=true`, `gyroFallback=true` (load/save/reset).
 - Manifest `assets/pbgecko_ext/manifest.json`: permissions add `tabs`, host `https://*.shootingpoint.xyz/*`; content_scripts matches add `https://*.shootingpoint.xyz/*`. Payload is obfuscated+packed into `bg.dat` — **run `node scripts/pack-ext.mjs` after editing `src-readable/background.js`** (`bg.dat` is gitignored).
 - Build: `assembleRelease` (ARM, versionCode 66 / `0.3.19`) and `assembleRelease -PuniversalTest` (emu, versionCode 67 / `0.3.19-emu`), zipalign + apksigner (`release.keystore`, alias `pbstealth`, cert SHA-256 `c35128116f2cfb553c5006c507ffd1ac010194e2df01b1dd4694017bfa8062eb`). Artifacts: `dist/PBStealthGecko-v0.3.19.apk` SHA-256 `c92c998b8a306d6601baf231bc308239d547e69891767ba0dca057cf291319f8`; `dist/PBStealthGecko-v0.3.19-emu.apk` SHA-256 `42337cc6b5223e0630b80a6fdd450c9406115126fc96df39d7f5af365928a3d8`. Not device-tested.
+
+
+## 10. v0.3.38 (2026-12-24) — Q-SCOPE/NORECOIL parity + scroll passthrough + Discord diagnostics
+
+- **Assist buttons**: เพิ่ม `scopeFab` (Q-SCOPE) และ `noRecoilFab` (NORECOIL) ใน `buildGameScreenIfNeeded()`; ปุ่ม assist ทุกตัว (FIRE/Q-SCOPE/NORECOIL/TRIG) เป็น hold-only (`onHoldStart`/`onHoldEnd`/`onHoldCancel`), ไม่มี tap one-shot; `pushCtrlConfig` ส่ง `scopeOn`/`scopeOff`/`noRecoilOn`/`nrMs1-3`, `fireOnce/scopeOnce/noRecoilOnce=false`; aimbot ต่อผ่าน `gameFire` → `gameFireHeld` → `pushAimConfig` เหมือนเดิม
+- **Settings**: `EspSettings` เพิ่ม `scopeEnabled`, `noRecoilEnabled`, `noRecoilMs1-3`, `noRecoilProfileIndex`, `noRecoilProfiles` (+ `NoRecoilProfile` class + ensure/select/add/rename/delete), `allowScrollWhileAssist`, `aim/fire/scope/noRecoil/trigAllowScroll`, `scopeButtonSize/Opacity`, `noRecoilButtonSize/Opacity`; ASSIST tab มี toggle/sliders/NORECOIL profile actions; BUTTONS tab + edit bar มี scope/norecoil และ toggle "ลากเลื่อนหน้าจอ" ต่อปุ่ม
+- **Scroll passthrough**: `FloatingControlView.java` เวอร์ชัน pointer-capture (จาก `PBStealthGecko-marcro` v0.3.35) — drag past slop ยังคง hold ไว้และ emit forwarded single-pointer stream (pointerId 31, real gesture downTime/source); `MainActivity` มี `forwardAssistTouch`, `dispatchAssistCancel`, `notifyAssistDrag`, `resetAssistHoldState`, `cancelAssistGestures` (เรียกใน `onPause`); loader `assets/pbgecko_ext/background.js` มี `setAssistDrag` (`assist_drag` → `touch-action:none`)
+- **Discord OAuth**: `isDiscordHostUrl` ดักทุก discord host ที่ main session + fallback `onPageStart` (load `GAME_URL` กลับ + เปิด overlay), log `PBS_DISCORD` ทุกจุด, overlay `onLoadError` log, toast เมื่อเปิด overlay พลาด; `finishDiscordAuth` load callback ใน main session (sessionStorage nonce คงอยู่)
+- **Payload / build**: `pack-ext.mjs` เขียน `build/android-payload.dat` (zero-payload, ไม่มี `bg.dat` ใน APK) → อัป KV `payload:android:latest` 97,197 B sha256 `2076d7694f5869925aedf188b5927df4cd19a782001d579f4b2aeca3ae59a8a9`; v0.3.38 versionCode 103 (ARM) / 104 (emu); `dist/PBStealthGecko-v0.3.38.apk` SHA-256 `8295310bfee9b395f3b374cf9677685663846a410d948b19ba69d3e3800158e2`, `dist/PBStealthGecko-v0.3.38-emu.apk` SHA-256 `d4944ea16e69fefd870466b75184c3a0cad4a39ee628b98a7b4311bf58d5a977`; `compileReleaseJavaWithJavac` ผ่าน; ยังไม่ทดสอบบนมือถือจริง (ต้องเก็บ logcat `PBS_DISCORD`)
+
+## 11. v0.3.39 (2026-12-24) — in-game `<select>` dropdowns (ChoicePrompt) + high-refresh fix/logging
+
+- **Dropdown fix**: `createSessionAndLoad()` never set a `GeckoSession.PromptDelegate`, so GeckoView auto-dismissed every HTML `<select>` (`ChoicePrompt`) — the in-game settings dropdowns (gyro mode, FPS limit, graphics) opened nothing. Added `installPromptDelegate(GeckoSession)` on the main session and the Discord auth overlay session; `showChoicePrompt(ChoicePrompt)` flattens `choices` (+ nested `items`, skips `disabled`) and shows a native `AlertDialog`: `setSingleChoiceItems` for `SINGLE`/`MENU` (`confirm(Choice)` on pick), `setMultiChoiceItems` + OK (`confirm(String[] ids)`) for `MULTIPLE`, `dismiss()` on cancel; other prompt types unchanged (default dismiss). Logs `PBS_SELECT` (`type`, `n`, `title`). Imports `GeckoSession.PromptDelegate.{ChoicePrompt,PromptResponse}`.
+- **High refresh**: `applyMaxRefreshRate()` now prefers the highest-refresh mode at the window's current resolution (`bestSameRes`) and only falls back to `bestAny`; logs `PBS_FPS` (`unlock: current=WxH@Hz chosen=id WxH@Hz target= lpChanged=`, `surface.setFrameRate <rate>`, `clear: window preferred mode reset to default`, failures); re-applies on `onWindowFocusChanged(true)` while `resumed && inGame`.
+- **Build**: v0.3.39, `BRAND`/`VERSION_LABEL`/manifest label `0.3.39`, versionCode 104 (ARM) / 105 (emu); no payload change (KV `payload:android:latest` unchanged, sha `2076d769…9A8A9`). `compileReleaseJavaWithJavac` + `assembleRelease` + `assembleRelease -PuniversalTest` pass; `apksigner verify` v2+v3, `zipalign -c -P 16` pass; APK assets only loader files (no `bg.dat`).
+  - `dist/PBStealthGecko-v0.3.39.apk` 169,318,388 B SHA-256 `0d2bcd74f4012957fe94141a9cf7e2397151d66a6c62e81d7ed3ceb49fd591a2` (ABIs arm64-v8a, armeabi-v7a)
+  - `dist/PBStealthGecko-v0.3.39-emu.apk` 251,915,303 B SHA-256 `87019b237431c9b3f608c3e15e6c60d55b34cd963b123b721a0cfc557a8e304f` (ABIs arm64-v8a, armeabi-v7a, x86_64)
+  - Not tested on a device (no adb device attached at build time). If `PBS_FPS` logs panel ≥120Hz but game FPS stays 60, the cap is inside the page → next step is a payload-side override.

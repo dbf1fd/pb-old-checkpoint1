@@ -1,4 +1,4 @@
-using System.Globalization;
+﻿using System.Globalization;
 using System.Text.Json;
 using PBStealth.Api;
 
@@ -145,6 +145,60 @@ public static class Probe
     if (ce) { mx = ce[12]; mz = ce[14]; }
     const cy0 = ce ? ce[13] : 0;
     const out = [];
+    const wantSkel = 0;
+    const BONE_GROUPS = [
+      ['Head'], ['Neck'], ['Spine3', 'Spine2', 'Spine', 'Chest'], ['Pelvis', 'Hips', 'Root'],
+      ['L_UpperArm'], ['L_Forearm'], ['L_Hand'], ['R_UpperArm'], ['R_Forearm'], ['R_Hand'],
+      ['L_Thigh'], ['L_Calf'], ['L_Foot'], ['R_Thigh'], ['R_Calf'], ['R_Foot']
+    ];
+    const boneCache = new WeakMap();
+    function boneScreenPoints(root) {
+      const res = new Array(BONE_GROUPS.length).fill(null);
+      if (!root || typeof root.traverse !== 'function') return res;
+      try {
+        let entry = boneCache.get(root);
+        const now = Date.now();
+        if (!entry || now - entry.t > 5000) {
+          const found = {};
+          root.traverse(function (n) {
+            if (!n || n.isBone !== true) return;
+            const nm = n.name || '';
+            if (!nm) return;
+            if (!found[nm]) found[nm] = n;
+            if (nm.indexOf('Bip01_') === 0) {
+              const short = nm.slice(6);
+              if (!found[short]) found[short] = n;
+            }
+          });
+          const picked = new Array(BONE_GROUPS.length).fill(null);
+          let any = false;
+          for (let g = 0; g < BONE_GROUPS.length; g++) {
+            const grp = BONE_GROUPS[g];
+            for (let k = 0; k < grp.length; k++) {
+              if (found[grp[k]]) { picked[g] = found[grp[k]]; any = true; break; }
+            }
+          }
+          entry = { t: now, picked: picked, any: any };
+          boneCache.set(root, entry);
+        }
+        if (!entry.any) return res;
+        const gated = root.matrixWorldAutoUpdate === false;
+        if (gated) {
+          root.matrixWorldAutoUpdate = true;
+          try { if (root.updateWorldMatrix) root.updateWorldMatrix(true, true); }
+          finally { root.matrixWorldAutoUpdate = false; }
+        }
+        for (let g = 0; g < entry.picked.length; g++) {
+          const b = entry.picked[g];
+          if (!b) continue;
+          const be = b.matrixWorld && b.matrixWorld.elements;
+          if (!be || !isFinite(be[12]) || !isFinite(be[13]) || !isFinite(be[14])) continue;
+          const bp = proj(be[12], be[13], be[14]);
+          if (bp && !bp.behind) res[g] = [bp.x, bp.y];
+        }
+      } catch (eS) {}
+      return res;
+    }
     for (let i = 0; i < list.length && i < 128; i++) {
       const a = list[i];
       if (!a) continue;
@@ -157,7 +211,7 @@ public static class Probe
       try { crouch = !!(a.crouch != null ? a.crouch : (typeof a.isCrouching === 'function' ? a.isCrouching() : false)); } catch (e) {}
       const hp = proj(p[0], p[1] + 1.63 * (crouch ? 0.66 : 1), p[2]);
       const dx = p[0] - mx, dy = p[1] + 1.0 - cy0, dz = p[2] - mz;
-      out.push({
+      const rec = {
         n: String(a.name || a.nick || a.id || ""),
         t: (a.team == null ? null : a.team),
         hp: (a.hp == null ? null : a.hp),
@@ -169,7 +223,19 @@ public static class Probe
         vis: !!(f && hp && f.vis && hp.vis),
         w: wp,
         d: Math.sqrt(dx * dx + dy * dy + dz * dz)
-      });
+      };
+      if (wantSkel && a.alive !== false) {
+        const br = a.visualRoot || (a.visual && a.visual.root);
+        const bn = boneScreenPoints(br);
+        let any = false;
+        const packed = [];
+        for (let bi = 0; bi < bn.length; bi++) {
+          if (bn[bi]) { any = true; packed.push(Math.round(bn[bi][0]) + "," + Math.round(bn[bi][1])); }
+          else packed.push("");
+        }
+        if (any) rec.bn = packed.join(";");
+      }
+      out.push(rec);
     }
     function originOf(win) {
       let x = win.screenX + (win.outerWidth - win.innerWidth) / 2;
@@ -243,6 +309,9 @@ public static class Probe
   }
 })()
 """;
+
+    /// <summary>Same probe with skeleton bone collection enabled.</summary>
+    public static readonly string SkeletonJs = Js.Replace("const wantSkel = 0;", "const wantSkel = 1;");
 
     /// <summary>
     /// READ-ONLY item-ability scan (docs/ITEM_ABILITIES.md option A). Fetches the
@@ -532,6 +601,26 @@ public static class Probe
     /// keyCode 229 so the game's physical-input detector treats them as IME
     /// composition and never reports device=pc (9030).
     /// </summary>
+    public const string FpsCounterJs = """
+(() => {
+  if (/challenges\.cloudflare\.com|cdn-cgi\/challenge-platform/.test(location.href)) return;
+  if (globalThis.__pbFpsCounterStarted) return;
+  globalThis.__pbFpsCounterStarted = true;
+  globalThis.__pbFpsValue = -1;
+  let count = 0, last = performance.now();
+  function tick(now) {
+    count++;
+    if (now - last >= 1000) {
+      globalThis.__pbFpsValue = Math.round(count * 1000 / (now - last));
+      count = 0;
+      last = now;
+    }
+    requestAnimationFrame(tick);
+  }
+  requestAnimationFrame(tick);
+})();
+""";
+
     public const string MobileSpoofJs = """
 (() => {
   try {
@@ -570,10 +659,31 @@ public static class Probe
     try { sessionStorage.removeItem("pb.room.pcInput.v1"); } catch (e) {}
     try { localStorage.removeItem("pb.room.pcInput.v2"); } catch (e) {}
 
-    /* physical-input detector checks keyCode !== 229; mark game keydowns as IME */
+    // Use the game's desktop-control override independently of device identity.
+    // The game owns pointer lock, menus, mouse look, and keyboard controls.
+    try {
+      const url = new URL(location.href);
+      url.searchParams.set("touch", "0");
+      history.replaceState(history.state, "", url.href);
+    } catch (error) {}
+
+    /* The room detector also checks key, code, and trusted mouse pointer events. */
+    // Preserve native keyboard and mouse events: rewriting them also breaks game controls.
+    // Keep mousemove/mousedown and movement/button values available to desktop
+    // controls, while exposing a consistent touch pointer lifecycle.
+    for (const type of ["pointerdown", "pointermove", "pointerup", "pointercancel"]) {
+      window.addEventListener(type, function (e) {
+        if (!e.isTrusted || e.pointerType !== "mouse") return;
+        try { Object.defineProperty(e, "pointerType", { configurable: true, get: () => "touch" }); } catch (error) {}
+      }, true);
+    }
+    // Keep key/code and all mouse data intact. Only the legacy IME marker is
+    // changed; the room classifier excludes keyCode 229 from physical keys.
     window.addEventListener("keydown", function (e) {
-      try { Object.defineProperty(e, "keyCode", { configurable: true, get: () => 229 }); } catch (e1) {}
+      if (!e.isTrusted) return;
+      try { Object.defineProperty(e, "keyCode", { configurable: true, get: () => 229 }); } catch (error) {}
     }, true);
+
   } catch (e) {}
 })();
 """;
@@ -1448,7 +1558,7 @@ public static class Probe
             {
                 foreach (var a in ps.EnumerateArray())
                 {
-                    s.Actors.Add(new Actor
+                    var actor = new Actor
                     {
                         Name = a.TryGetProperty("n", out var n) && n.ValueKind == JsonValueKind.String ? n.GetString() : "",
                         Team = IN(a, "t"), Hp = IN(a, "hp"), MaxHp = IN(a, "mx"), Alive = BN(a, "al"),
@@ -1457,7 +1567,10 @@ public static class Probe
                         Visible = a.TryGetProperty("vis", out var v) && v.ValueKind == JsonValueKind.True,
                         Dist = F(a, "d"),
                         Weapon = a.TryGetProperty("w", out var aw) && aw.ValueKind == JsonValueKind.String ? aw.GetString() ?? "" : ""
-                    });
+                    };
+                    if (a.TryGetProperty("bn", out var bnEl) && bnEl.ValueKind == JsonValueKind.String)
+                        ParseBones(bnEl.GetString() ?? "", actor);
+                    s.Actors.Add(actor);
                 }
             }
         }
@@ -1467,6 +1580,36 @@ public static class Probe
             s.Why = "parse: " + e.Message;
         }
         return s;
+    }
+
+    const int BoneCount = 16;
+
+    static void ParseBones(string packed, Actor actor)
+    {
+        var bx = new int[BoneCount];
+        var by = new int[BoneCount];
+        for (int i = 0; i < BoneCount; i++) { bx[i] = int.MinValue; by[i] = int.MinValue; }
+        int idx = 0, k = 0, len = packed.Length;
+        while (idx < len && k < BoneCount)
+        {
+            int semi = packed.IndexOf(';', idx);
+            if (semi < 0) semi = len;
+            if (semi > idx)
+            {
+                int comma = packed.IndexOf(',', idx);
+                if (comma > idx && comma < semi &&
+                    int.TryParse(packed.AsSpan(idx, comma - idx), out int x) &&
+                    int.TryParse(packed.AsSpan(comma + 1, semi - comma - 1), out int y))
+                {
+                    bx[k] = x;
+                    by[k] = y;
+                }
+            }
+            k++;
+            idx = semi + 1;
+        }
+        actor.BoneX = bx;
+        actor.BoneY = by;
     }
 
     internal static int I(JsonElement e, string n) => e.TryGetProperty(n, out var v) && v.ValueKind == JsonValueKind.Number ? v.GetInt32() : 0;

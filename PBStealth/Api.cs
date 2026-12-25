@@ -102,4 +102,6 @@ public sealed class Actor
     public bool Visible { get; set; }
     public float Dist { get; set; }
     public string Weapon { get; set; } = "";
+    public int[] BoneX { get; set; }   // game-viewport CSS x, 16 bones; int.MinValue = missing
+    public int[] BoneY { get; set; }   // game-viewport CSS y
 }

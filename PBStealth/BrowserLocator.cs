@@ -1,4 +1,4 @@
-using System.Diagnostics;
+﻿using System.Diagnostics;
 using System.Net.Http;
 using System.Net.Sockets;
 using System.Runtime.InteropServices;
@@ -236,6 +236,7 @@ internal static class BrowserLocator
             $"--remote-debugging-port={port} --remote-allow-origins=* " +
             $"--user-data-dir=\"{profile}\" --no-first-run --no-default-browser-check " +
             "--disable-blink-features=AutomationControlled " +
+            (Program.UnlockFps ? "--disable-frame-rate-limit --disable-gpu-vsync " : "") +
             "--disable-session-crashed-bubble --hide-crash-restore-bubble --disable-restore-session-state " +
             (mobile ? $"--touch-events=enabled --user-agent=\"{mobileUa}\" " : "") +
             $"--new-window \"{url}\"";

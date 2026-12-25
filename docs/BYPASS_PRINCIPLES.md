@@ -1,5 +1,8 @@
 # หลักการทำงานของ Mobile / Device Bypass (ใช้ซ้ำได้กับเกมอื่น)
 
+
+> Current baseline (2026-12-25): **v0.8.49**, confirmed by the user in-game. See [v0.8.49 handoff](PBSTEALTH_0.8.49_HANDOFF.md). Mobile identity uses the game's `touch=0` desktop-control override; CDP touch emulation is disabled. Older descriptions of enabled touch emulation below are historical.
+
 เอกสารนี้สรุปหลักการของ bypass ที่ใช้ใน `PBStealth` v0.8.5 และสกัดออกมาเป็น
 แพตเทิร์นกลางสำหรับพอร์ตไปเกมเว็บ/Electron/WASM อื่น ๆ. รายละเอียดเฉพาะเกม PB ดูที่
 `PBStealth/README.md`; รายการ deterrent/ข้อจำกัดฝั่ง server ดูที่

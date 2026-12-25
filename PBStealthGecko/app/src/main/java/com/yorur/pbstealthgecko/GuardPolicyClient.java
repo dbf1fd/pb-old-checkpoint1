@@ -23,10 +23,10 @@ import java.util.regex.Pattern;
 
 /** Signed remote guard pin, mirroring PBStealth PC GuardPolicy. */
 final class GuardPolicyClient {
-    static final String DEFAULT_FILE = "pb-guard-hF8O43YM.js";
-    static final String DEFAULT_SHA = "aeddb0effbc994ee4cf5ee9c9acff8089fb5b2a4286887b4cadf68194eae73e2";
+    static final String DEFAULT_FILE = "slotCore-CugpYYeR.js";
+    static final String DEFAULT_SHA = "a5ec00ba4c01197ed9e86523a4462936ece5282906e6fbe860e1f8a783229d5b";
     private static final String PUBLIC_KEY_B64 = "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEnxJ8MWPqEYemfLEN1YUoCJ+mCgJ+XJlyZ59nwwVls0TOTYZO3Soj80N0CNkOOJo8CLxAVcJqQapg1Tql3FMBQw==";
-    private static final Pattern FILE_RE = Pattern.compile("^pb-guard-[A-Za-z0-9_-]+\\.js$");
+    private static final Pattern FILE_RE = Pattern.compile("^[A-Za-z0-9_-]+\\.js$");
     private static final Pattern SHA_RE = Pattern.compile("^[0-9a-f]{64}$");
     private static final Pattern MIN_APP_RE = Pattern.compile("^[vV]?\\d+(\\.\\d+){0,3}$");
     private static final String PREFS = "pbgecko_guard_policy";

@@ -7,6 +7,7 @@ internal sealed class UpdateForm : Form
 
     UpdateForm(string version, string current, string notes)
     {
+        CaptureGuard.Attach(this);
         FormBorderStyle = FormBorderStyle.None;
         StartPosition = FormStartPosition.CenterScreen;
         TopMost = true;
@@ -14,6 +15,7 @@ internal sealed class UpdateForm : Form
         ClientSize = new Size(480, 340);
         BackColor = Color.FromArgb(16, 18, 24);
         DoubleBuffered = true;
+        Opacity = 0.99;
 
         var accent = new Panel { Left = 0, Top = 0, Width = 480, Height = 4, BackColor = Color.FromArgb(255, 143, 31) };
 

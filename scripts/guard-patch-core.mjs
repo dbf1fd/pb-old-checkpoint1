@@ -252,7 +252,10 @@ export function patchGuard(src, guardName, indexName) {
 
 /* Guard filename inside an index-*.js bundle / html text. */
 export function firstGuardName(text) {
-  const m = [...new Set([...String(text).matchAll(/pb-guard-[\w-]+\.js/g)])].map((x) => x[0]);
+  const s = String(text);
+  const att = /Symbol\.for\("pb\.attest"\)[\s\S]{0,200}?\.set\(\s*"bundle\/([A-Za-z0-9_-]+\.js)"/.exec(s);
+  if (att) return att[1];
+  const m = [...new Set([...s.matchAll(/(?:pb-guard|slotCore)-[\w-]+\.js/g)])].map((x) => x[0]);
   return m[0] || null;
 }
 

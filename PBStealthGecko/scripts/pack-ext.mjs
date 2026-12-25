@@ -4,7 +4,7 @@
 // and hands it to the tiny loader background.js over the native port.
 import { createHash, createCipheriv, randomBytes } from "node:crypto";
 import { execFileSync } from "node:child_process";
-import { existsSync, mkdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, statSync, unlinkSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import vm from "node:vm";
@@ -57,9 +57,16 @@ const ct = Buffer.concat([cipher.update(bg), cipher.final()]);
 const tag = cipher.getAuthTag();
 const packed = Buffer.concat([MAGIC, iv, ct, tag]);
 
-writeFileSync(join(assets, "bg.dat"), packed);
+// Zero-payload: the encrypted background payload lives on KV (payload:android:latest) only,
+// never inside assets/. Write it to build/ for upload; content.js stays in assets.
+const buildDir = join(root, "build");
+mkdirSync(buildDir, { recursive: true });
+const datOut = join(buildDir, "android-payload.dat");
+writeFileSync(datOut, packed);
 writeFileSync(join(assets, "content.js"), content);
+try { if (existsSync(join(assets, "bg.dat"))) unlinkSync(join(assets, "bg.dat")); } catch (e) {}
 
 const sha = (b) => createHash("sha256").update(b).digest("hex");
-console.log(`background.js ${bg.length}B -> bg.dat ${packed.length}B (AES-256-GCM), plain sha256 ${sha(bg)}`);
+console.log(`background.js ${bg.length}B -> android-payload.dat ${packed.length}B (AES-256-GCM), plain sha256 ${sha(bg)}`);
+console.log(`dat sha256 ${sha(packed)}`);
 console.log(`content.js ${content.length}B sha256 ${sha(content)}`);

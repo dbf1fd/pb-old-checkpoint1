@@ -1,0 +1,208 @@
+# Guard pipeline update — 2026-12-25 (prefix-agnostic `slotCore` + PC safety)
+
+Status: **implemented, deployed, PC v0.8.54 tested live** (user confirmed features
+normal). v0.8.55 (2026-12-25) restores NoRecoil/NoSpread full 100%: guard's
+`recoil-tamper` reads weapon `recV` via `onRecoil`; `AssistJs` leaves
+`recV`/`kick` natural, so the guard feed is unchanged. Live recoil test pending.
+Remaining: Android/iOS client rebuilds, `payload:pc:latest` upload,
+optional default-pin refresh, commits.
+
+## 1. Guard rename history (same pipeline, no rebuild needed)
+
+| When | Live guard | Bytes | SHA-256 | Index | Policy seq |
+|---|---|---|---|---|---|
+| morning | `slotCore-CugpYYeR.js` | 56,219 | `a5ec00ba4c01197ed9e86523a4462936ece5282906e6fbe860e1f8a783229d5b` | `index-DBe4cbWK.js` | `1798159378299` |
+| later | `slotCore-BR0xPf0R.js` | 56,219 | `af9999de2079e0c5c7731bd042a35bf3b77442c7776627ed95228a349cc60ee9` | `index-Bgo0sZjw.js` | `1798162975891` |
+
+- Old prefix `pb-guard-*.js` is gone. Guard markers unchanged:
+  `Symbol.for("pb.attest")`, `sendCheatSelfReport`, `cheatReportBody`,
+  `typeof location`, self-path `.set("bundle/<file>.js", [...])`.
+- Second rotation (`CugpYYeR` -> `BR0xPf0R`) was picked up automatically by the
+  Fly watcher: signed policy seq `1798162975891`, notes
+  `auto guard rebuild; index=index-Bgo0sZjw.js gate=g0 dbg=1 fw=1`.
+  PC v0.8.54 patched the new name live without rebuild
+  (`slotCore-BR0xPf0R.js 56219->56170 bytes allowlist:True`).
+
+## 2. Prefix-agnostic pipeline
+
+Single source of truth: **`scripts/pb/guard-resolve.mjs`**.
+
+- Reads `/index.html`, collects `modulepreload` / script `bundle/*.js`
+  candidates (fallback: static imports of `index-*.js`), identifies the guard by
+  `pb.attest` markers + self-path match (not filename prefix).
+- Exports `resolveGuard()`, `isGuardSource()`, `guardFileFromSource()`,
+  `isGuardFile()` (`^[A-Za-z0-9_-]+\.js$`).
+- CLI: `node scripts\pb\guard-resolve.mjs [--base URL] [--json] [--out file] [--policy <worker>/api/v1/guard-policy]`.
+
+Wired into:
+
+- `scripts/guard-watch.mjs` — Fly watcher (60 s loop): resolves guard, debounces
+  new guard/sha over 2 consecutive polls (`pending 1/2`), runs structural gate
+  (allowlist needle, host flag, debugger strip, foreign-watch disable, attest
+  safety, export count, `node --check`), signs `guard-policy.json` (ECDSA
+  P-256), uploads to latest `rlrclt/pb-native-releases` release asset, notifies
+  worker (`urgent:true` on `ok` -> `#guard-alerts`). Errors post an `error`
+  heartbeat; existing policy is untouched.
+- `scripts/make-guard-policy.mjs` — accepts any safe bundle name.
+- `scripts/guard-patch-core.mjs` — `firstGuardName()` reads `pb.attest` self-path.
+- `scripts/refresh-guard.mjs`, `scripts/pin-guard.mjs` — resolver / marker-based.
+
+Worker `pb-license-server` (`discoard/license-server/live-download/worker.js`):
+
+- `GET /api/v1/guard-policy` proxies `guard-policy.json` from the latest GitHub
+  release asset (no-store).
+- `POST /api/v1/guard-watch-event` (`status:"check"`) renders the structured
+  Discord embed: state title/color, fields Guard / SHA-256 / Index / Policy seq
+  / old file, and `สถานะ watcher` line (round, ms, candidates, policy age,
+  uptime, last change, next check, index changed).
+
+## 3. Client / payload status
+
+| Target | Platform key | Source status | Payload KV | Build needed |
+|---|---|---|---|---|
+| PC `PBStealth` | `pc` | done + live tested (0.8.54) | local `pc-payload.bin` ready; **not uploaded** | rebuilt 0.8.54 |
+| APK macroc `PBStealthGecko-marcro` | `android_macro` | Java validators generic + default pin | updated `payload:android_macro:latest` SHA `496A56BB...12D91` | rebuild APK only |
+| APK pro `PBStealthGecko` | `android` | Java validators generic; payload source still old | old `payload:android:latest` | update `src-readable/background.js` -> upload `payload:android:latest` -> rebuild APK |
+| iOS pro `PBStealthIOS` | `ios` | Swift/prelude still old | old `payload:ios:latest` | update Swift + prelude + pro payload -> upload -> rebuild IPA |
+| iOS macroc `PBStealthGecko-marcroIOS` | `ios_macro` | Swift/prelude still old | old `payload:ios_macro:latest` | update Swift + prelude -> pack/upload -> rebuild IPA |
+
+All Android/iOS clients need one rebuild to drop the hard-coded
+`^pb-guard-...` validator and old default pin; after that guard renames are
+policy-only.
+
+Payload/client rules:
+
+- `discoard/payload-macro/src-readable/background.js`:
+  `GUARD_FILE_RE = /^[A-Za-z0-9_-]+\.js$/`; intercepts `/bundle/<file>.js` only
+  when `<file> === activeGuardFile` from signed policy; default pin
+  `slotCore-CugpYYeR.js` is fallback only.
+- Android `GuardPolicy*.java` (marcro + pro): `FILE_RE = ^[A-Za-z0-9_-]+\.js$`,
+  default pin `slotCore-CugpYYeR.js` / `a5ec00ba...29d5b`.
+- Guard policy: seq `1798162975891`, `slotCore-BR0xPf0R.js`,
+  sha `af9999de...60ee9`, `min_app 0.8.19`; `/api/v1/guard-policy` in sync.
+
+## 4. PC `PBStealth` changes
+
+- `GuardPolicy.cs`: `FileRe = ^[A-Za-z0-9_-]+\.js$`.
+- `GuardGate.cs`: default pin `slotCore-CugpYYeR.js` + sha `a5ec00ba...29d5b`
+  (fallback only; live policy authoritative); added `MatchesFile`,
+  `TryBundleFile` (`/bundle/*.js` name extraction), `TryBeginPolicyRefresh`
+  (10 s throttle).
+- `GuardPatcher.cs` + `GuardFetchPatcher.cs`: `Fetch.enable` pattern
+  `*bundle/*.js*`; intercept only the file matching `GuardGate.ActiveFile`;
+  while the gate is open, an unknown bundle name triggers one signed-policy
+  refresh before being treated as a non-guard script; non-guard scripts
+  continue untouched. `PatchGuard` unchanged (its 3 flag regexes already match
+  the slotCore bundle).
+- Source of old gap closed: no more `*pb-guard-*.js*` / `Url.Contains("pb-guard-")`.
+
+## 5. PC guard-safety changes (2026-12-25)
+
+- **NoRecoil / NoSpread enabled in v0.8.55 (full 100%, live recoil test
+  pending)**: guard has a direct `recoil-tamper` check (weapon classes
+  `{3,4,10,18}`, >=12 shots, >=60% vertical recoil <0.8 deg) fed from weapon
+  `recV` via `onRecoil(classType, recV/ec, extOn)`. `Probe.AssistJs` scales
+  only camera look (`player.addLook`/`addRecoil`), instance `recoilPitch`
+  shadow and `xhPrev` spread; it never touches `recV`/`kick`, so the guard
+  feed stays natural (auto `vertAngle` 1.8-2.5 deg per shot, `vertCount=0`).
+  `BuiltinEsp.RecoilAssistEnabled = true`, `RecoilAssistMaxLevel = 1.0f`,
+  UI toggles/sliders and config load restored. If live log shows
+  `recoil-tamper`, disable again via `RecoilAssistEnabled = false`.
+- **ReaderPayload / `--inject` removed from customer builds**:
+  - `ReaderPayload.cs` wrapped in `#if !LEGACY_DEFAULT`
+  - `Bootstrap.cs`: `--inject` option, inject branch, `OnCdpEvent` console
+    frame reader (`sffx.frame`), `SetPageAim` symbol eval and `sffx:` log
+    compiled out under `LEGACY_DEFAULT`; customer build uses `Probe`/`StealthProbe`
+  - Reason: guard `toolTraces` regex `/^(?:sffx\.|pb\.pmap\.|pb\.ui\.|sf\.p$)/`
+    flags those symbols as automation
+  - Verified compiled DLL + customer EXE contain none of `sffx`, `pb.pmap`,
+    `ReaderPayload`, `--inject`
+- **Kept unchanged**: ESP, aim, triggerbot, item boost, mobile bypass,
+  capture guard, FPS overlay, signed policy, 4-point guard patch. Audit found
+  no direct guard-check collision (external overlay; trusted SendInput;
+  instance-only state hooks; `__pb.*` allowlisted).
+- **Do not add guard-blocking code**: `Ae` (ClientSentinel), `Te` (heartbeat),
+  `_x` (self-report), `c2`/`n2` (attest/data-guard) are inside `pb.attest`;
+  `patchedNatives`, `proto-tamper`, `const-tamper`, `symbolGlobals` detect
+  wrappers/native/prototype/constant/clock edits.
+
+### Operational rules (customers)
+
+1. Ship only `LEGACY_DEFAULT` builds (`build-old.ps1` / `build-customer.ps1`).
+2. Never open DevTools/F12 (Ctrl+Shift+I/J/C/K, Ctrl+U) in the game browser.
+3. Never connect Playwright / Puppeteer / Selenium or `--enable-automation`.
+4. Never use incognito/private profile (guard blocks the game).
+5. Keep aim/trigger defaults realistic (aim FOV 8 deg / smooth 35; avoid
+   wide-FOV instant snapping and trigger-spam — server behavioural risk).
+6. Do not patch guard functions / WebSocket heartbeats / `pb.attest` bodies.
+
+## 6. Build artifacts (PC v0.8.54)
+
+- `PBStealth/dist/PBStealth-0.8.54.exe` — 147,770,887 B — SHA-256
+  `5E06D2E5684D04A16FD4E06166C262F1146FE5C0E9627840D8CABFB8D42918EC`
+- `PBStealth/bin/Release-old-protected/PBStealth.dll` — SHA-256
+  `63A5182477A4BE1E5CE5A44C336D518057B0F382818AD852E96FF8D8271D21AD`
+- `PBStealthHost/build/pc-payload.bin` — 1,971,961 B — SHA-256
+  `D2F73C583A75B6D41982DB1D77AF1FB4AD3535F963B676B93853DB4A016665FE`
+  (local only; **not uploaded to KV**)
+- Selftest on live slotCore: `OK: 56219 -> 56170 bytes, allowlist=True`.
+
+### v0.8.55 (NoRecoil / NoSpread restored)
+
+- `PBStealth/dist/PBStealth-0.8.55.exe` — 147,774,983 B — SHA-256
+  `00D196F5953508F73D0E30E17BB8A079356E553E90F6AC6CD2EB992F42E86979`
+- `PBStealth/bin/Release-old-protected/PBStealth.dll` — 2,543,104 B — SHA-256
+  `6713BA6ED5301D5D948D03C197DAA8F1A5CC623FCC319A18EF01440D609C4063`
+- `PBStealthHost/build/pc-payload.bin` — 1,972,704 B — SHA-256
+  `8A5AFE57250827322F6D06A0D83841B9B8405081E832E6F8C7B92EE56BABFF83`
+  (local only; **not uploaded to KV**)
+- Build: 0 errors (3 pre-existing warnings); source changes limited to
+  `BuiltinEsp.cs`, `Probe.cs`, `Program.cs`, `SettingsForm.cs`, version bump.
+
+## 7. Live test evidence (PC v0.8.54, 2026-12-25 08:57–09:07 local)
+
+- `guard policy: active seq=1798162975891 slotCore-BR0xPf0R.js af9999de2079 min_app=0.8.19`
+- `fetch interception armed (bundle/*.js, active=slotCore-BR0xPf0R.js)`
+- `guard patched: slotCore-BR0xPf0R.js 56219->56170 bytes (#1..#6) allowlist:True`
+- `guard gate: browser input unlocked after guard passed`
+- `mobile bypass: spoof armed after guard ok, reloading`
+- `guard policy: live matches cache ...` throughout; no `BLOCKED`, no
+  `mismatch`, no guard report in the session.
+- Aim loop evaluated (`fov=8deg smooth=80 visOnly=True`, one blocked target in
+  ring = visibility raycast); one benign `continue error: Invalid
+  InterceptionId` after reload, gate unaffected.
+- User confirmed in-game ESP/aim/trigger/item boost work normally.
+- Earlier 06:17 `BLOCKED pb-guard (not loaded)` was from pre-fix builds with
+  stale policy before the live policy refresh / guard rename fix.
+
+## 8. Remaining
+
+1. Live-test PC v0.8.55 NoRecoil/NoSpread: fire 12+ auto shots hipfire (class
+   AR/SMG/MG etc, no silencer), verify no `recoil-tamper` report/block in
+   `%LOCALAPPDATA%\PBStealth\PBStealth.log`; confirm recoil/spread feel.
+2. Upload PC payload after approval: `PBStealthHost\pack-pc-payload.ps1`
+   (no `-NoUpload`) -> KV `payload:pc:latest`.
+2. Optional next build: update PC default fallback pin to current live
+   `slotCore-BR0xPf0R.js` / `af9999de...60ee9` (online policy already overrides
+   the stale `CugpYYeR` fallback).
+3. Rebuild Android (both) + iOS (both) per client matrix in section 3.
+4. Commit changes (none committed yet).
+
+## 9. Future guard update runbook
+
+```powershell
+cd C:\Users\YoruDekD\Documents\PB-old-checkpoint1
+
+# 1) Check live guard vs policy (marker-based, prefix-agnostic)
+node scripts\pb\guard-resolve.mjs --policy https://pb-license-server.l41nzxgen1c3.workers.dev/api/v1/guard-policy
+
+# 2) Optional dump for audit
+node scripts\pb\guard-resolve.mjs --out artifacts\live-scan\guard.js
+
+# 3) Dry-run watcher (resolve + gate + sign, no upload)
+$env:GH_TOKEN = "<gh token contents:write on rlrclt/pb-native-releases>"
+node scripts\guard-watch.mjs --dry-run
+
+# 4) Publish signed policy + notify worker
+node scripts\guard-watch.mjs
+```

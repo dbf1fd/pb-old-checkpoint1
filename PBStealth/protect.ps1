@@ -35,7 +35,7 @@ Remove-Item -Recurse -Force bin\Release-old-protected -ErrorAction SilentlyConti
 
 $src = "bin\Release-old\net8.0-windows"
 $dst = "bin\Release-old-protected"
-foreach ($f in "PBStealth.exe", "PBStealth.deps.json", "PBStealth.runtimeconfig.json", "config.json", "pbs_overlay.dll") {
+foreach ($f in "PBStealth.exe", "PBStealth.deps.json", "PBStealth.runtimeconfig.json", "config.json", "pbs_overlay.dll", "QRCoder.dll") {
     if (Test-Path "$src\$f") { Copy-Item "$src\$f" $dst -Force }
 }
 

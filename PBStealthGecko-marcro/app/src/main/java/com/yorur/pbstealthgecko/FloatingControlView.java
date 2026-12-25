@@ -16,6 +16,16 @@ public final class FloatingControlView extends View {
         void onHoldStart();
         void onHoldEnd();
         void onMoved(int x, int y);
+
+        /** Hold ended because the gesture turned into a scroll drag (no tap heuristic). */
+        default void onScrollStart() {
+            onHoldEnd();
+        }
+
+        /** Touch stream forwarded to the page below so the screen scrolls (parent coordinates). */
+        default void onForwardTouch(MotionEvent event) {
+            event.recycle();
+        }
     }
 
     private final boolean aimStyle;
@@ -29,6 +39,9 @@ public final class FloatingControlView extends View {
     private boolean holding;
     private boolean dragging;
     private boolean editMode;
+    private boolean scrollPassthrough;
+    private boolean forwarding;
+    private MotionEvent downEvent;
     private float downRawX;
     private float downRawY;
     private int startX;
@@ -75,6 +88,58 @@ public final class FloatingControlView extends View {
 
     public boolean isEditMode() {
         return editMode;
+    }
+
+    /**
+     * When true a drag that starts on this button is handed to the page below instead of being
+     * swallowed, so the screen still scrolls while the assist button is active. Default false keeps
+     * the original capture behavior.
+     */
+    public void setScrollPassthrough(boolean value) {
+        if (scrollPassthrough != value) {
+            scrollPassthrough = value;
+            if (!value && forwarding) {
+                if (listener != null && downEvent != null) {
+                    MotionEvent cancel = MotionEvent.obtain(downEvent);
+                    cancel.setAction(MotionEvent.ACTION_CANCEL);
+                    listener.onForwardTouch(toParent(cancel));
+                }
+                endForwarding();
+                invalidate();
+            }
+        }
+    }
+
+    public boolean isScrollPassthrough() {
+        return scrollPassthrough;
+    }
+
+    /**
+     * Ends a forwarding gesture that was taken over by the window dispatcher (finger moved outside
+     * the button bounds and the Activity now owns the stream). Silent: no tap/hold callbacks.
+     */
+    public void cancelForwarding() {
+        if (forwarding || holding || pressed || dragging || downEvent != null) {
+            forwarding = false;
+            dragging = false;
+            pressed = false;
+            holding = false;
+            endForwarding();
+            invalidate();
+        }
+    }
+
+    private MotionEvent toParent(MotionEvent event) {
+        event.offsetLocation(getX(), getY());
+        return event;
+    }
+
+    private void endForwarding() {
+        forwarding = false;
+        if (downEvent != null) {
+            downEvent.recycle();
+            downEvent = null;
+        }
     }
 
     public void setHolding(boolean value) {
@@ -153,14 +218,41 @@ public final class FloatingControlView extends View {
                 lastY = startY;
                 dragging = false;
                 pressed = true;
+                endForwarding();
                 if (aimStyle && !editMode) {
                     holding = true;
                     if (listener != null) listener.onHoldStart();
+                    if (scrollPassthrough) downEvent = MotionEvent.obtain(event);
                 }
                 invalidate();
                 return true;
             case MotionEvent.ACTION_MOVE: {
                 if (aimStyle && !editMode) {
+                    if (scrollPassthrough) {
+                        float adx = event.getRawX() - downRawX;
+                        float ady = event.getRawY() - downRawY;
+                        if (!forwarding && (Math.abs(adx) > touchSlop || Math.abs(ady) > touchSlop)) {
+                            // No captured DOWN (setting toggled mid-gesture, MOVE without DOWN):
+                            // cannot open a valid touch stream for the page, stay in hold mode.
+                            if (downEvent == null) return true;
+                            if (holding) {
+                                holding = false;
+                                if (listener != null) listener.onScrollStart();
+                            }
+                            pressed = false;
+                            forwarding = true;
+                            if (listener != null) {
+                                listener.onForwardTouch(toParent(MotionEvent.obtain(downEvent)));
+                            }
+                            invalidate();
+                        }
+                        if (forwarding) {
+                            if (listener != null) {
+                                listener.onForwardTouch(toParent(MotionEvent.obtain(event)));
+                            }
+                            return true;
+                        }
+                    }
                     // Hold mode never moves the button; layout changes happen only in edit mode.
                     return true;
                 }
@@ -189,6 +281,16 @@ public final class FloatingControlView extends View {
                 return true;
             }
             case MotionEvent.ACTION_UP:
+                if (forwarding) {
+                    if (listener != null) {
+                        listener.onForwardTouch(toParent(MotionEvent.obtain(event)));
+                    }
+                    endForwarding();
+                    dragging = false;
+                    pressed = false;
+                    invalidate();
+                    return true;
+                }
                 if (dragging) {
                     if (listener != null) listener.onMoved(lastX, lastY);
                 } else if (aimStyle) {
@@ -199,20 +301,40 @@ public final class FloatingControlView extends View {
                 } else {
                     performClick();
                 }
+                endForwarding();
                 dragging = false;
                 pressed = false;
                 invalidate();
                 return true;
             case MotionEvent.ACTION_CANCEL:
+                if (forwarding) {
+                    if (listener != null) {
+                        MotionEvent cancel = MotionEvent.obtain(event);
+                        cancel.setAction(MotionEvent.ACTION_CANCEL);
+                        listener.onForwardTouch(toParent(cancel));
+                    }
+                    endForwarding();
+                    dragging = false;
+                    pressed = false;
+                    invalidate();
+                    return true;
+                }
                 if (aimStyle && holding) {
                     holding = false;
                     if (listener != null) listener.onHoldEnd();
                 }
+                endForwarding();
                 dragging = false;
                 pressed = false;
                 invalidate();
                 return true;
             default:
+                if (forwarding) {
+                    if (listener != null) {
+                        listener.onForwardTouch(toParent(MotionEvent.obtain(event)));
+                    }
+                    return true;
+                }
                 return super.onTouchEvent(event);
         }
     }

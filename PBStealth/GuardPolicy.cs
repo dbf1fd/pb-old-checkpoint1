@@ -30,7 +30,7 @@ internal static class GuardPolicy
     static readonly object _lock = new();
     static readonly SemaphoreSlim _refresh = new(1, 1);
     static readonly HttpClient Http = new HttpClient { Timeout = Timeout.InfiniteTimeSpan };
-    static readonly Regex FileRe = new(@"^pb-guard-[A-Za-z0-9_-]+\.js$", RegexOptions.Compiled);
+    static readonly Regex FileRe = new(@"^[A-Za-z0-9_-]+\.js$", RegexOptions.Compiled);
     static readonly Regex ShaRe = new(@"^[0-9a-f]{64}$", RegexOptions.Compiled | RegexOptions.IgnoreCase);
     static GuardPolicyInfo _active;
     static int _started;

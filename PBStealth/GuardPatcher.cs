@@ -29,10 +29,10 @@ public sealed class GuardPatcher
         {
             patterns = new[]
             {
-                new { urlPattern = "*pb-guard-*.js*", requestStage = "Response" }
+                new { urlPattern = "*bundle/*.js*", requestStage = "Response" }
             }
         }).ConfigureAwait(false);
-        _log("fetch interception armed (pb-guard)");
+        _log("fetch interception armed (bundle/*.js, active=" + GuardGate.ActiveFile + ")");
         GuardGate.MarkChecking();
 
         /* fail closed: a page that never loads the guard cannot be verified */
@@ -65,10 +65,21 @@ public sealed class GuardPatcher
             await ContinueAsync(reqId).ConfigureAwait(false);
             return;
         }
-        if (!url.Contains("pb-guard-"))
+        if (!GuardGate.TryBundleFile(url, out string fileName))
         {
             await ContinueAsync(reqId).ConfigureAwait(false);
             return;
+        }
+        if (!GuardGate.MatchesFile(fileName))
+        {
+            /* future guard rename: probe the signed policy once while the gate is open */
+            if (!GuardGate.Passed && GuardGate.TryBeginPolicyRefresh())
+                GuardPolicy.RefreshSync(_log, 8000);
+            if (!GuardGate.MatchesFile(fileName))
+            {
+                await ContinueAsync(reqId).ConfigureAwait(false);
+                return;
+            }
         }
 
         try
@@ -80,7 +91,6 @@ public sealed class GuardPatcher
                 ? Encoding.UTF8.GetString(Convert.FromBase64String(res.GetProperty("body").GetString()))
                 : res.GetProperty("body").GetString();
 
-            string fileName = url.Split('/').Last().Split('?')[0];
             string sha = GuardGate.Sha256(body);
             if (!GuardGate.Matches(fileName, body))
             {

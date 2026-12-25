@@ -14,6 +14,7 @@ import { spawnSync } from "node:child_process";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import crypto from "node:crypto";
+import { resolveGuard, isGuardFile } from "./pb/guard-resolve.mjs";
 
 const SITE = "https://shootingpoint.xyz";
 const POLICY_URL = "https://pb-license-server.l41nzxgen1c3.workers.dev/api/v1/guard-policy";
@@ -50,7 +51,7 @@ async function getText(url) {
 const GUARD_EVENT_URL = process.env.GUARD_EVENT_URL || "https://pb-license-server.l41nzxgen1c3.workers.dev/api/v1/guard-watch-event";
 const GUARD_EVENT_TOKEN = process.env.GUARD_EVENT_TOKEN || "";
 let lastNotifyKey = "", lastNotifyAt = 0;
-async function notifyWorker(status, detail) {
+async function notifyWorker(status, detail, extra = {}) {
   if (!GUARD_EVENT_TOKEN) { log("notify skipped: GUARD_EVENT_TOKEN missing"); return; }
   const key = status + "|" + detail;
   const now = Date.now();
@@ -60,11 +61,36 @@ async function notifyWorker(status, detail) {
     const res = await fetch(GUARD_EVENT_URL, {
       method: "POST",
       headers: { "content-type": "application/json", "x-guard-token": GUARD_EVENT_TOKEN },
-      body: JSON.stringify({ status, detail, force: FORCE || false }),
+      body: JSON.stringify({ status, detail, force: FORCE || false, urgent: status === "ok", ...extra }),
       signal: AbortSignal.timeout(8000),
     });
     if (!res.ok) log("notify worker failed: HTTP " + res.status);
   } catch (e) { log("notify worker error:", e.message); }
+}
+
+const state = {
+  startedAt: Date.now(),
+  run: 0,
+  fails: 0,
+  lastOkAt: 0,
+  lastChangeAt: 0,
+  lastGuard: "",
+  lastIndex: "",
+  pending: null,
+};
+function checkMeta(extra = {}) {
+  return {
+    run: state.run,
+    uptime_s: Math.floor((Date.now() - state.startedAt) / 1000),
+    fails: state.fails,
+    next_s: LOOP ? INTERVAL : 0,
+    last_change_at: state.lastChangeAt ? new Date(state.lastChangeAt).toISOString() : "",
+    ...extra,
+  };
+}
+function policyAgeSec(cur) {
+  const t = Date.parse(cur && cur.issued_at ? cur.issued_at : "");
+  return Number.isFinite(t) ? Math.max(0, Math.floor((Date.now() - t) / 1000)) : -1;
 }
 
 let lastAlertKey = "", lastAlertAt = 0;
@@ -318,45 +344,89 @@ async function waitWorker(file, sha) {
 }
 
 async function main() {
+  const t0 = Date.now();
+  state.run++;
   const policyText = await getText(POLICY_URL + "?t=" + Date.now());
   let cur;
   try { cur = JSON.parse(policyText); } catch { die("current policy not JSON"); }
   if (!cur.file || !cur.sha256) die("current policy missing file/sha256");
   log("current policy:", cur.file, String(cur.sha256).slice(0, 12), "seq=" + cur.seq, "min_app=" + (cur.min_app || ""));
 
-  const html = await getText(SITE + "/index.html");
-  const indexM = html.match(/index-[A-Za-z0-9_-]+\.js/);
-  if (!indexM) die("index-*.js not found in /index.html");
-  const indexFile = indexM[0];
+  const resolved = await resolveGuard({ base: SITE });
+  const indexFile = resolved.index || "?";
+  const guardFile = resolved.file;
+  if (!isGuardFile(guardFile)) die("bad guard filename: " + guardFile);
+  const guardSrc = resolved.source;
+  const guardSha = resolved.sha256;
   log("index:", indexFile);
-
-  const indexText = await getText(SITE + "/bundle/" + indexFile);
-  const guardSet = [...new Set(indexText.match(/pb-guard-[A-Za-z0-9_-]+\.js/g) || [])];
-  if (guardSet.length === 0) die("pb-guard-*.js not found in " + indexFile);
-  const guardFile = guardSet[0];
-  if (!/^pb-guard-[A-Za-z0-9_-]+\.js$/.test(guardFile)) die("bad guard filename: " + guardFile);
-  log("guard:", guardFile, "candidates:", guardSet.join(","));
-
-  const guardSrc = await getText(SITE + "/bundle/" + guardFile);
-  const guardSha = sha256(Buffer.from(guardSrc, "utf8"));
-  log("guard bytes:", guardSrc.length, "sha256:", guardSha);
+  log("guard:", guardFile, "candidates:", resolved.candidates);
+  log("guard bytes:", resolved.bytes, "sha256:", guardSha);
 
   if (!FORCE && String(cur.file).toLowerCase() === guardFile.toLowerCase() && String(cur.sha256).toLowerCase() === guardSha) {
-    await notifyWorker("check", "guard=" + guardFile + " | index=" + indexFile + " | sha=" + guardSha.slice(0, 16) + " | policy_seq=" + cur.seq + " | ตรงกัน ไม่มีการเปลี่ยนแปลง");
+    state.fails = 0;
+    state.pending = null;
+    state.lastOkAt = Date.now();
+    const indexChanged = !!state.lastIndex && state.lastIndex !== indexFile;
+    state.lastGuard = guardFile;
+    state.lastIndex = indexFile;
+    await notifyWorker("check", "guard=" + guardFile + " | index=" + indexFile + " | sha=" + guardSha.slice(0, 16) + " | policy_seq=" + cur.seq + " | ตรงกัน ไม่มีการเปลี่ยนแปลง", {
+      check: checkMeta({
+        state: "unchanged",
+        guard: guardFile,
+        index: indexFile,
+        sha16: guardSha.slice(0, 16),
+        policy_seq: cur.seq,
+        policy_age_s: policyAgeSec(cur),
+        ms: Date.now() - t0,
+        candidates: resolved.candidates,
+        index_changed: indexChanged,
+      }),
+    });
     log("up to date — no policy change");
     return;
   }
 
+  // Debounce guard flips: require two identical reads before re-signing policy.
+  if (!FORCE) {
+    const p = state.pending;
+    if (p && p.file === guardFile && p.sha === guardSha) {
+      p.count++;
+      log("guard change confirmed (" + p.count + "/2):", guardFile, guardSha.slice(0, 12));
+    } else {
+      state.pending = { file: guardFile, sha: guardSha, count: 1 };
+      log("new guard seen (1/2), confirming on next run:", guardFile, guardSha.slice(0, 12));
+      await notifyWorker("check", "guard=" + guardFile + " | index=" + indexFile + " | sha=" + guardSha.slice(0, 16) + " | policy=" + cur.file + " " + String(cur.sha256).slice(0, 12) + " | พบ guard ใหม่ รอยืนยันรอบถัดไป (1/2)", {
+        check: checkMeta({
+          state: "pending",
+          guard: guardFile,
+          index: indexFile,
+          sha16: guardSha.slice(0, 16),
+          policy_seq: cur.seq,
+          policy_age_s: policyAgeSec(cur),
+          ms: Date.now() - t0,
+          candidates: resolved.candidates,
+        }),
+      });
+      return;
+    }
+  }
+
   const g = gate(guardSrc);
   if (!g.ok) {
+    state.pending = null;
     await alert("gate FAILED for " + guardFile + " (" + guardSha.slice(0, 12) + "): " + g.reason);
-    await notifyWorker("fail", "ตรวจ guard ไม่ผ่าน: " + guardFile + " | index=" + indexFile + " | sha=" + guardSha.slice(0, 16) + " | เหตุผล: " + g.reason);
+    await notifyWorker("fail", "ตรวจ guard ไม่ผ่าน: " + guardFile + " | index=" + indexFile + " | sha=" + guardSha.slice(0, 16) + " | เหตุผล: " + g.reason, {
+      check: checkMeta({ state: "error", guard: guardFile, index: indexFile, sha16: guardSha.slice(0, 16), policy_seq: cur.seq, ms: Date.now() - t0, candidates: resolved.candidates }),
+    });
     die("structural gate failed: " + g.reason);
   }
   const syn = syntaxOk(g.patched);
   if (syn) {
+    state.pending = null;
     await alert("gate syntax FAILED for " + guardFile + ": " + syn);
-    await notifyWorker("fail", "ตรวจ syntax guard ไม่ผ่าน: " + guardFile + " | index=" + indexFile + " | sha=" + guardSha.slice(0, 16) + " | เหตุผล: " + String(syn).slice(0, 120));
+    await notifyWorker("fail", "ตรวจ syntax guard ไม่ผ่าน: " + guardFile + " | index=" + indexFile + " | sha=" + guardSha.slice(0, 16) + " | เหตุผล: " + String(syn).slice(0, 120), {
+      check: checkMeta({ state: "error", guard: guardFile, index: indexFile, sha16: guardSha.slice(0, 16), policy_seq: cur.seq, ms: Date.now() - t0, candidates: resolved.candidates }),
+    });
     die("patched guard syntax check failed: " + syn);
   }
   log("gate OK:", JSON.stringify(g.meta));
@@ -377,7 +447,26 @@ async function main() {
     await notifyWorker("fail", "อัปโหลด policy แล้ว แต่ worker ยังไม่เห็น: " + guardFile + " | sha=" + guardSha.slice(0, 16) + " | seq=" + seq);
     die("worker did not pick up new policy in time");
   }
-  await notifyWorker("ok", "อัปเดต guard สำเร็จ: " + guardFile + " | index=" + indexFile + " | sha=" + guardSha.slice(0, 16) + " | seq=" + seq + " | min_app=" + minApp + " | gate=" + g.meta.flag + " | dbg=" + g.meta.dbgStripped + " | fw=" + g.meta.fwRewritten);
+  await notifyWorker("ok", "อัปเดต guard สำเร็จ: " + guardFile + " | index=" + indexFile + " | sha=" + guardSha.slice(0, 16) + " | seq=" + seq + " | min_app=" + minApp + " | gate=" + g.meta.flag + " | dbg=" + g.meta.dbgStripped + " | fw=" + g.meta.fwRewritten, {
+    check: checkMeta({
+      state: "changed",
+      guard: guardFile,
+      index: indexFile,
+      sha16: guardSha.slice(0, 16),
+      policy_seq: seq,
+      last_change_at: new Date().toISOString(),
+      old_file: cur.file,
+      old_sha16: String(cur.sha256 || "").slice(0, 16),
+      ms: Date.now() - t0,
+      candidates: resolved.candidates,
+    }),
+  });
+  state.pending = null;
+  state.fails = 0;
+  state.lastOkAt = Date.now();
+  state.lastChangeAt = Date.now();
+  state.lastGuard = guardFile;
+  state.lastIndex = indexFile;
   log("DONE: guard policy updated");
 }
 
@@ -385,7 +474,14 @@ if (LOOP) {
   log("guard-watch loop every", INTERVAL, "s");
   (async () => {
     for (;;) {
-      try { await main(); } catch (e) { console.error("[" + new Date().toISOString() + "] run error:", e && e.message ? e.message : e); }
+      try { await main(); } catch (e) {
+        state.fails++;
+        const msg = e && e.message ? e.message : String(e);
+        console.error("[" + new Date().toISOString() + "] run error:", msg);
+        await notifyWorker("check", "ตรวจ guard ไม่สำเร็จ: " + msg.slice(0, 220), {
+          check: checkMeta({ state: "error", error: msg.slice(0, 180) }),
+        });
+      }
       await new Promise((r) => setTimeout(r, INTERVAL * 1000));
     }
   })();

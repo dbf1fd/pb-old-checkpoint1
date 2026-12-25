@@ -32,7 +32,11 @@ public static class BuiltinEsp
     public static float ItemReload = 0.25f;    // reload level, 0..0.9 (UI percent / 100)
     public static bool ItemSwapOn = false;
     public static float ItemSwap = 0.25f;      // swap level, 0..0.9
-    // recoil / spread — instance-level shadows only (no prototype/constants)
+    // recoil / spread - instance-level shadows only (no prototype/constants).
+    // Guard recoil-tamper samples weapon recV via onRecoil, not camera pitch;
+    // AssistJs leaves recV/kick untouched, so the feed stays natural.
+    public const bool RecoilAssistEnabled = true;
+    public const float RecoilAssistMaxLevel = 1.0f;
     public static bool NoRecoilOn = false;
     public static float NoRecoilLevel = 1.0f;  // reduction, 0..1
     public static bool NoSpreadOn = false;
@@ -53,6 +57,7 @@ public static class BuiltinEsp
     public static Probe.AimOut LastAim;
 
     public static bool ShowBox = true;
+    public static bool ShowSkeleton = true;
     public static bool ShowTeam = true;    // draw teammates in the ESP (off = enemies only)
     public static bool ShowHp = true;
     public static bool ShowName = true;
@@ -60,6 +65,27 @@ public static class BuiltinEsp
     public static bool ShowWeapon = true;
     public static Color EnemyColor = Color.FromArgb(255, 64, 64);
     public static Color TeamColor = Color.FromArgb(64, 220, 128);
+
+    static readonly int[][] SkeletonEdges = {
+        new[] { 0, 1 }, new[] { 1, 2 }, new[] { 2, 3 },
+        new[] { 2, 4 }, new[] { 4, 5 }, new[] { 5, 6 },
+        new[] { 2, 7 }, new[] { 7, 8 }, new[] { 8, 9 },
+        new[] { 3, 10 }, new[] { 10, 11 }, new[] { 11, 12 },
+        new[] { 3, 13 }, new[] { 13, 14 }, new[] { 14, 15 },
+    };
+
+    static void DrawSkeleton(Api.IOverlay ov, Snapshot s, Actor a, Color col)
+    {
+        if (a.BoneX == null || a.BoneY == null) return;
+        foreach (var e in SkeletonEdges)
+        {
+            int i = e[0], j = e[1];
+            if (i >= a.BoneX.Length || j >= a.BoneX.Length) continue;
+            int xi = a.BoneX[i], yi = a.BoneY[i], xj = a.BoneX[j], yj = a.BoneY[j];
+            if (xi == int.MinValue || yi == int.MinValue || xj == int.MinValue || yj == int.MinValue) continue;
+            ov.Line(s.Sx(xi), s.Sy(yi), s.Sx(xj), s.Sy(yj), col, 1.6f);
+        }
+    }
 
     public static void Render(IHost host, Snapshot s)
     {
@@ -105,6 +131,8 @@ public static class BuiltinEsp
                 float wid = hgt * 0.45f;
                 float x = (fx + hx) * 0.5f - wid * 0.5f;
                 float y = MathF.Min(fy, hy);
+
+                if (ShowSkeleton) DrawSkeleton(ov, s, a, col);
 
                 if (ShowBox)
                 {

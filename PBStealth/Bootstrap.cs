@@ -51,7 +51,9 @@ internal static class Bootstrap
                     case "--mobile": o.Mobile = true; break;
                     case "--no-overlay": o.NoOverlay = true; break;
                     case "--no-inject": o.NoInject = true; break;
+#if !LEGACY_DEFAULT
                     case "--inject": o.Inject = true; break;
+#endif
                     case "--domains": o.Domains = true; break;
                     case "--sendinput": o.SendInputAim = true; break;
                     case "--settings": o.OpenSettings = true; break;
@@ -144,6 +146,11 @@ internal static class Bootstrap
             Program.Log(haveEndpoint ? "chrome: attached to port " + port : "chrome: no DevTools endpoint found");
         }
 
+#if LEGACY_DEFAULT
+        // Customer builds are LEGACY_DEFAULT: Probe/StealthProbe only. The old
+        // ReaderPayload inject path is compiled out (guard toolTraces flags sffx.*).
+        opt.Inject = false;
+#endif
         bool stealth = !opt.Inject;
         string launchUrl = stealth && !opt.AttachOnly ? "about:blank" : opt.Url;
 
@@ -199,7 +206,9 @@ internal static class Bootstrap
         var overlay = new NativeOverlay();
         bool overlayReady = false;
 
+#if !LEGACY_DEFAULT
         cdp.Event += ev => OnCdpEvent(cdp, ev, store, overlay);
+#endif
 
         try
         {
@@ -217,6 +226,7 @@ internal static class Bootstrap
                 }
                 Program.Log("stealth: Runtime/Target domains off, no page globals");
             }
+#if !LEGACY_DEFAULT
             else
             {
                 cdp.EnableAutoAttach();
@@ -224,6 +234,7 @@ internal static class Bootstrap
                 cdp.Call("Page.enable", null, 3000);
                 Program.Log("inject: " + cdp.Eval(ReaderPayload.Js, 4000));
             }
+#endif
         }
         catch (Exception e) { Program.Log("cdp setup: " + e.Message); }
 
@@ -428,7 +439,11 @@ internal static class Bootstrap
             if (tick - lastFrameLog >= 3000)
             {
                 store.Get(out FrameData probe, out _);
+#if LEGACY_DEFAULT
+                Program.Log($"frames loop:{frames} state:{(probe?.Ok == true ? "ok" : probe?.Why ?? "none")}");
+#else
                 Program.Log($"frames loop:{frames} events:{_cdpEvents} sffx:{_frameEvents} state:{(probe?.Ok == true ? "ok" : probe?.Why ?? "none")}");
+#endif
                 lastFrameLog = tick;
             }
 
@@ -443,9 +458,11 @@ internal static class Bootstrap
         return 0;
     }
 
+#if !LEGACY_DEFAULT
     static int _cdpEvents;
     static int _frameEvents;
     static bool _loggedParseFail;
+#endif
     static long _lastAimLog;
 
     static bool _uiStarted;
@@ -468,6 +485,7 @@ internal static class Bootstrap
         thread.Start();
     }
 
+#if !LEGACY_DEFAULT
     static void OnCdpEvent(CdpSession cdp, CdpEvent ev, FrameStore store, NativeOverlay overlay)
     {
         _cdpEvents++;
@@ -505,6 +523,7 @@ internal static class Bootstrap
             Program.Log("frame parse failed: " + FrameData.LastError);
         }
     }
+#endif
 
     static void TickAim(FrameData f, NativeInput input, ref double carryX, ref double carryY)
     {
@@ -527,12 +546,17 @@ internal static class Bootstrap
 
     static void SetPageAim(CdpSession cdp, bool on)
     {
+#if LEGACY_DEFAULT
+        // ReaderPayload inject mode is compiled out of customer builds.
+        _ = cdp; _ = on;
+#else
         try
         {
             cdp.Eval("(function(){var s=globalThis[Symbol.for('sffx.state')];if(!s)return 'no-state';s.aimOn=" +
                      (on ? "true" : "false") + ";return 'ok';})()", 1500);
         }
         catch { }
+#endif
     }
 
     [System.Runtime.InteropServices.DllImport("user32.dll")]

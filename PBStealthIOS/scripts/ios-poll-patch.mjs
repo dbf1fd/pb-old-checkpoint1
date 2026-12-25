@@ -2,9 +2,10 @@
 // stays the shared Android runtime. Used by both pack-ios-payload.mjs (encrypted KV payload) and
 // sync-gecko.mjs (dev Resources bundle) — one implementation, so the two cannot drift apart.
 //
-// 1. fixed 11ms timer -> window.__pbPoll.schedule(): vsync-aligned, and slow in lobby/loading.
-// 2. clearTimeout(pollTimer) -> cancel(): the handle may be a rAF wait, which clearTimeout
-//    cannot stop; skipping this would leave polling running after ESP is switched off.
+// 1. fixed 11ms timer -> window.__pbPoll.schedule(): independent timer engine clamped to
+//    60-90 Hz (never requestAnimationFrame), and slow in lobby/loading.
+// 2. clearTimeout(pollTimer) -> cancel(): the handle is an __pbPoll handle, not a raw
+//    timer id; skipping this would leave polling running after ESP is switched off.
 const EDITS = [
   {
     needle: "pollTimer = setTimeout(pollOnce, guardPassed ? POLL_MS : 100);",

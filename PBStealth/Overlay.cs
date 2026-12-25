@@ -35,12 +35,14 @@ public sealed class Overlay : Form
     System.Windows.Forms.Timer _timer;
     readonly Dictionary<int, Font> _fonts = new();
     Rectangle _vs;
+    int _targetFps = 120;
 
     public bool DrawEnabled { get; set; } = true;
     public event Action<int> Hotkey;
 
     public Overlay()
     {
+        CaptureGuard.Attach(this);
         FormBorderStyle = FormBorderStyle.None;
         ShowInTaskbar = false;
         TopMost = true;
@@ -51,7 +53,7 @@ public sealed class Overlay : Form
         _vs = SystemInformation.VirtualScreen;
         Bounds = _vs;
 
-        _timer = new System.Windows.Forms.Timer { Interval = 10 };
+        _timer = new System.Windows.Forms.Timer { Interval = 8 };
         _timer.Tick += (_, _) => Render();
         _timer.Start();
     }
@@ -98,6 +100,16 @@ public sealed class Overlay : Form
     public void PushShapes(List<Shape> shapes)
     {
         lock (_lock) _shapes = shapes;
+    }
+
+    public void SetTargetFps(int fps)
+    {
+        int target = Math.Clamp(fps, 30, 240);
+        if (Interlocked.Exchange(ref _targetFps, target) == target) return;
+        if (IsDisposed) return;
+        void Apply() { if (!IsDisposed && _timer != null) _timer.Interval = Math.Max(4, (int)Math.Round(1000.0 / target)); }
+        if (IsHandleCreated && InvokeRequired) BeginInvoke((Action)Apply);
+        else Apply();
     }
 
     void Render()

@@ -177,3 +177,41 @@ Android v4.7 (versionCode 28) switches away from fail-closed guard hot-pin:
 - Artifact: v4.8.0/vc33, SHA-256
   `ad0e948211a29f0ddb2446fa9dd721fc9b70c46d7456ccc0f889ab74faa7de29`,
   webview.bin `d3ee8e95a30490feb82a281c067ae2be637f4549be85a0ae51e16697df37a254`.
+
+
+## 2026-12-25 ? guard rename to `slotCore-CugpYYeR.js` + prefix-agnostic resolver
+
+- Live guard bundle renamed: `slotCore-CugpYYeR.js` (56,219 B, SHA-256
+  `a5ec00ba4c01197ed9e86523a4462936ece5282906e6fbe860e1f8a783229d5b`).
+  `/index.html` modulepreloads it; `index-DBe4cbWK.js` imports it statically.
+- New central resolver `scripts/pb/guard-resolve.mjs`: discovers the guard from
+  the modulepreload graph by `pb.attest` markers, independent of file-name
+  prefix. `guard-watch.mjs`, `refresh-guard.mjs`, `pin-guard.mjs`,
+  `make-guard-policy.mjs`, `guard-patch-core.mjs` all use marker-based or
+  broadened name checks.
+- Policy / client validators now accept any safe bundle name
+  (`^[A-Za-z0-9_-]+\.js$`): payload `background.js` intercepts only the file
+  pinned by signed policy; Android `GuardPolicy*` (marcro + pro) same regex and
+  new default pin.
+- `guard-watch.mjs` sends `urgent: true` on `status=ok` so the worker posts
+  the update to `#guard-alerts` (previously only `#guard-change-report`).
+- Full runbook: `docs/GUARD_UPDATE_2026-12-25.md`.
+
+## 2026-12-25 later — guard rotated again + PC done
+
+- Live guard rotated again: `slotCore-CugpYYeR.js` -> `slotCore-BR0xPf0R.js`
+  (56,219 B, SHA-256 `af9999de2079e0c5c7731bd042a35bf3b77442c7776627ed95228a349cc60ee9`,
+  index `index-Bgo0sZjw.js`). Fly watcher auto-signed policy seq
+  `1798162975891` (notes `gate=g0 dbg=1 fw=1`); `/api/v1/guard-policy` in sync.
+- PC `PBStealth` v0.8.54 updated for prefix-agnostic guard: `GuardPolicy.FileRe`
+  generic, `GuardGate` default pin slotCore, `GuardPatcher`/`GuardFetchPatcher`
+  pattern `*bundle/*.js*` matched against active policy file; live test passed
+  (6 guard patches, no block/report; ESP/aim/trigger/item boost normal).
+- PC guard-safety changes: NoRecoil/NoSpread were quarantined in v0.8.54 and
+  are restored full 100% in v0.8.55 (guard `recoil-tamper` feed is weapon
+  `recV`, left natural by `AssistJs`; live recoil test pending);
+  `ReaderPayload`/`--inject` stay compiled out of `LEGACY_DEFAULT`; v0.8.55
+  artifacts + hashes in `docs/GUARD_UPDATE_2026-12-25.md` section 6.
+- Remaining: upload `payload:pc:latest`; rebuild Android (both) + iOS (both)
+  clients; optional PC default-pin refresh to `slotCore-BR0xPf0R.js`.
+- Details / artifacts / evidence: `docs/GUARD_UPDATE_2026-12-25.md`.

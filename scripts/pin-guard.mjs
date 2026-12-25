@@ -19,11 +19,23 @@ const port = Number(arg("--port", 9222));
 const urlFilter = new RegExp(arg("--url", "shootingpoint"), "i");
 const target = arg("--cs", new URL("../PBStealth/GuardGate.cs", import.meta.url).pathname.replace(/^\/([A-Za-z]:)/, "$1"));
 
+// Prefix-agnostic: scan modulepreload bundles in the live tab and detect the guard
+// by its pb.attest markers (works for pb-guard-*, slotCore-*, any future rename).
 const EXPR = `(async () => {
-  const u = (performance.getEntriesByType("resource").map(e => e.name).find(n => /pb-guard-.*\\.js/.test(n)) || "");
-  if (!u) return JSON.stringify({ error: "no guard request in this tab" });
-  const r = await fetch(u);
-  return JSON.stringify({ url: u, body: await r.text() });
+  const html = await (await fetch("/index.html", { cache: "no-store" })).text();
+  const urls = [...new Set([...html.matchAll(/modulepreload[^>]*href="([^"]+\\.js)"/g)].map(m => m[1]))];
+  for (const rel of urls) {
+    try {
+      const u = new URL(rel, location.origin).href;
+      const r = await fetch(u, { cache: "no-store" });
+      if (!r.ok) continue;
+      const body = await r.text();
+      if (body.includes('Symbol.for("pb.attest")') && body.includes("sendCheatSelfReport") && body.includes("cheatReportBody")) {
+        return JSON.stringify({ url: u, body });
+      }
+    } catch {}
+  }
+  return JSON.stringify({ error: "no guard request in this tab" });
 })()`;
 
 const conns = await connectAll(port, u => urlFilter.test(u));

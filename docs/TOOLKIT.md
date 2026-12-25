@@ -1,5 +1,8 @@
 # PB TOOLKIT — เครื่องมือของเรา + บทเรียน CDP ที่ค้นเจอเอง
 
+
+> Current baseline (2026-12-25): **v0.8.49**, confirmed by the user in-game. See [v0.8.49 handoff](PBSTEALTH_0.8.49_HANDOFF.md). Mobile identity uses the game's `touch=0` desktop-control override; CDP touch emulation is disabled. Older descriptions of enabled touch emulation below are historical.
+
 เครื่องมือชุดนี้เกิดจากงานจริงตลอดการพัฒนา PBStealth (mobile bypass, guard patch,
 diagnosis loop) — จัดระเบียบให้เรียกใช้ง่ายแทนการเขียน ad-hoc ใน temp ทุกครั้ง
 

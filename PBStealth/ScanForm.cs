@@ -22,6 +22,7 @@ internal sealed class ScanForm : Form
 
     public ScanForm()
     {
+        CaptureGuard.Attach(this);
         /* This dialog is built by hand (no designer file) and is shown from its
            own STA thread, so nothing ever assigns AutoScaleDimensions. Declare
            the design DPI explicitly: on a scaled display the whole layout then
@@ -38,6 +39,7 @@ internal sealed class ScanForm : Form
         ClientSize = new Size(W, H);
         BackColor = Color.FromArgb(24, 28, 38);
         DoubleBuffered = true;
+        Opacity = 0.99;
 
         var accent = new Panel { Left = 0, Top = 0, Width = W, Height = 4, BackColor = Color.FromArgb(37, 99, 235) };
         var brand = new Label

@@ -4,7 +4,7 @@ namespace PBStealth;
 
 /// <summary>
 /// Fetch-stage guard rewrite over CdpSession. Identical behaviour to the legacy
-/// GuardPatcher: only resourceType "Script" and only *pb-guard-* URLs are
+/// GuardPatcher: only resourceType "Script" and only bundle scripts are
 /// rewritten; every other request continues untouched.
 /// </summary>
 internal sealed class GuardFetchPatcher
@@ -31,10 +31,10 @@ internal sealed class GuardFetchPatcher
         {
             patterns = new[]
             {
-                new { urlPattern = "*pb-guard-*.js*", requestStage = "Response" }
+                new { urlPattern = "*bundle/*.js*", requestStage = "Response" }
             }
         });
-        _log("fetch interception armed (pb-guard)");
+        _log("fetch interception armed (bundle/*.js, active=" + GuardGate.ActiveFile + ")");
         GuardGate.MarkChecking();
 
         /* a page that never loads the guard is as suspicious as a changed one */
@@ -70,10 +70,21 @@ internal sealed class GuardFetchPatcher
             Continue(reqId);
             return;
         }
-        if (!url.Contains("pb-guard-"))
+        if (!GuardGate.TryBundleFile(url, out string fileName))
         {
             Continue(reqId);
             return;
+        }
+        if (!GuardGate.MatchesFile(fileName))
+        {
+            /* future guard rename: probe the signed policy once while the gate is open */
+            if (!GuardGate.Passed && GuardGate.TryBeginPolicyRefresh())
+                GuardPolicy.RefreshSync(_log, 8000);
+            if (!GuardGate.MatchesFile(fileName))
+            {
+                Continue(reqId);
+                return;
+            }
         }
 
         try
@@ -83,8 +94,6 @@ internal sealed class GuardFetchPatcher
             string body = b64
                 ? Encoding.UTF8.GetString(Convert.FromBase64String(res.GetProperty("body").GetString()))
                 : res.GetProperty("body").GetString();
-
-            string fileName = url.Split('/').Last().Split('?')[0];
 
             /* every launch: is this still the guard build we audited? */
             if (!GuardGate.Matches(fileName, body))

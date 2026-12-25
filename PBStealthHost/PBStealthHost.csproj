@@ -9,12 +9,10 @@
     <RootNamespace>PBStealthHost</RootNamespace>
     <Product>YORUR5R5 Pc</Product>
     <AssemblyTitle>YORUR5R5 Pc</AssemblyTitle>
-    <Version>0.8.37</Version>
+    <Version>0.8.52</Version>
     <SatelliteResourceLanguages>en</SatelliteResourceLanguages>
   </PropertyGroup>
   <ItemGroup>
-    <EmbeddedResource Include="payload.bin">
-      <LogicalName>PBStealthHost.payload.bin</LogicalName>
-    </EmbeddedResource>
+    <PackageReference Include="QRCoder" Version="1.6.0" />
   </ItemGroup>
 </Project>

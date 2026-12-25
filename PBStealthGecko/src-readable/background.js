@@ -2144,7 +2144,8 @@ function ctrlStep(cfg, dtMs) {
           ok: true,
           mode: fireSwap ? mode : (trigBest ? "trig" : "idle"),
           fire: !!finalFire || !!ist.fireDriverFire,
-          gameFire: !!gameFire || !!finalFire,
+          gameFire: !!gameFire || !!finalFire || !!ist.fireDriverFire || !!ist.noRecoilFire
+            || !!ist.fireDriverRun || !!ist.noRecoilRun || !!(cfg && cfg.scopeOn),
           fm: fm,
           trig: !!trigBest,
           trigId: trigBest ? trigBest.id : "",

@@ -4,11 +4,12 @@
 import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import crypto from "node:crypto";
+import { isGuardFile } from "./pb/guard-resolve.mjs";
 
 const arg = (n, d) => { const i = process.argv.indexOf(n); return i >= 0 ? process.argv[i + 1] : d; };
 const file = arg("--file", "");
 const sha = (arg("--sha256", "") || "").toLowerCase();
-if (!/^pb-guard-[A-Za-z0-9_-]+\.js$/.test(file)) { console.error("--file must match pb-guard-*.js"); process.exit(1); }
+if (!isGuardFile(file)) { console.error("--file must be a bundle file name (e.g. pb-guard-*.js or slotCore-*.js)"); process.exit(1); }
 if (!/^[0-9a-f]{64}$/.test(sha)) { console.error("--sha256 must be 64 hex chars"); process.exit(1); }
 const minApp = arg("--min-app", "");
 const seq = Number(arg("--seq", String(Date.now())));

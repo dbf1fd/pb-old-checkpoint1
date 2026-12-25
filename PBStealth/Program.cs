@@ -1,4 +1,4 @@
-using System.Diagnostics;
+﻿using System.Diagnostics;
 using System.Drawing;
 using System.Runtime.InteropServices;
 using System.Text.Json;
@@ -23,8 +23,10 @@ public static class Program
     static string _logPath = Path.Combine(DataDir, "PBStealth.log");
     static bool _logHidden;
     static CdpClient _cdp;
+    static int _guardInputLocked;
     static readonly CancellationTokenSource _cts = new();
     static Overlay _overlay;
+    static FpsOverlay _fpsOverlay;
     static PluginManager _plugins;
     static NativeInput _input;
     static Dictionary<string, string> _config = new();
@@ -50,7 +52,7 @@ public static class Program
     const int SwapKeyMs = 12;
 
     public static string Status { get; private set; } = "starting";
-    public const string Version = "0.8.37";
+    public const string Version = "0.8.55";
     public static string ProfileDir { get; private set; } = "";
     public static string LogPath => _logPath;
     /// <summary>Evaluate a JS snippet in the game page (read-only callers only). Null until CDP attaches.</summary>
@@ -72,6 +74,14 @@ public static class Program
 #endif
     public static string BrowserPath = "";
     public static bool MobileBypass = false;
+    public static bool ShowFps = true;
+    public static bool UnlockFps = true;
+    public static void SetShowFps(bool visible)
+    {
+        ShowFps = visible;
+        SaveConfig();
+        RunOnUi(() => { if (_fpsOverlay != null && !_fpsOverlay.IsDisposed) _fpsOverlay.Visible = visible; });
+    }
     static readonly object _mobileLock = new object();
     static string _mobileScriptId;
     public static void SetProfileDir(string path) => ProfileDir = path ?? "";
@@ -82,6 +92,11 @@ public static class Program
     public static SynchronizationContext UiContext;
     public static Action<bool> OverlaySink;
     public static bool OverlayVisible = true;
+    public static bool CaptureGuardEnabled = true;
+    public static bool RemoteEnabled = false;
+    public static bool RemoteHidePcPanel = false;
+    public static string RemoteToken = "";
+    public static int RemotePort = 47831;
 
     public static void SetOverlayVisible(bool visible)
     {
@@ -109,10 +124,32 @@ public static class Program
     }
     public static void OnUi(Action fn) => OnUi<object>(() => { fn(); return null; });
 
+    /// <summary>Fire-and-forget marshal to the WinForms UI thread (never runs a form on a worker thread).</summary>
+    public static void RunOnUi(Action fn)
+    {
+        try
+        {
+            var ctx = UiContext;
+            if (ctx != null && SynchronizationContext.Current != ctx)
+            {
+                ctx.Post(_ => { try { fn(); } catch { } }, null);
+                return;
+            }
+            if (_overlay != null && _overlay.IsHandleCreated && _overlay.InvokeRequired)
+            {
+                _overlay.BeginInvoke(fn);
+                return;
+            }
+        }
+        catch { }
+        try { fn(); } catch { }
+    }
+
     public static void OpenSettings()
     {
         void Show()
         {
+            if (RemoteEnabled && RemoteHidePcPanel) { Log("settings: hidden (remote mode)"); return; }
             try
             {
                 if (_settings == null || _settings.IsDisposed) _settings = new SettingsForm();
@@ -126,6 +163,7 @@ public static class Program
 
         var ctx = UiContext;
         if (ctx != null && SynchronizationContext.Current != ctx) ctx.Post(_ => Show(), null);
+        else if (_overlay != null && _overlay.IsHandleCreated && _overlay.InvokeRequired) _overlay.BeginInvoke((Action)Show);
         else Show();
     }
 
@@ -133,6 +171,7 @@ public static class Program
     {
         void Toggle()
         {
+            if (RemoteEnabled && RemoteHidePcPanel) { Log("settings: hidden (remote mode)"); return; }
             try
             {
                 if (_settings != null && !_settings.IsDisposed && _settings.Visible)
@@ -152,7 +191,113 @@ public static class Program
 
         var ctx = UiContext;
         if (ctx != null && SynchronizationContext.Current != ctx) ctx.Post(_ => Toggle(), null);
+        else if (_overlay != null && _overlay.IsHandleCreated && _overlay.InvokeRequired) _overlay.BeginInvoke((Action)Toggle);
         else Toggle();
+    }
+
+    static void HideSettingsOnPc()
+    {
+        try
+        {
+            if (_settings == null || _settings.IsDisposed) return;
+            if (_settings.InvokeRequired) _settings.BeginInvoke((Action)(() => { try { _settings.Hide(); } catch { } }));
+            else _settings.Hide();
+        }
+        catch { }
+    }
+
+    public static void ApplyTrayVisibility()
+    {
+        void Apply()
+        {
+            try
+            {
+                if (_tray == null) return;
+                bool show = !(RemoteEnabled && RemoteHidePcPanel);
+                if (_tray.Visible != show) _tray.Visible = show;
+            }
+            catch { }
+        }
+        try
+        {
+            if (_overlay != null && _overlay.IsHandleCreated && _overlay.InvokeRequired)
+            {
+                _overlay.BeginInvoke((Action)Apply);
+                return;
+            }
+        }
+        catch { }
+        Apply();
+    }
+
+    public static void SetCaptureGuard(bool on)
+    {
+        CaptureGuardEnabled = on;
+        SaveConfig();
+        void Apply()
+        {
+            try { CaptureGuard.RefreshAll(); } catch { }
+        }
+        try
+        {
+            var ctx = UiContext;
+            if (ctx != null && SynchronizationContext.Current != ctx) ctx.Post(_ => Apply(), null);
+            else if (_overlay != null && _overlay.IsHandleCreated && _overlay.InvokeRequired) _overlay.BeginInvoke((Action)Apply);
+            else Apply();
+        }
+        catch { }
+        Log("capture guard: " + (on ? "ON" : "OFF"));
+    }
+
+    public static void SetRemoteEnabled(bool on)
+    {
+        RemoteEnabled = on;
+        if (on)
+        {
+            if (string.IsNullOrEmpty(RemoteToken)) RemoteToken = RemoteServer.NewToken();
+            RemoteHidePcPanel = true;
+            SaveConfig();
+            RemoteServer.Start();
+            HideSettingsOnPc();
+            ApplyTrayVisibility();
+            Log("remote: enabled on port " + RemoteServer.Port);
+        }
+        else
+        {
+            RemoteHidePcPanel = false;
+            RemoteServer.Stop();
+            SaveConfig();
+            ApplyTrayVisibility();
+            Log("remote: disabled");
+        }
+    }
+
+    public static void SetRemoteHidePcPanel(bool hide)
+    {
+        RemoteHidePcPanel = hide;
+        SaveConfig();
+        if (hide) HideSettingsOnPc();
+        ApplyTrayVisibility();
+        Log("remote: PC panel " + (hide ? "hidden" : "allowed"));
+    }
+
+    public static void RefreshCaptureGuard()
+    {
+        RunOnUi(() => { try { CaptureGuard.RefreshAll(); } catch { } });
+    }
+
+    public static void OnRemoteConfigApplied(bool oldMobileBypass, bool oldHidePcPanel, bool oldCaptureGuard, string oldLang)
+    {
+        if (oldMobileBypass != MobileBypass) SetMobileBypass(MobileBypass);
+        if (oldHidePcPanel != RemoteHidePcPanel)
+        {
+            if (RemoteHidePcPanel) HideSettingsOnPc();
+            else OpenSettings();
+            ApplyTrayVisibility();
+        }
+        if (oldCaptureGuard != CaptureGuardEnabled) RefreshCaptureGuard();
+        if (!string.Equals(oldLang, I18n.Lang, StringComparison.Ordinal))
+            RunOnUi(() => RefreshTrayLanguage());
     }
 
     static int _browserCloseSent;
@@ -215,12 +360,10 @@ public static class Program
         else Recreate();
     }
 
-    public static void SaveConfig()
+    public static Dictionary<string, object> SnapshotConfig()
     {
-        try
+        return new Dictionary<string, object>
         {
-            var d = new Dictionary<string, object>
-            {
                 ["esp"] = BuiltinEsp.EspOn,
                 ["aim"] = BuiltinEsp.AimOn,
                 ["aimSmooth"] = Math.Round(BuiltinEsp.AimSmooth, 1),
@@ -230,6 +373,7 @@ public static class Program
                 ["aimFovPx"] = (int)Math.Round(BuiltinEsp.AimFovPx),
                 ["maxDist"] = (int)Math.Round(BuiltinEsp.MaxDist),
                 ["showBox"] = BuiltinEsp.ShowBox,
+                ["showSkeleton"] = BuiltinEsp.ShowSkeleton,
                 ["showHp"] = BuiltinEsp.ShowHp,
                 ["showName"] = BuiltinEsp.ShowName,
                 ["showDist"] = BuiltinEsp.ShowDist,
@@ -254,6 +398,8 @@ public static class Program
                 ["licenseServer"] = LicenseServer,
                 ["browserPath"] = BrowserPath,
                 ["mobileBypass"] = MobileBypass,
+                ["showFps"] = ShowFps,
+                ["unlockFps"] = UnlockFps,
                 ["aimVisibleOnly"] = BuiltinEsp.AimVisibleOnly,
                 ["aimHold"] = BuiltinEsp.AimHold,
                 ["aimHoldKey"] = BuiltinEsp.AimHoldKey,
@@ -268,14 +414,30 @@ public static class Program
                 ["knifeSwapKey"] = BuiltinEsp.KnifeSwapKey,
                 ["knifeSwapGun"] = BuiltinEsp.KnifeSwapGun,
                 ["knifeSwapDelayMs"] = BuiltinEsp.KnifeSwapDelayMs,
-                ["overlay"] = _overlay?.DrawEnabled ?? true
-            };
-            /* clearing the attributes first: a Hidden/ReadOnly leftover makes
-               File.WriteAllText fail with "Access to the path is denied" */
-            try { if (File.Exists(ConfigPath)) File.SetAttributes(ConfigPath, FileAttributes.Normal); } catch { }
-            File.WriteAllText(ConfigPath,
-                JsonSerializer.Serialize(d, new JsonSerializerOptions { WriteIndented = true }));
-            try { File.SetAttributes(ConfigPath, FileAttributes.Hidden); } catch { }
+                ["overlay"] = _overlay?.DrawEnabled ?? OverlayVisible,
+                ["captureGuard"] = CaptureGuardEnabled,
+                ["remoteHidePcPanel"] = RemoteHidePcPanel,
+                ["remoteToken"] = RemoteToken,
+                ["remotePort"] = RemotePort
+        };
+    }
+
+    static readonly object _configFileLock = new();
+
+    public static void SaveConfig()
+    {
+        try
+        {
+            var d = SnapshotConfig();
+            lock (_configFileLock)
+            {
+                /* clearing the attributes first: a Hidden/ReadOnly leftover makes
+                   File.WriteAllText fail with "Access to the path is denied" */
+                try { if (File.Exists(ConfigPath)) File.SetAttributes(ConfigPath, FileAttributes.Normal); } catch { }
+                File.WriteAllText(ConfigPath,
+                    JsonSerializer.Serialize(d, new JsonSerializerOptions { WriteIndented = true }));
+                try { File.SetAttributes(ConfigPath, FileAttributes.Hidden); } catch { }
+            }
         }
         catch (Exception e) { Log("save config: " + e.Message); }
     }
@@ -299,7 +461,7 @@ public static class Program
                     try { _mobileScriptId = res.GetProperty("result").GetProperty("identifier").GetString(); }
                     catch { _mobileScriptId = "?"; }
                 }
-                try { cdp.CommandAsync("Emulation.setTouchEmulationEnabled", new { enabled = true, maxTouchPoints = 5 }, 4000).GetAwaiter().GetResult(); } catch { }
+                try { cdp.CommandAsync("Emulation.setTouchEmulationEnabled", new { enabled = false }, 4000).GetAwaiter().GetResult(); } catch { }
             }
             else
             {
@@ -323,16 +485,23 @@ public static class Program
         {
             try
             {
-                if (on && !GuardGate.Passed) return;   /* ProbeLoop arms it after GuardGate.Passed */
-                _mobileArmed = on;
-                ApplyMobileBypass(on);
+                bool armed = !on || GuardGate.Passed;
+                if (armed)
+                {
+                    _mobileArmed = on;
+                    ApplyMobileBypass(on);
+                }
+                else
+                {
+                    _mobileArmed = false; // ProbeLoop arms after the guard passes.
+                }
                 var cdp = _cdp;
                 if (cdp != null && cdp.Connected)
                 {
                     try { cdp.CommandAsync("Page.reload", new { ignoreCache = true }, 4000).GetAwaiter().GetResult(); }
                     catch (Exception e) { Log("mobile bypass: reload failed: " + e.Message); }
                 }
-                Log("mobile bypass: " + (on ? "armed" : "disarmed") + " and reloaded");
+                Log("mobile bypass: " + (on ? (armed ? "armed" : "waiting for guard") : "disarmed") + " and reloaded");
             }
             catch (Exception e) { Log("mobile bypass: apply failed: " + e.Message); }
         });
@@ -404,8 +573,38 @@ public static class Program
             191 => "/", 192 => "`", 219 => "[", 220 => "\\", 221 => "]", 222 => "'",
             0x0D => "Enter", 0x1B => "Esc", 0x08 => "Backspace",
             0x25 => "Left", 0x26 => "Up", 0x27 => "Right", 0x28 => "Down",
+            0x2D => "Insert", 0x2E => "Delete", 0x24 => "Home", 0x23 => "End",
+            0x21 => "PageUp", 0x22 => "PageDown", 0x13 => "Pause", 0x14 => "CapsLock",
+            0x2C => "PrintScreen", 0x91 => "ScrollLock", 0x90 => "NumLock",
+            0x5B => "LWin", 0x5C => "RWin", 0x5D => "Menu",
+            0x60 => "Num0", 0x61 => "Num1", 0x62 => "Num2", 0x63 => "Num3", 0x64 => "Num4",
+            0x65 => "Num5", 0x66 => "Num6", 0x67 => "Num7", 0x68 => "Num8", 0x69 => "Num9",
+            0x6A => "Num*", 0x6B => "Num+", 0x6D => "Num-", 0x6E => "Num.", 0x6F => "Num/",
             _ => "VK" + vk,
         };
+    }
+
+    /// <summary>Every keyboard/mouse bind the remote phone UI may choose.</summary>
+    public static List<Dictionary<string, string>> BindChoices()
+    {
+        var list = new List<Dictionary<string, string>>
+        {
+            new() { ["v"] = "None", ["l"] = "None" }
+        };
+        var seen = new HashSet<string> { "None" };
+        void Add(int vk)
+        {
+            string v = KeyNameFromVk(vk);
+            if (!seen.Add(v)) return;
+            list.Add(new Dictionary<string, string> { ["v"] = v, ["l"] = KeyLabel(v) });
+        }
+        foreach (int vk in new[] { 0x01, 0x02, 0x04, 0x05, 0x06, 0x10, 0x11, 0x12, 0x20, 0x09, 0x0D, 0x1B, 0x08, 0x2D, 0x2E, 0x24, 0x23, 0x21, 0x22, 0x25, 0x26, 0x27, 0x28, 0x13, 0x14, 0x2C, 0x91, 0x90, 0x5B, 0x5C, 0x5D }) Add(vk);
+        for (int vk = 0x70; vk <= 0x7B; vk++) Add(vk);
+        for (int vk = 0x41; vk <= 0x5A; vk++) Add(vk);
+        for (int vk = 0x30; vk <= 0x39; vk++) Add(vk);
+        for (int vk = 0x60; vk <= 0x69; vk++) Add(vk);
+        foreach (int vk in new[] { 0x6A, 0x6B, 0x6D, 0x6E, 0x6F, 0xBA, 0xBB, 0xBC, 0xBD, 0xBE, 0xBF, 0xC0, 0xDB, 0xDC, 0xDD, 0xDE }) Add(vk);
+        return list;
     }
 
     [System.Runtime.InteropServices.DllImport("user32.dll")]
@@ -534,7 +733,8 @@ public static class Program
 
         if (Get("esp") is { } esp) BuiltinEsp.EspOn = Truthy(esp);
         if (Get("aim") is { } aim) BuiltinEsp.AimOn = Truthy(aim);
-        if (Get("aimSmooth") is { } g && float.TryParse(g, out var gf)) BuiltinEsp.AimSmooth = Math.Clamp(gf, 1, 20);
+        if (Get("aimSmooth") is { } g && float.TryParse(g, out var gf)) BuiltinEsp.AimSmooth = Math.Clamp(gf, 1, 100);
+        if (Get("maxDist") is { } md && int.TryParse(md, out var mdi)) BuiltinEsp.MaxDist = Math.Clamp(mdi, 0, 2000);
         if (Get("aimFov") is { } f && float.TryParse(f, out var ff))
         {
             if (Get("aimFovMode") == null) { BuiltinEsp.AimFovMode = "px"; BuiltinEsp.AimFovPx = Math.Clamp(ff, 1, 1400); }
@@ -546,6 +746,7 @@ public static class Program
         BuiltinEsp.AimFovDeg = Math.Clamp(BuiltinEsp.AimFovDeg, 1, 180);
         
         if (Get("showBox") is { } sb) BuiltinEsp.ShowBox = Truthy(sb);
+        if (Get("showSkeleton") is { } skel) BuiltinEsp.ShowSkeleton = Truthy(skel);
         if (Get("showHp") is { } sh) BuiltinEsp.ShowHp = Truthy(sh);
         if (Get("showName") is { } sn) BuiltinEsp.ShowName = Truthy(sn);
         if (Get("showDist") is { } sd) BuiltinEsp.ShowDist = Truthy(sd);
@@ -574,6 +775,13 @@ public static class Program
         if (Get("licenseServer") is { } ls && !string.IsNullOrWhiteSpace(ls)) LicenseServer = ls;
         if (Get("browserPath") is { } bp) BrowserPath = bp ?? "";
         if (Get("mobileBypass") is { } mb) MobileBypass = Truthy(mb);
+        if (Get("showFps") is { } sf) ShowFps = Truthy(sf);
+        if (Get("unlockFps") is { } uf) UnlockFps = Truthy(uf);
+        if (Get("overlay") is { } ov) SetOverlayVisible(Truthy(ov));
+        if (Get("captureGuard") is { } cgv) CaptureGuardEnabled = Truthy(cgv);
+        if (Get("remoteHidePcPanel") is { } rhp) RemoteHidePcPanel = Truthy(rhp);
+        if (Get("remoteToken") is { } rt && !string.IsNullOrWhiteSpace(rt)) RemoteToken = rt.Trim();
+        if (Get("remotePort") is { } rp && int.TryParse(rp, out var rpi) && rpi >= 1024 && rpi <= 65535) RemotePort = rpi;
         if (Get("aimVisibleOnly") is { } vo) BuiltinEsp.AimVisibleOnly = Truthy(vo);
         if (Get("aimHold") is { } ah) BuiltinEsp.AimHold = Truthy(ah);
         if (Get("aimHoldKey") is { } hk && !string.IsNullOrWhiteSpace(hk)) BuiltinEsp.AimHoldKey = hk;
@@ -602,6 +810,10 @@ public static class Program
             if (doc.RootElement.ValueKind == JsonValueKind.Object) ApplyConfig(doc.RootElement);
         }
         catch (Exception e) { Log("config: " + e.Message); }
+        /* remote mode is opt-in per launch: never auto-hide the PC panel/tray on startup
+           (a stale remoteEnabled in config used to lock the PC menu with no phone link). */
+        RemoteEnabled = false;
+        RemoteHidePcPanel = false;
     }
 
     /// <summary>Block play until the guard check finishes. Runs on its own STA
@@ -716,14 +928,14 @@ public static class Program
         }
     }
 
-    public static void CreateTray()
+    static ContextMenuStrip BuildTrayMenu()
     {
-        if (_tray != null) return;
         var menu = new ContextMenuStrip();
-        menu.Items.Add("Settings (F8)", null, (_, _) => OpenSettings());
-        menu.Items.Add("Toggle ESP", null, (_, _) => BuiltinEsp.EspOn = !BuiltinEsp.EspOn);
-        menu.Items.Add("Toggle aim (F9)", null, (_, _) => BuiltinEsp.AimOn = !BuiltinEsp.AimOn);
-        menu.Items.Add("Panic hide (F10)", null, (_, _) => { BuiltinEsp.EspOn = false; BuiltinEsp.AimOn = false; SetOverlayVisible(false); });
+        menu.Items.Add(I18n.L("ตั้งค่า (F8)", "Settings (F8)"), null, (_, _) => OpenSettings());
+        menu.Items.Add(I18n.L("ตั้งค่าผ่านมือถือ...", "Remote settings (phone)..."), null, (_, _) => RemoteInfoForm.ShowInfo());
+        menu.Items.Add(I18n.L("เปิด/ปิด ESP", "Toggle ESP"), null, (_, _) => { BuiltinEsp.EspOn = !BuiltinEsp.EspOn; SaveConfig(); });
+        menu.Items.Add(I18n.L("เปิด/ปิด Aim (F9)", "Toggle aim (F9)"), null, (_, _) => { BuiltinEsp.AimOn = !BuiltinEsp.AimOn; SaveConfig(); });
+        menu.Items.Add(I18n.L("ซ่อนฉุกเฉิน (F10)", "Panic hide (F10)"), null, (_, _) => { BuiltinEsp.EspOn = false; BuiltinEsp.AimOn = false; SetOverlayVisible(false); SaveConfig(); });
         menu.Items.Add(new ToolStripSeparator());
 
         var clean = new ToolStripMenuItem(I18n.L("1-Click Clean", "1-Click Clean"));
@@ -732,16 +944,35 @@ public static class Program
         menu.Items.Add(new ToolStripSeparator());
         menu.Items.Add(I18n.L("ตรวจสอบอัปเดต", "Check for updates"), null, (_, _) => UpdateService.CheckManual());
         menu.Items.Add(I18n.L("ออกเกม + ปิดโปรแกรม (Exit & Close Game)", "Exit & Close Game"), null, (_, _) => ExitAndCloseGame());
-        menu.Items.Add("Exit", null, (_, _) => RequestExit());
+        menu.Items.Add(I18n.L("ออก", "Exit"), null, (_, _) => RequestExit());
+        return menu;
+    }
+
+    public static void RefreshTrayLanguage()
+    {
+        try
+        {
+            if (_tray == null) return;
+            var old = _tray.ContextMenuStrip;
+            _tray.ContextMenuStrip = BuildTrayMenu();
+            try { old?.Dispose(); } catch { }
+        }
+        catch { }
+    }
+
+    public static void CreateTray()
+    {
+        if (_tray != null) return;
         _tray = new NotifyIcon
         {
             Icon = SystemIcons.Application,
             Text = I18n.Brand,
-            Visible = true,
-            ContextMenuStrip = menu
+            Visible = !(RemoteEnabled && RemoteHidePcPanel),
+            ContextMenuStrip = BuildTrayMenu()
         };
         _tray.DoubleClick += (_, _) => OpenSettings();
-        Log("tray: ready");
+        ApplyTrayVisibility();
+        Log("tray: ready" + (RemoteEnabled && RemoteHidePcPanel ? " (hidden)" : ""));
     }
 
     /// <summary>Shared by tray menu and settings buttons. Returns a status line.</summary>
@@ -879,7 +1110,6 @@ public static class Program
         LoadConfigFile();
         Application.SetHighDpiMode(HighDpiMode.PerMonitorV2);
         Application.EnableVisualStyles();
-        Application.SetCompatibleTextRenderingDefault(false);
 
 
         if (args.Length >= 2 && args[0] == "--selftest")
@@ -983,6 +1213,25 @@ public static class Program
             return;
         }
 
+        if (args.Length >= 2 && args[0] == "--qrtest")
+        {
+            try
+            {
+                using var gen = new QRCoder.QRCodeGenerator();
+                using var data = gen.CreateQrCode("http://pb-test.local/?t=abc123", QRCoder.QRCodeGenerator.ECCLevel.M);
+                using var png = new QRCoder.PngByteQRCode(data);
+                byte[] bytes = png.GetGraphic(4);
+                File.WriteAllBytes(args[1], bytes);
+                Console.WriteLine("qrtest ok " + bytes.Length);
+            }
+            catch (Exception e)
+            {
+                try { File.WriteAllText(args[1] + ".err", e.ToString()); } catch { }
+                return;
+            }
+            return;
+        }
+
         if (args.Length >= 3 && args[0] == "--windowtest")
         {
             int w = int.Parse(args[1]), h = int.Parse(args[2]);
@@ -1014,14 +1263,39 @@ public static class Program
         // License gate runs on EVERY launch — the key is never persisted, so the
         // activation window (key + browser picker) always shows first.
         // (CLI test modes above are exempt.)
-        Log("license gate: showing activation window");
+        string preAuthKey = Environment.GetEnvironmentVariable("PBSTEALTH_PREAUTH_KEY");
+        if (preAuthKey != null) Environment.SetEnvironmentVariable("PBSTEALTH_PREAUTH_KEY", null);
+
         if (TestMode)
         {
             FeaturesLocked = false;
             Log("license gate: SKIPPED (PBSTEALTH_TEST=1, test build)");
         }
+        else if (!string.IsNullOrWhiteSpace(preAuthKey))
+        {
+            LicenseKey = preAuthKey.Trim();
+            string licGate = "";
+            bool licOk = CheckLicense(out licGate);
+            if (!licOk)
+            {
+                Log("license gate: preauth refused (" + licGate + ") — exiting");
+                MessageBox.Show("ไม่สามารถยืนยันคีย์ได้ โปรแกรมจะปิดทำงาน", I18n.Brand,
+                    MessageBoxButtons.OK, MessageBoxIcon.Error);
+                return;
+            }
+            FeaturesLocked = false;
+            Log("license gate: ok (preauth) — " + licGate);
+            using var browserGate = new LicenseForm(browserOnly: true);
+            browserGate.ShowDialog();
+            if (!browserGate.WasActivated)
+            {
+                Log("browser picker: cancelled — exiting");
+                return;
+            }
+        }
         else
         {
+        Log("license gate: showing activation window");
         using var gate = new LicenseForm();
         gate.ShowDialog();
         string licGate = "";
@@ -1061,8 +1335,8 @@ public static class Program
             Log("guard policy: BLOCKED app " + Version + " requires " + policyMin);
             using var policyNotice = new NoticeForm(
                 I18n.L("ต้องอัปเดตโปรแกรมก่อนเข้าเล่น", "Please update before playing"),
-                I18n.L($"นโยบาย guard ล่าสุดต้องใช้เวอร์ชัน {policyMin} ขึ้นไป\nกรุณาอัปเดตโปรแกรมแล้วเข้าใหม่",
-                       $"The latest guard policy requires app {policyMin} or newer.\nPlease update and relaunch."),
+                I18n.L($"ระบบความปลอดภัยล่าสุดต้องใช้เวอร์ชัน {policyMin} ขึ้นไป\nกรุณาอัปเดตโปรแกรมแล้วเข้าใหม่",
+                       $"The latest security update requires app {policyMin} or newer.\nPlease update and relaunch."),
                 $"{I18n.BrandVersion} → {policyMin}");
             policyNotice.ShowDialog();
             return;
@@ -1116,17 +1390,18 @@ public static class Program
         _overlay = new Overlay();
         if (_config.TryGetValue("overlay", out var ov) && !Truthy(ov)) _overlay.DrawEnabled = false;        _input = new NativeInput();
         _plugins = new PluginManager(Log);
+        RemoteServer.StartIfEnabled();
 
         _overlay.Hotkey += id =>
         {
             switch (id)
             {
                 case 1: ToggleSettings(); break;
-                case 2: BuiltinEsp.AimOn = !BuiltinEsp.AimOn; Log("aim " + (BuiltinEsp.AimOn ? "ON" : "OFF")); break;
-                case 3: BuiltinEsp.EspOn = false; BuiltinEsp.AimOn = false; BuiltinEsp.TriggerOn = false; BuiltinEsp.KnifeSwapOn = false; ReleaseSwap(); ReleaseTrigger(); _overlay.DrawEnabled = false; Log("panic"); break;
+                case 2: if (RemoteEnabled && RemoteHidePcPanel) { Log("hotkey: blocked (remote-only)"); break; } BuiltinEsp.AimOn = !BuiltinEsp.AimOn; SaveConfig(); Log("aim " + (BuiltinEsp.AimOn ? "ON" : "OFF")); break;
+                case 3: BuiltinEsp.EspOn = false; BuiltinEsp.AimOn = false; BuiltinEsp.TriggerOn = false; BuiltinEsp.KnifeSwapOn = false; ReleaseSwap(); ReleaseTrigger(); _overlay.DrawEnabled = false; SaveConfig(); Log("panic"); break;
                 case 4: Log("exit"); RequestExit(); break;
                 case 5: ToggleSettings(); break;
-                case 6: _overlay.DrawEnabled = !_overlay.DrawEnabled; Log("overlay " + (_overlay.DrawEnabled ? "on" : "off")); break;
+                case 6: if (RemoteEnabled && RemoteHidePcPanel) { Log("hotkey: blocked (remote-only)"); break; } _overlay.DrawEnabled = !_overlay.DrawEnabled; OverlayVisible = _overlay.DrawEnabled; SaveConfig(); Log("overlay " + (_overlay.DrawEnabled ? "on" : "off")); break;
             }
         };
 
@@ -1159,6 +1434,12 @@ public static class Program
 
             _cdp = new CdpClient();
             _cdp.Log += Log;
+            _cdp.Closed += () =>
+            {
+                if (Exiting) return;
+                Log("cdp closed: browser tab/browser closed -> exiting");
+                RunOnUi(() => { if (!Exiting) RequestExit(); });
+            };
             _cdp.ConnectAsync(page.WebSocketUrl).GetAwaiter().GetResult();
             Log("cdp attached: " + page.Url);
             _cdpPort = port;
@@ -1180,7 +1461,14 @@ public static class Program
                 try { _cdp.CommandAsync("Network.setCacheDisabled", new { cacheDisabled = true }, 1500).GetAwaiter().GetResult(); } catch { }
                 var gp = new GuardPatcher(_cdp, Log);
                 gp.EnableAsync().GetAwaiter().GetResult();
+                _cdp.CommandAsync("Input.setIgnoreInputEvents", new { ignore = true }, 1500).GetAwaiter().GetResult();
+                Interlocked.Exchange(ref _guardInputLocked, 1);
+                Log("guard gate: browser input locked while checking");
             }
+
+            _cdp.CommandAsync("Page.enable", null, 4000).GetAwaiter().GetResult();
+            _cdp.CommandAsync("Page.addScriptToEvaluateOnNewDocument",
+                new { source = Probe.FpsCounterJs }, 4000).GetAwaiter().GetResult();
 
             /* Mobile spoof is a document-start script. Do not arm it before the
                page has loaded and GuardGate has verified the live guard bundle;
@@ -1205,10 +1493,17 @@ public static class Program
 
         CreateTray();
         if (openSettings) OpenSettings();
-        _overlay.Shown += (_, _) => UpdateService.Start();
+        _fpsOverlay = new FpsOverlay();
+        _overlay.Shown += (_, _) =>
+        {
+            if (ShowFps) _fpsOverlay.Show();
+            UpdateService.Start();
+        };
 
         Application.Run(_overlay);
+        try { _fpsOverlay.Dispose(); } catch { }
 
+        try { RemoteServer.Stop(); } catch { }
         _cts.Cancel();
         try { if (_tray != null) { _tray.Visible = false; _tray.Dispose(); } } catch { }
         try { _plugins.Dispose(); } catch { }
@@ -1240,6 +1535,8 @@ public static class Program
         bool inited = false;
         bool wasPlaying = false;
         long lastGuardMon = 0;
+        long lastFpsRead = 0;
+        int browserFps = -1;
         var pace = Stopwatch.StartNew();
         while (!_cts.IsCancellationRequested)
         {
@@ -1250,7 +1547,7 @@ public static class Program
             {
                 string json = null;
                 string evalErr = null;
-                try { json = eval(Probe.Js); } catch (Exception e0) { evalErr = e0.Message; }
+                try { json = eval(BuiltinEsp.ShowSkeleton ? Probe.SkeletonJs : Probe.Js); } catch (Exception e0) { evalErr = e0.Message; }
                 snap = evalErr != null ? new Snapshot { Ok = false, Why = "eval: " + evalErr } : Probe.Parse(json);
             }
             catch (Exception e)
@@ -1276,6 +1573,13 @@ public static class Program
                 try { LockFeatures(); } catch { }
                 Thread.Sleep(150);
                 continue;
+            }
+
+            if (GuardGate.Passed && Interlocked.Exchange(ref _guardInputLocked, 0) == 1)
+            {
+                try { _cdp?.CommandAsync("Input.setIgnoreInputEvents", new { ignore = false }, 1500).GetAwaiter().GetResult(); }
+                catch (Exception e) { Log("guard gate: input unlock failed: " + e.Message); }
+                Log("guard gate: browser input unlocked after guard passed");
             }
 
             /* Arm the document-start mobile spoof only after the guard bundle is
@@ -1319,10 +1623,36 @@ public static class Program
             }
             catch (Exception e) { Log("frame: " + e.Message); }
 
+            if (ShowFps)
+            {
+                long now = Environment.TickCount64;
+                if (now - lastFpsRead >= 1000)
+                {
+                    lastFpsRead = now;
+                    try
+                    {
+                        string value = eval("globalThis.__pbFpsValue ?? -1");
+                        if (int.TryParse(value, out int measured)) browserFps = measured;
+                        if (browserFps < 0) eval(Probe.FpsCounterJs);
+                        if (browserFps > 0) _overlay?.SetTargetFps(browserFps);
+                    }
+                    catch { browserFps = -1; }
+                    try { _fpsOverlay?.SetFps(browserFps); } catch { }
+                }
+            }
+
             _overlay.PushShapes(frame.Shapes);
 
-            // 120 Hz probe cadence keeps boxes glued to the camera on fast turns.
-            if (snap.Ok) PaceLoop(pace, 8.0);
+            // Lobby/menu state does not need combat-rate reads. Poll it at 30 Hz
+            // to avoid spending game-thread time before a match starts. In a
+            // live match, sample at 120 Hz and let the external overlay paint
+            // on its own 8 ms clock.
+            if (snap.Ok)
+            {
+                bool activeMatch = snap.Me != null && snap.Actors.Count > 1;
+                int probeFps = activeMatch ? Math.Clamp(browserFps > 0 ? browserFps : 120, 90, 240) : 30;
+                PaceLoop(pace, 1000.0 / probeFps);
+            }
             else Thread.Sleep(300);
         }
     }
@@ -1507,18 +1837,23 @@ public static class Program
                             BuiltinEsp.ItemSwapOn ? BuiltinEsp.ItemSwap : 0f, null));
                     }
                     catch { }
-                    try
+                    if (BuiltinEsp.RecoilAssistEnabled &&
+                        (BuiltinEsp.NoRecoilOn || BuiltinEsp.NoSpreadOn))
                     {
-                        Program.PageEval(Probe.AssistJs(
-                            BuiltinEsp.NoRecoilOn, BuiltinEsp.NoRecoilLevel,
-                            BuiltinEsp.NoSpreadOn, BuiltinEsp.NoSpreadLevel));
+                        try
+                        {
+                            Program.PageEval(Probe.AssistJs(
+                                BuiltinEsp.NoRecoilOn, BuiltinEsp.NoRecoilLevel,
+                                BuiltinEsp.NoSpreadOn, BuiltinEsp.NoSpreadLevel));
+                        }
+                        catch { }
                     }
-                    catch { }
                 }
             }
             catch (Exception e) { Log("assist: " + e.Message); }
 
-            bool active = BuiltinEsp.AimOn || BuiltinEsp.TriggerOn || BuiltinEsp.ItemReloadOn || BuiltinEsp.ItemSwapOn || BuiltinEsp.NoRecoilOn || BuiltinEsp.NoSpreadOn || BuiltinEsp.KnifeSwapOn;
+            bool active = BuiltinEsp.AimOn || BuiltinEsp.TriggerOn || BuiltinEsp.ItemReloadOn || BuiltinEsp.ItemSwapOn ||
+                          (BuiltinEsp.RecoilAssistEnabled && (BuiltinEsp.NoRecoilOn || BuiltinEsp.NoSpreadOn)) || BuiltinEsp.KnifeSwapOn;
             if (active) PaceLoop(pace, 4.0);
             else Thread.Sleep(50);
         }
@@ -1551,6 +1886,7 @@ public static class Program
             $"--remote-debugging-port={port} --remote-allow-origins=* " +
             $"--user-data-dir=\"{profile}\" --no-first-run --no-default-browser-check " +
             "--disable-blink-features=AutomationControlled " +
+            (UnlockFps ? "--disable-frame-rate-limit --disable-gpu-vsync " : "") +
             "--disable-session-crashed-bubble --hide-crash-restore-bubble --disable-restore-session-state " +
             (mobile ? mob + " --touch-events=enabled " : "") +
             "--new-window about:blank";

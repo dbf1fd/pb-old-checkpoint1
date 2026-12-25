@@ -1,41 +1,31 @@
-// Self-check for the iOS vsync-aligned poll scheduler (PBStealthIOS/scripts/gecko-prelude.js).
+// Self-check for the iOS independent ESP poll engine (PBStealthIOS/scripts/gecko-prelude.js).
 // Drives the real source text with a virtual clock, no device needed.
 // Run: node PBStealthIOS/scripts/test-poll-scheduler.mjs
 import { readFileSync } from "node:fs";
 import { dirname, resolve } from "node:path";
-import { fileURLToPath, pathToFileURL } from "node:url";
+import { fileURLToPath } from "node:url";
 import vm from "node:vm";
 import { applyIosPollPatch } from "./ios-poll-patch.mjs";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const src = readFileSync(resolve(here, "gecko-prelude.js"), "utf8");
-const start = src.indexOf("var __pbNow =");
+const start = src.indexOf("var __pbSeq =");
 const end = src.indexOf("function postNative(payload)");
 if (start < 0 || end <= start) throw new Error("scheduler block not found in gecko-prelude.js");
 const code = src.slice(start, end);
 
 // --- virtual clock -------------------------------------------------------
-function makeCtx(periodMs) {
+function makeCtx() {
   let now = 0;
   let seq = 0;
-  const rafQ = [];
   const tQ = [];
   const win = {};
-  win.performance = { now: () => now };
-  win.requestAnimationFrame = (fn) => { rafQ.push({ at: ++seq, fn }); return seq; };
-  win.cancelAnimationFrame = (id) => { for (let i = 0; i < rafQ.length; i++) if (rafQ[i].at === id) { rafQ.splice(i, 1); return; } };
-  win.setTimeout = (fn, ms) => { tQ.push({ at: now + (ms || 0), seq: ++seq, fn }); return seq; };
-  win.clearTimeout = (id) => { for (let i = 0; i < tQ.length; i++) if (tQ[i].seq === id) { tQ.splice(i, 1); return; } };
-  win.Date = Date;
-  win.Math = Math;
-  // One vsync tick: every queued rAF fires with the current timestamp.
-  const vsync = () => {
-    now += periodMs;
-    const due = rafQ.splice(0, rafQ.length);
-    for (const r of due) r.fn(now);
-    timeouts();
-  };
-  const timeouts = () => {
+  win.setTimeout = (fn, ms) => { const id = ++seq; tQ.push({ at: now + (ms || 0), id, fn }); return id; };
+  win.clearTimeout = (id) => { for (let i = 0; i < tQ.length; i++) if (tQ[i].id === id) { tQ.splice(i, 1); return; } };
+  win.requestAnimationFrame = () => { throw new Error("requestAnimationFrame must not be used"); };
+  win.cancelAnimationFrame = () => {};
+  const step = (ms) => {
+    now += ms;
     for (;;) {
       let best = -1;
       for (let i = 0; i < tQ.length; i++) if (tQ[i].at <= now && (best < 0 || tQ[i].at < tQ[best].at)) best = i;
@@ -44,82 +34,76 @@ function makeCtx(periodMs) {
       t.fn();
     }
   };
-  const ctx = vm.createContext({ window: win, requestAnimationFrame: win.requestAnimationFrame,
-    cancelAnimationFrame: win.cancelAnimationFrame, setTimeout: win.setTimeout,
-    clearTimeout: win.clearTimeout, Date, Math, performance: win.performance });
+  const ctx = vm.createContext({
+    window: win, setTimeout: win.setTimeout, clearTimeout: win.clearTimeout,
+    requestAnimationFrame: win.requestAnimationFrame, cancelAnimationFrame: win.cancelAnimationFrame
+  });
   vm.runInContext(code, ctx);
-  return { ctx, win, vsync, now: () => now };
+  return { ctx, win, step, now: () => now };
 }
 
 const results = [];
 function check(name, cond, detail) { results.push({ name, ok: !!cond, detail }); }
 
-// --- 1) cadence is a whole multiple of the vsync period, and >= target ---
-// The scheduler is single-shot by design (background.js re-arms it in pollOnce's finally),
-// so the harness re-arms it after every fire, exactly like the real loop does.
-function runLoop(periodMs, target, count) {
-  const env = makeCtx(periodMs);
+// --- 1) fast probe fires on the timer at the clamped interval, never via rAF ---
+for (const [minMs, expectMs] of [[5, 11], [11, 11], [14, 14], [16, 16], [20, 16]]) {
+  const env = makeCtx();
+  let firedAt = -1;
+  env.win.__pbPoll.schedule(() => { firedAt = env.now(); }, minMs);
+  for (let i = 0; i < 40 && firedAt < 0; i++) env.step(1);
+  check(`target ${minMs}ms clamps to ${expectMs}ms`, firedAt === expectMs, `firedAt=${firedAt}`);
+}
+
+// --- 2) lobby / loading targets pass through untouched ---
+for (const slow of [50, 150]) {
+  const env = makeCtx();
+  let firedAt = -1;
+  env.win.__pbPoll.schedule(() => { firedAt = env.now(); }, slow);
+  for (let i = 0; i < 400 && firedAt < 0; i++) env.step(1);
+  check(`slow target ${slow}ms unchanged`, firedAt === slow, `firedAt=${firedAt}`);
+}
+
+// --- 3) loop via re-arm (like background.js pollOnce finally) stays in 60-90 Hz ---
+{
+  const env = makeCtx();
   const hits = [];
-  const arm = () => env.win.__pbPoll.schedule(() => { hits.push(env.now()); if (hits.length < count) arm(); }, target);
+  const arm = () => env.win.__pbPoll.schedule(() => { hits.push(env.now()); if (hits.length < 20) arm(); }, 11);
   arm();
-  for (let i = 0; i < 4000 && hits.length < count; i++) env.vsync();
-  return hits;
-}
-
-for (const period of [8.34, 11.11, 16.67]) {
-  const hits = runLoop(period, 11, 14);
+  for (let i = 0; i < 400 && hits.length < 20; i++) env.step(1);
   const gaps = hits.slice(1).map((t, i) => t - hits[i]);
-  const k = gaps.map((g) => g / period);
-  const allInt = k.every((x) => Math.abs(x - Math.round(x)) < 0.06);
-  const uniform = new Set(k.map((x) => Math.round(x))).size === 1;
-  const atLeastTarget = gaps.every((g) => g >= 11 - period * 0.6);
-  check(`period ${period}ms: vsync multiples`, allInt, `vsync counts ${k.map((x) => x.toFixed(2)).join(",")}`);
-  check(`period ${period}ms: uniform spacing (no 1-1-2 judder)`, uniform, `vsync counts ${k.map((x) => x.toFixed(2)).join(",")}`);
-  check(`period ${period}ms: never faster than target`, atLeastTarget, `gaps ${gaps.map((g) => g.toFixed(1)).join(",")}`);
+  const inRange = gaps.every((g) => g >= 11 && g <= 16);
+  const rate = 1000 / (gaps.reduce((a, b) => a + b, 0) / gaps.length);
+  check("re-armed loop gaps within 11-16ms", inRange, `gaps ${[...new Set(gaps)].join(",")}`);
+  check("re-armed loop rate 60-91 Hz", rate >= 60 && rate <= 91, `rate ${rate.toFixed(1)}Hz`);
 }
 
-// --- 2) 120Hz panel: 11ms target snaps to every 2nd vsync (~60Hz) --------
+// --- 4) cancel() stops a pending timer (ESP switched off before it is due) ---
 {
-  const hits = runLoop(8.34, 11, 10);
-  const n = Math.round((hits[5] - hits[1]) / 4 / 8.34);
-  check("120Hz snaps to 2 vsyncs", n === 2, `actual ${n} vsyncs between probes`);
-}
-
-// --- 3) lobby target (50/150ms) takes the plain timer path ---------------
-{
-  const env = makeCtx(16.67);
+  const env = makeCtx();
   let fired = 0;
-  env.win.__pbPoll.schedule(() => { fired++; }, 150);
-  for (let i = 0; i < 5; i++) env.vsync();
-  check("slow target does not fire early", fired === 0, `fired=${fired}`);
-  for (let i = 0; i < 12; i++) env.vsync();
-  check("slow target fires on timer", fired === 1, `fired=${fired}`);
-}
-
-// --- 4) cancel() stops a pending wait (ESP toggled off before it is due) --
-{
-  const env = makeCtx(8.34);
-  let fired = 0;
-  const h = env.win.__pbPoll.schedule(() => { fired++; }, 60);
+  const h = env.win.__pbPoll.schedule(() => { fired++; }, 11);
   env.win.__pbPoll.cancel(h);
-  for (let i = 0; i < 200; i++) env.vsync();
-  check("cancel stops the loop", fired === 0, `fired=${fired}`);
+  env.step(500);
+  check("cancel stops the timer", fired === 0, `fired=${fired}`);
 }
 
-// --- 5) watchdog: rAF never fires (hidden/throttled page) ----------------
+// --- 5) double cancel is safe ---
 {
-  const env = makeCtx(8.34);
-  let fired = 0;
-  const win = env.win;
-  win.requestAnimationFrame = () => 999;   // never calls back
-  env.ctx.requestAnimationFrame = win.requestAnimationFrame;
-  const h = win.__pbPoll.schedule(() => { fired++; }, 11);
-  for (let i = 0; i < 200; i++) env.vsync();
-  check("watchdog rescues a stalled rAF", fired === 1, `fired=${fired}`);
-  void h;
+  const env = makeCtx();
+  const h = env.win.__pbPoll.schedule(() => {}, 11);
+  env.win.__pbPoll.cancel(h);
+  let threw = false;
+  try { env.win.__pbPoll.cancel(h); } catch (e) { threw = true; }
+  check("double cancel is safe", !threw);
 }
 
-// --- 6) patch needles still match the real Android source ---------------
+// --- 6) the engine never calls requestAnimationFrame, even in source ---
+{
+  const block = code;
+  check("scheduler block has no requestAnimationFrame", !/requestAnimationFrame/.test(block));
+}
+
+// --- 7) patch needles still match the real Android source ---------------
 {
   const bg = readFileSync(resolve(here, "..", "..", "PBStealthGecko", "src-readable", "background.js"), "utf8");
   const patched = applyIosPollPatch(bg);
