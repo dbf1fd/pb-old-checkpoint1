@@ -1,6 +1,6 @@
 # PBStealth â€” YORUR5R5 Pc
 
-Current version: **0.8.63** (`Program.Version`, `PBStealth.csproj <Version>`)
+Current version: **0.8.64** (`Program.Version`, `PBStealth.csproj <Version>`)
 Brand: **YORUR5R5 Pc**
 
 Windows Chromium/CDP game companion. We only run our own host application and
@@ -323,6 +323,27 @@ Build the current standalone EXE with `./PBStealth/build-customer.ps1` from the 
     `4387d6bffcb3b9babd8167d7441ea69ba39caa2a839df4a3cc1fca9d9d6b88fc`
     (KV NOT uploaded).
 - Verified dist exe --selftest guard patch `56219 -> 56170`; not live-tested yet.
+
+## Build v0.8.64 (2026-12-25): fix ItemBoost disabled in lightMatch matches
+
+- Root cause of "fast reload not working": v0.8.59 used `p2pSafe = snap.LightMatch`
+  and skipped ItemBoost in any lightMatch room. Web matches can use
+  `combat=light-v1` (lightMatch=true), so ItemBoost was skipped even in normal play.
+- Fixed `p2pSafe = snap.Ok && !snap.Authoritative && !snap.LightMatch`: only true
+  for client-hosted P2P rooms (neither server-authoritative nor lightMatch).
+  ItemBoost + knife swap now work again in normal server/lightMatch rooms with
+  the v0.8.61 caps (reload max 320ms, swap max 500ms).
+- Artifacts:
+  - `PBStealth/dist/PBStealth-0.8.64.exe` - 67,832,305 B - SHA-256
+    `5eb73e7eada454750908193ff3ef5e3ac520b73cfabb76a9d619309e58ea47db`
+  - `PBStealth/bin/Release-old-protected/PBStealth.dll` - 2,556,416 B - SHA-256
+    `d938da7af914484eb7d730d6a71419605ae0b9db1bb1ad8c06dce5ed1439a365`
+  - `PBStealth/bin/Release-packed/PBStealthHost.exe` - 65,953,521 B - SHA-256
+    `3489d3e10deffb1909e049745ea1a352928b7ea1f7a40e744cae3041ffe78ee5`
+  - local `PBStealthHost/payload.bin` - 1,980,933 B - SHA-256
+    `d56466e9c380644d335c0fca228d9c6c95a4724a7dbc19b08ee30d190c634ef3`
+    (KV NOT uploaded).
+- Not live-tested yet.
 
 ## Guard safety changes (slotCore, 2026-12-25)
 
