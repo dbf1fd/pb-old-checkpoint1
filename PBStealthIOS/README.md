@@ -25,7 +25,7 @@ never modified**.
 - Game flow (`boot-*.js`): `location.assign("https://discord.com/oauth2/authorize?...&redirect_uri=https://shootingpoint.xyz/...")`, nonce stored in `sessionStorage["pb.discord.state"]`, callback `https://shootingpoint.xyz/?state=..&code|error=..` validated against it (same-tab only).
 - `ASWebAuthenticationSession` + `callback: .https(host:path:)` (iOS 17.4+ only) was removed: on iOS < 17.4 it fell through to navigating discord.com in the main WKWebView, and the completion error was ignored with no fallback.
 - `Sources/GameViewController.swift` now opens a full-screen overlay `WKWebView` (`.default()` data store, `safariUA()`) for any main-frame navigation to `discord.com`/`discordapp.com`; the overlay allows https navigation and intercepts the callback (`shootingpoint.xyz` host + non-empty `state` + `code|error`), closes itself and loads the callback URL in the main game WebView so `sessionStorage` survives; `✕ ปิด / Close` button; `window.open` inside the overlay is redirected into the overlay.
-- `AuthenticationServices` import / `ASWebAuthenticationPresentationContextProviding` conformance removed. Not compiled on macOS yet; source version stays `1.8.2` / build `30`.
+- `AuthenticationServices` import / `ASWebAuthenticationPresentationContextProviding` conformance removed. Not compiled on macOS yet; source version now `1.8.3` / build `31` (bumped 2026-12-25 for slotCore auto-guard + lockdown build).
 
 ## Old-iOS black screen fix (2026-12-24)
 
