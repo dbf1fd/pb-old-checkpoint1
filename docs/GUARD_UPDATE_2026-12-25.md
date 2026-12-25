@@ -150,12 +150,13 @@ Payload/client rules:
 ### v0.8.55 (NoRecoil / NoSpread restored)
 
 - `PBStealth/dist/PBStealth-0.8.55.exe` — 147,774,983 B — SHA-256
-  `00D196F5953508F73D0E30E17BB8A079356E553E90F6AC6CD2EB992F42E86979`
+  `f36828026f0937739225fc8549fe3b8345a496ecf6e18031bab2eadd3bd3f7e4`
 - `PBStealth/bin/Release-old-protected/PBStealth.dll` — 2,543,104 B — SHA-256
-  `6713BA6ED5301D5D948D03C197DAA8F1A5CC623FCC319A18EF01440D609C4063`
-- `PBStealthHost/build/pc-payload.bin` — 1,972,704 B — SHA-256
-  `8A5AFE57250827322F6D06A0D83841B9B8405081E832E6F8C7B92EE56BABFF83`
-  (local only; **not uploaded to KV**)
+  `3b1fed51dc23d8fde40c6f33e5fdaa42df305364b977d171a7205ff530ce5793`
+- `PBStealthHost/build/pc-payload.bin` — 1,972,701 B — SHA-256
+  `3606ec9e70df2d79faf565cbf11e8b7033085f203281398cdefe0ed04aaca3e9`
+  — **uploaded to Cloudflare EMERGENCY_KV `payload:pc:latest`**, read-back
+  verified byte-identical.
 - Build: 0 errors (3 pre-existing warnings); source changes limited to
   `BuiltinEsp.cs`, `Probe.cs`, `Program.cs`, `SettingsForm.cs`, version bump.
 
@@ -180,8 +181,10 @@ Payload/client rules:
 1. Live-test PC v0.8.55 NoRecoil/NoSpread: fire 12+ auto shots hipfire (class
    AR/SMG/MG etc, no silencer), verify no `recoil-tamper` report/block in
    `%LOCALAPPDATA%\PBStealth\PBStealth.log`; confirm recoil/spread feel.
-2. Upload PC payload after approval: `PBStealthHost\pack-pc-payload.ps1`
-   (no `-NoUpload`) -> KV `payload:pc:latest`.
+2. PC payload uploaded 2026-12-25: KV `payload:pc:latest` =
+   `3606ec9e70df2d79faf565cbf11e8b7033085f203281398cdefe0ed04aaca3e9`
+   (verified). Customers on the `/pc` zero-payload launcher pick it up on next
+   launch; standalone `PBStealth-0.8.55.exe` is the direct-send artifact.
 2. Optional next build: update PC default fallback pin to current live
    `slotCore-BR0xPf0R.js` / `af9999de...60ee9` (online policy already overrides
    the stale `CugpYYeR` fallback).

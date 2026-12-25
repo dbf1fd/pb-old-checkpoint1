@@ -61,15 +61,15 @@ Build the current standalone EXE with `./PBStealth/build-customer.ps1` from the 
   >=12 shots; natural feed stays >=1.8 deg, and `extOn` (silencer/ADS ext)
   skips sampling entirely.
 - Artifacts: `PBStealth/dist/PBStealth-0.8.55.exe` — 147,774,983 B — SHA-256
-  `00D196F5953508F73D0E30E17BB8A079356E553E90F6AC6CD2EB992F42E86979`;
+  `f36828026f0937739225fc8549fe3b8345a496ecf6e18031bab2eadd3bd3f7e4`;
   `bin/Release-old-protected/PBStealth.dll` 2,543,104 B — SHA-256
-  `6713BA6ED5301D5D948D03C197DAA8F1A5CC623FCC319A18EF01440D609C4063`;
-  local `PBStealthHost/build/pc-payload.bin` 1,972,704 B — SHA-256
-  `8A5AFE57250827322F6D06A0D83841B9B8405081E832E6F8C7B92EE56BABFF83`
-  (not uploaded).
+  `3b1fed51dc23d8fde40c6f33e5fdaa42df305364b977d171a7205ff530ce5793`;
+  `PBStealthHost/build/pc-payload.bin` 1,972,701 B — SHA-256
+  `3606ec9e70df2d79faf565cbf11e8b7033085f203281398cdefe0ed04aaca3e9`
+  — **uploaded to Cloudflare EMERGENCY_KV `payload:pc:latest`** and verified
+  byte-identical.
 - Pending: live match test (fire 12+ auto shots hipfire, check no
-  `recoil-tamper` report); optional default-pin refresh; upload
-  `payload:pc:latest`.
+  `recoil-tamper` report).
 
 ## Guard safety changes (slotCore, 2026-12-25)
 
