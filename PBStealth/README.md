@@ -1,6 +1,6 @@
 # PBStealth â€” YORUR5R5 Pc
 
-Current version: **0.8.68** (`Program.Version`, `PBStealth.csproj <Version>`)
+Current version: **0.8.69** (`Program.Version`, `PBStealth.csproj <Version>`)
 Brand: **YORUR5R5 Pc**
 
 Windows Chromium/CDP game companion. We only run our own host application and
@@ -443,6 +443,31 @@ Build the current standalone EXE with `./PBStealth/build-customer.ps1` from the 
     `a942b80e0dcb763dd1eb2c7a8e2deb1ea6d3239e56fe127b06e1ad9f80d0208e`
     (KV NOT uploaded).
 - Not live-tested yet.
+
+## Build v0.8.69 (2026-12-25): framework-dependent app + PowerShell launcher + PS history trim
+
+- Removed bundled .NET runtime from customer delivery: `build-customer.ps1` now
+  publishes framework-dependent (`--self-contained false`, `AssemblyName=RuntimeHost`)
+  into `PBStealth/dist/RuntimeApp-0.8.69/`.
+  Customer must install **.NET 8 Desktop Runtime (x64)** separately.
+- Folder contents (no `config.json` copied anymore):
+  - `RuntimeHost.dll` 2,610,688 B - SHA-256 `1d2cfe3dba9cf1346b2234f37b1fe2995c4b05c97f0a47f15d271b957f780e5a`
+  - `RuntimeHost.exe` 151,552 B - SHA-256 `82332fde6ca514507116394ec9bb7923b2bf63790d9715914e4e57547a370083`
+  - `RuntimeHost.runtimeconfig.json` / `RuntimeHost.deps.json` / `QRCoder.dll`
+  - `start.ps1` 1,758 B - SHA-256 `b70b5a47cf014a58f9b7f0ae2132f6968c83d24e74266bd5dfd66134508195ac`
+- `start.ps1`:
+  - launches `dotnet RuntimeHost.dll` (or `RuntimeHost.exe` fallback) hidden;
+  - on start and after exit trims PSReadLine history lines
+    (`ConsoleHost_history.txt` in Windows PowerShell & PowerShell 7 paths)
+    containing `RuntimeHost.dll`, `RuntimeHost.exe`, `RuntimeCache`, `start.ps1`
+    or the launcher folder.
+- Honest limits: this only removes PSReadLine command-history lines. Windows still
+  records `powershell.exe`/`dotnet.exe` in Prefetch/UserAssist/MUICache/BAM/Event
+  logs; the app files still exist on disk. Cannot make execution invisible to a full
+  endpoint forensic scan; deleting OS history itself can also look suspicious.
+- Verified launcher scriptblock syntax pass; framework-dependent app `--selftest`
+  runs via `dotnet RuntimeHost.dll` (`56219 -> 56170`); no config.json in output.
+- Not live-tested; KV payload NOT uploaded.
 
 ## Guard safety changes (slotCore, 2026-12-25)
 
