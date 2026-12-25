@@ -860,6 +860,7 @@ final class PanelView: UIView {
         sectionHeader("DISPLAY")
         addCheck("showFov", label: I18n.t("showFov"), sub: tr("แสดงวง FOV รอบจุดเล็ง", "Draw FOV circle"), def: false) {}
         addCheck("showGuard", label: tr("แสดงสถานะความปลอดภัย", "Show Shield status"), sub: tr("แสดงป้ายสถานะความปลอดภัยมุมซ้ายบน", "Show Shield badge top-left"), def: true) { [weak self] in self?.onGuardToggle?() }
+        addCheck("unlockFps", label: tr("ปลดล็อก FPS (วิ่งเต็ม Hz สูงสุดของเครื่อง)", "Unlock FPS (device max Hz)"), sub: tr("ปิดแล้วกลับไปล็อกตามรีเฟรชเรตเดิม; ใช้ตอนอยู่ในเกม", "Off = default refresh cap; applies in game"), def: true) { [weak self] in self?.onCfg?() }
     }
 
     private func renderButtons() {

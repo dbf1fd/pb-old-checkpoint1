@@ -120,9 +120,11 @@ final class GameViewController: UIViewController, WKScriptMessageHandler, WKNavi
         securityTimer?.invalidate()
         policyTimer?.invalidate()
         heartbeatTimer?.invalidate()
+        FpsUnlocker.shared.stop()
     }
 
     private func blockGame() {
+        FpsUnlocker.shared.stop()
         AssetVault.clear()
         webView?.stopLoading()
         webView?.loadHTMLString("", baseURL: nil)
@@ -163,6 +165,7 @@ final class GameViewController: UIViewController, WKScriptMessageHandler, WKNavi
     }
 
     private func showKeyScreen() {
+        FpsUnlocker.shared.stop()
         allowPortrait = true
         applyOrientation(.portrait)
         view.subviews.forEach { $0.removeFromSuperview() }
@@ -587,6 +590,7 @@ final class GameViewController: UIViewController, WKScriptMessageHandler, WKNavi
         cfg.preferences.javaScriptCanOpenWindowsAutomatically = false
         // Same content mode on every device (iPad was getting the desktop profile).
         cfg.defaultWebpagePreferences.preferredContentMode = .mobile
+        if Prefs.bool("unlockFps", true) { FpsUnlocker.shared.configure(cfg) }
 
         let wv = WKWebView(frame: root.bounds, configuration: cfg)
         wv.autoresizingMask = [.flexibleWidth, .flexibleHeight]
@@ -608,6 +612,7 @@ final class GameViewController: UIViewController, WKScriptMessageHandler, WKNavi
         // Cloudflare Turnstile rejects the bare WKWebView UA (no Version/Safari token)
         wv.customUserAgent = safariUA()
         webView = wv
+        refreshFpsUnlock()
         root.addSubview(wv)
 
         let ov = EspOverlayView(frame: root.bounds)
@@ -1465,6 +1470,7 @@ final class GameViewController: UIViewController, WKScriptMessageHandler, WKNavi
     }
 
     private func sendCfg() {
+        refreshFpsUnlock()
         if guardBlocked { return }
         if geckoMode { sendGeckoCfg(); return }
         var m: [String: Any] = ["type": "cfg"]
@@ -1511,6 +1517,14 @@ final class GameViewController: UIViewController, WKScriptMessageHandler, WKNavi
             self.panel?.guardStatusText = txt
             self.hideGuardGate()
             self.refreshGuardBadge()
+        }
+    }
+
+    private func refreshFpsUnlock() {
+        if !guardBlocked, geckoMode, let wv = webView, Prefs.bool("unlockFps", true) {
+            FpsUnlocker.shared.start(wv)
+        } else {
+            FpsUnlocker.shared.stop()
         }
     }
 
@@ -1643,6 +1657,7 @@ final class GameViewController: UIViewController, WKScriptMessageHandler, WKNavi
     private func blockGuardHard(_ actual: String, _ guardSha: String) {
         if guardBlocked { return }
         guardBlocked = true
+        FpsUnlocker.shared.stop()
         NSLog("PBS_GUARD guard changed: %@", actual)
         let gf = actual.split(separator: " ").first.map(String.init)?.components(separatedBy: "/").last ?? actual
         let gs = guardSha.isEmpty ? (actual.contains("sha=") ? String(actual.components(separatedBy: "sha=").last!.prefix(64)) : "") : guardSha
