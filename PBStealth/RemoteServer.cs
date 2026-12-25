@@ -239,9 +239,15 @@ public static class RemoteServer
         return JsonSerializer.Serialize(d);
     }
 
+    static readonly string[] VirtualAdapterMarkers =
+    {
+        "vpn", "wireguard", "tailscale", "zerotier", "openvpn", "tap-", "tap ", "tun ", "ppp",
+        "npcap", "loopback", "vmware", "virtualbox", "vbox", "hyper-v", "vethernet", "wsl", "docker"
+    };
+
     public static List<string> LocalUrls()
     {
-        var urls = new List<string>();
+        var found = new List<(int Score, string Url)>();
         int port = Port != 0 ? Port : Math.Clamp(Program.RemotePort, 1024, 65535);
         string token = Program.RemoteToken ?? "";
         try
@@ -251,16 +257,41 @@ public static class RemoteServer
                 if (ni.OperationalStatus != OperationalStatus.Up) continue;
                 if (ni.NetworkInterfaceType == NetworkInterfaceType.Loopback ||
                     ni.NetworkInterfaceType == NetworkInterfaceType.Tunnel) continue;
-                foreach (var ua in ni.GetIPProperties().UnicastAddresses)
+                string label = ((ni.Description ?? "") + " " + (ni.Name ?? "")).ToLowerInvariant();
+                bool virtualAdapter = false;
+                foreach (var marker in VirtualAdapterMarkers)
+                    if (label.Contains(marker, StringComparison.Ordinal)) { virtualAdapter = true; break; }
+                if (virtualAdapter) continue;
+
+                IPInterfaceProperties props;
+                try { props = ni.GetIPProperties(); } catch { continue; }
+                bool hasGateway = false;
+                try
+                {
+                    foreach (var gw in props.GatewayAddresses)
+                    {
+                        if (gw.Address == null || gw.Address.AddressFamily != AddressFamily.InterNetwork) continue;
+                        if (!gw.Address.Equals(IPAddress.Any)) { hasGateway = true; break; }
+                    }
+                }
+                catch { }
+
+                foreach (var ua in props.UnicastAddresses)
                 {
                     if (ua.Address.AddressFamily != AddressFamily.InterNetwork) continue;
                     string ip = ua.Address.ToString();
                     if (ip.StartsWith("169.254.", StringComparison.Ordinal)) continue;
-                    urls.Add("http://" + ip + ":" + port + "/?t=" + token);
+                    int score = 0;
+                    if (hasGateway) score += 100;
+                    if (ni.NetworkInterfaceType == NetworkInterfaceType.Wireless80211) score += 20;
+                    else if (ni.NetworkInterfaceType == NetworkInterfaceType.Ethernet) score += 10;
+                    if (ip.StartsWith("192.168.", StringComparison.Ordinal)) score += 5;
+                    found.Add((score, "http://" + ip + ":" + port + "/?t=" + token));
                 }
             }
         }
         catch { }
+        var urls = found.OrderByDescending(x => x.Score).Select(x => x.Url).ToList();
         if (urls.Count == 0) urls.Add("http://127.0.0.1:" + port + "/?t=" + token);
         return urls;
     }

@@ -1,6 +1,6 @@
 # PBStealth â€” YORUR5R5 Pc
 
-Current version: **0.8.76** (`Program.Version`, `PBStealth.csproj <Version>`)
+Current version: **0.8.77** (`Program.Version`, `PBStealth.csproj <Version>`)
 Brand: **RuntimeBroker** (Windows-service style disguise)
 
 Windows Chromium/CDP game companion. We only run our own host application and
@@ -468,6 +468,28 @@ Build the current standalone EXE with `./PBStealth/build-customer.ps1` from the 
 - Verified launcher scriptblock syntax pass; framework-dependent app `--selftest`
   runs via `dotnet RuntimeHost.dll` (`56219 -> 56170`); no config.json in output.
 - Not live-tested; KV payload NOT uploaded.
+
+## Build v0.8.77 (2026-12-25): QR URL ranking fix + PC-BYPASSMOBILE payload (mobile bypass only)
+
+- QR fix: RemoteServer.LocalUrls() now skips virtual/VPN adapters (ProtonVPN/WireGuard,
+  TAP, Npcap, VMware, Hyper-V, WSL, Docker...) and ranks real LAN adapters with a valid
+  gateway first (Wi-Fi/Ethernet, 192.168.* preferred). Previously QR encoded urls[0]
+  which was the ProtonVPN 10.2.0.2 interface, so the phone scanned an unreachable URL.
+- New mobile-only mode (`--mobile-only` runtime / `MOBILE_ONLY` compile constant):
+  - cmd prompts only: `license :` then numbered `browser :` + `select :`;
+  - no WinForms gate/overlay/tray; cmd window is hidden right after browser selection;
+  - only mobile bypass (MobileSpoofJs after guard pass) runs; ESP/aim/trigger/boost off;
+  - browser exit or CDP close exits the app.
+- `PBStealth/build-customer-mobile.ps1` -> `PBStealth/dist/PC-BYPASSMOBILE-0.8.77/`.
+- Standard artifacts `PBStealth/dist/RuntimeApp-0.8.77/`:
+  - `RuntimeBroker.dll` 2,628,096 B — SHA-256 `cc47471329769f2ec65d4c788b73d17deb86f9569d2baad9bf34fb96349e159b`
+  - `pbstealth-powershell-0.8.77.ps1` 2,714,306 B — SHA-256 `2e45d80079631ad8889667e914847f66759bdd73c10c97eb7d2269e5d254d82a`
+    (R2 `payloads/powershell/latest.ps1` + `latest.dat`).
+- Mobile-only artifacts `PBStealth/dist/PC-BYPASSMOBILE-0.8.77/`:
+  - `RuntimeBroker.dll` 2,659,840 B — SHA-256 `1f81a347ea1179b1b21c8b4b5ad61007d2c5e8df7eeaed1e5064c2cd4ba0a35d`
+  - `PC-BYPASSMOBILE-powershell-0.8.77.ps1` 2,720,688 B — SHA-256 `a7b517eb90d314fa0234cebb391748baf9657b4c39b2a42d7872b45e681f782b`
+    (R2 `payloads/pc-bypassmobile/latest.ps1` + `latest.dat`).
+- `RuntimeBroker.exe` 153,088 B — SHA-256 `50a5f4040774007602b7253e72906387eb428c2507d9e5da9642188d5ba4cf50`
 
 ## Build v0.8.76 (2026-12-25): Windows RuntimeBroker metadata/icon camouflage
 

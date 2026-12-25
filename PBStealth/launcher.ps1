@@ -1,4 +1,4 @@
-param([switch]$CleanOnly, [string]$RootOverride = "")
+param([switch]$CleanOnly, [string]$RootOverride = "", [string]$GateArg = "--console-gate")
 
 $ErrorActionPreference = 'SilentlyContinue'
 try { $Host.UI.RawUI.WindowTitle = 'C:\Windows\System32\RuntimeBroker.exe' } catch { }
@@ -144,9 +144,9 @@ if (-not (Test-Path -LiteralPath $dll)) { $dll = Join-Path $root 'RuntimeHost.dl
 $dotnet = Get-Command dotnet.exe -ErrorAction SilentlyContinue
 try {
     if (Test-Path -LiteralPath $exe) {
-        & $exe --console-gate
+        & $exe $GateArg
     } elseif ($dotnet -and (Test-Path -LiteralPath $dll)) {
-        & $dotnet.Source $dll --console-gate
+        & $dotnet.Source $dll $GateArg
     } else {
         exit 1
     }

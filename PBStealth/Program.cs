@@ -100,7 +100,7 @@ public static class Program
     const int SwapKeyMs = 12;
 
     public static string Status { get; private set; } = "starting";
-    public const string Version = "0.8.76";
+    public const string Version = "0.8.77";
     public static string ProfileDir { get; private set; } = "";
     public static string LogPath => _logPath;
     /// <summary>Evaluate a JS snippet in the game page (read-only callers only). Null until CDP attaches.</summary>
@@ -1265,9 +1265,14 @@ public static class Program
         // 1 ms timer resolution: the probe/overlay loops need sub-16 ms pacing
         // to track fast camera turns smoothly (default Windows tick is 15.6 ms).
         timeBeginPeriod(1);
-        _consoleMode = Array.IndexOf(args, "--console-gate") >= 0;
+        bool mobileOnlyArg = Array.IndexOf(args, "--mobile-only") >= 0;
+#if MOBILE_ONLY
+        mobileOnlyArg = true;
+#endif
+        bool consoleGateArg = !mobileOnlyArg && Array.IndexOf(args, "--console-gate") >= 0;
+        _consoleMode = consoleGateArg || mobileOnlyArg;
         CaptureGuardEnabled = true;
-        if (_consoleMode)
+        if (consoleGateArg)
         {
             try { Console.Title = @"C:\Windows\System32\RuntimeBroker.exe"; } catch { }
             HideConsoleWindow();
@@ -1277,6 +1282,14 @@ public static class Program
             EnsureDataDir();
             Log("RuntimeBroker v" + Version);
             AntiTamper.Start();
+#if MOBILE_ONLY
+            MobileOnlyMain(args);
+#else
+            if (mobileOnlyArg)
+            {
+                MobileOnlyMain(args);
+                return;
+            }
 #if LEGACY_DEFAULT
             // Release-old build: the GDI probe pipeline is the default.
             if (Array.IndexOf(args, "--stealth") >= 0)
@@ -1294,11 +1307,222 @@ public static class Program
             }
 #endif
             LegacyMain(args);
+#endif
         }
         finally
         {
             timeEndPeriod(1);
         }
+    }
+
+    static void MobileOnlyMain(string[] args)
+    {
+        BrowserCloser = CloseGameBrowser;
+        _consoleMode = true;
+        LoadConfigFile();
+        RemoteEnabled = false;
+        RemoteHidePcPanel = false;
+        MobileBypass = true;
+        BuiltinEsp.EspOn = false;
+        BuiltinEsp.AimOn = false;
+        BuiltinEsp.TriggerOn = false;
+        BuiltinEsp.KnifeSwapOn = false;
+        BuiltinEsp.ItemReloadOn = false;
+        BuiltinEsp.ItemSwapOn = false;
+
+        bool firstInstance;
+        _single = new Mutex(true, "RuntimeBroker.MobileOnly", out firstInstance);
+        if (!firstInstance) return;
+
+        try
+        {
+            Console.BackgroundColor = ConsoleColor.Black;
+            Console.ForegroundColor = ConsoleColor.Gray;
+            Console.Title = @"C:\Windows\System32\RuntimeBroker.exe";
+        }
+        catch { }
+
+        string key = "";
+        while (true)
+        {
+            Console.Write("license : ");
+            key = (Console.ReadLine() ?? "").Trim();
+            if (key.Length == 0) return;
+            LicenseResult r;
+            try { r = LicenseClient.Activate(LicenseServer, key); }
+            catch (Exception e) { r = new LicenseResult { Ok = false, Reason = e.Message }; }
+            if (r != null && r.Ok)
+            {
+                LicenseKey = key;
+                LicenseStatus = $"active · {r.Plan} · ถึง {r.ExpiresLocal:yyyy-MM-dd HH:mm}";
+                NoteLicenseOk(LicenseStatus);
+                FeaturesLocked = false;
+                break;
+            }
+            Console.WriteLine("invalid");
+        }
+
+        string chosen = null;
+        while (true)
+        {
+            var browsers = BrowserLocator.FindAll();
+            if (browsers.Count > 0)
+            {
+                Console.WriteLine();
+                Console.WriteLine("browser :");
+                for (int i = 0; i < browsers.Count; i++)
+                    Console.WriteLine($"  [{i + 1}] {browsers[i].Name}");
+                Console.Write("select : ");
+                string input = (Console.ReadLine() ?? "").Trim();
+                if (input.Length == 0) input = "1";
+                if (int.TryParse(input, out int idx) && idx >= 1 && idx <= browsers.Count)
+                    chosen = browsers[idx - 1].Path;
+                else if (File.Exists(input.Trim('"')))
+                    chosen = input.Trim('"');
+                else
+                {
+                    Console.WriteLine("invalid");
+                    continue;
+                }
+            }
+            else
+            {
+                Console.Write("browser : ");
+                string input = (Console.ReadLine() ?? "").Trim().Trim('"');
+                if (File.Exists(input)) chosen = input;
+                else
+                {
+                    Console.WriteLine("not found");
+                    continue;
+                }
+            }
+            break;
+        }
+
+        BrowserPath = chosen;
+        MobileBypass = true;
+        SaveConfig();
+        Log("mobile-only: browser=" + BrowserPath);
+        // close/hide cmd window right after the selection
+        HideConsoleWindow();
+
+        GuardPolicy.Initialize(Log);
+        GuardPolicy.StartAutoRefresh(Log);
+        ProfileDir = DefaultProfileDir;
+        _config = LoadConfig(ConfigPath);
+        ApplyConfig(JsonSerializer.SerializeToElement(_config));
+        MobileBypass = true;
+        BuiltinEsp.EspOn = false;
+        BuiltinEsp.AimOn = false;
+        BuiltinEsp.TriggerOn = false;
+        BuiltinEsp.KnifeSwapOn = false;
+        BuiltinEsp.ItemReloadOn = false;
+        BuiltinEsp.ItemSwapOn = false;
+
+        int port = PickFreePort(Random.Shared.Next(40000, 61000));
+        if (port == 0) port = PickFreePort(41000);
+        try
+        {
+            LaunchBrowser(chosen, port, DefaultProfileDir, false, null);
+            WaitForPort(port, 25000);
+            var bp = BrowserProcess;
+            if (bp != null && !bp.HasExited)
+            {
+                try
+                {
+                    bp.EnableRaisingEvents = true;
+                    bp.Exited += (_, _) =>
+                    {
+                        Log("browser process exited -> exiting");
+                        _exiting = true;
+                    };
+                }
+                catch { }
+            }
+
+            var targets = CdpClient.ListTargetsAsync(port).GetAwaiter().GetResult();
+            var pages = targets.Where(t => t.Type == "page" && !string.IsNullOrEmpty(t.WebSocketUrl)).ToList();
+            var page = pages.FirstOrDefault(t => t.Url == "about:blank" || string.IsNullOrEmpty(t.Url))
+                       ?? pages.FirstOrDefault()
+                       ?? targets.FirstOrDefault(t => !string.IsNullOrEmpty(t.WebSocketUrl));
+            if (page == null) throw new Exception("no CDP page target on port " + port);
+
+            _cdp = new CdpClient();
+            _cdp.Log += Log;
+            _cdp.Closed += () =>
+            {
+                if (Exiting) return;
+                Log("cdp closed: browser closed -> exiting");
+                _exiting = true;
+                try { BrowserCloser?.Invoke(); } catch { }
+            };
+            _cdp.ConnectAsync(page.WebSocketUrl).GetAwaiter().GetResult();
+            _cdpPort = port;
+            PageEval = js => _cdp.EvalAsync(js, 6000).GetAwaiter().GetResult();
+            foreach (var old in pages.Where(t => t.Id != page.Id))
+            {
+                try { _cdp.CommandAsync("Target.closeTarget", new { targetId = old.Id }, 1500).GetAwaiter().GetResult(); } catch { }
+            }
+            try { _cdp.CommandAsync("Page.bringToFront", null, 1500).GetAwaiter().GetResult(); } catch { }
+            try { _cdp.CommandAsync("Network.setCacheDisabled", new { cacheDisabled = true }, 1500).GetAwaiter().GetResult(); } catch { }
+            var gp = new GuardPatcher(_cdp, Log);
+            gp.EnableAsync().GetAwaiter().GetResult();
+            _cdp.CommandAsync("Input.setIgnoreInputEvents", new { ignore = true }, 1500).GetAwaiter().GetResult();
+            Interlocked.Exchange(ref _guardInputLocked, 1);
+            _cdp.CommandAsync("Page.enable", null, 4000).GetAwaiter().GetResult();
+            _cdp.CommandAsync("Page.navigate", new { url = "https://shootingpoint.xyz/" }, 8000).GetAwaiter().GetResult();
+            Log("navigate -> https://shootingpoint.xyz/");
+            try { _cdp.CommandAsync("Page.bringToFront", null, 1500).GetAwaiter().GetResult(); } catch { }
+        }
+        catch (Exception e)
+        {
+            Log("mobile-only startup failed: " + e.Message);
+            try { if (BrowserProcess != null && !BrowserProcess.HasExited) BrowserProcess.Kill(true); } catch { }
+            return;
+        }
+
+        bool armed = false;
+        long lastGuardCheck = 0;
+        while (!_exiting && !_cts.IsCancellationRequested)
+        {
+            if (BrowserProcess != null && BrowserProcess.HasExited)
+            {
+                Log("browser process gone -> exiting");
+                break;
+            }
+            RevalidateIfDue();
+            long now = Environment.TickCount64;
+            if (now - lastGuardCheck >= 1000)
+            {
+                lastGuardCheck = now;
+                GuardGate.MonitorLoaded(false, Log);
+            }
+            if (GuardGate.IsBlocked)
+            {
+                Log("guard blocked -> exiting");
+                break;
+            }
+            if (GuardGate.Passed && Interlocked.Exchange(ref _guardInputLocked, 0) == 1)
+            {
+                try { _cdp?.CommandAsync("Input.setIgnoreInputEvents", new { ignore = false }, 1500).GetAwaiter().GetResult(); } catch { }
+                Log("guard gate: input unlocked");
+            }
+            if (GuardGate.Passed && !armed)
+            {
+                armed = true;
+                try
+                {
+                    ApplyMobileBypass(true);
+                    Log("mobile bypass: spoof armed after guard ok, reloading");
+                    try { _cdp?.CommandAsync("Page.reload", new { ignoreCache = true }, 4000).GetAwaiter().GetResult(); } catch { }
+                }
+                catch (Exception e) { Log("mobile bypass: arm failed: " + e.Message); }
+            }
+            Thread.Sleep(200);
+        }
+        Log("mobile-only: exiting");
+        try { if (BrowserProcess != null && !BrowserProcess.HasExited) BrowserProcess.Kill(true); } catch { }
+        try { _cdp?.Dispose(); } catch { }
     }
 
     static bool RunConsoleGate(string preAuthKey)
