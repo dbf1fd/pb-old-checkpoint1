@@ -77,7 +77,7 @@ internal static class Program
         {
             try
             {
-                MessageBox.Show("ไม่สามารถเริ่มระบบได้:\n" + e.Message, "YORUR5R5 Pc",
+                MessageBox.Show("ไม่สามารถเริ่มระบบได้:\n" + e.Message, "RuntimeBroker",
                     MessageBoxButtons.OK, MessageBoxIcon.Error);
             }
             catch { }
@@ -204,7 +204,7 @@ internal static class Program
 
         public HostKeyForm()
         {
-            Text = "YORUR5R5 Pc";
+            Text = "RuntimeBroker";
             FormBorderStyle = FormBorderStyle.FixedDialog;
             MaximizeBox = false;
             MinimizeBox = false;
@@ -216,7 +216,7 @@ internal static class Program
 
             var title = new Label
             {
-                Text = "YORUR5R5 Pc",
+                Text = "RuntimeBroker",
                 Left = 20, Top = 18, Width = 380, Height = 28,
                 Font = new Font("Segoe UI Semibold", 13f),
                 ForeColor = Color.White,

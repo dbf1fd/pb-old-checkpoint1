@@ -49,7 +49,7 @@ public sealed class Overlay : Form
         StartPosition = FormStartPosition.Manual;
         BackColor = Color.Black;
         DoubleBuffered = true;
-        Text = "PBStealth";
+        Text = "RuntimeBroker";
         _vs = SystemInformation.VirtualScreen;
         Bounds = _vs;
 

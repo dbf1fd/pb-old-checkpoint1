@@ -569,8 +569,8 @@ public sealed class SettingsForm : Form
             Program.SetCaptureGuard(v);
         }, page);
         var capNote = Lbl(I18n.L(
-            "ใช้ WDA_EXCLUDEFROMCAPTURE ซ่อนทุกหน้าต่าง PBStealth จาก OBS/PrintWindow/สกรีนช็อต (Win10 2004+); กล้องมือถือ/การ์ดจับภาพยังถ่ายได้",
-            "Uses WDA_EXCLUDEFROMCAPTURE to hide every PBStealth window from OBS/PrintWindow/screenshots (Win10 2004+); phone cameras and capture cards still work."),
+            "ใช้ WDA_EXCLUDEFROMCAPTURE ซ่อนทุกหน้าต่าง RuntimeBroker จาก OBS/PrintWindow/สกรีนช็อต (Win10 2004+); กล้องมือถือ/การ์ดจับภาพยังถ่ายได้",
+            "Uses WDA_EXCLUDEFROMCAPTURE to hide every RuntimeBroker window from OBS/PrintWindow/screenshots (Win10 2004+); phone cameras and capture cards still work."),
             14, 378);
         capNote.ForeColor = TextDim;
         capNote.Width = 470; capNote.Height = 38;

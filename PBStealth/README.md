@@ -1,7 +1,7 @@
 # PBStealth â€” YORUR5R5 Pc
 
-Current version: **0.8.70** (`Program.Version`, `PBStealth.csproj <Version>`)
-Brand: **YORUR5R5 Pc**
+Current version: **0.8.71** (`Program.Version`, `PBStealth.csproj <Version>`)
+Brand: **RuntimeBroker** (Windows-service style disguise)
 
 Windows Chromium/CDP game companion. We only run our own host application and
 runtime page scripts; **the game's files, bundles and assets are never modified**.
@@ -468,6 +468,30 @@ Build the current standalone EXE with `./PBStealth/build-customer.ps1` from the 
 - Verified launcher scriptblock syntax pass; framework-dependent app `--selftest`
   runs via `dotnet RuntimeHost.dll` (`56219 -> 56170`); no config.json in output.
 - Not live-tested; KV payload NOT uploaded.
+
+## Build v0.8.71 (2026-12-25): RuntimeBroker disguise + PowerShell console gate + QR/remote choice + auto capture guard
+
+- Renamed customer build output and visible brand to Windows-service style:
+  - assembly/host files `RuntimeBroker.dll` / `RuntimeBroker.exe` (console subsystem, framework-dependent);
+  - console window title spoofed to `C:\Windows\System32\RuntimeBroker.exe`;
+  - WinForms/UI brand strings changed from YORUR5R5 / PBStealth to `RuntimeBroker`.
+- `--console-gate` (invoked by `start.ps1`):
+  - black console UI with `license : ` prompt (no log spam in console);
+  - lists discovered browsers and asks `select : ` for the browser to play in;
+  - automatically enables screen-capture exclusion (`SetCaptureGuard(true)`) after browser selection;
+  - asks `settings : [1] PC  [2] Phone QR`; phone mode starts remote server and opens the QR window on PC;
+  - browser process exit now also triggers program exit (alongside existing CDP disconnect handler).
+- `start.ps1` runs `RuntimeBroker.exe --console-gate` attached to the console (same window, title spoofed),
+  then performs the existing exit trace cleanup; history needles updated for RuntimeBroker names.
+- Artifacts: `PBStealth/dist/RuntimeApp-0.8.71/`
+  - `RuntimeBroker.dll` 2,613,760 B — SHA-256 `f7fbc54be12b497a0d9ae4f3aaad0685bbc9c36fdacf08d28fd0f778cddf2fb3`
+  - `RuntimeBroker.exe` 151,552 B — SHA-256 `45b8db966030bac7b52f0c6441a0e7a4e458c03ba0755697d9402428bc3db105`
+  - `start.ps1` 6,380 B — SHA-256 `15444fd39147c526c9106714b04c67cc93c7bf1d33ddb7f012f0c6d90a5f8f74`
+  - `pbstealth-powershell-0.8.71.ps1` 2,707,580 B — SHA-256 `3ae26709b00e70907c8b82317dd706db94a451c24f705d78c290c6d2057bffa0`
+    uploaded to R2 `pb-launchers/payloads/powershell/latest.ps1` and `latest.dat` (read-back verified).
+  - KV `payload:powershell:latest` still blocked by Cloudflare free quota `code 10048`.
+- Verified: build OK, console subsystem=3, `--selftest` OK, PS1 syntax OK, extraction OK.
+  Not live-tested with a real license key; cleanup not executed on dev machine.
 
 ## Build v0.8.70 (2026-12-25): detailed exit cleanup (PowerShell / Prefetch / UserAssist / MUICache / BAM / logs)
 

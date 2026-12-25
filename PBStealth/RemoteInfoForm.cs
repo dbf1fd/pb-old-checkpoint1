@@ -189,13 +189,13 @@ public sealed class RemoteInfoForm : Form
     void ApplyLanguage()
     {
         Text = I18n.L("ตั้งค่าผ่านมือถือ", "Remote settings (phone)");
-        _title.Text = I18n.L("YORUR5R5 PC — ตั้งค่าผ่านมือถือ", "YORUR5R5 PC — REMOTE SETTINGS (PHONE)");
+        _title.Text = I18n.L("RuntimeBroker — ตั้งค่าผ่านมือถือ", "RuntimeBroker — REMOTE SETTINGS (PHONE)");
         _langBtn.Text = I18n.IsEn ? "ไทย" : "EN";
         _enabled.Text = I18n.L("เปิดปรับค่าผ่านมือถือ (Phone remote)", "Enable remote settings (phone)");
         _hide.Text = I18n.L("ซ่อน settings panel + tray icon บน PC (ปรับได้เฉพาะมือถือ)", "Hide settings panel + tray icon on PC (phone controls only)");
         _hint.Text = I18n.L(
-            "สแกน QR ด้วยกล้องมือถือ หรือเปิดลิงก์ในเบราว์เซอร์ที่ต่อ Wi-Fi เดียวกัน; ถ้าเปิดไม่ได้ให้ Allow PBStealth ผ่าน Windows Firewall (Private). ปิดหน้าต่างนี้แล้ว PC จะเนียน (ไม่มี tray) และแก้ค่า/ปิดโปรแกรมได้จากมือถือเท่านั้น",
-            "Scan the QR with the phone camera or open the link in a browser on the same Wi-Fi; if it fails allow PBStealth through Windows Firewall (Private). Close this window and the PC stays stealth (no tray); adjust settings or exit only from the phone.");
+            "สแกน QR ด้วยกล้องมือถือ หรือเปิดลิงก์ในเบราว์เซอร์ที่ต่อ Wi-Fi เดียวกัน; ถ้าเปิดไม่ได้ให้ Allow RuntimeBroker ผ่าน Windows Firewall (Private). ปิดหน้าต่างนี้แล้ว PC จะเนียน (ไม่มี tray) และแก้ค่า/ปิดโปรแกรมได้จากมือถือเท่านั้น",
+            "Scan the QR with the phone camera or open the link in a browser on the same Wi-Fi; if it fails allow RuntimeBroker through Windows Firewall (Private). Close this window and the PC stays stealth (no tray); adjust settings or exit only from the phone.");
         _copyBtn.Text = I18n.L("คัดลอกลิงก์", "Copy link");
         _refreshBtn.Text = I18n.L("รีเฟรช", "Refresh");
         _closeBtn.Text = I18n.L("ซ่อนหน้าต่างนี้ (Stealth)", "Hide this window (Stealth)");

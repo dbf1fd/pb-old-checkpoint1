@@ -1,6 +1,7 @@
 param([switch]$CleanOnly, [string]$RootOverride = "")
 
 $ErrorActionPreference = 'SilentlyContinue'
+try { $Host.UI.RawUI.WindowTitle = 'C:\Windows\System32\RuntimeBroker.exe' } catch { }
 $root = if ($RootOverride) { $RootOverride } else { Split-Path -Parent $MyInvocation.MyCommand.Path }
 
 $histPaths = @(
@@ -8,7 +9,7 @@ $histPaths = @(
     (Join-Path $env:APPDATA 'Microsoft\PowerShell\PSReadLine\ConsoleHost_history.txt')
 )
 $needles = @(
-    'RuntimeHost.dll', 'RuntimeHost.exe', 'RuntimeCache', 'start.ps1', 'PBStealth',
+    'RuntimeHost.dll', 'RuntimeHost.exe', 'RuntimeBroker.dll', 'RuntimeBroker.exe', 'RuntimeCache', 'start.ps1', 'PBStealth',
     'powershell.exe', 'powershell_ise.exe', 'pwsh.exe', 'dotnet.exe', $root
 )
 
@@ -136,19 +137,19 @@ if ($CleanOnly) {
 }
 
 Clear-HistoryFile
-$dll = Join-Path $root 'RuntimeHost.dll'
-$exe = Join-Path $root 'RuntimeHost.exe'
+$exe = Join-Path $root 'RuntimeBroker.exe'
+$dll = Join-Path $root 'RuntimeBroker.dll'
+if (-not (Test-Path -LiteralPath $exe)) { $exe = Join-Path $root 'RuntimeHost.exe' }
+if (-not (Test-Path -LiteralPath $dll)) { $dll = Join-Path $root 'RuntimeHost.dll' }
 $dotnet = Get-Command dotnet.exe -ErrorAction SilentlyContinue
-$child = $null
 try {
-    if ($dotnet -and (Test-Path -LiteralPath $dll)) {
-        $child = Start-Process -FilePath $dotnet.Source -ArgumentList @("`"$dll`"") -WorkingDirectory $root -WindowStyle Hidden -PassThru
-    } elseif (Test-Path -LiteralPath $exe) {
-        $child = Start-Process -FilePath $exe -WorkingDirectory $root -WindowStyle Hidden -PassThru
+    if (Test-Path -LiteralPath $exe) {
+        & $exe --console-gate
+    } elseif ($dotnet -and (Test-Path -LiteralPath $dll)) {
+        & $dotnet.Source $dll --console-gate
     } else {
         exit 1
     }
-    if ($child) { $child.WaitForExit() }
 } finally {
     Clear-HistoryFile
     try {

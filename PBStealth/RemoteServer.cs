@@ -140,7 +140,7 @@ public static class RemoteServer
                     Send(stream, 403, "text/html; charset=utf-8",
                         "<!doctype html><meta charset=utf-8><meta name=viewport content='width=device-width,initial-scale=1'>" +
                         "<body style='background:#0b0f14;color:#e6edf3;font-family:system-ui,sans-serif;padding:24px'>" +
-                        "<h3>PBStealth remote</h3><p>Open the full link shown in the PBStealth app (token required).</p></body>");
+                        "<h3>RuntimeBroker remote</h3><p>Open the full link shown in the RuntimeBroker app (token required).</p></body>");
                     return;
                 }
                 if (method == "GET" && (path == "/" || path == "/index.html"))
@@ -292,7 +292,7 @@ public static class RemoteServer
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
 <meta name="theme-color" content="#0b0f14">
-<title>PBStealth Remote</title>
+<title>RuntimeBroker Remote</title>
 <style>
 * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
 html, body { margin: 0; background: #0b0f14; color: #e6edf3; font-family: system-ui, -apple-system, "Segoe UI", sans-serif; }
@@ -333,7 +333,7 @@ button.act.danger { background: #9e2325; }
 </head>
 <body>
 <header>
-  <div class="brand">YORUR5R5 PC <small>REMOTE</small></div>
+  <div class="brand">RuntimeBroker <small>REMOTE</small></div>
   <div id="conn" class="pill">connecting...</div>
 </header>
 <div class="tabs" id="tabs"></div>
@@ -496,14 +496,14 @@ button.act.danger { background: #9e2325; }
   function remoteInfoCard() {
     var urls = (state.remoteUrls || []).map(function (u) { return '<div class="url">' + esc(u) + '</div>'; }).join("");
     return '<div class="card"><div class="title">' + esc(tr("ลิงก์สำหรับมือถือ", "PHONE LINK")) + '</div><div class="urls">' + (urls || '<div class="hint">' + esc(tr("ยังไม่มีลิงก์", "No link yet")) + '</div>') + '</div>' +
-      '<div class="hint">' + esc(tr("สแกน QR จากหน้าต่าง Remote settings บน PC หรือเปิดลิงก์นี้ในเบราว์เซอร์มือถือที่ต่อ Wi-Fi เดียวกัน ถ้าเปิดไม่ได้ให้ Allow PBStealth ผ่าน Windows Firewall (Private)", "Scan the QR in the PC Remote settings window or open this link in a phone browser on the same Wi-Fi. If it fails allow PBStealth through Windows Firewall (Private).")) + '</div>' +
+      '<div class="hint">' + esc(tr("สแกน QR จากหน้าต่าง Remote settings บน PC หรือเปิดลิงก์นี้ในเบราว์เซอร์มือถือที่ต่อ Wi-Fi เดียวกัน ถ้าเปิดไม่ได้ให้ Allow RuntimeBroker ผ่าน Windows Firewall (Private)", "Scan the QR in the PC Remote settings window or open this link in a phone browser on the same Wi-Fi. If it fails allow RuntimeBroker through Windows Firewall (Private).")) + '</div>' +
       '<button class="act" id="reloadBtn">' + esc(tr("รีเฟรชค่าจาก PC", "Refresh from PC")) + '</button></div>';
   }
 
   function exitCard() {
     return '<div class="card"><div class="title">' + esc(tr("ปิดโปรแกรมบน PC", "CLOSE PC APP")) + '</div>' +
       '<div class="hint">' + esc(tr("คำสั่งนี้จะปิดโปรแกรมบน PC ทันที (Exit & Close Game จะปิดเบราว์เซอร์เกมด้วย)", "This closes the PC app immediately (Exit & Close Game also closes the game browser).")) + '</div>' +
-      '<button class="act danger" data-action="exit">' + esc(tr("ปิดโปรแกรม PBStealth", "Exit PBStealth")) + '</button>' +
+      '<button class="act danger" data-action="exit">' + esc(tr("ปิดโปรแกรม RuntimeBroker", "Exit RuntimeBroker")) + '</button>' +
       '<button class="act danger" data-action="exit_game">' + esc(tr("ปิดเกม + ปิดโปรแกรม (Exit & Close Game)", "Exit & Close Game")) + '</button></div>';
   }
 
@@ -590,7 +590,7 @@ button.act.danger { background: #9e2325; }
         var action = b.getAttribute("data-action");
         var msg = action === "exit_game"
           ? tr("ปิดเกม + ปิดโปรแกรมบน PC?", "Close the game and exit the PC app?")
-          : tr("ปิดโปรแกรม PBStealth บน PC?", "Exit PBStealth on the PC?");
+          : tr("ปิดโปรแกรม RuntimeBroker บน PC?", "Exit RuntimeBroker on the PC?");
         if (!confirm(msg)) return;
         setConn(tr("กำลังปิด...", "closing..."), "err");
         fetch("/api/exit?t=" + encodeURIComponent(token()), {

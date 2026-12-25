@@ -32,6 +32,8 @@ public static class Program
     static Mutex _single;
     static SettingsForm _settings;
     static bool _exiting;
+    static bool _showRemoteOnStart;
+    static bool _consoleMode;
     static string _lastWinMap;
     static long _lastAimTick;
     static long _lastAimLog;
@@ -50,7 +52,7 @@ public static class Program
     const int SwapKeyMs = 12;
 
     public static string Status { get; private set; } = "starting";
-    public const string Version = "0.8.70";
+    public const string Version = "0.8.71";
     public static string ProfileDir { get; private set; } = "";
     public static string LogPath => _logPath;
     /// <summary>Evaluate a JS snippet in the game page (read-only callers only). Null until CDP attaches.</summary>
@@ -302,6 +304,7 @@ public static class Program
 
     public static void RequestExit()
     {
+        if (_exiting) return;
         ReleaseSwap();
         ReleaseTrigger();
         SaveConfig();
@@ -1194,7 +1197,7 @@ public static class Program
         string line = DateTime.Now.ToString("HH:mm:ss.fff") + "  " + msg;
         lock (_logLock)
         {
-            try { Console.WriteLine(line); } catch { }
+            if (!_consoleMode) { try { Console.WriteLine(line); } catch { } }
             if (!LogToDisk) return;
             try
             {
@@ -1212,10 +1215,11 @@ public static class Program
         // 1 ms timer resolution: the probe/overlay loops need sub-16 ms pacing
         // to track fast camera turns smoothly (default Windows tick is 15.6 ms).
         timeBeginPeriod(1);
+        _consoleMode = Array.IndexOf(args, "--console-gate") >= 0;
         try
         {
             EnsureDataDir();
-            Log("PBStealth v" + Version);
+            Log("RuntimeBroker v" + Version);
             AntiTamper.Start();
 #if LEGACY_DEFAULT
             // Release-old build: the GDI probe pipeline is the default.
@@ -1238,6 +1242,124 @@ public static class Program
         finally
         {
             timeEndPeriod(1);
+        }
+    }
+
+    static bool RunConsoleGate(string preAuthKey)
+    {
+        try
+        {
+            Console.BackgroundColor = ConsoleColor.Black;
+            Console.ForegroundColor = ConsoleColor.Gray;
+            Console.Clear();
+            Console.Title = @"C:\Windows\System32\RuntimeBroker.exe";
+        }
+        catch { }
+
+        try
+        {
+            Console.WriteLine("RuntimeBroker Service");
+            Console.WriteLine();
+
+            string key = preAuthKey?.Trim() ?? "";
+            while (true)
+            {
+                if (string.IsNullOrWhiteSpace(key))
+                {
+                    Console.Write("license : ");
+                    key = Console.ReadLine()?.Trim() ?? "";
+                    if (key.Length == 0) return false;
+                }
+                var r = LicenseClient.Activate(LicenseServer, key);
+                if (r.Ok)
+                {
+                    LicenseKey = key;
+                    LicenseStatus = $"active · {r.Plan} · ถึง {r.ExpiresLocal:yyyy-MM-dd HH:mm}";
+                    NoteLicenseOk(LicenseStatus);
+                    FeaturesLocked = false;
+                    SaveConfig();
+                    Log("license gate: activated (" + LicenseStatus + ")");
+                    break;
+                }
+                Console.WriteLine("license : invalid (" + r.Reason + ")");
+                Log("console gate: key refused (" + r.Reason + ")");
+                key = "";
+            }
+
+            string chosen = null;
+            while (true)
+            {
+                var browsers = BrowserLocator.FindAll();
+                if (browsers.Count > 0)
+                {
+                    Console.WriteLine("browser :");
+                    for (int i = 0; i < browsers.Count; i++)
+                        Console.WriteLine($"  [{i + 1}] {browsers[i].Name}  ({browsers[i].Path})");
+                    Console.Write("select : ");
+                    string input = Console.ReadLine()?.Trim() ?? "";
+                    if (input.Length == 0) input = "1";
+                    if (int.TryParse(input, out int idx) && idx >= 1 && idx <= browsers.Count)
+                        chosen = browsers[idx - 1].Path;
+                    else if (File.Exists(input.Trim('"')))
+                        chosen = input.Trim('"');
+                    else
+                    {
+                        Console.WriteLine("select : invalid");
+                        continue;
+                    }
+                }
+                else
+                {
+                    Console.Write("browser : ");
+                    string input = (Console.ReadLine() ?? "").Trim().Trim('"');
+                    if (File.Exists(input)) chosen = input;
+                    else
+                    {
+                        Console.WriteLine("browser : not found");
+                        continue;
+                    }
+                }
+                if (!string.IsNullOrEmpty(chosen) && File.Exists(chosen)) break;
+            }
+            BrowserPath = chosen;
+            SaveConfig();
+            Log("console gate: browser = " + BrowserPath);
+            Console.WriteLine("browser : " + Path.GetFileName(chosen));
+            Console.WriteLine();
+
+            // auto-enable screen-capture exclusion right after the browser is chosen
+            SetCaptureGuard(true);
+
+            Console.WriteLine("settings : [1] PC   [2] Phone QR");
+            Console.Write("select : ");
+            string mode = (Console.ReadLine() ?? "").Trim().ToLowerInvariant();
+            if (mode.Length == 0) mode = "1";
+            bool phone = mode == "2" || mode == "phone" || mode == "qr" || mode == "mobile" || mode == "y";
+            if (phone)
+            {
+                SetRemoteEnabled(true);
+                _showRemoteOnStart = true;
+                try
+                {
+                    foreach (var u in RemoteServer.LocalUrls())
+                        Console.WriteLine("url : " + u);
+                }
+                catch { }
+            }
+            else
+            {
+                RemoteEnabled = false;
+                RemoteHidePcPanel = false;
+            }
+            Console.WriteLine();
+            SaveConfig();
+            return true;
+        }
+        catch (Exception e)
+        {
+            Log("console gate: " + e.Message);
+            try { Console.WriteLine("error : " + e.Message); } catch { }
+            return false;
         }
     }
 
@@ -1404,7 +1526,17 @@ public static class Program
         string preAuthKey = Environment.GetEnvironmentVariable("PBSTEALTH_PREAUTH_KEY");
         if (preAuthKey != null) Environment.SetEnvironmentVariable("PBSTEALTH_PREAUTH_KEY", null);
 
-        if (TestMode)
+        bool consoleGate = Array.IndexOf(args, "--console-gate") >= 0;
+        if (consoleGate)
+        {
+            if (!RunConsoleGate(preAuthKey))
+            {
+                Log("console gate: cancelled — exiting");
+                return;
+            }
+            FeaturesLocked = false;
+        }
+        else if (TestMode)
         {
             FeaturesLocked = false;
             Log("license gate: SKIPPED (PBSTEALTH_TEST=1, test build)");
@@ -1552,6 +1684,20 @@ public static class Program
             {
                 LaunchBrowser(browser, port, profile, false, ua);
                 WaitForPort(port, 25000);
+                var bp = BrowserProcess;
+                if (bp != null && !bp.HasExited)
+                {
+                    try
+                    {
+                        bp.EnableRaisingEvents = true;
+                        bp.Exited += (_, _) =>
+                        {
+                            Log("browser process exited -> exiting");
+                            RunOnUi(() => { if (!Exiting) RequestExit(); });
+                        };
+                    }
+                    catch { }
+                }
             }
 
             var targets = CdpClient.ListTargetsAsync(port).GetAwaiter().GetResult();
@@ -1627,6 +1773,11 @@ public static class Program
         {
             if (ShowFps) _fpsOverlay.Show();
             UpdateService.Start();
+            if (_showRemoteOnStart && RemoteEnabled)
+            {
+                _showRemoteOnStart = false;
+                RunOnUi(() => RemoteInfoForm.ShowInfo());
+            }
         };
 
         Application.Run(_overlay);
@@ -2025,7 +2176,7 @@ public static class Program
             "--new-window about:blank";
 
         Log("launch: " + exe);
-        Process.Start(new ProcessStartInfo
+        BrowserProcess = Process.Start(new ProcessStartInfo
         {
             FileName = exe,
             Arguments = arguments,
