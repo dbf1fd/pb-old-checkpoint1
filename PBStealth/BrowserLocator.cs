@@ -235,7 +235,6 @@ internal static class BrowserLocator
         string args =
             $"--remote-debugging-port={port} --remote-allow-origins=* " +
             $"--user-data-dir=\"{profile}\" --no-first-run --no-default-browser-check " +
-            "--disable-blink-features=AutomationControlled " +
             (Program.UnlockFps ? "--disable-frame-rate-limit --disable-gpu-vsync " : "") +
             "--disable-session-crashed-bubble --hide-crash-restore-bubble --disable-restore-session-state " +
             (mobile ? $"--touch-events=enabled --user-agent=\"{mobileUa}\" " : "") +

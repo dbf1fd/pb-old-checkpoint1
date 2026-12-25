@@ -1,6 +1,6 @@
 # PBStealth â€” YORUR5R5 Pc
 
-Current version: **0.8.57** (`Program.Version`, `PBStealth.csproj <Version>`)
+Current version: **0.8.58** (`Program.Version`, `PBStealth.csproj <Version>`)
 Brand: **YORUR5R5 Pc**
 
 Windows Chromium/CDP game companion. We only run our own host application and
@@ -130,6 +130,35 @@ Build the current standalone EXE with `./PBStealth/build-customer.ps1` from the 
     (KV `payload:pc:latest` upload failed: Cloudflare free daily operation
     limit code 10048; retry later).
 - Not device/live-tested in-game yet.
+
+## Build v0.8.58 (2026-12-25): sanitize 9003 ac + 9030 coherence + normal 9096 launch
+
+- `GuardWireShield` (pb-base top-level only; no guard/perfReport function body edit):
+  - 9007: still drops non-`guard-beat` cheat reports, keeps guard-beat.
+  - **9003**: decodes UTF-16 JSON perf report and sanitizes `ac` guard sentinel
+    heartbeat to `{n: same, patched: [], synth: 0, auth: true, gv: 1}`, preserving
+    all other fields (fps/timing/ua/gpu/etc).
+  - **9096**: caches `mob` flag from the login fingerprint payload (not modified).
+  - **9030**: aligns device/reason/mouse tuple with cached `mob` (mobile -> device=2,
+    mouseDown/move/key -> default, attached -> none; desktop -> device=1).
+- Removed `--disable-blink-features=AutomationControlled` from both browser launch
+  paths (BrowserLocator.Launch and Program.LaunchBrowser) for a normal 9096 browser
+  integrity bitmask; no `--enable-automation` / `--headless` / `--disable-web-security`.
+- Still patch only `Script` response; guard fetch/XHR keeps original bytes (9094/9095).
+- Verified: C# TryPatch on live pb-base `C8BTsFbo.js` (+2236 bytes, node --check pass);
+  functional VM test passes 9007 drop, 9003 ac sanitize, 9096 cache, 9030 mobile
+  [2,0,0] / desktop [1,2,1]; dist exe --selftest guard patch `56219 -> 56170`.
+- Artifacts:
+  - `PBStealth/dist/PBStealth-0.8.58.exe` - 67,828,260 B - SHA-256
+    `1e46a9ff0888757936946230f7d150a7165ec53058c23c0b9146bdeecae636fe`
+  - `PBStealth/bin/Release-old-protected/PBStealth.dll` - 2,547,712 B - SHA-256
+    `9f24c69784d855cd75b4388993a455c47325eb7a47efbe070b2800a25bf20be1`
+  - `PBStealth/bin/Release-packed/PBStealthHost.exe` - 65,953,524 B - SHA-256
+    `1416a7e867fae76192e9cf165f70b7d0db9100414b940eac85ddfc3874ae44e0`
+  - local `PBStealthHost/build/pc-payload.bin` - 1,976,039 B - SHA-256
+    `09bb3f40e360d4ece6e705c5f960fbf110e6e22f93c2ef15e5702145115295c2`
+    (KV upload still blocked: Cloudflare free daily limit code 10048).
+- Not live-tested in-game yet.
 
 ## Guard safety changes (slotCore, 2026-12-25)
 

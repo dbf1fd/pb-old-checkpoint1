@@ -52,7 +52,7 @@ public static class Program
     const int SwapKeyMs = 12;
 
     public static string Status { get; private set; } = "starting";
-    public const string Version = "0.8.57";
+    public const string Version = "0.8.58";
     public static string ProfileDir { get; private set; } = "";
     public static string LogPath => _logPath;
     /// <summary>Evaluate a JS snippet in the game page (read-only callers only). Null until CDP attaches.</summary>
@@ -1926,7 +1926,6 @@ public static class Program
         string arguments =
             $"--remote-debugging-port={port} --remote-allow-origins=* " +
             $"--user-data-dir=\"{profile}\" --no-first-run --no-default-browser-check " +
-            "--disable-blink-features=AutomationControlled " +
             (UnlockFps ? "--disable-frame-rate-limit --disable-gpu-vsync " : "") +
             "--disable-session-crashed-bubble --hide-crash-restore-bubble --disable-restore-session-state " +
             (mobile ? mob + " --touch-events=enabled " : "") +

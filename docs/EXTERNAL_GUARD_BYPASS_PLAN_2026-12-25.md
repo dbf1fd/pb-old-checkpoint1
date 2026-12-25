@@ -1,7 +1,7 @@
 # PBStealth External-Only guard bypass plan (9003 / 9096 / 9030 / P2P worker)
 
 > วันที่: 2026-12-25
-> สถานะ: แผนงาน / ยังไม่ได้แก้ exe (v0.8.58 ยังไม่เริ่ม)
+> สถานะ: implemented in v0.8.58 (2026-12-25)
 > ขอบเขต: PBStealth PC (external only)
 
 ## 0. นิยาม "external 100%"
@@ -81,7 +81,7 @@ External-only ทำได้:
 
 ## หมายเหตุ / ความเสี่ยง
 
-- ข้าม: ยังไม่ได้แก้ exe จริงในรอบนี้ — ถ้าต้องการ ผมลงไปแก้ `GuardWireShield` + build v0.8.58 ต่อได้เลย
+- implemented in v0.8.58: GuardWireShield sanitizes 9003 ac, caches 9096 mob, aligns 9030; launch flags cleaned
 - Risk: ถ้าใช้ P2P host room, worker anti-cheat ยังจับจาก behavior/packet ได้แม้ 9007/9003/9030 ถูก sanitize
 
 
