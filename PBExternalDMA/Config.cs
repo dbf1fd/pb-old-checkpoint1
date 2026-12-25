@@ -23,8 +23,11 @@ public sealed class AppConfig
     public string ProcessName { get; set; } = "chrome.exe";
     public int Pid { get; set; } = 0;
     public string[] DmaArgs { get; set; } = new[] { "-device", "fpga" };
-    // v8scan = pure external Three.js/V8 live memory scanner; memory = static offsets; dma = MemProcFS vmm.dll
-    public string Backend { get; set; } = "v8scan";
+    // silent-heap = zero-patch read-only V8 heap reader (recommended); v8scan = raw ReadProcessMemory; memory = static offsets; dma = MemProcFS
+    public string Backend { get; set; } = "silent-heap";
+    public int CdpPort { get; set; } = 9225;
+    public bool ShowTeam { get; set; } = false;
+    public string TeamMode { get; set; } = "auto"; // auto | red | blue | all
 
     // browser/game launch (the DMA reader itself does not launch the game)
     public bool LaunchBrowser { get; set; } = true;

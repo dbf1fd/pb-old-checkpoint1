@@ -3,7 +3,10 @@
   "mode": "esp",
   "processName": "chrome.exe",
   "pid": 0,
-  "backend": "v8scan",
+  "backend": "silent-heap",
+  "cdpPort": 9225,
+  "showTeam": false,
+  "teamMode": "auto",
   "dmaArgs": ["-device", "fpga"],
 
   "launchBrowser": true,

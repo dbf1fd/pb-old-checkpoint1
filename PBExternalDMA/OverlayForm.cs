@@ -109,6 +109,7 @@ public sealed class OverlayForm : Form
         float centerY = vy + vh * 0.5f;
 
         using var boxPen = new Pen(Color.FromArgb(255, 60, 60), 1.6f);
+        using var teamPen = new Pen(Color.FromArgb(64, 220, 128), 1.4f);
         using var headPen = new Pen(Color.FromArgb(255, 200, 80), 1.4f);
         using var fovPen = new Pen(Color.FromArgb(180, 120, 200, 255), 1f) { DashStyle = DashStyle.Dash };
         using var crossPen = new Pen(Color.FromArgb(220, 255, 255, 255), 1f);
@@ -134,7 +135,7 @@ public sealed class OverlayForm : Form
 
             if (_cfg.DrawBox)
             {
-                g.DrawRectangle(boxPen, b.X, b.Y, b.W, b.H);
+                g.DrawRectangle(b.IsEnemy ? boxPen : teamPen, b.X, b.Y, b.W, b.H);
                 // head marker from top
                 float headH = MathF.Max(4f, b.H * 0.14f);
                 g.DrawRectangle(headPen, b.X + b.W * 0.5f - headH * 0.5f, b.Y, headH, headH);

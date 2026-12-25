@@ -54,7 +54,10 @@ public static class BrowserLauncher
             : cfg.ProfileDir;
         Directory.CreateDirectory(profile);
         string url = string.IsNullOrWhiteSpace(cfg.GameUrl) ? "https://shootingpoint.xyz/" : cfg.GameUrl;
-        string args = $"--user-data-dir=\"{profile}\" --no-first-run --no-default-browser-check " +
+        string cdpArg = cfg.Backend == "silent-heap" && cfg.CdpPort > 0
+            ? $"--remote-debugging-port={cfg.CdpPort} --remote-allow-origins=* "
+            : "";
+        string args = $"{cdpArg}--user-data-dir=\"{profile}\" --no-first-run --no-default-browser-check " +
                       $"--disable-session-crashed-bubble --hide-crash-restore-bubble --disable-restore-session-state " +
                       $"--new-window \"{url}\"";
         log?.Invoke("launch browser: " + exe);

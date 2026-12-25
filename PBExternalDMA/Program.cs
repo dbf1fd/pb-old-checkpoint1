@@ -53,7 +53,7 @@ internal static class Program
         }
         if (!string.IsNullOrWhiteSpace(modeOverride)) cfg.Mode = modeOverride == "assist" ? "assist" : "esp";
         if (!string.IsNullOrWhiteSpace(backendOverride))
-            cfg.Backend = backendOverride == "dma" ? "dma" : backendOverride == "memory" ? "memory" : "v8scan";
+            cfg.Backend = backendOverride is "dma" or "memory" or "v8scan" or "silent-heap" ? backendOverride : "silent-heap";
         if (pidOverride > 0) cfg.Pid = pidOverride;
         if (cfg_noBrowser) cfg.LaunchBrowser = false;
 
@@ -71,7 +71,7 @@ internal static class Program
             return ok ? 0 : 1;
         }
 
-        Console.WriteLine("PBExternalDMA 0.5.0 (Exact Three.js Camera + Skeleton Cluster — ESP + Aimbot + GUI)");
+        Console.WriteLine("PBExternalDMA 0.6.0 (Zero-Patch Silent V8 Heap + External ESP & Aimbot)");
         Console.WriteLine("mode: " + cfg.Mode + (demo ? " (demo)" : "") + "  backend: " + cfg.Backend + "  config: " + Path.GetFullPath(configPath));
 
         Process browserProc = null;
@@ -102,12 +102,17 @@ internal static class Program
         Win32MemorySource memSource = null;
         GameReader reader = null;
         V8MatrixScanner v8Scanner = null;
+        SilentV8HeapReader silentReader = null;
         string fatal = null;
         if (!demo)
         {
-            bool useV8Scan = cfg.Backend == "v8scan" ||
-                (cfg.Backend == "memory" && cfg.ViewMatrixAddress == 0 && cfg.ViewMatrixOffset == 0 && string.IsNullOrWhiteSpace(cfg.BaseSignature));
-            if (useV8Scan)
+            if (cfg.Backend == "silent-heap")
+            {
+                Console.WriteLine($"silent-heap backend active (port={cfg.CdpPort}): zero game file edits, read-only V8 heap");
+                silentReader = new SilentV8HeapReader(cfg, Console.WriteLine);
+            }
+            else if (cfg.Backend == "v8scan" ||
+                (cfg.Backend == "memory" && cfg.ViewMatrixAddress == 0 && cfg.ViewMatrixOffset == 0 && string.IsNullOrWhiteSpace(cfg.BaseSignature)))
             {
                 Console.WriteLine("v8scan backend active: pure external ReadProcessMemory scanner for Three.js WebGL");
                 v8Scanner = new V8MatrixScanner(cfg, Console.WriteLine);
@@ -182,7 +187,7 @@ internal static class Program
             settingsForm = new SettingsPanelForm(
                 cfg,
                 Path.GetFullPath(configPath),
-                () => v8Scanner?.RequestRescan(),
+                () => { silentReader?.RequestRescan(); v8Scanner?.RequestRescan(); },
                 v => { overlayVisible = v; overlay.SetOverlayVisible(v); },
                 () => ingest,
                 v => { ingest = v; });
@@ -227,6 +232,11 @@ internal static class Program
                     if (demo)
                     {
                         frame = BuildDemoFrame(sw.Elapsed.TotalSeconds, cfg);
+                    }
+                    else if (silentReader != null)
+                    {
+                        frame = silentReader.ReadFrame();
+                        if (cfg.Mode == "assist") aim.Process(frame, ingest);
                     }
                     else if (v8Scanner != null)
                     {
@@ -297,6 +307,7 @@ internal static class Program
         {
             stop = true;
             try { engine.Join(2000); } catch { }
+            silentReader?.Dispose();
             v8Scanner?.Dispose();
             dma?.Dispose();
             memSource?.Dispose();
@@ -423,6 +434,7 @@ public sealed class AimController
 
         foreach (var b in frame.Boxes)
         {
+            if (!b.IsEnemy) continue;
             float dx = b.AimX - cx, dy = b.AimY - cy;
             float d2 = dx * dx + dy * dy;
             if (d2 <= fov2 && d2 < bestD2) { bestD2 = d2; bestAim = b; }

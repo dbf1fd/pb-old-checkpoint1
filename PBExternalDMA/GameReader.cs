@@ -9,6 +9,8 @@ public sealed class PlayerBox
     public float Distance;
     public string Name = "";
     public float AimX, AimY;
+    public int Team = -1;
+    public bool IsEnemy = true;
 }
 
 public sealed class Frame

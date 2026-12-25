@@ -42,7 +42,7 @@ public sealed class SettingsPanelForm : Form
         ShowInTaskbar = false;
         StartPosition = FormStartPosition.Manual;
         Location = new Point(40, 60);
-        ClientSize = new Size(310, 430);
+        ClientSize = new Size(310, 485);
         BackColor = Color.FromArgb(20, 22, 28);
         ForeColor = Color.FromArgb(235, 238, 245);
         Font = new Font("Segoe UI", 9f);
@@ -76,8 +76,17 @@ public sealed class SettingsPanelForm : Form
         AddHeader("ESP (External Overlay)");
         AddCheck("Show Overlay (F8)", true, v => _onOverlayToggle?.Invoke(v));
         AddCheck("Draw Box", _cfg.DrawBox, v => _cfg.DrawBox = v);
-        AddCheck("Draw Distance", _cfg.DrawDistance, v => _cfg.DrawDistance = v);
+        AddCheck("Draw HP / Name / Distance", _cfg.DrawDistance, v => { _cfg.DrawDistance = v; _cfg.DrawHealth = v; _cfg.DrawName = v; });
         AddCheck("Draw FOV Circle / Crosshair", _cfg.DrawFovCircle, v => { _cfg.DrawFovCircle = v; _cfg.DrawCrosshair = v; });
+        AddCheck("Show Teammates (Green)", _cfg.ShowTeam, v => _cfg.ShowTeam = v);
+
+        var teamLbl = new Label { Text = "My Team Filter:", Left = 18, Top = y + 3, Width = 100, Height = 20 };
+        var teamBox = new ComboBox { Left = 122, Top = y, Width = 170, DropDownStyle = ComboBoxStyle.DropDownList, BackColor = Color.FromArgb(32, 35, 44), ForeColor = ForeColor };
+        teamBox.Items.AddRange(new object[] { "auto", "red", "blue", "all" });
+        teamBox.SelectedItem = teamBox.Items.Contains(_cfg.TeamMode) ? _cfg.TeamMode : "auto";
+        teamBox.SelectedIndexChanged += (_, _) => _cfg.TeamMode = teamBox.SelectedItem?.ToString() ?? "auto";
+        Controls.AddRange(new Control[] { teamLbl, teamBox });
+        y += 28;
 
         y += 4;
         AddHeader("Aimbot (Humanized)");
