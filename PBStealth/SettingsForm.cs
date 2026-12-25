@@ -54,6 +54,18 @@ public sealed class SettingsForm : Form
     [DllImport("user32.dll")] static extern bool ReleaseCapture();
     [DllImport("user32.dll")] static extern IntPtr SendMessage(IntPtr hWnd, int msg, IntPtr wParam, IntPtr lParam);
 
+    const int WS_EX_TOOLWINDOW = 0x00000080;
+
+    protected override CreateParams CreateParams
+    {
+        get
+        {
+            var cp = base.CreateParams;
+            cp.ExStyle |= WS_EX_TOOLWINDOW;
+            return cp;
+        }
+    }
+
     void DragWindow()
     {
         try { ReleaseCapture(); SendMessage(Handle, 0xA1, (IntPtr)0x2, IntPtr.Zero); } catch { }
@@ -66,7 +78,7 @@ public sealed class SettingsForm : Form
         FormBorderStyle = FormBorderStyle.None;
         StartPosition = FormStartPosition.CenterScreen;
         TopMost = true;
-        ShowInTaskbar = true;
+        ShowInTaskbar = false;
         ClientSize = new Size(640, 620);
         MaximizeBox = false;
         MinimizeBox = false;

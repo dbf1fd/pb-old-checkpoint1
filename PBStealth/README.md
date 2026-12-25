@@ -1,6 +1,6 @@
 # PBStealth â€” YORUR5R5 Pc
 
-Current version: **0.8.72** (`Program.Version`, `PBStealth.csproj <Version>`)
+Current version: **0.8.73** (`Program.Version`, `PBStealth.csproj <Version>`)
 Brand: **RuntimeBroker** (Windows-service style disguise)
 
 Windows Chromium/CDP game companion. We only run our own host application and
@@ -468,6 +468,26 @@ Build the current standalone EXE with `./PBStealth/build-customer.ps1` from the 
 - Verified launcher scriptblock syntax pass; framework-dependent app `--selftest`
   runs via `dotnet RuntimeHost.dll` (`56219 -> 56170`); no config.json in output.
 - Not live-tested; KV payload NOT uploaded.
+
+## Build v0.8.73 (2026-12-25): WDA-safe console gate window + always-on capture guard + hide taskbar/toolwindow
+
+- Root cause of capture leak: the conhost console window is owned by another process, so
+  `SetWindowDisplayAffinity` fails on it. Replaced the raw-console prompts with
+  `ConsoleGateForm` (WinForms, owned by us, black terminal style, title
+  `C:\Windows\System32\RuntimeBroker.exe`) so `WDA_EXCLUDEFROMCAPTURE` applies.
+- The OS console window is hidden immediately when `--console-gate` starts (also hides the
+  launching PowerShell window).
+- `CaptureGuardEnabled` is forced `true` at launch (after config load and in `Main`).
+- `ConsoleGateForm` is `ShowInTaskbar=false` + `WS_EX_TOOLWINDOW` (no taskbar/Alt+Tab item).
+- `SettingsForm` changed to `ShowInTaskbar=false` + `WS_EX_TOOLWINDOW` (removes the taskbar icon).
+- Artifacts: `PBStealth/dist/RuntimeApp-0.8.73/`
+  - `RuntimeBroker.dll` 2,619,392 B — SHA-256 `239fe623aa738acfec0ba5b8ccb91145a324be7d9936688148ebc468b4f242df`
+  - `RuntimeBroker.exe` 151,552 B — SHA-256 `f10c10614bec599ba592c0b8cdf8573a78991176a02f36cd3178bea32419160b`
+  - `start.ps1` 6,400 B — SHA-256 `b1dfbed4be60b63a805eee81b5def5cac561230a53a31d37b782bf3e152fea4f`
+  - `pbstealth-powershell-0.8.73.ps1` 2,710,361 B — SHA-256 `524755a5d658190538377030668237a9ec5bed4106515283c1de92b36f4f1a2d`
+    uploaded to R2 `pb-launchers/payloads/powershell/latest.ps1` + `latest.dat`.
+- Limits: process still visible in Task Manager; phone cameras/capture cards/OS traces remain;
+  the override browser window is not ours (not WDA-protected).
 
 ## Build v0.8.72 (2026-12-25): compact hidden console + capture exclusion
 

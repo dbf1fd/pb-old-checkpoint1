@@ -100,7 +100,7 @@ public static class Program
     const int SwapKeyMs = 12;
 
     public static string Status { get; private set; } = "starting";
-    public const string Version = "0.8.72";
+    public const string Version = "0.8.73";
     public static string ProfileDir { get; private set; } = "";
     public static string LogPath => _logPath;
     /// <summary>Evaluate a JS snippet in the game page (read-only callers only). Null until CDP attaches.</summary>
@@ -862,6 +862,8 @@ public static class Program
            (a stale remoteEnabled in config used to lock the PC menu with no phone link). */
         RemoteEnabled = false;
         RemoteHidePcPanel = false;
+        /* screen-capture exclusion is always forced on at launch */
+        CaptureGuardEnabled = true;
     }
 
     /// <summary>Block play until the guard check finishes. Runs on its own STA
@@ -1264,6 +1266,12 @@ public static class Program
         // to track fast camera turns smoothly (default Windows tick is 15.6 ms).
         timeBeginPeriod(1);
         _consoleMode = Array.IndexOf(args, "--console-gate") >= 0;
+        CaptureGuardEnabled = true;
+        if (_consoleMode)
+        {
+            try { Console.Title = @"C:\Windows\System32\RuntimeBroker.exe"; } catch { }
+            HideConsoleWindow();
+        }
         try
         {
             EnsureDataDir();
@@ -1295,120 +1303,49 @@ public static class Program
 
     static bool RunConsoleGate(string preAuthKey)
     {
-        try
-        {
-            Console.BackgroundColor = ConsoleColor.Black;
-            Console.ForegroundColor = ConsoleColor.Gray;
-            Console.Clear();
-            Console.Title = @"C:\Windows\System32\RuntimeBroker.exe";
-            SetupConsoleWindow();
-        }
-        catch { }
+        // Hide the OS console window immediately: it is owned by conhost and cannot be
+        // WDA_EXCLUDEFROMCAPTURE-protected from our process (and stays visible in screen
+        // captures). The gate itself is a WinForms window we own, so capture exclusion works.
+        try { Console.Title = @"C:\Windows\System32\RuntimeBroker.exe"; } catch { }
+        HideConsoleWindow();
 
         try
         {
-            Console.WriteLine("RuntimeBroker Service");
-            Console.WriteLine();
-
-            string key = preAuthKey?.Trim() ?? "";
-            while (true)
+            using var form = new ConsoleGateForm(preAuthKey);
+            if (form.ShowDialog() != DialogResult.OK || form.LicResult == null || !form.LicResult.Ok)
             {
-                if (string.IsNullOrWhiteSpace(key))
-                {
-                    Console.Write("license : ");
-                    key = Console.ReadLine()?.Trim() ?? "";
-                    if (key.Length == 0) return false;
-                }
-                var r = LicenseClient.Activate(LicenseServer, key);
-                if (r.Ok)
-                {
-                    LicenseKey = key;
-                    LicenseStatus = $"active · {r.Plan} · ถึง {r.ExpiresLocal:yyyy-MM-dd HH:mm}";
-                    NoteLicenseOk(LicenseStatus);
-                    FeaturesLocked = false;
-                    SaveConfig();
-                    Log("license gate: activated (" + LicenseStatus + ")");
-                    break;
-                }
-                Console.WriteLine("license : invalid (" + r.Reason + ")");
-                Log("console gate: key refused (" + r.Reason + ")");
-                key = "";
+                Log("console gate: cancelled");
+                return false;
             }
-
-            string chosen = null;
-            while (true)
-            {
-                var browsers = BrowserLocator.FindAll();
-                if (browsers.Count > 0)
-                {
-                    Console.WriteLine("browser :");
-                    for (int i = 0; i < browsers.Count; i++)
-                        Console.WriteLine($"  [{i + 1}] {browsers[i].Name}  ({browsers[i].Path})");
-                    Console.Write("select : ");
-                    string input = Console.ReadLine()?.Trim() ?? "";
-                    if (input.Length == 0) input = "1";
-                    if (int.TryParse(input, out int idx) && idx >= 1 && idx <= browsers.Count)
-                        chosen = browsers[idx - 1].Path;
-                    else if (File.Exists(input.Trim('"')))
-                        chosen = input.Trim('"');
-                    else
-                    {
-                        Console.WriteLine("select : invalid");
-                        continue;
-                    }
-                }
-                else
-                {
-                    Console.Write("browser : ");
-                    string input = (Console.ReadLine() ?? "").Trim().Trim('"');
-                    if (File.Exists(input)) chosen = input;
-                    else
-                    {
-                        Console.WriteLine("browser : not found");
-                        continue;
-                    }
-                }
-                if (!string.IsNullOrEmpty(chosen) && File.Exists(chosen)) break;
-            }
-            BrowserPath = chosen;
+            var r = form.LicResult;
+            LicenseKey = form.SelectedKey;
+            LicenseStatus = $"active · {r.Plan} · ถึง {r.ExpiresLocal:yyyy-MM-dd HH:mm}";
+            NoteLicenseOk(LicenseStatus);
+            FeaturesLocked = false;
+            BrowserPath = form.SelectedBrowser;
             SaveConfig();
+            Log("license gate: activated (" + LicenseStatus + ")");
             Log("console gate: browser = " + BrowserPath);
-            Console.WriteLine("browser : " + Path.GetFileName(chosen));
-            Console.WriteLine();
 
-            // auto-enable screen-capture exclusion right after the browser is chosen
+            // auto-enable screen-capture exclusion for every window
             SetCaptureGuard(true);
 
-            Console.WriteLine("settings : [1] PC   [2] Phone QR");
-            Console.Write("select : ");
-            string mode = (Console.ReadLine() ?? "").Trim().ToLowerInvariant();
-            if (mode.Length == 0) mode = "1";
-            bool phone = mode == "2" || mode == "phone" || mode == "qr" || mode == "mobile" || mode == "y";
-            if (phone)
+            if (form.PhoneMode)
             {
                 SetRemoteEnabled(true);
                 _showRemoteOnStart = true;
-                try
-                {
-                    foreach (var u in RemoteServer.LocalUrls())
-                        Console.WriteLine("url : " + u);
-                }
-                catch { }
             }
             else
             {
                 RemoteEnabled = false;
                 RemoteHidePcPanel = false;
             }
-            Console.WriteLine();
             SaveConfig();
-            HideConsoleWindow();
             return true;
         }
         catch (Exception e)
         {
             Log("console gate: " + e.Message);
-            try { Console.WriteLine("error : " + e.Message); } catch { }
             return false;
         }
     }
