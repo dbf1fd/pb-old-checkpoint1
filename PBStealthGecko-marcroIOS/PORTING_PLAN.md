@@ -7,7 +7,7 @@ Zero-payload: the runtime JS is fetched from the license server (`platform=ios_m
 ## Phase 1 — DONE (scaffold + zero-payload backend)
 
 - Folder `PBStealthGecko-marcroIOS/`:
-  - `project.yml` target/product `PBStealthGecko-marcroIOS`, version `0.8.19` build `2` (raised from `0.3.24` build `1` for guard `min_app`), bundle id `com.yorur.pbstealthgecko.marcro`, Swift 5, iOS 15+, WebKit/CryptoKit/AVFoundation/Security/AuthenticationServices.
+  - `project.yml` target/product `PBStealthGecko-marcroIOS`, version `0.8.20` build `3` (guard `min_app` satisfied; 2026-12-25 slotCore/lockdown/FPS-unlock source update), bundle id `com.yorur.pbstealthgecko.marcro`, Swift 5, iOS 15+, WebKit/CryptoKit/AVFoundation/Security/AuthenticationServices.
   - `Info.plist` display name `YORUR5R5 Marcros` (UIScene lifecycle kept).
   - `Sources/AssetVault.swift` — zero-payload loader; payload request now posts **`platform: "ios_macro"`**; decrypt stays PBVAULT1 AES-256-GCM (`cert/salt yorur-pbgecko-ios-vault-2026`, AAD `pbgecko:ios:v1`) in RAM, no disk fallback.
   - `scripts/pack-ios-payload.mjs` — packages **marcros payload** (`../../discoard/payload-macro/src-readable/background.js`) with WKWebView prelude/epilogue, obfuscates, encrypts → `build/ios-payload.dat`. Validated pack: `99,774 B`, SHA-256 `F07AFAD68048866C6317AA9241BF0E65139404068D343C67AD51CA9D8CEA197B`.

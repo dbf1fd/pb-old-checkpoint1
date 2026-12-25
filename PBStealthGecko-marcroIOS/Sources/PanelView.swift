@@ -709,6 +709,7 @@ final class PanelView: UIView {
         addCheck("drawCrosshair", label: tr("จุดเล็ง (Crosshair)", "Crosshair"), sub: tr("แสดงจุดเล็งกลางจอ", "Draw center crosshair"), def: true) { [weak self] in
             self?.onGuardToggle?()
         }
+        addCheck("unlockFps", label: tr("ปลดล็อก FPS (วิ่งเต็ม Hz สูงสุดของเครื่อง)", "Unlock FPS (device max Hz)"), sub: tr("ปลด rAF ออกจาก vsync/Hz จอ; ใช้ตอนอยู่ในเกม", "Unlock rAF from vsync/Hz; applies in game"), def: true) { [weak self] in self?.onCfg?() }
     }
 
     private func renderButtons() {

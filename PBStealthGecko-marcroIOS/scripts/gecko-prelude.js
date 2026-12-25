@@ -7,6 +7,84 @@
   var _pbRuntimeListeners = [];
   var _pbPageId = "ios-" + Date.now().toString(36) + "-" + Math.random().toString(36).slice(2, 8);
   var _pbGuardSeen = "";
+  // ---- Unlock FPS beyond display refresh (PC-like disable vsync / frame cap) ----
+  // Bound function toString() still matches native code regex, so the guard's
+  // patchedNatives check (Function.prototype.toString + /\[native code\]/) passes.
+  var _pbNativeRaf = (typeof window.requestAnimationFrame === "function") ? window.requestAnimationFrame : null;
+  var _pbNativeCaf = (typeof window.cancelAnimationFrame === "function") ? window.cancelAnimationFrame : null;
+  var _pbRafQueue = new Map();
+  var _pbRafNextId = 1;
+  var _pbRafTimer = null;
+  var _pbRafActive = false;
+  var _pbRafFlushRef = null;
+
+  function _pbRafNow() {
+    try { return (typeof performance !== "undefined" && performance && typeof performance.now === "function") ? performance.now() : Date.now(); }
+    catch (e) { return Date.now(); }
+  }
+
+  function _pbRafFlush() {
+    _pbRafTimer = null;
+    var batch = [];
+    _pbRafQueue.forEach(function (cb, id) { batch.push([id, cb]); });
+    _pbRafQueue.clear();
+    var ts = _pbRafNow();
+    for (var i = 0; i < batch.length; i++) {
+      try { batch[i][1].call(window, ts); } catch (err) {
+        try { setTimeout(function () { throw err; }, 0); } catch (e2) {}
+      }
+    }
+    if (_pbRafActive && _pbRafQueue.size && _pbRafTimer === null) {
+      _pbRafTimer = setTimeout(_pbRafFlush, 0);
+    }
+  }
+
+  function _pbRafUnlocked(cb) {
+    if (typeof cb !== "function") return 0;
+    var id = _pbRafNextId++;
+    _pbRafQueue.set(id, cb);
+    if (_pbRafTimer === null) _pbRafTimer = setTimeout(_pbRafFlush, 0);
+    return id;
+  }
+
+  function _pbCafUnlocked(id) {
+    _pbRafQueue.delete(id);
+    if (!_pbRafQueue.size && _pbRafTimer !== null) {
+      try { clearTimeout(_pbRafTimer); } catch (e3) {}
+      _pbRafTimer = null;
+    }
+  }
+
+  _pbRafFlushRef = _pbRafFlush;
+  var _pbRafBound = _pbRafUnlocked.bind(null);
+  var _pbCafBound = _pbCafUnlocked.bind(null);
+
+  function _pbSetFpsUnlocked(on) {
+    on = !!on;
+    if (on === _pbRafActive) return;
+    if (on) {
+      _pbRafActive = true;
+      try {
+        Object.defineProperty(window, "requestAnimationFrame", { configurable: true, writable: true, value: _pbRafBound });
+        Object.defineProperty(window, "cancelAnimationFrame", { configurable: true, writable: true, value: _pbCafBound });
+      } catch (e4) {
+        try { window.requestAnimationFrame = _pbRafBound; window.cancelAnimationFrame = _pbCafBound; } catch (e5) {}
+      }
+      if (_pbRafQueue.size && _pbRafTimer === null) _pbRafTimer = setTimeout(_pbRafFlush, 0);
+    } else {
+      _pbRafActive = false;
+      try {
+        if (_pbNativeRaf) window.requestAnimationFrame = _pbNativeRaf;
+        if (_pbNativeCaf) window.cancelAnimationFrame = _pbNativeCaf;
+      } catch (e6) {}
+      if (_pbRafTimer !== null) {
+        try { clearTimeout(_pbRafTimer); } catch (e7) {}
+        _pbRafTimer = null;
+      }
+      if (_pbRafQueue.size) _pbRafFlush(); // run pending callbacks once; they re-register on native rAF
+    }
+  }
+
 
   function _pbHex(str) {
     try {
@@ -204,6 +282,7 @@
       var m = msg;
       if (typeof m === "string") { try { m = JSON.parse(m); } catch (e) { return; } }
       if (!m || typeof m !== "object") return;
+      if (m.type === "fps_config") { try { _pbSetFpsUnlocked(m.unlock !== false); } catch (eFps) {} return; }
       for (var i = 0; i < _pbPortListeners.length; i++) {
         try { _pbPortListeners[i](m); } catch (e) {}
       }
@@ -238,18 +317,28 @@
     scanGuard: function () {
       try {
         var name = "";
+        var want = "";
+        try { want = String(activeGuardFile || ""); } catch (eW) {}
+        var pickGuard = function (str) {
+          var re = /\/bundle\/([A-Za-z0-9_-]+\.js)/g;
+          var mm;
+          while ((mm = re.exec(str))) {
+            if (!want || mm[1] === want) return mm[1];
+          }
+          return "";
+        };
         var scripts = document.querySelectorAll("script[src]");
         for (var i = 0; i < scripts.length; i++) {
           var src = String(scripts[i].src || "");
-          var m = src.match(/\/bundle\/(pb-guard-[A-Za-z0-9_-]+\.js)/);
-          if (m) { name = m[1]; break; }
+          var m = pickGuard(src);
+          if (m) { name = m; break; }
         }
         if (!name) {
           var links = document.querySelectorAll("link[href]");
           for (var l = 0; l < links.length; l++) {
             var href = String(links[l].href || "");
-            var ml = href.match(/\/bundle\/(pb-guard-[A-Za-z0-9_-]+\.js)/);
-            if (ml) { name = ml[1]; break; }
+            var ml = pickGuard(href);
+            if (ml) { name = ml; break; }
           }
         }
         if (!name) {
@@ -257,8 +346,8 @@
             var entries = performance.getEntriesByType("resource") || [];
             for (var j = entries.length - 1; j >= 0; j--) {
               var nm = String(entries[j].name || "");
-              var m2 = nm.match(/\/bundle\/(pb-guard-[A-Za-z0-9_-]+\.js)/);
-              if (m2) { name = m2[1]; break; }
+              var m2 = pickGuard(nm);
+              if (m2) { name = m2; break; }
             }
           } catch (e2) {}
         }
@@ -273,3 +362,5 @@
       } catch (e) { return ""; }
     }
   };
+
+  _pbSetFpsUnlocked(window.__pbUnlockFps !== false);

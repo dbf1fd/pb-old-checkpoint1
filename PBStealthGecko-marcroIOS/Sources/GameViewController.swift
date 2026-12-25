@@ -41,6 +41,8 @@ final class GameViewController: UIViewController, WKScriptMessageHandler, WKNavi
     private var replyReady = false
     private var securityTimer: Timer?
     private var policyTimer: Timer?
+    private var heartbeatTimer: Timer?
+    private var heartbeatBusy = false
     private var discordAuthOverlay: UIView?
     private var discordAuthWebView: WKWebView?
     private var discordAuthCloseBtn: UIButton?
@@ -90,6 +92,9 @@ final class GameViewController: UIViewController, WKScriptMessageHandler, WKNavi
         policyTimer = Timer.scheduledTimer(withTimeInterval: 5 * 60, repeats: true) { [weak self] _ in
             self?.pollPolicy()
         }
+        heartbeatTimer = Timer.scheduledTimer(withTimeInterval: 60.0, repeats: true) { [weak self] _ in
+            self?.pollHeartbeat()
+        }
     }
 
     override func viewDidAppear(_ animated: Bool) {
@@ -100,9 +105,12 @@ final class GameViewController: UIViewController, WKScriptMessageHandler, WKNavi
     deinit {
         securityTimer?.invalidate()
         policyTimer?.invalidate()
+        heartbeatTimer?.invalidate()
+        FpsUnlocker.shared.stop()
     }
 
     private func blockGame() {
+        FpsUnlocker.shared.stop()
         AssetVault.clear()
         webView?.stopLoading()
         webView?.loadHTMLString("", baseURL: nil)
@@ -143,6 +151,7 @@ final class GameViewController: UIViewController, WKScriptMessageHandler, WKNavi
     }
 
     private func showKeyScreen() {
+        FpsUnlocker.shared.stop()
         allowPortrait = true
         applyOrientation(.portrait)
         view.subviews.forEach { $0.removeFromSuperview() }
@@ -373,6 +382,7 @@ final class GameViewController: UIViewController, WKScriptMessageHandler, WKNavi
                 AssetVault.loadFromRemote(key: k, hwid: License.hwid()) { [weak self] ok, errMsg in
                     guard let self = self else { return }
                     if !ok {
+                        self.sessionKey = ""
                         self.goButton?.isEnabled = true
                         self.statusLabel?.text = errMsg.isEmpty ? "โหลดระบบจากเซิร์ฟเวอร์ไม่สำเร็จ" : errMsg
                         return
@@ -386,6 +396,7 @@ final class GameViewController: UIViewController, WKScriptMessageHandler, WKNavi
                     }
                 }
             } else {
+                self.sessionKey = ""
                 self.goButton?.isEnabled = true
                 self.statusLabel?.text = r.message
             }
@@ -544,6 +555,7 @@ final class GameViewController: UIViewController, WKScriptMessageHandler, WKNavi
             let preload = "window.__pbGuardPreload={file:\(jsQuote(prefetchedGuardFile)),sha:\(jsQuote(prefetchedGuardSha)),src:\(jsQuote(prefetchedGuardSrc))};"
             injectScripts.append(preload)
         }
+        injectScripts.append("window.__pbUnlockFps = \(Prefs.bool("unlockFps", true) ? "true" : "false");")
         injectScripts.append(gjs)
 
         let root = UIView()
@@ -564,6 +576,7 @@ final class GameViewController: UIViewController, WKScriptMessageHandler, WKNavi
         cfg.preferences.javaScriptCanOpenWindowsAutomatically = false
         // Same content mode on every device (iPad was getting the desktop profile).
         cfg.defaultWebpagePreferences.preferredContentMode = .mobile
+        if Prefs.bool("unlockFps", true) { FpsUnlocker.shared.configure(cfg) }
 
         let wv = WKWebView(frame: root.bounds, configuration: cfg)
         wv.autoresizingMask = [.flexibleWidth, .flexibleHeight]
@@ -585,6 +598,7 @@ final class GameViewController: UIViewController, WKScriptMessageHandler, WKNavi
         // Cloudflare Turnstile rejects the bare WKWebView UA (no Version/Safari token)
         wv.customUserAgent = safariUA()
         webView = wv
+        refreshFpsUnlock()
         root.addSubview(wv)
 
         let ov = EspOverlayView(frame: root.bounds)
@@ -1309,14 +1323,16 @@ final class GameViewController: UIViewController, WKScriptMessageHandler, WKNavi
     }
 
     private func sendCfg() {
+        refreshFpsUnlock()
         if guardBlocked { return }
         var msgs: [[String: Any]] = []
         let gf = GuardPolicy.activeFile
         let gs = GuardPolicy.activeSha
-        if gf.range(of: "^pb-guard-[A-Za-z0-9_-]+[.]js$", options: .regularExpression) != nil,
+        if GuardPolicy.isValidFile(gf),
            gs.range(of: "^[0-9a-f]{64}$", options: .regularExpression) != nil {
             msgs.append(["type": "guard_policy", "file": gf, "sha256": gs])
         }
+        msgs.append(["type": "fps_config", "unlock": Prefs.bool("unlockFps", true)])
         msgs.append(geckoCtrlMsg())
         overlay?.setNeedsDisplay()
         for m in msgs {
@@ -1341,6 +1357,46 @@ final class GameViewController: UIViewController, WKScriptMessageHandler, WKNavi
             self.overlay?.setNeedsDisplay()
             self.hideGuardGate()
         }
+    }
+
+    private func refreshFpsUnlock() {
+        if !guardBlocked, let wv = webView, Prefs.bool("unlockFps", true) {
+            FpsUnlocker.shared.start(wv)
+        } else {
+            FpsUnlocker.shared.stop()
+        }
+    }
+
+    private func pollHeartbeat() {
+        guard !guardBlocked, !heartbeatBusy, !sessionKey.isEmpty else { return }
+        heartbeatBusy = true
+        let k = sessionKey
+        License.heartbeat(key: k) { [weak self] r in
+            guard let self = self else { return }
+            self.heartbeatBusy = false
+            if !r.ok {
+                if self.sessionKey == k { self.handleLicenseLost(r.message) }
+            } else if self.sessionKey == k {
+                Prefs.set("expires", r.expires)
+                Prefs.set("plan", r.plan)
+            }
+        }
+    }
+
+    private func handleLicenseLost(_ message: String) {
+        let msg = message.isEmpty ? "เซสชันหมดอายุ กรุณาใส่คีย์ใหม่" : message
+        sessionKey = ""
+        heartbeatBusy = false
+        AssetVault.clear()
+        webView?.stopLoading()
+        webView = nil
+        overlay = nil
+        guardBlocked = false
+        prefetchedGuardFile = ""
+        prefetchedGuardSha = ""
+        prefetchedGuardSrc = ""
+        showKeyScreen()
+        statusLabel?.text = msg
     }
 
     private func pollPolicy() {
@@ -1408,7 +1464,7 @@ final class GameViewController: UIViewController, WKScriptMessageHandler, WKNavi
     private func blockGuardUpdate(_ actual: String, _ guardSha: String) {
         if guardBlocked || guardRefreshing { return }
         let candidate = actual.split(separator: " ").first.map(String.init) ?? actual
-        if candidate.hasPrefix("pb-guard-") && candidate.hasSuffix(".js") {
+        if GuardPolicy.isValidFile(candidate) {
             /* PC-like hot-pin: on mismatch refresh the signed guard policy once;
                if it approves this guard, reload with the new pin instead of
                locking the customer out. */
@@ -1438,6 +1494,7 @@ final class GameViewController: UIViewController, WKScriptMessageHandler, WKNavi
     private func blockGuardHard(_ actual: String, _ guardSha: String) {
         if guardBlocked { return }
         guardBlocked = true
+        FpsUnlocker.shared.stop()
         NSLog("PBS_GUARD guard changed: %@", actual)
         let gf = actual.split(separator: " ").first.map(String.init)?.components(separatedBy: "/").last ?? actual
         let gs = guardSha.isEmpty ? (actual.contains("sha=") ? String(actual.components(separatedBy: "sha=").last!.prefix(64)) : "") : guardSha

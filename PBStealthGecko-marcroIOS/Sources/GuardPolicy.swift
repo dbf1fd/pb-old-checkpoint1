@@ -9,8 +9,8 @@ enum GuardPolicy {
     private static let PUBLIC_KEY_B64 = "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEnxJ8MWPqEYemfLEN1YUoCJ+mCgJ+XJlyZ59nwwVls0TOTYZO3Soj80N0CNkOOJo8CLxAVcJqQapg1Tql3FMBQw=="
     private static let CACHE_KEY = "guardPolicyJson"
 
-    static let DEFAULT_FILE = "pb-guard-hF8O43YM.js"
-    static let DEFAULT_SHA = "aeddb0effbc994ee4cf5ee9c9acff8089fb5b2a4286887b4cadf68194eae73e2"
+    static let DEFAULT_FILE = "slotCore-BR0xPf0R.js"
+    static let DEFAULT_SHA = "af9999de2079e0c5c7731bd042a35bf3b77442c7776627ed95228a349cc60ee9"
 
     private static let lock = NSLock()
     private static var _activeFile = DEFAULT_FILE
@@ -22,6 +22,10 @@ enum GuardPolicy {
     static var snapshot: (file: String, sha: String) {
         lock.lock(); defer { lock.unlock() }
         return (_activeFile, _activeSha)
+    }
+
+    static func isValidFile(_ name: String) -> Bool {
+        return name.range(of: "^[A-Za-z0-9_-]+\\.js$", options: .regularExpression) != nil
     }
 
     static func isApproved(_ name: String) -> Bool {
@@ -86,7 +90,7 @@ enum GuardPolicy {
         let notes = o["notes"] as? String ?? ""
         let sig = o["sig"] as? String ?? ""
         guard sq > 0, !sig.isEmpty else { return false }
-        guard file.range(of: "^pb-guard-[A-Za-z0-9_-]+\\.js$", options: .regularExpression) != nil else { return false }
+        guard isValidFile(file) else { return false }
         guard sha.range(of: "^[0-9a-f]{64}$", options: .regularExpression) != nil else { return false }
 
         lock.lock()

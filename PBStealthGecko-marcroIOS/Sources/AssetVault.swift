@@ -44,6 +44,8 @@ enum AssetVault {
             "key": trimmed,
             "hwid": hwid,
             "platform": "ios_macro",
+            "client": "PBStealthGecko-marcroIOS",
+            "app_version": (Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String) ?? "",
             "game": "shootingpoint",
         ]
         guard let json = try? JSONSerialization.data(withJSONObject: body),
@@ -74,9 +76,16 @@ enum AssetVault {
                 return
             }
 
+            if http.statusCode == 423 {
+                let msg = serverMessage(data)
+                DispatchQueue.main.async { completion(false, msg.isEmpty ? "ระบบปิดปรับปรุงชั่วคราว" : msg) }
+                return
+            }
+
             if http.statusCode == 401 || http.statusCode == 403 {
+                let msg = serverMessage(data)
                 DispatchQueue.main.async {
-                    completion(false, "คีย์ไม่ถูกต้องหรือไม่มีสิทธิ์โหลดระบบ (HTTP \(http.statusCode))")
+                    completion(false, msg.isEmpty ? "คีย์ไม่ถูกต้องหรือไม่มีสิทธิ์โหลดระบบ (HTTP \(http.statusCode))" : msg)
                 }
                 return
             }
@@ -112,6 +121,16 @@ enum AssetVault {
             lock.unlock()
             DispatchQueue.main.async { completion(true, "") }
         }.resume()
+    }
+
+    private static func serverMessage(_ data: Data?) -> String {
+        guard let data = data, !data.isEmpty,
+              let o = try? JSONSerialization.jsonObject(with: data) as? [String: Any] else { return "" }
+        let msg = (o["message"] as? String ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+        if !msg.isEmpty { return msg }
+        let reason = (o["reason"] as? String ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+        if reason == "lockdown" { return "ระบบปิดปรับปรุงชั่วคราว" }
+        return reason
     }
 
     private static func decryptVault(_ file: Data) -> String? {

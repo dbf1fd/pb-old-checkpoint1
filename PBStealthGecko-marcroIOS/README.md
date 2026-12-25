@@ -1,8 +1,10 @@
 # PBStealthGecko-marcroIOS
 
+> **Update (2026-12-25): v0.8.20 build 3** — prefix-agnostic `slotCore-*` guard + signed auto policy (`GuardPolicy` default pin `slotCore-BR0xPf0R.js` / `af9999de...60ee9`, generic `^[A-Za-z0-9_-]+\.js$`; prelude `scanGuard` uses active policy file; `blockGuardUpdate` generic + refresh/reload), **lockdown** 60s heartbeat + key-screen kick with server message + payload HTTP 423 message + `client/app_version` in payload request, platform `ios_macro` in activate/heartbeat/guard-report/payload (worker logs/live/admin read request platform), and **unlock FPS beyond vsync/display Hz** via timer-driven bound `requestAnimationFrame` in payload + `CADisableMinimumFrameDurationOnPhone` + `FpsUnlocker.swift` + DISPLAY toggle `unlockFps` (default ON). Payload `payload:ios_macro:latest` = 102,200 B SHA-256 `d0eb8450c83d5b75b6f59eb2353fe045ad3c1374d7e5c38c9d994dc89d721d09` (read-back verified). **Swift source changed → rebuild IPA on macOS/Xcode.**
+
 iOS zero-payload port scaffold of the ASSIST-only `PBStealthGecko-marcro` (v0.3.24).
 
-- Bundle id `com.yorur.pbstealthgecko.marcro`, display `YORUR5R5 Marcros`, app version `0.8.19` build `2` (Android source parity `0.3.24`; version raised to satisfy guard policy `min_app`).
+- Bundle id `com.yorur.pbstealthgecko.marcro`, display `YORUR5R5 Marcros`, app version `0.8.20` build `3` (guard policy `min_app` 0.8.19 satisfied).
 - Runtime is **not bundled**: `Sources/AssetVault.swift` fetches `POST /api/v1/payload` with `platform: "ios_macro"`, verifies `X-Payload-Sha256`, AES-256-GCM decrypts in RAM.
 - Payload packer: `scripts/pack-ios-payload.mjs` combines the marcros payload (`../../discoard/payload-macro/src-readable/background.js`) with WKWebView bridge prelude/epilogue and writes `build/ios-payload.dat` (not for git/IPA; upload to KV `payload:ios_macro:latest`).
 - KV `payload:ios_macro:latest` uploaded; Worker platform validation includes `ios_macro`.
