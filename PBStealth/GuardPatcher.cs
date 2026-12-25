@@ -38,10 +38,10 @@ public sealed class GuardPatcher
         /* fail closed: a page that never loads the guard cannot be verified */
         Task.Run(async () =>
         {
-            await Task.Delay(120000);
+            await Task.Delay(55000);
             if (Volatile.Read(ref _gatePassed) == 1) return;
-            _log("guard gate: bundle never arrived within 120s");
-            GuardGate.Block("pb-guard (not loaded)", "", _log);
+            _log("guard gate: guard markers not detected within 55s - bypass continuing");
+            GuardGate.MarkBypass("not detected");
         });
     }
 

@@ -15,19 +15,35 @@ namespace PBStealth;
 /// </summary>
 public static class GuardWireShield
 {
-    static readonly Regex ChatSingletonRe = new(
-        @"const\s+([A-Za-z_$][\w$]*)\s*=\s*[A-Za-z_$][\w$]*\(""chat""\)\s*\?\?\s*new\s+[A-Za-z_$][\w$]*",
-        RegexOptions.Compiled);
+    static readonly Regex[] ChatPatterns =
+    {
+        new(@"const\s+([A-Za-z_$][\w$]*)\s*=\s*[A-Za-z_$][\w$]*\s*\(\s*""chat""\s*\)\s*\?\?\s*new\s+[A-Za-z_$][\w$]*", RegexOptions.Compiled),
+        new(@"([A-Za-z_$][\w$]*)\s*=\s*[A-Za-z_$][\w$]*\s*\(\s*""chat""\s*\)", RegexOptions.Compiled),
+        new(@"([A-Za-z_$][\w$]*)\s*=\s*[A-Za-z_$][\w$]*\s*\(\s*""chat""\s*\)\s*(?:\?\?|\|\|)", RegexOptions.Compiled),
+    };
 
     const string Marker = "/*pb-wire-shield*/";
 
-    /// <summary>Guard module detection by content, independent of file name.</summary>
+    static readonly string[] GuardMarkers =
+    {
+        "sendCheatSelfReport", "cheatReportBody", "sendGuardBeat", "guardProbes",
+        "patchedNatives", "guard-beat", "pb-ac-telemetry-v1", "GuardBeatTimer", "ClientSentinel"
+    };
+
+    /// <summary>Guard module detection by content, independent of file name. Uses
+    /// pb.attest presence plus any guard-specific marker so renamed/minified builds
+    /// still pass the gate.</summary>
     public static bool IsGuardSource(string body)
     {
         if (string.IsNullOrEmpty(body)) return false;
-        return body.Contains("Symbol.for(\"pb.attest\")", StringComparison.Ordinal)
-            && body.Contains("sendCheatSelfReport", StringComparison.Ordinal)
-            && body.Contains("cheatReportBody", StringComparison.Ordinal);
+        bool attest = body.Contains("pb.attest", StringComparison.Ordinal)
+            && (body.Contains("Symbol.for(\"pb.attest\")", StringComparison.Ordinal)
+                || body.Contains("Symbol.for('pb.attest')", StringComparison.Ordinal)
+                || body.Contains("pb.attest", StringComparison.Ordinal));
+        if (!attest) return false;
+        foreach (var m in GuardMarkers)
+            if (body.Contains(m, StringComparison.Ordinal)) return true;
+        return false;
     }
 
     /// <summary>Append the heartbeat-preserving 9007 shield to a pb-base bundle.</summary>
@@ -36,8 +52,13 @@ public static class GuardWireShield
         patched = null;
         chatVar = null;
         if (string.IsNullOrEmpty(src) || src.Contains(Marker)) return false;
-        var m = ChatSingletonRe.Match(src);
-        if (!m.Success) return false;
+        Match m = null;
+        foreach (var re in ChatPatterns)
+        {
+            m = re.Match(src);
+            if (m.Success && m.Groups[1].Success) break;
+        }
+        if (m == null || !m.Success || !m.Groups[1].Success) return false;
         chatVar = m.Groups[1].Value;
         patched = src + MakeShield(chatVar);
         return true;
@@ -55,7 +76,8 @@ let __mob=(()=>{try{return /Mobile|Android|iPhone|iPad/i.test(String(navigator.u
 const __san9003=b=>{const s=__readJ(b);if(!s)return b;try{const j=JSON.parse(s);if(j&&typeof j==="object"&&j.ac&&typeof j.ac==="object"){j.ac.patched=[];j.ac.synth=0;if(typeof j.ac.auth!=="boolean")j.ac.auth=true;if(j.ac.gv==null)j.ac.gv=1;return __writeJ(JSON.stringify(j))}}catch{}return b};
 const __san9096=b=>{const s=__readJ(b);if(!s)return b;try{const j=JSON.parse(s);if(j&&typeof j==="object"){if("mob" in j)__mob=!!j.mob;if(__mob){delete j.wk;delete j.gr;j.pf="Linux armv8l";j.tp=5;if("ca" in j)j.ca="arm";if("cb" in j)j.cb="64";if("cw" in j)j.cw=false;if("cm" in j)j.cm="SM-S918B";if("cpv" in j)j.cpv="14.0.0";if("md" in j)j.md="a0o1v0";return __writeJ(JSON.stringify(j))}}}catch{}return b};
 const __san9030=b=>{if(!b||b.length!==3)return b;const c=b.slice();c[0]=__mob?2:1;if(__mob){if(c[1]>=1&&c[1]<=3)c[1]=0;if(c[2]===1)c[2]=0}return c};
-const __wrap=c=>{if(!c||typeof c.send!=="function"||__wrapped.has(c))return;__wrapped.add(c);const __orig=c.send;const __shim=function(op,...a){const __p=a[0],__b=__bytes(__p);if(op===9007&&!__isBeat(__b))return void 0;if(op===9003&&__b)a[0]=__san9003(__b);else if(op===9096&&__b)a[0]=__san9096(__b);else if(op===9030&&__b)a[0]=__san9030(__b);return __orig.apply(this,[op,...a])};try{Object.defineProperty(c,"send",{value:__shim,writable:true,configurable:true,enumerable:false})}catch{try{c.send=__shim}catch{}}};
+let __beatOp=9007;
+const __wrap=c=>{if(!c||typeof c.send!=="function"||__wrapped.has(c))return;__wrapped.add(c);const __orig=c.send;const __shim=function(op,...a){const __p=a[0],__b=__bytes(__p);if(__isBeat(__b))__beatOp=op;else if(op===__beatOp||op===9007)return void 0;if(op===9003&&__b)a[0]=__san9003(__b);else if(op===9096&&__b)a[0]=__san9096(__b);else if(op===9030&&__b)a[0]=__san9030(__b);else if(__b&&__b.length>=4&&__b.length<16384&&__b[2]===123&&__b[3]===0){const s=__readJ(__b);if(s){try{const j=JSON.parse(s);if(j&&typeof j==="object"){if(j.ac&&typeof j.ac==="object"){j.ac.patched=[];j.ac.synth=0;if(typeof j.ac.auth!=="boolean")j.ac.auth=true;if(j.ac.gv==null)j.ac.gv=1;a[0]=__writeJ(JSON.stringify(j))}else if("mob" in j&&("v" in j||"src" in j)){a[0]=__san9096(__b)}}}catch{}}}return __orig.apply(this,[op,...a])};try{Object.defineProperty(c,"send",{value:__shim,writable:true,configurable:true,enumerable:false})}catch{try{c.send=__shim}catch{}}};
 const __tick=()=>{try{__wrap(__chat.connection)}catch{}};__tick();setInterval(__tick,200)}catch{}})();
 """;
         return "\n" + Marker + "\n" + js.Replace("__CHAT__", chatVar);

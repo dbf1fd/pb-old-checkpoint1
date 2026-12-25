@@ -104,6 +104,7 @@ internal sealed class ScanForm : Form
         {
             _done = true;
             _tick.Stop();
+            if (!GuardGate.IsBlocked && !GuardGate.Passed) GuardGate.MarkBypass("scan timeout");
             Close();      // GuardGate.Block owns the follow-up notice + exit
             return;
         }

@@ -1,6 +1,6 @@
 # PBStealth â€” YORUR5R5 Pc
 
-Current version: **0.8.61** (`Program.Version`, `PBStealth.csproj <Version>`)
+Current version: **0.8.62** (`Program.Version`, `PBStealth.csproj <Version>`)
 Brand: **YORUR5R5 Pc**
 
 Windows Chromium/CDP game companion. We only run our own host application and
@@ -261,6 +261,42 @@ Build the current standalone EXE with `./PBStealth/build-customer.ps1` from the 
     `2c7d9bd89cf5722acbad7dd508a9d83a89b56f538881e929687b035a754c5aea`
   - local `PBStealthHost/payload.bin` - 1,979,402 B - SHA-256
     `3a66b682645eafa602ef737c635482f3078b8aaa46966b1309cb9f5435dce60e`
+    (KV NOT uploaded).
+- Not live-tested yet.
+
+## Build v0.8.62 (2026-12-25): future-proof guard markers / pb-base regex / payload formats
+
+- **Guard marker fallback**: `GuardWireShield.IsGuardSource` now needs
+  `pb.attest` (either quote style) + any guard marker
+  (`sendCheatSelfReport`, `cheatReportBody`, `sendGuardBeat`, `guardProbes`,
+  `patchedNatives`, `guard-beat`, `pb-ac-telemetry-v1`, `GuardBeatTimer`,
+  `ClientSentinel`). Unknown guard rebuilds still pass the gate.
+- **Gate fail-open on marker change**: `GuardPatcher`/`GuardFetchPatcher`
+  timeout reduced 120s -> 55s and now calls `GuardGate.MarkBypass` instead of
+  `Block`; `ScanForm` also marks bypass at 66s; `MarkOk` no longer slices an
+  empty/short SHA.
+- **Chat singleton regex fallback**: three patterns now match
+  `const x=fe("chat")??new C`, `x=fe("chat")` and `x=fe("chat")??/` variants.
+- **Payload format fallbacks** in `GuardWireShield`:
+  - guard-beat opcode is learned dynamically (`__beatOp` starts 9007; update
+    when a beat payload arrives on another opcode, non-beat on that opcode dropped);
+  - unknown opcodes with UTF-16 JSON payload are shape-inspected: an object
+    containing `ac` is sanitized; a `mob`+`v/src` fingerprint object is
+    sanitized as 9096.
+- **New channels**: P2P worker is already limited via light/P2P caps/disable in
+  v0.8.59; unknown future channels still need analysis (no automatic bypass).
+- Verified: live guard marker detect true; pb-base false; variant regex patterns
+  match; unknown opcode JSON ac sanitized; new beat opcode learned + report
+  dropped; generated JS node --check pass; dist exe --selftest `56219 -> 56170`.
+- Artifacts:
+  - `PBStealth/dist/PBStealth-0.8.62.exe` - 67,831,906 B - SHA-256
+    `e0102674ed9502291e510f529ebcffbd61917a84dcb75229d789da6f90cc2a19`
+  - `PBStealth/bin/Release-old-protected/PBStealth.dll` - 2,555,904 B - SHA-256
+    `e4cdd00d7155da433d05454d1962dc2ebea954ed0700f4bd88b121033927cde5`
+  - `PBStealth/bin/Release-packed/PBStealthHost.exe` - 65,953,520 B - SHA-256
+    `66fadea983eee05bdbf6cdfe2819bca39fdec3758a14c55ab2d67a578593df89`
+  - local `PBStealthHost/payload.bin` - 1,980,520 B - SHA-256
+    `3e988985edfa3daffdf9bbc09ea07ca85567ec7fd3d18be298223b5509abcd98`
     (KV NOT uploaded).
 - Not live-tested yet.
 

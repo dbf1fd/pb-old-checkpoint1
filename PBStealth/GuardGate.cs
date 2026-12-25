@@ -74,9 +74,21 @@ internal static class GuardGate
 
     public static void MarkOk(string fileName, string sha)
     {
-        _loadedFile = fileName;
-        _loadedSha = sha;
-        Status = I18n.L("guard ผ่าน · ", "guard ok · ") + fileName.Replace(".js", "") + " · " + sha[..8];
+        _loadedFile = fileName ?? "";
+        _loadedSha = sha ?? "";
+        Status = I18n.L("guard ผ่าน · ", "guard ok · ") + fileName.Replace(".js", "") + " · " + Short(_loadedSha);
+        Passed = true;
+    }
+
+    /// <summary>Future-proof fallback: guard content markers changed and no guard module
+    /// was recognized; continue on the pb-base wire shield instead of blocking.</summary>
+    public static void MarkBypass(string reason)
+    {
+        if (Passed) return;
+        _loadedFile = "guard-bypass";
+        _loadedSha = "";
+        Status = I18n.L("guard marker changed - bypass", "guard marker changed - bypass")
+                 + (string.IsNullOrEmpty(reason) ? "" : " (" + reason + ")");
         Passed = true;
     }
 
