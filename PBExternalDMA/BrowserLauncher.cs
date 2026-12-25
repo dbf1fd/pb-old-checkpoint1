@@ -49,24 +49,46 @@ public static class BrowserLauncher
         if (!cfg.LaunchBrowser) return null;
         string exe = FindBrowser(cfg.BrowserPath);
         if (exe == null) throw new Exception("no browser found (set browserPath in config)");
+        string defaultProfileName = cfg.Backend == "silent-heap" ? "external-heap-profile" : "external-profile";
         string profile = string.IsNullOrWhiteSpace(cfg.ProfileDir)
-            ? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "RuntimeCache", "external-profile")
+            ? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "RuntimeCache", defaultProfileName)
             : cfg.ProfileDir;
         Directory.CreateDirectory(profile);
         string url = string.IsNullOrWhiteSpace(cfg.GameUrl) ? "https://shootingpoint.xyz/" : cfg.GameUrl;
+
+        // If silent-heap CDP port is already live, don't spawn a colliding browser process
+        if (cfg.Backend == "silent-heap" && cfg.CdpPort > 0 &&
+            SilentCdpClient.TryFindPageTarget(new[] { cfg.CdpPort }, "", out _, out _, out _))
+        {
+            log?.Invoke($"reuse existing browser on CDP port {cfg.CdpPort}");
+            return null;
+        }
+
         string cdpArg = cfg.Backend == "silent-heap" && cfg.CdpPort > 0
             ? $"--remote-debugging-port={cfg.CdpPort} --remote-allow-origins=* "
             : "";
-        string args = $"{cdpArg}--user-data-dir=\"{profile}\" --no-first-run --no-default-browser-check " +
-                      $"--disable-session-crashed-bubble --hide-crash-restore-bubble --disable-restore-session-state " +
-                      $"--new-window \"{url}\"";
+        string MakeArgs(string prof) =>
+            $"{cdpArg}--user-data-dir=\"{prof}\" --no-first-run --no-default-browser-check " +
+            $"--disable-session-crashed-bubble --hide-crash-restore-bubble --disable-restore-session-state " +
+            $"--new-window \"{url}\"";
+
         log?.Invoke("launch browser: " + exe);
         log?.Invoke("game url: " + url);
-        return Process.Start(new ProcessStartInfo
+        var proc = Process.Start(new ProcessStartInfo { FileName = exe, Arguments = MakeArgs(profile), UseShellExecute = false });
+
+        // Detect Chromium profile handoff (process exits in <1.5s and CDP port stays closed): retry with fresh profile dir
+        if (cfg.Backend == "silent-heap" && cfg.CdpPort > 0 && proc != null)
         {
-            FileName = exe,
-            Arguments = args,
-            UseShellExecute = false
-        });
+            Thread.Sleep(1500);
+            bool cdpUp = SilentCdpClient.TryFindPageTarget(new[] { cfg.CdpPort }, "", out _, out _, out _);
+            if (!cdpUp && proc.HasExited)
+            {
+                string altProf = profile + "-" + Environment.ProcessId;
+                Directory.CreateDirectory(altProf);
+                log?.Invoke($"profile locked without CDP; relaunching with {altProf}");
+                proc = Process.Start(new ProcessStartInfo { FileName = exe, Arguments = MakeArgs(altProf), UseShellExecute = false });
+            }
+        }
+        return proc;
     }
 }

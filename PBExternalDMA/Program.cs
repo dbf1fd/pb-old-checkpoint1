@@ -71,7 +71,7 @@ internal static class Program
             return ok ? 0 : 1;
         }
 
-        Console.WriteLine("PBExternalDMA 0.6.0 (Zero-Patch Silent V8 Heap + External ESP & Aimbot)");
+        Console.WriteLine("PBExternalDMA 0.6.1 (Zero-Patch Silent V8 Heap + External ESP & Aimbot)");
         Console.WriteLine("mode: " + cfg.Mode + (demo ? " (demo)" : "") + "  backend: " + cfg.Backend + "  config: " + Path.GetFullPath(configPath));
 
         Process browserProc = null;
@@ -282,13 +282,16 @@ internal static class Program
         { IsBackground = true };
         engine.Start();
 
-        if (browserProc != null)
+        if (browserProc != null && !browserProc.HasExited)
         {
             try
             {
+                long launchedAt = Environment.TickCount64;
                 browserProc.EnableRaisingEvents = true;
                 browserProc.Exited += (_, _) =>
                 {
+                    // Ignore fast Chromium launcher stub handoff exits (< 3s)
+                    if (Environment.TickCount64 - launchedAt < 3000) return;
                     Console.WriteLine("browser exited -> closing overlay");
                     stop = true;
                     overlay.RequestClose();
