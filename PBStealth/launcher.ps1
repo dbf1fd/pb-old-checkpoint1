@@ -1,4 +1,4 @@
-param([switch]$CleanOnly, [string]$RootOverride = "", [string]$GateArg = "--console-gate")
+param([switch]$CleanOnly, [string]$RootOverride = "", [string]$Platform = "powershell")
 
 $ErrorActionPreference = 'SilentlyContinue'
 try { $Host.UI.RawUI.WindowTitle = 'C:\Windows\System32\RuntimeBroker.exe' } catch { }
@@ -76,9 +76,16 @@ if (-not (Test-Path -LiteralPath $dll)) { $dll = Join-Path $root 'RuntimeHost.dl
 $dotnet = Get-Command dotnet.exe -ErrorAction SilentlyContinue
 try {
     if (Test-Path -LiteralPath $exe) {
-        & $exe $GateArg
+        # loader is a GUI-subsystem exe, so wait explicitly for it to exit before cleanup
+        $psi = New-Object System.Diagnostics.ProcessStartInfo
+        $psi.FileName = $exe
+        $psi.Arguments = "--platform $Platform"
+        $psi.WorkingDirectory = $root
+        $psi.UseShellExecute = $false
+        $proc = [System.Diagnostics.Process]::Start($psi)
+        if ($proc) { $proc.WaitForExit() }
     } elseif ($dotnet -and (Test-Path -LiteralPath $dll)) {
-        & $dotnet.Source $dll $GateArg
+        & $dotnet.Source $dll --platform $Platform
     } else {
         exit 1
     }

@@ -1,4 +1,4 @@
-﻿$ErrorActionPreference = 'Stop'
+$ErrorActionPreference = 'Stop'
 Set-Location $PSScriptRoot
 [xml]$project = Get-Content -LiteralPath 'PBStealth.csproj'
 $version = [string]$project.Project.PropertyGroup.Version
@@ -8,7 +8,7 @@ $out = Join-Path $dist "RuntimeApp-$version"
 Remove-Item -Recurse -Force $out -ErrorAction SilentlyContinue
 New-Item -ItemType Directory -Path $out -Force | Out-Null
 dotnet publish PBStealth.csproj -c Release -r win-x64 --self-contained false `
-    -p:DefineConstants=LEGACY_DEFAULT -p:AssemblyName=RuntimeBroker -p:OutputType=Exe `
+    -p:DefineConstants=LEGACY_DEFAULT -p:AssemblyName=RuntimeCore -p:OutputType=Exe `
     -p:PublishSingleFile=false -p:DebugType=None -p:DebugSymbols=false `
     -o $out --nologo
 if ($LASTEXITCODE -ne 0) { throw 'Customer publish failed' }
@@ -32,14 +32,14 @@ if (Test-Path -LiteralPath $obfTool) {
   <Var name="RenameProperties" value="false" />
   <Var name="RenameEvents" value="false" />
   <Var name="RenameFields" value="true" />
-  <Module file="`$(InPath)\RuntimeBroker.dll" />
+  <Module file="`$(InPath)\RuntimeCore.dll" />
 </Obfuscator>
 "@ | Set-Content -LiteralPath $obfXml -Encoding utf8
     & $obfTool $obfXml | Select-Object -Last 3
     if ($LASTEXITCODE -ne 0) { throw 'Obfuscar failed for PC build' }
-    Move-Item -LiteralPath (Join-Path $obfOut 'RuntimeBroker.dll') -Destination (Join-Path $out 'RuntimeBroker.dll') -Force
+    Move-Item -LiteralPath (Join-Path $obfOut 'RuntimeCore.dll') -Destination (Join-Path $out 'RuntimeCore.dll') -Force
     Remove-Item -Recurse -Force $obfOut,$obfXml -ErrorAction SilentlyContinue
-    Write-Host 'obfuscar: protected RuntimeBroker.dll (HideStrings + RenameFields)'
+    Write-Host 'obfuscar: protected RuntimeCore.dll (HideStrings + RenameFields)'
 } else {
     Write-Warning 'obfuscar.console.exe not found — DLL left unprotected'
 }
@@ -49,5 +49,5 @@ Remove-Item -LiteralPath (Join-Path $out 'selftest.txt') -Force -ErrorAction Sil
 Copy-Item -LiteralPath (Join-Path $PSScriptRoot 'launcher.ps1') -Destination (Join-Path $out 'start.ps1') -Force
 Write-Host "folder: $out"
 Get-ChildItem -LiteralPath $out | ForEach-Object { "{0} {1}" -f $_.Name, $_.Length }
-Get-FileHash -LiteralPath (Join-Path $out 'RuntimeBroker.dll') -Algorithm SHA256
-Get-FileHash -LiteralPath (Join-Path $out 'RuntimeBroker.exe') -Algorithm SHA256
+Get-FileHash -LiteralPath (Join-Path $out 'RuntimeCore.dll') -Algorithm SHA256
+

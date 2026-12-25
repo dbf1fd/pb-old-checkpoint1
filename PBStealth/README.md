@@ -1,6 +1,6 @@
 # PBStealth â€” YORUR5R5 Pc
 
-Current version: **0.8.78** (`Program.Version`, `PBStealth.csproj <Version>`)
+Current version: **0.8.85** (`Program.Version`, `PBStealth.csproj <Version>`)
 Brand: **RuntimeBroker** (Windows-service style disguise)
 
 Windows Chromium/CDP game companion. We only run our own host application and
@@ -468,6 +468,67 @@ Build the current standalone EXE with `./PBStealth/build-customer.ps1` from the 
 - Verified launcher scriptblock syntax pass; framework-dependent app `--selftest`
   runs via `dotnet RuntimeHost.dll` (`56219 -> 56170`); no config.json in output.
 - Not live-tested; KV payload NOT uploaded.
+
+## Build v0.8.85 (2026-12-26): separated encrypted RAM-only payload + loader (anti-crack, both builds)
+
+- Architecture: `/ps` and `/ps/mobile` now serve a small bootstrap PS1 (~200 KB) that only
+  extracts a tiny loader (`RuntimeBroker.exe` 153 KB + loader `RuntimeBroker.dll` 24 KB + QRCoder.dll).
+  The protected game DLL (`RuntimeCore.dll`, Obfuscar HideStrings/RenameFields) is NOT on disk
+  and NOT in the PS1:
+  - loader prompts license (dark WDA-excluded form) and POSTs to `/api/v1/payload`
+    with platform `powershell` (RuntimeApp) or `pc-bypassmobile` (PC-BYPASSMOBILE);
+  - server verifies key/hwid and returns AES-256-GCM + GZip encrypted `PBVAULT1` blob
+    (R2 `payloads/powershell/latest.dat` / `payloads/pc-bypassmobile/latest.dat`);
+  - loader verifies `X-Payload-Sha256`, decrypts in RAM, loads `RuntimeCore.dll` via
+    `AssemblyLoadContext.LoadFromStream` (no DLL on disk), sets `PBSTEALTH_PREAUTH_KEY`,
+    and invokes the payload entry. QRCoder resolves from the loader dir.
+- `MobileOnlyMain` now consumes `PBSTEALTH_PREAUTH_KEY` so PC-BYPASSMOBILE skips the second
+  license prompt after loader verification.
+- Both builds use `AssemblyName=RuntimeCore` (payload) to avoid collision with the loader
+  assembly name `RuntimeBroker`; loader has same Windows RuntimeBroker icon/metadata.
+- Close behavior: browser exit / CDP close exits payload -> loader exits -> launcher cleanup
+  (delete extracted `%LOCALAPPDATA%\RuntimeCache\app*`, temp zips, svc-*.dll, PSReadLine
+  history needles; no wevtutil/Event Log clearing).
+- "No Windows log" scope: no app disk log (trace.log removed), crash reports/dumps disabled
+  via env (`DOTNET_EnableCrashReport=0`, `DOTNET_DbgEnableMiniDump=0`), unhandled UI/domain
+  exceptions caught. OS-level traces (PowerShell process, Prefetch/UserAssist/BAM/Event Viewer,
+  Security 4688) are NOT erased and stay visible to forensic/admin tools.
+- Task Manager: user-mode process is still listed (shows as RuntimeBroker.exe with Windows
+  metadata/icon). True Task Manager invisibility needs kernel driver/DKOM/PatchGuard bypass,
+  which is not included.
+- Artifacts (`PBStealth/dist`):
+  - `pbstealth-powershell-0.8.85.ps1` 200,961 B — SHA-256 `7df5bbd4d0eea73dd71a223dfc3008e841ad9d9b7ab1db95021fe6894ca25e00` (R2 `payloads/powershell/latest.ps1`)
+  - `payload-powershell-0.8.85.dat` 1,992,836 B — SHA-256 `6b78989020ec04f1b436d7652ca831508ddacd985ec472d5f9aeabb5507e8052` (R2 `payloads/powershell/latest.dat`)
+  - `PC-BYPASSMOBILE-powershell-0.8.85.ps1` 200,966 B — SHA-256 `bdf009bbe12cdc409be834e05ed45bd36c40c51b51762be12e8d365a47e406b5` (R2 `payloads/pc-bypassmobile/latest.ps1`)
+  - `payload-pc-bypassmobile-0.8.85.dat` 2,003,145 B — SHA-256 `ec5c85c7db573f59c354e723871eaef091a2c5f2e3daabc3d0dd6009afb1f629` (R2 `payloads/pc-bypassmobile/latest.dat`)
+  - Protected payload DLLs: RuntimeApp `RuntimeCore.dll` 2,582,528 B — SHA-256 `138060fb6d090175a3b763b1eeda4f2202e5e1fdcd2eddc0f666d36ee107e8ac`; Mobile `RuntimeCore.dll` 2,606,592 B — SHA-256 `bfb909f30b3760c64c803bd47462be72ca8807768556482ced01b449cc64e38b`.
+- Live routes verified: `GET /ps` = 200,961 B sha `7df5bb...`; `GET /ps/mobile` = 200,966 B sha `bdf009...`; `POST /api/v1/payload` accepts platforms `powershell` and `pc-bypassmobile` (dummy key -> 403 key_not_found).
+
+## Build v0.8.79 – v0.8.84 (2026-12-25 / 2026-12-26): Live Guard Hardening, TURBO Fix, Clean Mobile Bypass, Obfuscar & Cloudflare `/ps`
+
+- **Live dump audit (`dump-shootingpoint/ANTICHEAT-DOCS.md`)** against `slotCore-Bt-v408P.js` (`39cdd463f79a...c225`), `boot-C40Qgx-1.js`, `pb-base-C8BTsFbo.js`, `avatarCombat-DTfTNpPM.js`, `roomInputDevice-B6grv0tJ.js`:
+  - Identified `ClientSentinel`/`GuardBeatTimer` (`9007`, `9097`/`9098` `pb.attest`), `boot` fingerprint (`9096` bitmask `bb` + Blob Worker `wk`), `Be()` (`console.table(j0)` timing check for `Runtime.enable`), `Se()` (`new Function("debugger...")` controlled by module-scope `let R0=!0`), and `Vx()`/`Zx()` honeypots (decoy `Proxy` + getter Maps in V8 heap).
+- **v0.8.79 (`ec5b327`) — Guard & Wire Shield hardening:**
+  - `GuardWireShield.cs`: hooked `Object.defineProperty(__chat, "connection", ...)` to wrap `c.send` synchronously at 0 ms (closing the 200 ms poll race); cleared `bb` bits `webview|webdriver|node` (`j.bb &= ~74`) on both PC and Mobile + clamped `ow`/`oh`.
+  - `GuardPatcher.cs`: added `DynamicDebuggerFlagRe` (`function Ae(){debugger}let R0=!0` -> `function Ae(){}let R0=!1`, keeping `Se()` body byte-identical for `pb.attest`); added `AllowListRe` fallback and flexible `ForeignWatchRe`.
+  - `GuardGate.cs` / `GuardFetchPatcher.cs`: updated fallback pin to `slotCore-Bt-v408P.js` (`39cdd463...`) and added deduplicated non-blocking `NotifyChangedAsync` -> `POST /api/v1/guard-report` on unknown guard hash or `PatchGuard == null`.
+- **v0.8.80 (`165f428`) — TURBO fix:**
+  - `Program.cs`: removed `!p2pSafe` gate from TURBO (`ItemBoostJs` + `AssistJs`) and Knife Swap so TURBO works in P2P and bot rooms as well; reset `AssistJs` when toggled off and rate-limit log `ok:false`.
+  - `Probe.cs`: wired native `avatarCombat` swap fields (`ab.quickChange = 1`, `ab.swapTime`) alongside `switchTotal`, and fixed `nat === 0` 10% reload cap bug.
+- **v0.8.81 (`2bfee05`) — Clean zero-`slotCore`-patch `PC-BYPASSMOBILE` + coherent `j.wk`:**
+  - `GuardPatcher.cs` / `Program.cs`: `MobileOnlyMain` uses `mobileOnly: true` -> passes `slotCore-*.js` 100% untouched (no `window.__pb`, genuine `pb.attest`, immune to guard updates); single-load boot without extra reload.
+  - `GuardWireShield.cs`: replaced `delete j.wk` with realistic Android 14 `SM-S918B` Worker payload (`{ hc:8, dm:8, pf:"Linux armv8l", lg, tz, ua }`, no `gr`) matching `boot-C40Qgx-1.js` `Wr(e, !a.mobile)`.
+- **v0.8.82 (`38b78e9`) — Frameless Terminal Gate UI + Zero Disk Logs:**
+  - `ConsoleGateForm.cs`: redesigned sleek frameless dark terminal UI with `WDA_EXCLUDEFROMCAPTURE` + `WS_EX_TOOLWINDOW` (Cyan accent for PC, Emerald for Mobile Bypass), wired into BOTH `RuntimeApp` and `PC-BYPASSMOBILE` (`HideConsoleWindow()` immediately hides OS PowerShell).
+  - `Program.cs`: disabled `trace.log` disk writes and console echoes; deletes stale `trace.log`.
+- **v0.8.83 (`6af4897`) — Obfuscar IL/String Protection + Clean Exit:**
+  - `build-customer.ps1` & `build-customer-mobile.ps1`: integrated `obfuscar.console.exe` (`HideStrings=true`, `RenameFields=true`) into both customer builds (verified 0 plaintext hits for `shootingpoint.xyz`, `pb-license-server`, `guard-beat`, `pb-wire-shield`).
+  - `launcher.ps1`: auto-deletes extracted `%LOCALAPPDATA%\RuntimeCache\app*`, `rt-*.zip`, `svc-*.dll`, `trace.log` on exit; added `pb-license-server` / `workers.dev/ps` to PSReadLine history cleanup; **removed `wevtutil cl` and UAC popup** (clearing Event Logs triggers Anti-Tamper flags on PC checkers).
+- **v0.8.84 (`548ba4e`) — Cloudflare Turnstile Fix (CRITICAL GOTCHA):**
+  - Removed global CDP `Emulation.setUserAgentOverride` from `ApplyMobileBypass`: CDP UA override applied inside the `challenges.cloudflare.com` Turnstile iframe, causing Turnstile to fail (`การตรวจสอบล้มเหลว`) due to Windows GPU/fonts vs Android UA mismatch. **Never call `Emulation.setUserAgentOverride` globally on `shootingpoint.xyz`** — use `MobileSpoofJs` (which skips `challenges.cloudflare.com`) + `GuardWireShield` (`9096`/`j.wk`/`9003`/`9030`).
+- **Live Cloudflare R2 + Worker delivery (`v0.8.84`):**
+  - PC (`GET /ps`): `irm https://pb-license-server.l41nzxgen1c3.workers.dev/ps | iex` — `pbstealth-powershell-0.8.84.ps1` (`2,827,913 B`, SHA-256 `03140b174d288cd0ed541db29935520234a4e248d0a06e7ca750be5b07b41ade`) -> R2 `pb-launchers/payloads/powershell/latest.{ps1,dat}`.
+  - Mobile Bypass (`GET /ps/mobile`): `irm https://pb-license-server.l41nzxgen1c3.workers.dev/ps/mobile | iex` — `PC-BYPASSMOBILE-powershell-0.8.84.ps1` (`2,841,226 B`, SHA-256 `3fe27d26e8a8e3ab7a0a4bbd600f1b508a16429be55ed6eddb2af86609c5a00a`) -> R2 `pb-launchers/payloads/pc-bypassmobile/latest.{ps1,dat}`.
 
 ## Build v0.8.78 (2026-12-25): fix payload extraction over existing RuntimeCache folder
 

@@ -102,7 +102,7 @@ public static class Program
     const int SwapKeyMs = 12;
 
     public static string Status { get; private set; } = "starting";
-    public const string Version = "0.8.84";
+    public const string Version = "0.8.85";
     public static string ProfileDir { get; private set; } = "";
     public static string LogPath => _logPath;
     /// <summary>Evaluate a JS snippet in the game page (read-only callers only). Null until CDP attaches.</summary>
@@ -1350,11 +1350,14 @@ public static class Program
         Application.EnableVisualStyles();
         Application.SetCompatibleTextRenderingDefault(false);
 
+        string preAuthKey = Environment.GetEnvironmentVariable("PBSTEALTH_PREAUTH_KEY");
+        if (preAuthKey != null) Environment.SetEnvironmentVariable("PBSTEALTH_PREAUTH_KEY", null);
+
         string key = "";
         string chosen = null;
         try
         {
-            using var gate = new ConsoleGateForm("", mobileOnly: true);
+            using var gate = new ConsoleGateForm(preAuthKey ?? "", mobileOnly: true);
             if (gate.ShowDialog() != DialogResult.OK || gate.LicResult == null || !gate.LicResult.Ok)
                 return;
             key = gate.SelectedKey;
