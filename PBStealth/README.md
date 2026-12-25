@@ -1,6 +1,6 @@
 # PBStealth â€” YORUR5R5 Pc
 
-Current version: **0.8.64** (`Program.Version`, `PBStealth.csproj <Version>`)
+Current version: **0.8.65** (`Program.Version`, `PBStealth.csproj <Version>`)
 Brand: **YORUR5R5 Pc**
 
 Windows Chromium/CDP game companion. We only run our own host application and
@@ -342,6 +342,28 @@ Build the current standalone EXE with `./PBStealth/build-customer.ps1` from the 
     `3489d3e10deffb1909e049745ea1a352928b7ea1f7a40e744cae3041ffe78ee5`
   - local `PBStealthHost/payload.bin` - 1,980,933 B - SHA-256
     `d56466e9c380644d335c0fca228d9c6c95a4724a7dbc19b08ee30d190c634ef3`
+    (KV NOT uploaded).
+- Not live-tested yet.
+
+## Build v0.8.65 (2026-12-25): fix Probe auth/light detection (TURBO all disabled)
+
+- Root cause of all TURBO controls not working: Probe.Js read
+  `pb.net.combatAuthority` / `pb.net.lightMatch`, but the live net object
+  exposes `authoritative` / `lightAim` getters. Both flags always read false,
+  so `p2pSafe` was true in every match and the whole
+  ItemBoost + Recoil/Spread + knife-swap block (and p2pSafe gating) was skipped.
+- Fixed in Probe.Js: `auth = !!(pb.net.authoritative || pb.net.combatAuthority)`,
+  `light = !!(pb.net.lightAim || pb.net.lightMatch)` (LeakProbeJs updated too).
+  Now server/lightMatch matches correctly clear p2pSafe and TURBO works again.
+- Artifacts:
+  - `PBStealth/dist/PBStealth-0.8.65.exe` - 67,832,345 B - SHA-256
+    `59bc3a5750d7b28a085dbf17ca1d27094c01c6cd01d160f24090d512d0227830`
+  - `PBStealth/bin/Release-old-protected/PBStealth.dll` - 2,556,928 B - SHA-256
+    `5209bfca171e081536fc46fc815869e68dc4dd096a568e32483aad686886594e`
+  - `PBStealth/bin/Release-packed/PBStealthHost.exe` - 65,953,526 B - SHA-256
+    `9a77f68292b7f976fcaccebec1b76bbc8ed5e4fb32c244fe108ee79db5cd8499`
+  - local `PBStealthHost/payload.bin` - 1,981,125 B - SHA-256
+    `278e79adde33c3fd0cde4362d66c3862a622246be25631bce6e75d98f0039542`
     (KV NOT uploaded).
 - Not live-tested yet.
 

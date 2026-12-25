@@ -299,8 +299,8 @@ public static class Probe
          stream actually carries unculled positions (nAct = actors fed to ESP).
          If nAct jumps to the full roster in spectate, observer is a real leak. */
       obs: isObs,
-      auth: !!(pb.net && pb.net.combatAuthority),
-      light: !!(pb.net && pb.net.lightMatch),
+      auth: !!(pb.net && (pb.net.authoritative || pb.net.combatAuthority)),
+      light: !!(pb.net && (pb.net.lightAim || pb.net.lightMatch)),
       nAct: list.length,
       ps: out
     });
@@ -1526,7 +1526,7 @@ public static class Probe
   const ce=cam&&cam.matrixWorld&&cam.matrixWorld.elements;
   const mx=ce?ce[12]:0,my=ce?ce[13]:0,mz=ce?ce[14]:0;
   function posOf(a){ const r=a.visualRoot||(a.visual&&a.visual.root); if(r){try{let re=r.matrixWorld&&r.matrixWorld.elements; if(!re||!isFinite(re[12])){r.updateWorldMatrix(true,false);re=r.matrixWorld&&r.matrixWorld.elements} if(re&&isFinite(re[12])&&isFinite(re[13])&&isFinite(re[14]))return [re[12],re[13],re[14]]}catch(e){}} const p=a.pos||a.target||a.position; if(p){ if(Array.isArray(p))return [p[0],p[1],p[2]]; if(p.x!=null)return [p.x,p.y,p.z]} return null }
-  let role={obs:!!(net&&(net.gmObserver||net.isGM||net.gmObserverMode||net.hiddenGm)),spectating:!!pb.spectating,light:!!(net&&net.lightMatch),auth:!!(net&&net.combatAuthority),leader:!!(net&&net.room&&net.room.isLeader),hostSlot:(net&&net.hostSlot!=null?Number(net.hostSlot):-1),mySlot:(net&&net.link&&net.link.session?Number(net.link.session.slot):null)};
+  let role={obs:!!(net&&(net.gmObserver||net.isGM||net.gmObserverMode||net.hiddenGm)),spectating:!!pb.spectating,light:!!(net&&(net.lightAim||net.lightMatch)),auth:!!(net&&(net.authoritative||net.combatAuthority)),leader:!!(net&&net.room&&net.room.isLeader),hostSlot:(net&&net.hostSlot!=null?Number(net.hostSlot):-1),mySlot:(net&&net.link&&net.link.session?Number(net.link.session.slot):null)};
   let list=[]; try{list=(pb.actors&&pb.actors())||[]}catch(e){}
   const FAR=45; let total=0,alive=0,withPos=0,farPos=0; const far=[];
   for(const a of list){ if(!a||a===me)continue; total++; const aliveFlag=(a.alive!==false&&(a.hp==null||a.hp>0)); if(aliveFlag)alive++; let p=posOf(a); let valid=false,d=0; if(p){ valid=(isFinite(p[0])&&isFinite(p[1])&&isFinite(p[2]))&&!(p[0]===0&&p[2]===0); if(valid){const dx=p[0]-mx,dy=p[1]-my,dz=p[2]-mz; d=Math.sqrt(dx*dx+dy*dy+dz*dz)} } if(valid)withPos++; if(valid&&d>FAR&&aliveFlag){farPos++; if(far.length<40)far.push({id:String(a.id!=null?a.id:(a.nick||'')),d:Math.round(d),nv:a.networkVisible!==false,occ:a.occluded===true,nm:String(a.name||a.nick||'')})} }
