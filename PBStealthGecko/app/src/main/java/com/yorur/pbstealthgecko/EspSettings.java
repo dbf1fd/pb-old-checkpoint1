@@ -71,12 +71,12 @@ public final class EspSettings {
     public boolean showPanelIcon = true;
 
     // Assist tab: FIRE + TRIG floating buttons; TURBO features are always-on toggles.
-    public boolean autoFireEnabled = true;
+    public boolean autoFireEnabled = false;
     public String autoFireGun = "primary";
     public int fireGunDelayMs = 100;
-    public boolean triggerEnabled = true;
-    public boolean scopeEnabled = true;
-    public boolean noRecoilEnabled = true;
+    public boolean triggerEnabled = false;
+    public boolean scopeEnabled = false;
+    public boolean noRecoilEnabled = false;
     public int noRecoilMs1 = 1;
     public int noRecoilMs2 = 5;
     public int noRecoilMs3 = 90;
@@ -88,10 +88,10 @@ public final class EspSettings {
     public boolean scopeAllowScroll = true;
     public boolean noRecoilAllowScroll = true;
     public boolean trigAllowScroll = true;
-    public boolean turboFastReload = true;
-    public boolean turboFastSwitch = true;
-    public boolean turboNoRecoil = true;
-    public boolean turboNoSpread = true;
+    public boolean turboFastReload = false;
+    public boolean turboFastSwitch = false;
+    public boolean turboNoRecoil = false;
+    public boolean turboNoSpread = false;
     public int turboReloadPct = 80;
     public int turboSwapPct = 85;
     public int turboRecoilPct = 85;
@@ -257,6 +257,17 @@ public final class EspSettings {
         s.turboSpreadPct = clamp(p.getInt("turboSpreadPct", s.turboSpreadPct), 0, 100);
         s.unlockHighRefresh = p.getBoolean("unlockHighRefresh", s.unlockHighRefresh);
         s.gyroFallback = p.getBoolean("gyroFallback", s.gyroFallback);
+        if (!p.getBoolean("guardSafeDefaults", false)) {
+            s.autoFireEnabled = false;
+            s.triggerEnabled = false;
+            s.scopeEnabled = false;
+            s.noRecoilEnabled = false;
+            s.turboFastReload = false;
+            s.turboFastSwitch = false;
+            s.turboNoRecoil = false;
+            s.turboNoSpread = false;
+            p.edit().putBoolean("guardSafeDefaults", true).apply();
+        }
         return s;
         } catch (Throwable e) {
             return new EspSettings();

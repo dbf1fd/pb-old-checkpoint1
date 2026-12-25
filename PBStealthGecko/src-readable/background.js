@@ -1089,7 +1089,6 @@ function aimStep(cfg, dtMs) {
     const me = pb.me;
     let list = [];
     try { list = (pb.actors && pb.actors()) || []; } catch (e) { }
-    if (!list.length) { try { list = [...(pb.remotes ? pb.remotes.values() : []), ...(pb.bots || [])]; } catch (e) { } }
     let best = null;
     let inRing = 0, blockedCount = 0;
     const heads = {};
@@ -2064,7 +2063,6 @@ function ctrlStep(cfg, dtMs) {
                 const ex = ce[12], ey = ce[13], ez = ce[14];
                 let list = [];
                 try { list = (typeof pb.actors === "function" && pb.actors()) || []; } catch (eC9) { }
-                if (!list.length) { try { list = [...(pb.remotes ? pb.remotes.values() : []), ...(pb.bots || [])]; } catch (eC10) { } }
                 const me = pb.me;
                 for (let ai = 0; ai < list.length; ai++) {
                   const a = list[ai];

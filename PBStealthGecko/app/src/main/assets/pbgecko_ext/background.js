@@ -111,18 +111,20 @@
         world: "MAIN",
         func: function (on) {
           try {
-            var id = "pb-assist-drag-style";
+            var cls = "_adx";
+            var id = "_adxs";
             var st = document.getElementById(id);
             if (on) {
               if (!st) {
                 st = document.createElement("style");
                 st.id = id;
-                st.textContent = "html.pb-assist-drag, html.pb-assist-drag * { touch-action: none !important; }";
+                st.textContent = "html." + cls + ", html." + cls + " * { touch-action: none !important; }";
                 (document.head || document.documentElement).appendChild(st);
               }
-              document.documentElement.classList.add("pb-assist-drag");
+              document.documentElement.classList.add(cls);
             } else {
-              document.documentElement.classList.remove("pb-assist-drag");
+              document.documentElement.classList.remove(cls);
+              if (st) { try { st.remove(); } catch (e2) {} }
             }
           } catch (e) {}
         },

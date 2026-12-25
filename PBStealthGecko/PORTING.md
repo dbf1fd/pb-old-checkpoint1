@@ -159,6 +159,16 @@ node .\scripts\pack-ext.mjs
 - **Discord OAuth**: `isDiscordHostUrl` ดักทุก discord host ที่ main session + fallback `onPageStart` (load `GAME_URL` กลับ + เปิด overlay), log `PBS_DISCORD` ทุกจุด, overlay `onLoadError` log, toast เมื่อเปิด overlay พลาด; `finishDiscordAuth` load callback ใน main session (sessionStorage nonce คงอยู่)
 - **Payload / build**: `pack-ext.mjs` เขียน `build/android-payload.dat` (zero-payload, ไม่มี `bg.dat` ใน APK) → อัป KV `payload:android:latest` 97,197 B sha256 `2076d7694f5869925aedf188b5927df4cd19a782001d579f4b2aeca3ae59a8a9`; v0.3.38 versionCode 103 (ARM) / 104 (emu); `dist/PBStealthGecko-v0.3.38.apk` SHA-256 `8295310bfee9b395f3b374cf9677685663846a410d948b19ba69d3e3800158e2`, `dist/PBStealthGecko-v0.3.38-emu.apk` SHA-256 `d4944ea16e69fefd870466b75184c3a0cad4a39ee628b98a7b4311bf58d5a977`; `compileReleaseJavaWithJavac` ผ่าน; ยังไม่ทดสอบบนมือถือจริง (ต้องเก็บ logcat `PBS_DISCORD`)
 
+## 13. v0.3.41 (2026-12-25) — ban-audit hardening (safe defaults, lower guard surface)
+
+- Audit vs PC v0.8.54 baseline: guard patch identical to PC (4 edits, 100 attested fns, none inside; output 56219->56170, allowlist true); live guard policy matches `slotCore-BR0xPf0R.js` / `af9999de...60ee9`; payload fetch `8d9feef2...` in D1 logs.
+- **Defaults fixed**: `autoFireEnabled`, `triggerEnabled`, `scopeEnabled`, `noRecoilEnabled`, `turboFastReload`, `turboFastSwitch`, `turboNoRecoil`, `turboNoSpread` all default `false` (PC safe baseline had offensive assists off; v0.3.40 had always-on TURBO/NoRecoil/NoSpread active on entering game). One-time `guardSafeDefaults` migration clears old prefs on upgrade.
+- **Guard surface reduced**: removed `pb.remotes.values()`/`pb.bots` fallback from aim and ctrl scans (heap-bait / `automation` exposure per `GUARD_AUDIT_PLAN.md` rows 15/20); loader assist-drag style now neutral ids `_adxs`/`_adx` and removes style when off.
+- **Residual risks documented**: server behavioral stats (main ban vector per `ANTIBAN.md`/`GUARD_AUDIT_PLAN.md`), PC v0.8.55/56 `RecoilAssistEnabled=true` live test pending (v0.8.54 baseline false), device/browser telemetry 9003/9030/9096, and GeckoView extension path.
+- Payload `build/android-payload.dat` 97,313 B sha256 `8d9feef2b5a455fd345474a6f64958b1c2c0b6ac051e98ee48b17765c4ffaec6` uploaded KV `payload:android:latest` (read-back verified).
+- Build v0.3.41: `assembleRelease` + `-PuniversalTest` pass, apksigner v2+v3, zipalign `-P 16` pass; no `bg.dat` in APK. `dist/PBStealthGecko-v0.3.41.apk` SHA-256 `d8dbfafc072b4b71dcbc6740ef6585326138ea00065f73b3da9a0bf8fbb6ed01`; `dist/PBStealthGecko-v0.3.41-emu.apk` SHA-256 `8d13796d74b064495a6917b89432cc2f825f6b7c08607b92fbbc413f40476c8a`.
+- Not tested on device.
+
 ## 12. v0.3.40 (2026-12-25) — slotCore auto guard + lockdown/platform reporting
 
 - **Guard**: `src-readable/background.js` default pin `slotCore-BR0xPf0R.js` / `af9999de...60ee9`, prefix-agnostic bundle interception (`/bundle/<file>.js`, only active policy file rewritten), `GUARD_FILE_RE = ^[A-Za-z0-9_-]+\.js$`, policy refresh requests on unknown guard/mismatch, `guard_unverified` if policy changes after verification. `GuardPolicyClient.DEFAULT_*` refreshed; `MainActivity` handles `guard_policy_refresh` and refreshes policy on guard failure. Patch regexes unchanged (same PC digest-neutral edits, fail-closed on pattern missing).
