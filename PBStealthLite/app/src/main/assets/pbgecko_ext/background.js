@@ -237,7 +237,7 @@ function appendWireShield(src) {
   };
 }
 
-let fpsCfg = { unlock: true, targetFps: 0 };
+let fpsCfg = { unlock: true, targetFps: 0, maxHz: 0 };
 
 function fpsUnlockStep(opts) {
   "use strict";
@@ -246,61 +246,59 @@ function fpsUnlockStep(opts) {
     var st = window[KEY] || null;
     if (!st) {
       st = {
-        active: false, queue: new Map(), nextId: 1, timer: null, pending: false,
+        active: false, queue: new Map(), nextId: 1, timer: null,
         nativeRaf: window.requestAnimationFrame, nativeCaf: window.cancelAnimationFrame,
-        targetMs: 0, lastFlush: 0, port: null, mc2: null,
+        targetMs: 0, displayHz: 60, adaptMs: 0, nextAt: 0, lastCost: 0,
         fps: 0, fpsCount: 0, fpsStart: 0
       };
-      try {
-        if (typeof MessageChannel === "function") {
-          var ch = new MessageChannel();
-          st.port = ch.port1; st.mc2 = ch.port2;
-          st.port.onmessage = function () {
-            st.pending = false;
-            if (st.active) st.flush();
-          };
-        }
-      } catch (eCh) { st.port = null; }
       st.schedule = function () {
-        if (!st.active || st.pending || st.queue.size === 0) return;
+        if (!st.active || st.timer !== null || st.queue.size === 0) return;
         var wait = 0;
-        if (st.targetMs > 0) {
-          var elapsed = performance.now() - st.lastFlush;
-          if (!(elapsed >= 0)) elapsed = 0;
-          wait = st.targetMs - elapsed;
+        if (st.nextAt > 0) {
+          wait = st.nextAt - performance.now();
           if (!(wait > 0)) wait = 0;
         }
-        if (wait <= 1) {
-          if (st.port) {
-            st.pending = true;
-            try { st.port.postMessage(1); return; } catch (eP) { st.pending = false; }
-          }
-          if (st.timer === null) st.timer = setTimeout(st.flush, 0);
-          return;
-        }
-        if (st.timer === null) st.timer = setTimeout(st.flush, wait);
+        st.timer = setTimeout(st.flush, wait);
       };
       st.flush = function () {
         st.timer = null;
-        st.pending = false;
         if (!st.active) return;
         var batch = [];
         st.queue.forEach(function (cb) { batch.push(cb); });
         st.queue.clear();
-        var ts = performance.now();
-        st.lastFlush = ts;
+        var start = performance.now();
         for (var i = 0; i < batch.length; i++) {
-          try { batch[i](ts); } catch (e) {}
+          try { batch[i](start); } catch (e) {}
         }
+        var end = performance.now();
         if (batch.length > 0) {
+          var cost = Math.max(0, end - start);
+          st.lastCost = cost;
+          // Never schedule faster than the panel can present: beyond display refresh the
+          // extra WebGL frames only pile up on the GPU and stall the compositor (frozen image).
+          var hz = st.displayHz > 0 ? st.displayHz : 60;
+          var floorMs = 1000 / hz;
+          var paced = st.targetMs > 0 ? st.targetMs : floorMs;
+          if (paced < floorMs) paced = floorMs;
+          if (st.targetMs <= 0) {
+            // Adaptive (AUTO): keep ~35% headroom for compositor/GC; back off when callbacks get heavy.
+            var need = cost * 1.35;
+            if (need > paced) paced = need;
+            if (paced > 33) paced = 33;
+            st.adaptMs = st.adaptMs > 0 ? (st.adaptMs * 0.7 + paced * 0.3) : paced;
+            paced = st.adaptMs;
+          } else if (cost * 1.15 > paced) {
+            paced = cost * 1.15;
+          }
+          st.nextAt = start + paced;
           st.fpsCount++;
-          if (st.fpsStart === 0) st.fpsStart = ts;
+          if (st.fpsStart === 0) st.fpsStart = end;
           else {
-            var span = ts - st.fpsStart;
+            var span = end - st.fpsStart;
             if (span >= 500) {
               st.fps = Math.round(st.fpsCount * 1000 / span);
               st.fpsCount = 0;
-              st.fpsStart = ts;
+              st.fpsStart = end;
             }
           }
         }
@@ -324,10 +322,12 @@ function fpsUnlockStep(opts) {
     if (!isFinite(tf) || tf < 0) tf = 0;
     tf = tf <= 0 ? 0 : Math.max(30, Math.min(1000, tf));
     st.targetMs = tf > 0 ? (1000 / tf) : 0;
+    var mh = Number(opts && opts.maxHz);
+    if (isFinite(mh) && mh >= 30) st.displayHz = Math.max(30, Math.min(240, Math.round(mh)));
     if (on) {
       if (!st.active) {
         st.active = true;
-        st.lastFlush = 0;
+        st.nextAt = 0; st.adaptMs = 0; st.lastCost = 0;
         st.fps = 0; st.fpsCount = 0; st.fpsStart = 0;
         try {
           Object.defineProperty(window, "requestAnimationFrame", { configurable: true, writable: true, value: st.raf });
@@ -339,9 +339,8 @@ function fpsUnlockStep(opts) {
       }
     } else if (st.active) {
       st.active = false;
-      st.pending = false;
-      st.fps = 0; st.fpsCount = 0; st.fpsStart = 0;
       if (st.timer !== null) { try { clearTimeout(st.timer); } catch (e3) {} st.timer = null; }
+      st.fps = 0; st.fpsCount = 0; st.fpsStart = 0;
       try {
         if (st.nativeRaf) window.requestAnimationFrame = st.nativeRaf;
         if (st.nativeCaf) window.cancelAnimationFrame = st.nativeCaf;
@@ -360,7 +359,7 @@ function fpsUnlockStep(opts) {
         }
       }
     }
-    return JSON.stringify({ ok: true, active: st.active, adaptive: st.targetMs === 0, targetMs: st.targetMs, fps: st.fps, queued: st.queue.size });
+    return JSON.stringify({ ok: true, active: st.active, adaptive: st.targetMs === 0, targetMs: st.targetMs, displayHz: st.displayHz, costMs: Math.round(st.lastCost * 100) / 100, fps: st.fps, queued: st.queue.size });
   } catch (e) {
     return JSON.stringify({ ok: false, why: String((e && e.message) || e) });
   }
@@ -368,14 +367,14 @@ function fpsUnlockStep(opts) {
 
 function fpsBootSource() {
   try {
-    return "(function(){try{(" + fpsUnlockStep.toString() + ")(" + JSON.stringify({ on: !!fpsCfg.unlock, targetFps: fpsCfg.targetFps }) + ");}catch(e){}})();";
+    return "(function(){try{(" + fpsUnlockStep.toString() + ")(" + JSON.stringify({ on: !!fpsCfg.unlock, targetFps: fpsCfg.targetFps, maxHz: fpsCfg.maxHz }) + ");}catch(e){}})();";
   } catch (e) { return ""; }
 }
 
 function pushFpsToPage() {
   if (tabId === null) return;
   try {
-    const args = [{ on: !!fpsCfg.unlock, targetFps: fpsCfg.targetFps }];
+    const args = [{ on: !!fpsCfg.unlock, targetFps: fpsCfg.targetFps, maxHz: fpsCfg.maxHz }];
     const p = browser.scripting.executeScript({
       target: { tabId: tabId, allFrames: true },
       world: "MAIN",
@@ -386,7 +385,7 @@ function pushFpsToPage() {
       try {
         const first = results && results[0];
         const v = parseStepResult(first && first.result, "empty");
-        reportStatus("fps_unlock", { ok: !!(v && v.ok), active: !!(v && v.active), targetMs: v && v.targetMs, frames: Array.isArray(results) ? results.length : 0, error: first && first.error ? String(first.error.message || first.error).slice(0, 80) : (v && v.why ? String(v.why).slice(0, 80) : "") });
+        reportStatus("fps_unlock", { ok: !!(v && v.ok), active: !!(v && v.active), adaptive: !!(v && v.adaptive), targetMs: v && v.targetMs, displayHz: v && v.displayHz, fps: v && v.fps, costMs: v && v.costMs, frames: Array.isArray(results) ? results.length : 0, error: first && first.error ? String(first.error.message || first.error).slice(0, 80) : (v && v.why ? String(v.why).slice(0, 80) : "") });
       } catch (eR) {}
     }, (err) => {
       reportStatus("fps_unlock_error", { error: String((err && err.message) || err).slice(0, 120) });
@@ -395,7 +394,7 @@ function pushFpsToPage() {
         if (p2 && typeof p2.then === "function") p2.then((results) => {
           const first = results && results[0];
           const v = parseStepResult(first && first.result, "empty");
-          reportStatus("fps_unlock", { ok: !!(v && v.ok), active: !!(v && v.active), targetMs: v && v.targetMs, frames: 1, error: "" });
+          reportStatus("fps_unlock", { ok: !!(v && v.ok), active: !!(v && v.active), adaptive: !!(v && v.adaptive), targetMs: v && v.targetMs, displayHz: v && v.displayHz, fps: v && v.fps, costMs: v && v.costMs, frames: 1, error: "" });
         }, () => {});
       } catch (e2) {}
     });
@@ -407,6 +406,8 @@ function applyFpsConfig(cfg) {
   fpsCfg.unlock = cfg.unlock !== false;
   const tf = Number(cfg.targetFps);
   if (isFinite(tf)) fpsCfg.targetFps = tf <= 0 ? 0 : Math.max(30, Math.min(1000, Math.round(tf)));
+  const mh = Number(cfg.maxHz);
+  if (isFinite(mh) && mh >= 30) fpsCfg.maxHz = Math.max(30, Math.min(240, Math.round(mh)));
   pushFpsToPage();
 }
 

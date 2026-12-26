@@ -735,6 +735,7 @@ public final class MainActivity extends Activity {
             fps.put("type", "fps_config");
             fps.put("unlock", unlockFps);
             fps.put("targetFps", targetFps);
+            fps.put("maxHz", displayMaxHz());
             bridge.send(fps);
         } catch (Throwable ignored) {}
         updateHud();
@@ -1029,6 +1030,24 @@ public final class MainActivity extends Activity {
                 mainHandler.post(() -> { try { sendAllConfigs(); } catch (Throwable ignored) {} });
             }
         }
+    }
+
+    /** Highest refresh rate the panel can actually present; caps the rAF scheduler so WebGL frames
+     *  never outrun the compositor (above-display frames back up the GPU and freeze the image). */
+    private int displayMaxHz() {
+        try {
+            if (targetRefreshRate > 0f) return Math.max(30, Math.min(240, Math.round(targetRefreshRate)));
+            Display d = null;
+            if (Build.VERSION.SDK_INT >= 30) {
+                try { d = getDisplay(); } catch (Throwable ignored) {}
+            }
+            if (d == null && getWindowManager() != null) d = getWindowManager().getDefaultDisplay();
+            if (d != null) {
+                Display.Mode md = d.getMode();
+                if (md != null) return Math.max(30, Math.min(240, Math.round(md.getRefreshRate())));
+            }
+        } catch (Throwable ignored) {}
+        return 60;
     }
 
     /** Runtime FPS unlock: rAF scheduler lives in the WebExtension (fps_config); this also asks
