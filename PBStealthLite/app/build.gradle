@@ -1,0 +1,74 @@
+plugins {
+    id 'com.android.application'
+}
+
+def universalTest = project.hasProperty('universalTest')
+def mobileAbis = ['arm64-v8a', 'armeabi-v7a']
+def testAbis = ['arm64-v8a', 'armeabi-v7a', 'x86_64']
+def buildAbis = universalTest ? testAbis : mobileAbis
+
+android {
+    namespace 'com.yorur.pbstealthlite'
+    compileSdk {
+        version = release(37) {
+            minorApiLevel = 2
+        }
+    }
+
+    defaultConfig {
+        applicationId 'com.yorur.pbstealthlite'
+        minSdk 26
+        targetSdk 35
+        versionCode universalTest ? 2 : 1
+        versionName universalTest ? '0.1.0-emu' : '0.1.0'
+        ndk {
+            abiFilters(*buildAbis)
+        }
+    }
+
+    signingConfigs {
+        release {
+            enableV1Signing false
+            enableV2Signing true
+            enableV3Signing true
+            enableV4Signing false
+        }
+    }
+
+    buildTypes {
+        release {
+            minifyEnabled false
+            debuggable false
+            signingConfig signingConfigs.release
+        }
+        debug {
+            minifyEnabled false
+            debuggable true
+        }
+    }
+
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+
+    packaging {
+        jniLibs {
+            useLegacyPackaging true
+        }
+    }
+}
+
+def lp = new Properties()
+def lpFile = rootProject.file('local.properties')
+if (lpFile.exists()) {
+    lpFile.withInputStream { lp.load(it) }
+}
+android.signingConfigs.release.storeFile = lp.getProperty('keystore.file') ? file(lp.getProperty('keystore.file')) : null
+android.signingConfigs.release.storePassword = lp.getProperty('keystore.password')
+android.signingConfigs.release.keyAlias = lp.getProperty('keystore.alias')
+android.signingConfigs.release.keyPassword = lp.getProperty('keystore.keyPassword')
+
+dependencies {
+    implementation 'org.mozilla.geckoview:geckoview:162.0.20261214154921'
+}

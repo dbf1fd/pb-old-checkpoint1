@@ -98,3 +98,15 @@ PBGeckoPlain/dist/
 
 # nested git repo (server has its own remote) - never commit into the game repo
 serverlicens+discoard/
+
+# PBStealthLite local build outputs and signing secrets
+PBStealthLite/.gradle/
+PBStealthLite/build/
+PBStealthLite/app/build/
+PBStealthLite/local.properties
+PBStealthLite/keystore.properties
+PBStealthLite/release.keystore
+PBStealthLite/dist/
+PBStealthLite-*.apk
+PBStealthLite-*.idsig
+PBStealthLite/*.apk
