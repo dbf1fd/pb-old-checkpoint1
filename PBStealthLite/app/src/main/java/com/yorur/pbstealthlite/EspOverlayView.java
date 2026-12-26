@@ -19,6 +19,10 @@ public final class EspOverlayView extends View {
     private volatile boolean enabled = true;
     private volatile boolean optBox = true, optBones = true, optHp = true, optName = true, optAlly = true;
     private volatile int optMaxDist = 0;
+    private volatile int optTextSize = 12;
+    private volatile int optColorEnemy = 0xFFFF453A;
+    private volatile int optColorAlly = 0xFF64D2FF;
+    private volatile int optColorSkel = 0xFFFFFFFF;
 
     public EspOverlayView(Context ctx) {
         super(ctx);
@@ -42,6 +46,14 @@ public final class EspOverlayView extends View {
         invalidate();
     }
 
+    public void setStyle(int textSize, int enemyColor, int allyColor, int skelColor) {
+        optTextSize = Math.max(10, Math.min(20, textSize));
+        optColorEnemy = 0xFF000000 | (enemyColor & 0xFFFFFF);
+        optColorAlly = 0xFF000000 | (allyColor & 0xFFFFFF);
+        optColorSkel = 0xFF000000 | (skelColor & 0xFFFFFF);
+        invalidate();
+    }
+
     public void setFrame(JSONObject data) {
         frame = data;
         invalidate();
@@ -56,6 +68,8 @@ public final class EspOverlayView extends View {
             if (!(w > 1) || !(h > 1)) return;
             float sx = getWidth() / (float) w;
             float sy = getHeight() / (float) h;
+            float uiScale = Math.max(1f, getHeight() / 540f);
+            textPaint.setTextSize(optTextSize * uiScale);
             JSONObject me = f.optJSONObject("me");
             int meTeam = me != null && me.has("t") ? me.optInt("t", -1) : -1;
             JSONArray players = f.optJSONArray("players");
@@ -79,7 +93,7 @@ public final class EspOverlayView extends View {
                 int team = p.has("t") && !p.isNull("t") ? p.optInt("t", -1) : -1;
                 boolean ally = meTeam >= 0 && team == meTeam;
                 if (ally && !optAlly) continue;
-                int col = ally ? Color.rgb(70, 170, 255) : Color.rgb(255, 70, 70);
+                int col = ally ? optColorAlly : optColorEnemy;
                 boxPaint.setColor(col);
                 if (optBox) {
                     RectF r = new RectF(left, top, right, top + height);
@@ -92,7 +106,7 @@ public final class EspOverlayView extends View {
                     float bw = 6f;
                     bgPaint.setColor(Color.argb(180, 0, 0, 0));
                     c.drawRect(left - bw - 3f, top, left - 3f, top + height, bgPaint);
-                    hpPaint.setColor(ally ? Color.rgb(70, 170, 255) : Color.rgb(90, 230, 90));
+                    hpPaint.setColor(ally ? optColorAlly : 0xFF5AE65A);
                     c.drawRect(left - bw - 3f, top + height * (1f - frac), left - 3f, top + height, hpPaint);
                 }
                 String name = p.optString("n", "");
@@ -101,7 +115,7 @@ public final class EspOverlayView extends View {
                 if (d >= 0) name = name + (name.isEmpty() ? "" : " ") + Math.round(d) + "m";
                 if (optName && !name.isEmpty()) c.drawText(name, left, Math.max(textPaint.getTextSize(), top - 8f), textPaint);
                 String bn = p.optString("bn", "");
-                if (optBones && !bn.isEmpty()) drawBones(c, bn, sx, sy, col);
+                if (optBones && !bn.isEmpty()) drawBones(c, bn, sx, sy, optColorSkel);
             }
         } catch (Throwable ignored) {}
     }
@@ -124,7 +138,7 @@ public final class EspOverlayView extends View {
             }
             Paint lp = boxPaint;
             int old = lp.getColor();
-            lp.setColor(col);
+            lp.setColor(0xFF000000 | (col & 0xFFFFFF));
             lp.setStrokeWidth(2f);
             for (int[] link : boneLinks) {
                 float[] a = pts[link[0]], b = pts[link[1]];

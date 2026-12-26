@@ -1,10 +1,13 @@
 package com.yorur.pbstealthlite;
 
 import android.app.Activity;
+import android.content.SharedPreferences;
+import android.view.inputmethod.InputMethodManager;
+import android.webkit.JavascriptInterface;
+import android.webkit.WebSettings;
+import android.webkit.WebView;
+import android.webkit.WebViewClient;
 import android.graphics.drawable.GradientDrawable;
-import android.text.InputType;
-import android.widget.EditText;
-import java.util.function.IntConsumer;
 import android.view.Gravity;
 import android.widget.LinearLayout;
 import android.widget.TextView;
@@ -21,6 +24,8 @@ import android.os.Handler;
 import android.os.Looper;
 import android.util.Log;
 import android.view.KeyEvent;
+import android.view.MotionEvent;
+import android.util.SparseArray;
 import android.view.View;
 import android.view.ViewGroup;
 import android.view.WindowInsets;
@@ -45,23 +50,42 @@ public final class MainActivity extends Activity {
 
     private final Handler mainHandler = new Handler(Looper.getMainLooper());
     private final Bridge bridge = new Bridge();
+    private SharedPreferences prefs;
     private GeckoRuntime runtime;
     private GeckoView geckoView;
     private GeckoSession session;
     private EspOverlayView overlay;
+    private LinearLayout shieldBadge;
+    private View statusDot;
     private TextView statusBtn;
-    private TextView menuBtn;
+    private WebView uiWebView;
+    private boolean uiLoaded = false;
+    private boolean uiLoading = false;
+    private String shieldState = "checking";
+    private String uiLang = "th";
     private boolean espOn = true;
     private boolean aimOn = false;
     private boolean espBox = true, espBones = true, espHp = true, espName = true, espAlly = true;
     private int espMaxDist = 0;
+    private int espTextSize = 12;
+    private int espColorEnemy = 0xFFFF453A, espColorAlly = 0xFF64D2FF, espColorSkel = 0xFFFFFFFF;
     private int aimSmooth = 35, aimFovDeg = 8, aimFovPx = 220, aimPredictMs = 30, aimTrack = 100;
     private boolean aimVisibleOnly = true, aimDegMode = true;
     private String aimBone = "auto";
+    private final Runnable configSendRunnable = () -> {
+        try { sendAllConfigs(); } catch (Throwable ignored) {}
+    };
+    private boolean g3Track = false;
+    private int g3Peak = 0;
+    private long g3StartAt = 0;
+    private boolean g3Moved = false;
+    private final SparseArray<float[]> g3Down = new SparseArray<>();
+    private long last3TapAt = 0;
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
+        loadPrefs();
         try {
             getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
         } catch (Throwable ignored) {}
@@ -76,6 +100,7 @@ public final class MainActivity extends Activity {
         root.addView(overlay, new FrameLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
         buildHud(root);
+        setupUiWebView(root);
         setContentView(root);
         applyImmersive();
         bridge.addListener(new Bridge.Listener() {
@@ -264,54 +289,298 @@ public final class MainActivity extends Activity {
         }
     }
 
-    private int dp(int v) {
-        return Math.round(v * getResources().getDisplayMetrics().density);
+    private int dp(int v) { return Math.round(v * getResources().getDisplayMetrics().density); }
+
+    private static int clampInt(int v, int lo, int hi, int dflt) {
+        return Math.max(lo, Math.min(hi, v));
     }
 
-    private TextView mkBtn(String label, Runnable click) {
-        TextView tv = new TextView(this);
-        tv.setText(label);
-        tv.setTextColor(Color.WHITE);
-        tv.setTextSize(12f);
-        tv.setSingleLine(true);
-        tv.setMinWidth(dp(96));
-        tv.setPadding(dp(12), dp(6), dp(12), dp(6));
-        tv.setGravity(Gravity.CENTER);
-        GradientDrawable bg = new GradientDrawable();
-        bg.setColor(0xB0000000);
-        bg.setCornerRadius(18);
-        bg.setStroke(2, 0x66FFFFFF);
-        tv.setBackground(bg);
-        tv.setOnClickListener(v -> { try { click.run(); } catch (Throwable ignored) {} });
-        return tv;
+    private static String normalizeBone(String b) {
+        if ("head".equals(b) || "neck".equals(b) || "chest".equals(b) || "pelvis".equals(b)) return b;
+        return "auto";
+    }
+
+    private void loadPrefs() {
+        prefs = getSharedPreferences("pbstealth_lite", MODE_PRIVATE);
+        uiLang = "en".equals(prefs.getString("lang", "th")) ? "en" : "th";
+        espOn = prefs.getBoolean("espOn", true);
+        aimOn = prefs.getBoolean("aimOn", false);
+        espBox = prefs.getBoolean("box", true);
+        espBones = prefs.getBoolean("skeleton", true);
+        espHp = prefs.getBoolean("hp", true);
+        espName = prefs.getBoolean("name", true);
+        espAlly = prefs.getBoolean("showAlly", true);
+        espMaxDist = clampInt(prefs.getInt("espMaxDist", 0), 0, 500, 0);
+        espTextSize = clampInt(prefs.getInt("espTextSize", 12), 10, 20, 12);
+        espColorEnemy = 0xFF000000 | (prefs.getInt("colorEnemy", 0xFF453A) & 0xFFFFFF);
+        espColorAlly = 0xFF000000 | (prefs.getInt("colorAlly", 0x64D2FF) & 0xFFFFFF);
+        espColorSkel = 0xFF000000 | (prefs.getInt("colorSkel", 0xFFFFFF) & 0xFFFFFF);
+        aimSmooth = clampInt(prefs.getInt("aimSmooth", 35), 1, 100, 35);
+        aimFovDeg = clampInt(prefs.getInt("aimFovDeg", 8), 1, 180, 8);
+        aimFovPx = clampInt(prefs.getInt("aimFovPx", 220), 10, 1400, 220);
+        aimPredictMs = clampInt(prefs.getInt("aimPredictMs", 30), 0, 250, 30);
+        aimTrack = clampInt(prefs.getInt("aimTrack", 100), 0, 150, 100);
+        aimVisibleOnly = prefs.getBoolean("aimVisibleOnly", true);
+        aimDegMode = prefs.getBoolean("aimFovDegMode", true);
+        aimBone = normalizeBone(prefs.getString("aimBone", "auto"));
+    }
+
+    private void savePrefs() {
+        try {
+            if (prefs == null) prefs = getSharedPreferences("pbstealth_lite", MODE_PRIVATE);
+            prefs.edit()
+                    .putString("lang", uiLang)
+                    .putBoolean("espOn", espOn).putBoolean("aimOn", aimOn)
+                    .putBoolean("box", espBox).putBoolean("skeleton", espBones).putBoolean("hp", espHp)
+                    .putBoolean("name", espName).putBoolean("showAlly", espAlly)
+                    .putInt("espMaxDist", espMaxDist).putInt("espTextSize", espTextSize)
+                    .putInt("colorEnemy", espColorEnemy & 0xFFFFFF)
+                    .putInt("colorAlly", espColorAlly & 0xFFFFFF)
+                    .putInt("colorSkel", espColorSkel & 0xFFFFFF)
+                    .putInt("aimSmooth", aimSmooth).putInt("aimFovDeg", aimFovDeg).putInt("aimFovPx", aimFovPx)
+                    .putInt("aimPredictMs", aimPredictMs).putInt("aimTrack", aimTrack)
+                    .putBoolean("aimVisibleOnly", aimVisibleOnly).putBoolean("aimFovDegMode", aimDegMode)
+                    .putString("aimBone", aimBone)
+                    .apply();
+        } catch (Throwable ignored) {}
     }
 
     private void buildHud(FrameLayout root) {
-        LinearLayout bar = new LinearLayout(this);
-        bar.setOrientation(LinearLayout.VERTICAL);
-        FrameLayout.LayoutParams lp = new FrameLayout.LayoutParams(
-                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.TOP | Gravity.END);
-        lp.setMargins(0, 24, 24, 0);
-        statusBtn = mkBtn("Shield: checking", () -> {});
-        statusBtn.setMinWidth(dp(150));
-        statusBtn.setGravity(Gravity.CENTER);
-        menuBtn = mkBtn("MENU", () -> showMainMenu());
-        menuBtn.setMinWidth(dp(150));
-        LinearLayout.LayoutParams bp = new LinearLayout.LayoutParams(
+        shieldBadge = new LinearLayout(this);
+        shieldBadge.setOrientation(LinearLayout.HORIZONTAL);
+        shieldBadge.setGravity(Gravity.CENTER_VERTICAL);
+        shieldBadge.setPadding(dp(10), dp(6), dp(12), dp(6));
+        GradientDrawable gb = new GradientDrawable();
+        gb.setColor(0xB80C101A);
+        gb.setCornerRadius(dp(10));
+        gb.setStroke(Math.max(1, dp(1)), 0x5730D158);
+        shieldBadge.setBackground(gb);
+        shieldBadge.setElevation(dp(4));
+        statusDot = new View(this);
+        GradientDrawable dot = new GradientDrawable();
+        dot.setShape(GradientDrawable.OVAL);
+        dot.setColor(0xFF30D158);
+        statusDot.setBackground(dot);
+        shieldBadge.addView(statusDot, new LinearLayout.LayoutParams(dp(7), dp(7)));
+        statusBtn = new TextView(this);
+        statusBtn.setText("Shield: checking");
+        statusBtn.setTextColor(0xFFBDE7FF);
+        statusBtn.setTextSize(11f);
+        statusBtn.setTypeface(null, android.graphics.Typeface.BOLD);
+        statusBtn.setSingleLine(true);
+        LinearLayout.LayoutParams stLp = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        bp.setMargins(0, 8, 0, 0);
-        bar.addView(statusBtn);
-        bar.addView(menuBtn, bp);
-        root.addView(bar, lp);
-        updateButtons();
+        stLp.setMarginStart(dp(7));
+        shieldBadge.addView(statusBtn, stLp);
+        FrameLayout.LayoutParams glp = new FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.TOP | Gravity.START);
+        glp.setMargins(dp(16), dp(12), 0, 0);
+        root.addView(shieldBadge, glp);
+
+        updateHud();
     }
 
     private void updateButtons() {
-        if (menuBtn != null) menuBtn.setText("MENU · ESP " + (espOn ? "ON" : "OFF") + " / AIM " + (aimOn ? "ON" : "OFF"));
-        if (overlay != null) {
-            overlay.setOptions(espBox, espBones, espHp, espName, espAlly, espMaxDist);
-            overlay.setEnabled(espOn);
+        updateHud();
+    }
+
+    private void updateHud() {
+        try {
+            if (statusBtn != null) {
+                boolean active = "active".equals(shieldState);
+                boolean checking = "checking".equals(shieldState);
+                statusBtn.setText(active ? "Shield: ACTIVE" : (checking ? "Shield: checking..." : "Shield: " + shieldState));
+                statusBtn.setTextColor(active ? 0xFFBDE7FF : (checking ? 0xFFD8B4FE : 0xFFFF8A84));
+                if (statusDot != null) {
+                    GradientDrawable d = new GradientDrawable();
+                    d.setShape(GradientDrawable.OVAL);
+                    d.setColor(active ? 0xFF30D158 : (checking ? 0xFFA855F7 : 0xFFFF453A));
+                    statusDot.setBackground(d);
+                }
+                if (shieldBadge != null) {
+                    GradientDrawable gb = new GradientDrawable();
+                    gb.setColor(active ? 0xB80C101A : (checking ? 0xB8180F2A : 0xCC2A0B10));
+                    gb.setCornerRadius(dp(10));
+                    gb.setStroke(Math.max(1, dp(1)), active ? 0x5730D158 : (checking ? 0x57C084FC : 0x8CFF453A));
+                    shieldBadge.setBackground(gb);
+                }
+            }
+            if (overlay != null) {
+                overlay.setOptions(espBox, espBones, espHp, espName, espAlly, espMaxDist);
+                overlay.setStyle(espTextSize, espColorEnemy, espColorAlly, espColorSkel);
+                overlay.setEnabled(espOn);
+            }
+        } catch (Throwable ignored) {}
+    }
+
+    private void setupUiWebView(FrameLayout root) {
+        try {
+            uiWebView = new WebView(this);
+            uiWebView.setBackgroundColor(Color.TRANSPARENT);
+            uiWebView.setLayerType(View.LAYER_TYPE_HARDWARE, null);
+            uiWebView.setVisibility(View.GONE);
+            uiWebView.setFocusable(true);
+            uiWebView.setFocusableInTouchMode(true);
+            uiWebView.setOverScrollMode(View.OVER_SCROLL_NEVER);
+            uiWebView.setVerticalScrollBarEnabled(false);
+            uiWebView.setHorizontalScrollBarEnabled(false);
+            uiWebView.setLongClickable(false);
+            uiWebView.setOnLongClickListener(v -> true);
+            WebSettings ws = uiWebView.getSettings();
+            ws.setJavaScriptEnabled(true);
+            ws.setDomStorageEnabled(false);
+            ws.setAllowFileAccess(true);
+            ws.setAllowContentAccess(false);
+            ws.setSupportZoom(false);
+            ws.setBuiltInZoomControls(false);
+            ws.setDisplayZoomControls(false);
+            ws.setTextZoom(100);
+            ws.setUseWideViewPort(false);
+            ws.setLoadWithOverviewMode(false);
+            ws.setMediaPlaybackRequiresUserGesture(true);
+            ws.setCacheMode(WebSettings.LOAD_NO_CACHE);
+            uiWebView.setWebViewClient(new WebViewClient() {
+                @Override public boolean shouldOverrideUrlLoading(WebView view, android.webkit.WebResourceRequest request) {
+                    return true;
+                }
+                @Override public void onPageFinished(WebView view, String url) {
+                    uiLoaded = true;
+                    uiLoading = false;
+                    propagateStateToWeb(true);
+                }
+                @Override public void onReceivedError(WebView view, android.webkit.WebResourceRequest request, android.webkit.WebResourceError error) {
+                    uiLoading = false;
+                    Log.w(TAG, "ui webview error " + (error != null ? error.getDescription() : "?"));
+                }
+            });
+            uiWebView.addJavascriptInterface(new UiBridge(), "PBUI");
+            root.addView(uiWebView, new FrameLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+        } catch (Throwable t) {
+            Log.w(TAG, "ui webview setup failed", t);
+            uiWebView = null;
         }
+    }
+
+    private String buildUiStateJson() {
+        try {
+            JSONObject o = new JSONObject();
+            o.put("lang", uiLang);
+            o.put("espOn", espOn);
+            o.put("box", espBox);
+            o.put("skeleton", espBones);
+            o.put("hp", espHp);
+            o.put("name", espName);
+            o.put("showAlly", espAlly);
+            o.put("espTextSize", espTextSize);
+            o.put("espMaxDist", espMaxDist);
+            o.put("colorEnemy", espColorEnemy & 0xFFFFFF);
+            o.put("colorAlly", espColorAlly & 0xFFFFFF);
+            o.put("colorSkel", espColorSkel & 0xFFFFFF);
+            o.put("aimOn", aimOn);
+            o.put("aimVisibleOnly", aimVisibleOnly);
+            o.put("aimBone", aimBone);
+            o.put("aimSmooth", aimSmooth);
+            o.put("aimFovDegMode", aimDegMode);
+            o.put("aimFovDeg", aimFovDeg);
+            o.put("aimFovPx", aimFovPx);
+            o.put("aimPredictMs", aimPredictMs);
+            o.put("aimTrack", aimTrack);
+            o.put("shield", shieldState);
+            return o.toString();
+        } catch (Throwable t) {
+            return "{}";
+        }
+    }
+
+    private void propagateStateToWeb(final boolean open) {
+        if (uiWebView == null) return;
+        final String state = buildUiStateJson();
+        String js = "window.PB&&window.PB.setState(" + JSONObject.quote(state) + ");"
+                + "window.PB&&window.PB.setShield(" + JSONObject.quote(shieldState) + ");"
+                + (open ? "window.PB&&window.PB.open();" : "");
+        try {
+            uiWebView.evaluateJavascript(js, value -> {
+                if (open && uiWebView != null) uiWebView.setVisibility(View.VISIBLE);
+            });
+        } catch (Throwable t) {
+            Log.w(TAG, "ui state push failed", t);
+        }
+    }
+
+    private void pushShieldToWeb() {
+        if (uiWebView == null || !uiLoaded) return;
+        if (uiWebView.getVisibility() != View.VISIBLE) return;
+        try {
+            uiWebView.evaluateJavascript("window.PB&&window.PB.setShield(" + JSONObject.quote(shieldState) + ")", null);
+        } catch (Throwable ignored) {}
+    }
+
+    private void showSettingsPanel() {
+        if (uiWebView == null) return;
+        if (!uiLoaded) {
+            if (uiLoading) return;
+            uiLoading = true;
+            try {
+                uiWebView.loadUrl("file:///android_asset/pb_ui/panel.html");
+            } catch (Throwable t) {
+                uiLoading = false;
+                Log.w(TAG, "ui load failed", t);
+            }
+        } else {
+            uiWebView.setVisibility(View.VISIBLE);
+            propagateStateToWeb(true);
+        }
+    }
+
+    private void hideSettingsPanel() {
+        if (uiWebView != null && uiWebView.getVisibility() == View.VISIBLE) {
+            try {
+                uiWebView.evaluateJavascript("window.PB&&window.PB.onClosed&&window.PB.onClosed()", null);
+            } catch (Throwable ignored) {}
+            uiWebView.setVisibility(View.GONE);
+        }
+        try {
+            InputMethodManager imm = (InputMethodManager) getSystemService(INPUT_METHOD_SERVICE);
+            if (imm != null && uiWebView != null) imm.hideSoftInputFromWindow(uiWebView.getWindowToken(), 0);
+        } catch (Throwable ignored) {}
+    }
+
+    private void applyUiConfig(String json) {
+        try {
+            JSONObject o = new JSONObject(json);
+            uiLang = "en".equals(o.optString("lang", uiLang)) ? "en" : "th";
+            espOn = o.optBoolean("espOn", espOn);
+            aimOn = o.optBoolean("aimOn", aimOn);
+            espBox = o.optBoolean("box", espBox);
+            espBones = o.optBoolean("skeleton", espBones);
+            espHp = o.optBoolean("hp", espHp);
+            espName = o.optBoolean("name", espName);
+            espAlly = o.optBoolean("showAlly", espAlly);
+            espTextSize = clampInt(o.optInt("espTextSize", espTextSize), 10, 20, espTextSize);
+            espMaxDist = clampInt(o.optInt("espMaxDist", espMaxDist), 0, 500, espMaxDist);
+            espColorEnemy = 0xFF000000 | (o.optInt("colorEnemy", espColorEnemy & 0xFFFFFF) & 0xFFFFFF);
+            espColorAlly = 0xFF000000 | (o.optInt("colorAlly", espColorAlly & 0xFFFFFF) & 0xFFFFFF);
+            espColorSkel = 0xFF000000 | (o.optInt("colorSkel", espColorSkel & 0xFFFFFF) & 0xFFFFFF);
+            aimSmooth = clampInt(o.optInt("aimSmooth", aimSmooth), 1, 100, aimSmooth);
+            aimDegMode = o.optBoolean("aimFovDegMode", aimDegMode);
+            aimFovDeg = clampInt(o.optInt("aimFovDeg", aimFovDeg), 1, 180, aimFovDeg);
+            aimFovPx = clampInt(o.optInt("aimFovPx", aimFovPx), 10, 1400, aimFovPx);
+            aimBone = normalizeBone(o.optString("aimBone", aimBone));
+            aimVisibleOnly = o.optBoolean("aimVisibleOnly", aimVisibleOnly);
+            aimPredictMs = clampInt(o.optInt("aimPredictMs", aimPredictMs), 0, 250, aimPredictMs);
+            aimTrack = clampInt(o.optInt("aimTrack", aimTrack), 0, 150, aimTrack);
+            updateHud();
+            savePrefs();
+            scheduleConfigSend();
+        } catch (Throwable t) {
+            Log.w(TAG, "ui config apply failed", t);
+        }
+    }
+
+    private void scheduleConfigSend() {
+        mainHandler.removeCallbacks(configSendRunnable);
+        mainHandler.postDelayed(configSendRunnable, 40);
     }
 
     private void sendAllConfigs() {
@@ -319,6 +588,7 @@ public final class MainActivity extends Activity {
             if (overlay != null) {
                 overlay.setEnabled(espOn);
                 overlay.setOptions(espBox, espBones, espHp, espName, espAlly, espMaxDist);
+                overlay.setStyle(espTextSize, espColorEnemy, espColorAlly, espColorSkel);
             }
             JSONObject poll = new JSONObject();
             poll.put("type", "poll_config");
@@ -342,7 +612,7 @@ public final class MainActivity extends Activity {
             aim.put("block", "");
             bridge.send(aim);
         } catch (Throwable ignored) {}
-        updateButtons();
+        updateHud();
     }
 
     private void handleBridge(String type, JSONObject msg) {
@@ -354,11 +624,15 @@ public final class MainActivity extends Activity {
                 String code = msg.optString("code", "");
                 Log.i(TAG, "status " + code);
                 if ("guard_patched".equals(code)) {
-                    if (statusBtn != null) statusBtn.setText("Shield: ACTIVE");
+                    shieldState = "active";
+                    updateHud();
+                    pushShieldToWeb();
                     sendAllConfigs();
                 } else if ("guard_unverified".equals(code) || "guard_pattern_missing".equals(code)
                         || "webrequest_unavailable".equals(code) || "filter_unavailable".equals(code)) {
-                    if (statusBtn != null) statusBtn.setText("Shield: " + code);
+                    shieldState = code;
+                    updateHud();
+                    pushShieldToWeb();
                 } else if ("page_ready".equals(code)) {
                     sendAllConfigs();
                 }
@@ -370,106 +644,27 @@ public final class MainActivity extends Activity {
 
     private static String onOff(boolean v) { return v ? "ON" : "OFF"; }
 
-    private void showMainMenu() {
-        CharSequence[] items = {
-                "ESP  · " + onOff(espOn) + "  ›",
-                "AIM  · " + onOff(aimOn) + "  ›",
-                "Clear ALL browser data",
-                "Reset ESP / AIM defaults"
-        };
-        new AlertDialog.Builder(this).setTitle("PBStealthLite — Features").setItems(items, (d, which) -> {
-            if (which == 0) showEspMenu();
-            else if (which == 1) showAimMenu();
-            else if (which == 2) {
-                Toast.makeText(this, "Clearing ALL browser data...", Toast.LENGTH_SHORT).show();
+    private final class UiBridge {
+        @JavascriptInterface
+        public void applyConfig(final String json) {
+            mainHandler.post(() -> applyUiConfig(json));
+        }
+        @JavascriptInterface
+        public void clearBrowserData() {
+            mainHandler.post(() -> {
+                hideSettingsPanel();
+                try { Toast.makeText(MainActivity.this, "Clearing ALL browser data...", Toast.LENGTH_SHORT).show(); } catch (Throwable ignored) {}
                 clearAllBrowserDataThenLoad(true);
-            } else {
-                espOn = true; aimOn = false;
-                espBox = true; espBones = true; espHp = true; espName = true; espAlly = true; espMaxDist = 0;
-                aimSmooth = 35; aimFovDeg = 8; aimFovPx = 220; aimPredictMs = 30; aimTrack = 100;
-                aimVisibleOnly = true; aimDegMode = true; aimBone = "auto";
-                sendAllConfigs();
-                showMainMenu();
-            }
-        }).setNegativeButton("Close", null).show();
-    }
-
-    private void showEspMenu() {
-        CharSequence[] items = {
-                "ESP: " + onOff(espOn),
-                "Box: " + onOff(espBox),
-                "Skeleton: " + onOff(espBones),
-                "HP Bar: " + onOff(espHp),
-                "Name + Distance: " + onOff(espName),
-                "Show Allies: " + onOff(espAlly),
-                "Max Distance: " + (espMaxDist <= 0 ? "No limit" : espMaxDist + " m"),
-                "‹ Back"
-        };
-        new AlertDialog.Builder(this).setTitle("ESP Settings").setItems(items, (d, which) -> {
-            switch (which) {
-                case 0: espOn = !espOn; sendAllConfigs(); showEspMenu(); break;
-                case 1: espBox = !espBox; sendAllConfigs(); showEspMenu(); break;
-                case 2: espBones = !espBones; sendAllConfigs(); showEspMenu(); break;
-                case 3: espHp = !espHp; sendAllConfigs(); showEspMenu(); break;
-                case 4: espName = !espName; sendAllConfigs(); showEspMenu(); break;
-                case 5: espAlly = !espAlly; sendAllConfigs(); showEspMenu(); break;
-                case 6: promptNumber("Max Distance (m, 0 = no limit)", espMaxDist, 0, 500, v -> { espMaxDist = v; sendAllConfigs(); showEspMenu(); }); break;
-                default: showMainMenu(); break;
-            }
-        }).setNegativeButton("Close", null).show();
-    }
-
-    private void showAimMenu() {
-        final String[] bones = {"auto", "head", "neck", "chest", "pelvis"};
-        CharSequence[] items = {
-                "AIM: " + onOff(aimOn),
-                "Smooth: " + aimSmooth,
-                "FOV Mode: " + (aimDegMode ? "degrees" : "pixels"),
-                "FOV: " + (aimDegMode ? aimFovDeg + " deg" : aimFovPx + " px"),
-                "Target Bone: " + aimBone,
-                "Visible Only: " + onOff(aimVisibleOnly),
-                "Predict: " + aimPredictMs + " ms",
-                "Track: " + aimTrack + " %",
-                "‹ Back"
-        };
-        new AlertDialog.Builder(this).setTitle("AIM Settings").setItems(items, (d, which) -> {
-            switch (which) {
-                case 0: aimOn = !aimOn; sendAllConfigs(); showAimMenu(); break;
-                case 1: promptNumber("Smooth (1-100)", aimSmooth, 1, 100, v -> { aimSmooth = v; sendAllConfigs(); showAimMenu(); }); break;
-                case 2: aimDegMode = !aimDegMode; sendAllConfigs(); showAimMenu(); break;
-                case 3:
-                    if (aimDegMode) promptNumber("FOV degrees (1-180)", aimFovDeg, 1, 180, v -> { aimFovDeg = v; sendAllConfigs(); showAimMenu(); });
-                    else promptNumber("FOV pixels (10-1400)", aimFovPx, 10, 1400, v -> { aimFovPx = v; sendAllConfigs(); showAimMenu(); });
-                    break;
-                case 4: {
-                    String next = bones[0];
-                    for (int i = 0; i < bones.length; i++) if (bones[i].equals(aimBone) && i + 1 < bones.length) next = bones[i + 1];
-                    aimBone = next; sendAllConfigs(); showAimMenu();
-                    break;
-                }
-                case 5: aimVisibleOnly = !aimVisibleOnly; sendAllConfigs(); showAimMenu(); break;
-                case 6: promptNumber("Predict ms (0-250)", aimPredictMs, 0, 250, v -> { aimPredictMs = v; sendAllConfigs(); showAimMenu(); }); break;
-                case 7: promptNumber("Track % (0-150)", aimTrack, 0, 150, v -> { aimTrack = v; sendAllConfigs(); showAimMenu(); }); break;
-                default: showMainMenu(); break;
-            }
-        }).setNegativeButton("Close", null).show();
-    }
-
-    private void promptNumber(String title, int current, int min, int max, IntConsumer apply) {
-        final EditText in = new EditText(this);
-        in.setInputType(InputType.TYPE_CLASS_NUMBER);
-        in.setText(String.valueOf(current));
-        in.setSelectAllOnFocus(true);
-        new AlertDialog.Builder(this).setTitle(title).setView(in)
-                .setPositiveButton("OK", (d, w) -> {
-                    int v = current;
-                    try { v = Integer.parseInt(in.getText().toString().trim()); } catch (Throwable ignored) {}
-                    if (v < min) v = min;
-                    if (v > max) v = max;
-                    apply.accept(v);
-                })
-                .setNegativeButton("Cancel", (d, w) -> { try { showMainMenu(); } catch (Throwable ignored) {} })
-                .show();
+            });
+        }
+        @JavascriptInterface
+        public void closePanel() {
+            mainHandler.post(MainActivity.this::hideSettingsPanel);
+        }
+        @JavascriptInterface
+        public void exitApp() {
+            mainHandler.post(() -> { try { finish(); } catch (Throwable ignored) {} });
+        }
     }
 
     private void installPromptDelegate(GeckoSession s) {
@@ -593,15 +788,113 @@ public final class MainActivity extends Activity {
     public boolean dispatchKeyEvent(KeyEvent event) {
         if (event.getKeyCode() == KeyEvent.KEYCODE_BACK) {
             if (event.getAction() == KeyEvent.ACTION_DOWN && event.getRepeatCount() == 0) {
-                finish();
+                if (uiWebView != null && uiWebView.getVisibility() == View.VISIBLE) {
+                    hideSettingsPanel();
+                } else {
+                    finish();
+                }
             }
             return true;
         }
         return super.dispatchKeyEvent(event);
     }
 
+
+    @Override
+    public boolean dispatchTouchEvent(MotionEvent ev) {
+        try {
+            if (uiWebView == null || uiWebView.getVisibility() != View.VISIBLE) {
+                handleThreeFingerTap(ev);
+            } else {
+                resetThreeFingerTap();
+            }
+        } catch (Throwable ignored) {}
+        return super.dispatchTouchEvent(ev);
+    }
+
+    private void resetThreeFingerTap() {
+        g3Track = false;
+        g3Peak = 0;
+        g3Moved = false;
+        g3Down.clear();
+    }
+
+    private void handleThreeFingerTap(MotionEvent ev) {
+        if (ev == null) return;
+        final int action = ev.getActionMasked();
+        final float slop = dp(48);
+        final float slop2 = slop * slop;
+        if (action == MotionEvent.ACTION_DOWN) {
+            g3Track = true;
+            g3Peak = ev.getPointerCount();
+            g3StartAt = ev.getEventTime();
+            g3Moved = ev.getPointerCount() > 3;
+            g3Down.clear();
+            for (int i = 0; i < ev.getPointerCount(); i++) {
+                g3Down.put(ev.getPointerId(i), new float[]{ev.getX(i), ev.getY(i)});
+            }
+            return;
+        }
+        if (!g3Track) return;
+        if (action == MotionEvent.ACTION_POINTER_DOWN) {
+            g3Peak = Math.max(g3Peak, ev.getPointerCount());
+            if (ev.getPointerCount() > 3) g3Moved = true;
+            int idx = ev.getActionIndex();
+            g3Down.put(ev.getPointerId(idx), new float[]{ev.getX(idx), ev.getY(idx)});
+            return;
+        }
+        if (action == MotionEvent.ACTION_MOVE) {
+            for (int i = 0; i < ev.getPointerCount(); i++) {
+                int id = ev.getPointerId(i);
+                float[] start = g3Down.get(id);
+                if (start == null) {
+                    g3Down.put(id, new float[]{ev.getX(i), ev.getY(i)});
+                    continue;
+                }
+                float dx = ev.getX(i) - start[0];
+                float dy = ev.getY(i) - start[1];
+                if (dx * dx + dy * dy > slop2) {
+                    g3Moved = true;
+                    break;
+                }
+            }
+            return;
+        }
+        if (action == MotionEvent.ACTION_CANCEL) {
+            resetThreeFingerTap();
+            return;
+        }
+        if (action == MotionEvent.ACTION_UP) {
+            long now = ev.getEventTime();
+            long dur = now - g3StartAt;
+            boolean valid = g3Track && !g3Moved && g3Peak == 3 && dur <= 700;
+            resetThreeFingerTap();
+            if (!valid) {
+                if (now - last3TapAt > 1800) last3TapAt = 0;
+                return;
+            }
+            if (last3TapAt > 0 && now - last3TapAt <= 1600) {
+                last3TapAt = 0;
+                mainHandler.post(() -> {
+                    try {
+                        if (uiWebView == null || uiWebView.getVisibility() != View.VISIBLE) showSettingsPanel();
+                    } catch (Throwable ignored) {}
+                });
+            } else {
+                last3TapAt = now;
+            }
+        }
+    }
+
     @Override
     protected void onDestroy() {
+        try {
+            if (uiWebView != null) {
+                uiWebView.removeJavascriptInterface("PBUI");
+                uiWebView.destroy();
+            }
+        } catch (Throwable ignored) {}
+        uiWebView = null;
         try {
             if (geckoView != null) {
                 GeckoSession released = geckoView.releaseSession();
