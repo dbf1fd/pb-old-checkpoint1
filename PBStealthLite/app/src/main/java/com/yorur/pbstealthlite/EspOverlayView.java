@@ -17,6 +17,8 @@ public final class EspOverlayView extends View {
     private final Paint textPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
     private volatile JSONObject frame;
     private volatile boolean enabled = true;
+    private volatile boolean optBox = true, optBones = true, optHp = true, optName = true, optAlly = true;
+    private volatile int optMaxDist = 0;
 
     public EspOverlayView(Context ctx) {
         super(ctx);
@@ -32,6 +34,11 @@ public final class EspOverlayView extends View {
     public void setEnabled(boolean on) {
         enabled = on;
         if (!on) frame = null;
+        invalidate();
+    }
+
+    public void setOptions(boolean box, boolean bones, boolean hp, boolean name, boolean ally, int maxDist) {
+        optBox = box; optBones = bones; optHp = hp; optName = name; optAlly = ally; optMaxDist = maxDist;
         invalidate();
     }
 
@@ -71,13 +78,16 @@ public final class EspOverlayView extends View {
                 float right = cx + width * 0.5f;
                 int team = p.has("t") && !p.isNull("t") ? p.optInt("t", -1) : -1;
                 boolean ally = meTeam >= 0 && team == meTeam;
+                if (ally && !optAlly) continue;
                 int col = ally ? Color.rgb(70, 170, 255) : Color.rgb(255, 70, 70);
                 boxPaint.setColor(col);
-                RectF r = new RectF(left, top, right, top + height);
-                c.drawRect(r, boxPaint);
+                if (optBox) {
+                    RectF r = new RectF(left, top, right, top + height);
+                    c.drawRect(r, boxPaint);
+                }
                 double hp = p.optDouble("hp", Double.NaN);
                 double mx = p.optDouble("mx", Double.NaN);
-                if (!Double.isNaN(hp) && !Double.isNaN(mx) && mx > 0) {
+                if (optHp && !Double.isNaN(hp) && !Double.isNaN(mx) && mx > 0) {
                     float frac = (float) Math.max(0, Math.min(1, hp / mx));
                     float bw = 6f;
                     bgPaint.setColor(Color.argb(180, 0, 0, 0));
@@ -87,10 +97,11 @@ public final class EspOverlayView extends View {
                 }
                 String name = p.optString("n", "");
                 double d = p.optDouble("d", -1);
+                if (optMaxDist > 0 && d >= 0 && d > optMaxDist) continue;
                 if (d >= 0) name = name + (name.isEmpty() ? "" : " ") + Math.round(d) + "m";
-                if (!name.isEmpty()) c.drawText(name, left, Math.max(textPaint.getTextSize(), top - 8f), textPaint);
+                if (optName && !name.isEmpty()) c.drawText(name, left, Math.max(textPaint.getTextSize(), top - 8f), textPaint);
                 String bn = p.optString("bn", "");
-                if (!bn.isEmpty()) drawBones(c, bn, sx, sy, col);
+                if (optBones && !bn.isEmpty()) drawBones(c, bn, sx, sy, col);
             }
         } catch (Throwable ignored) {}
     }

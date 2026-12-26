@@ -2,9 +2,13 @@ package com.yorur.pbstealthlite;
 
 import android.app.Activity;
 import android.graphics.drawable.GradientDrawable;
+import android.text.InputType;
+import android.widget.EditText;
+import java.util.function.IntConsumer;
 import android.view.Gravity;
 import android.widget.LinearLayout;
 import android.widget.TextView;
+import android.widget.Toast;
 import org.json.JSONObject;
 import org.mozilla.geckoview.StorageController;
 import org.mozilla.geckoview.WebExtension;
@@ -46,10 +50,14 @@ public final class MainActivity extends Activity {
     private GeckoSession session;
     private EspOverlayView overlay;
     private TextView statusBtn;
-    private TextView espBtn;
-    private TextView aimBtn;
+    private TextView menuBtn;
     private boolean espOn = true;
     private boolean aimOn = false;
+    private boolean espBox = true, espBones = true, espHp = true, espName = true, espAlly = true;
+    private int espMaxDist = 0;
+    private int aimSmooth = 35, aimFovDeg = 8, aimFovPx = 220, aimPredictMs = 30, aimTrack = 100;
+    private boolean aimVisibleOnly = true, aimDegMode = true;
+    private String aimBone = "auto";
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -210,22 +218,50 @@ public final class MainActivity extends Activity {
     }
 
     private void wipeSiteDataThenLoad() {
-        boolean started = false;
-        try {
-            final StorageController sc = runtime.getStorageController();
-            final long flags = StorageController.ClearFlags.COOKIES
-                    | StorageController.ClearFlags.DOM_STORAGES
-                    | StorageController.ClearFlags.AUTH_SESSIONS;
-            GeckoResult<Void> wipe = sc.clearDataFromBaseDomain("shootingpoint.xyz", flags);
-            if (wipe != null && session != null) {
-                final GeckoSession s = session;
-                wipe.accept(v -> mainHandler.post(() -> { try { if (s == session) s.loadUri(START_URL); } catch (Throwable ignored) {} }),
-                        e -> mainHandler.post(() -> { try { if (s == session) s.loadUri(START_URL); } catch (Throwable ignored) {} }));
-                mainHandler.postDelayed(() -> { try { if (session == s) s.loadUri(START_URL); } catch (Throwable ignored) {} }, 3500);
-                started = true;
+        clearAllBrowserDataThenLoad(false);
+    }
+
+    /** Clears ALL GeckoView browser data (ClearFlags.ALL) then reloads the game. */
+    private void clearAllBrowserDataThenLoad(boolean blankFirst) {
+        final GeckoSession s = session;
+        if (s == null || runtime == null) return;
+        Runnable doWipe = () -> {
+            boolean started = false;
+            try {
+                final StorageController sc = runtime.getStorageController();
+                final long flags = StorageController.ClearFlags.ALL;
+                GeckoResult<Void> wipe = sc.clearData(flags);
+                Log.i(TAG, "browser_data_clear_requested all flags=" + flags + " blankFirst=" + blankFirst);
+                if (wipe != null && session == s) {
+                    final java.util.concurrent.atomic.AtomicBoolean settled = new java.util.concurrent.atomic.AtomicBoolean(false);
+                    wipe.accept(v -> {
+                        if (!settled.compareAndSet(false, true)) return;
+                        Log.i(TAG, "browser_data_cleared");
+                        mainHandler.post(() -> { try { if (session == s) s.loadUri(START_URL); } catch (Throwable ignored) {} });
+                    }, e -> {
+                        if (!settled.compareAndSet(false, true)) return;
+                        Log.w(TAG, "browser_data_clear_failed", e);
+                        mainHandler.post(() -> { try { if (session == s) s.loadUri(START_URL); } catch (Throwable ignored) {} });
+                    });
+                    mainHandler.postDelayed(() -> {
+                        if (!settled.compareAndSet(false, true)) return;
+                        Log.w(TAG, "browser_data_clear_timeout");
+                        if (session == s) { try { s.loadUri(START_URL); } catch (Throwable ignored) {} }
+                    }, 3500);
+                    started = true;
+                }
+            } catch (Throwable t) { Log.w(TAG, "browser_data_clear_failed", t); }
+            if (!started && session == s) {
+                try { s.loadUri(START_URL); } catch (Throwable ignored) {}
             }
-        } catch (Throwable t) { Log.w(TAG, "site wipe failed", t); }
-        if (!started && session != null) session.loadUri(START_URL);
+        };
+        if (blankFirst) {
+            // Stop page JS writing pbweb_bid/pbweb.mac after the wipe starts.
+            try { s.stop(); s.loadUri("about:blank"); } catch (Throwable ignored) {}
+            mainHandler.postDelayed(doWipe, 350);
+        } else {
+            doWipe.run();
+        }
     }
 
     private int dp(int v) {
@@ -259,55 +295,54 @@ public final class MainActivity extends Activity {
         statusBtn = mkBtn("Shield: checking", () -> {});
         statusBtn.setMinWidth(dp(150));
         statusBtn.setGravity(Gravity.CENTER);
-        espBtn = mkBtn("ESP: ON", () -> {
-            espOn = !espOn;
-            overlay.setEnabled(espOn);
-            updateButtons();
-            sendAllConfigs();
-        });
-        aimBtn = mkBtn("AIM: OFF", () -> {
-            aimOn = !aimOn;
-            updateButtons();
-            sendAllConfigs();
-        });
+        menuBtn = mkBtn("MENU", () -> showMainMenu());
+        menuBtn.setMinWidth(dp(150));
         LinearLayout.LayoutParams bp = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
         bp.setMargins(0, 8, 0, 0);
         bar.addView(statusBtn);
-        bar.addView(espBtn, bp);
-        bar.addView(aimBtn, bp);
+        bar.addView(menuBtn, bp);
         root.addView(bar, lp);
         updateButtons();
     }
 
     private void updateButtons() {
-        if (espBtn != null) espBtn.setText(espOn ? "ESP: ON" : "ESP: OFF");
-        if (aimBtn != null) aimBtn.setText(aimOn ? "AIM: ON" : "AIM: OFF");
+        if (menuBtn != null) menuBtn.setText("MENU · ESP " + (espOn ? "ON" : "OFF") + " / AIM " + (aimOn ? "ON" : "OFF"));
+        if (overlay != null) {
+            overlay.setOptions(espBox, espBones, espHp, espName, espAlly, espMaxDist);
+            overlay.setEnabled(espOn);
+        }
     }
 
     private void sendAllConfigs() {
         try {
+            if (overlay != null) {
+                overlay.setEnabled(espOn);
+                overlay.setOptions(espBox, espBones, espHp, espName, espAlly, espMaxDist);
+            }
             JSONObject poll = new JSONObject();
             poll.put("type", "poll_config");
             poll.put("enabled", true);
             poll.put("esp", espOn);
-            poll.put("bones", true);
-            poll.put("maxDist", 0);
+            poll.put("bones", espBones);
+            poll.put("maxDist", espMaxDist);
             bridge.send(poll);
             JSONObject aim = new JSONObject();
             aim.put("type", "aim_config");
             aim.put("enabled", aimOn);
             aim.put("active", aimOn);
-            aim.put("smooth", 35);
-            aim.put("fovDegMode", true);
-            aim.put("fovDeg", 8);
-            aim.put("bone", "auto");
-            aim.put("visibleOnly", true);
-            aim.put("predictMs", 30);
-            aim.put("track", 100);
+            aim.put("smooth", aimSmooth);
+            aim.put("fovDegMode", aimDegMode);
+            aim.put("fovDeg", aimFovDeg);
+            aim.put("fovPx", aimFovPx);
+            aim.put("bone", aimBone);
+            aim.put("visibleOnly", aimVisibleOnly);
+            aim.put("predictMs", aimPredictMs);
+            aim.put("track", aimTrack);
             aim.put("block", "");
             bridge.send(aim);
         } catch (Throwable ignored) {}
+        updateButtons();
     }
 
     private void handleBridge(String type, JSONObject msg) {
@@ -331,6 +366,110 @@ public final class MainActivity extends Activity {
                 Log.i(TAG, "ac_state " + msg.toString());
             }
         } catch (Throwable ignored) {}
+    }
+
+    private static String onOff(boolean v) { return v ? "ON" : "OFF"; }
+
+    private void showMainMenu() {
+        CharSequence[] items = {
+                "ESP  · " + onOff(espOn) + "  ›",
+                "AIM  · " + onOff(aimOn) + "  ›",
+                "Clear ALL browser data",
+                "Reset ESP / AIM defaults"
+        };
+        new AlertDialog.Builder(this).setTitle("PBStealthLite — Features").setItems(items, (d, which) -> {
+            if (which == 0) showEspMenu();
+            else if (which == 1) showAimMenu();
+            else if (which == 2) {
+                Toast.makeText(this, "Clearing ALL browser data...", Toast.LENGTH_SHORT).show();
+                clearAllBrowserDataThenLoad(true);
+            } else {
+                espOn = true; aimOn = false;
+                espBox = true; espBones = true; espHp = true; espName = true; espAlly = true; espMaxDist = 0;
+                aimSmooth = 35; aimFovDeg = 8; aimFovPx = 220; aimPredictMs = 30; aimTrack = 100;
+                aimVisibleOnly = true; aimDegMode = true; aimBone = "auto";
+                sendAllConfigs();
+                showMainMenu();
+            }
+        }).setNegativeButton("Close", null).show();
+    }
+
+    private void showEspMenu() {
+        CharSequence[] items = {
+                "ESP: " + onOff(espOn),
+                "Box: " + onOff(espBox),
+                "Skeleton: " + onOff(espBones),
+                "HP Bar: " + onOff(espHp),
+                "Name + Distance: " + onOff(espName),
+                "Show Allies: " + onOff(espAlly),
+                "Max Distance: " + (espMaxDist <= 0 ? "No limit" : espMaxDist + " m"),
+                "‹ Back"
+        };
+        new AlertDialog.Builder(this).setTitle("ESP Settings").setItems(items, (d, which) -> {
+            switch (which) {
+                case 0: espOn = !espOn; sendAllConfigs(); showEspMenu(); break;
+                case 1: espBox = !espBox; sendAllConfigs(); showEspMenu(); break;
+                case 2: espBones = !espBones; sendAllConfigs(); showEspMenu(); break;
+                case 3: espHp = !espHp; sendAllConfigs(); showEspMenu(); break;
+                case 4: espName = !espName; sendAllConfigs(); showEspMenu(); break;
+                case 5: espAlly = !espAlly; sendAllConfigs(); showEspMenu(); break;
+                case 6: promptNumber("Max Distance (m, 0 = no limit)", espMaxDist, 0, 500, v -> { espMaxDist = v; sendAllConfigs(); showEspMenu(); }); break;
+                default: showMainMenu(); break;
+            }
+        }).setNegativeButton("Close", null).show();
+    }
+
+    private void showAimMenu() {
+        final String[] bones = {"auto", "head", "neck", "chest", "pelvis"};
+        CharSequence[] items = {
+                "AIM: " + onOff(aimOn),
+                "Smooth: " + aimSmooth,
+                "FOV Mode: " + (aimDegMode ? "degrees" : "pixels"),
+                "FOV: " + (aimDegMode ? aimFovDeg + " deg" : aimFovPx + " px"),
+                "Target Bone: " + aimBone,
+                "Visible Only: " + onOff(aimVisibleOnly),
+                "Predict: " + aimPredictMs + " ms",
+                "Track: " + aimTrack + " %",
+                "‹ Back"
+        };
+        new AlertDialog.Builder(this).setTitle("AIM Settings").setItems(items, (d, which) -> {
+            switch (which) {
+                case 0: aimOn = !aimOn; sendAllConfigs(); showAimMenu(); break;
+                case 1: promptNumber("Smooth (1-100)", aimSmooth, 1, 100, v -> { aimSmooth = v; sendAllConfigs(); showAimMenu(); }); break;
+                case 2: aimDegMode = !aimDegMode; sendAllConfigs(); showAimMenu(); break;
+                case 3:
+                    if (aimDegMode) promptNumber("FOV degrees (1-180)", aimFovDeg, 1, 180, v -> { aimFovDeg = v; sendAllConfigs(); showAimMenu(); });
+                    else promptNumber("FOV pixels (10-1400)", aimFovPx, 10, 1400, v -> { aimFovPx = v; sendAllConfigs(); showAimMenu(); });
+                    break;
+                case 4: {
+                    String next = bones[0];
+                    for (int i = 0; i < bones.length; i++) if (bones[i].equals(aimBone) && i + 1 < bones.length) next = bones[i + 1];
+                    aimBone = next; sendAllConfigs(); showAimMenu();
+                    break;
+                }
+                case 5: aimVisibleOnly = !aimVisibleOnly; sendAllConfigs(); showAimMenu(); break;
+                case 6: promptNumber("Predict ms (0-250)", aimPredictMs, 0, 250, v -> { aimPredictMs = v; sendAllConfigs(); showAimMenu(); }); break;
+                case 7: promptNumber("Track % (0-150)", aimTrack, 0, 150, v -> { aimTrack = v; sendAllConfigs(); showAimMenu(); }); break;
+                default: showMainMenu(); break;
+            }
+        }).setNegativeButton("Close", null).show();
+    }
+
+    private void promptNumber(String title, int current, int min, int max, IntConsumer apply) {
+        final EditText in = new EditText(this);
+        in.setInputType(InputType.TYPE_CLASS_NUMBER);
+        in.setText(String.valueOf(current));
+        in.setSelectAllOnFocus(true);
+        new AlertDialog.Builder(this).setTitle(title).setView(in)
+                .setPositiveButton("OK", (d, w) -> {
+                    int v = current;
+                    try { v = Integer.parseInt(in.getText().toString().trim()); } catch (Throwable ignored) {}
+                    if (v < min) v = min;
+                    if (v > max) v = max;
+                    apply.accept(v);
+                })
+                .setNegativeButton("Cancel", (d, w) -> { try { showMainMenu(); } catch (Throwable ignored) {} })
+                .show();
     }
 
     private void installPromptDelegate(GeckoSession s) {

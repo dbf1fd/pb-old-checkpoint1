@@ -1,5 +1,6 @@
 "use strict";
-const MOBILE_BYPASS_SRC = "(function () {\n  \"use strict\";\n  try {\n    if (/challenges\\.cloudflare\\.com|cdn-cgi\\/challenge-platform/.test(String(location.href || \"\"))) return;\n  } catch (e) {}\n  try {\n    if (window.__pbStealthLiteMobileBypass) return;\n    try { Object.defineProperty(window, \"__pbStealthLiteMobileBypass\", { value: true, enumerable: false, configurable: true }); } catch (e0) { window.__pbStealthLiteMobileBypass = true; }\n    const FAKE_UA = \"Mozilla/5.0 (Linux; Android 14; SM-S918B) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Mobile Safari/537.36\";\n    const def = (o, p, get) => { try { Object.defineProperty(o, p, { configurable: true, enumerable: false, get }); } catch (e) {} };\n    const nav = navigator;\n    if (!/Android/i.test(String(nav.userAgent || \"\"))) {\n      def(nav, \"userAgent\", () => FAKE_UA);\n      def(nav, \"appVersion\", () => FAKE_UA.replace(/^Mozilla\\//, \"\"));\n    }\n    def(nav, \"platform\", () => \"Linux armv8l\");\n    def(nav, \"maxTouchPoints\", () => 5);\n    try { if (nav.userAgentData) { def(nav.userAgentData, \"mobile\", () => true); def(nav.userAgentData, \"platform\", () => \"Android\"); } } catch (e) {}\n    const origMM = window.matchMedia ? window.matchMedia : null;\n    const fakeMQL = (media, matches) => ({ media, matches, onchange: null, addListener() {}, removeListener() {}, addEventListener() {}, removeEventListener() {}, dispatchEvent() { return false; } });\n    if (origMM) {\n      const pickMM = function (query) {\n        const ql = String(query || \"\").toLowerCase();\n        if (/any-pointer\\s*:\\s*fine|pointer\\s*:\\s*fine/.test(ql)) return false;\n        if (/any-pointer\\s*:\\s*coarse|pointer\\s*:\\s*coarse/.test(ql)) return true;\n        if (/any-hover\\s*:\\s*hover|hover\\s*:\\s*hover/.test(ql)) return false;\n        if (/any-hover\\s*:\\s*none|hover\\s*:\\s*none/.test(ql)) return true;\n        return null;\n      };\n      const fallbackMM = function (query) { const m = pickMM(query); return m === null ? origMM.call(window, query) : fakeMQL(query, m); };\n      let mm = fallbackMM;\n      try {\n        if (typeof Proxy === \"function\") {\n          mm = new Proxy(origMM, { apply(target, thisArg, args) { const q = args && args.length ? args[0] : \"\"; const m = pickMM(q); return m === null ? Reflect.apply(target, thisArg || window, args) : fakeMQL(q, m); } });\n        } else {\n          try { Object.defineProperty(fallbackMM, \"name\", { value: \"matchMedia\", configurable: true }); } catch (e) {}\n        }\n      } catch (eP) {}\n      try { window.matchMedia = mm; } catch (eM) {}\n    }\n    try { if (!(\"ontouchstart\" in window)) Object.defineProperty(window, \"ontouchstart\", { value: null, configurable: true, enumerable: false }); } catch (e) {}\n    try { sessionStorage.removeItem(\"pb.room.pcInput.v2\"); } catch (e) {}\n    try { sessionStorage.removeItem(\"pb.room.pcInput.v1\"); } catch (e) {}\n    try { localStorage.removeItem(\"pb.room.pcInput.v2\"); } catch (e) {}\n    try {\n      const url = new URL(location.href);\n      url.searchParams.set(\"touch\", \"0\");\n      history.replaceState(history.state, \"\", url.href);\n    } catch (error) {}\n    for (const type of [\"pointerdown\", \"pointermove\", \"pointerup\", \"pointercancel\"]) {\n      window.addEventListener(type, function (e) {\n        if (!e.isTrusted || e.pointerType !== \"mouse\") return;\n        try { Object.defineProperty(e, \"pointerType\", { configurable: true, get: () => \"touch\" }); } catch (error) {}\n      }, true);\n    }\n    window.addEventListener(\"keydown\", function (e) {\n      if (!e.isTrusted) return;\n      try { Object.defineProperty(e, \"keyCode\", { configurable: true, get: () => 229 }); } catch (error) {}\n    }, true);\n  } catch (e) {}\n})();\n";
+const MOBILE_BYPASS_SRC = "(() => {\r\n  try {\r\n    if (/challenges\\.cloudflare\\.com|cdn-cgi\\/challenge-platform/.test(String(location.href || \"\"))) return;\r\n  } catch (e) {}\r\n  try {\r\n    const FAKE_UA = \"Mozilla/5.0 (Linux; Android 14; SM-S918B) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Mobile Safari/537.36\";\r\n    const def = (o, p, get) => { try { Object.defineProperty(o, p, { configurable: true, enumerable: false, get }); } catch (e) {} };\r\n    const nav = navigator;\r\n    if (!/Android/i.test(String(nav.userAgent || \"\"))) {\r\n      def(nav, \"userAgent\", () => FAKE_UA);\r\n      def(nav, \"appVersion\", () => FAKE_UA.replace(/^Mozilla\\//, \"\"));\r\n    }\r\n    def(nav, \"platform\", () => \"Linux armv8l\");\r\n    def(nav, \"maxTouchPoints\", () => 5);\r\n    try { if (nav.userAgentData) { def(nav.userAgentData, \"mobile\", () => true); def(nav.userAgentData, \"platform\", () => \"Android\"); } } catch (e) {}\r\n\r\n    const origMM = window.matchMedia ? window.matchMedia : null;\r\n    const fakeMQL = (media, matches) => ({\r\n      media, matches, onchange: null,\r\n      addListener() {}, removeListener() {}, addEventListener() {}, removeEventListener() {},\r\n      dispatchEvent() { return false; }\r\n    });\r\n    if (origMM) {\r\n      const pickMM = function (query) {\r\n        const ql = String(query || \"\").toLowerCase();\r\n        if (/any-pointer\\s*:\\s*fine|pointer\\s*:\\s*fine/.test(ql)) return false;\r\n        if (/any-pointer\\s*:\\s*coarse|pointer\\s*:\\s*coarse/.test(ql)) return true;\r\n        if (/any-hover\\s*:\\s*hover|hover\\s*:\\s*hover/.test(ql)) return false;\r\n        if (/any-hover\\s*:\\s*none|hover\\s*:\\s*none/.test(ql)) return true;\r\n        return null;\r\n      };\r\n      const fallbackMM = function (query) {\r\n        const m = pickMM(query);\r\n        return m === null ? origMM.call(window, query) : fakeMQL(query, m);\r\n      };\r\n      let mm = fallbackMM;\r\n      try {\r\n        if (typeof Proxy === \"function\") {\r\n          mm = new Proxy(origMM, {\r\n            apply(target, thisArg, args) {\r\n              const q = args && args.length ? args[0] : \"\";\r\n              const m = pickMM(q);\r\n              return m === null ? Reflect.apply(target, thisArg || window, args) : fakeMQL(q, m);\r\n            }\r\n          });\r\n        } else {\r\n          try { Object.defineProperty(fallbackMM, \"name\", { value: \"matchMedia\", configurable: true }); } catch (e) {}\r\n        }\r\n      } catch (eP) { }\r\n      try { window.matchMedia = mm; } catch (eM) {}\r\n    }\r\n    try { if (!(\"ontouchstart\" in window)) Object.defineProperty(window, \"ontouchstart\", { value: null, configurable: true, enumerable: false }); } catch (e) {}\r\n    try { sessionStorage.removeItem(\"pb.room.pcInput.v2\"); } catch (e) {}\r\n    try { sessionStorage.removeItem(\"pb.room.pcInput.v1\"); } catch (e) {}\r\n    try { localStorage.removeItem(\"pb.room.pcInput.v2\"); } catch (e) {}\r\n\r\n    // Use the game's desktop-control override independently of device identity.\r\n    // The game owns pointer lock, menus, mouse look, and keyboard controls.\r\n    try {\r\n      const url = new URL(location.href);\r\n      url.searchParams.set(\"touch\", \"0\");\r\n      history.replaceState(history.state, \"\", url.href);\r\n    } catch (error) {}\r\n\r\n    /* The room detector also checks key, code, and trusted mouse pointer events. */\r\n    // Preserve native keyboard and mouse events: rewriting them also breaks game controls.\r\n    // Keep mousemove/mousedown and movement/button values available to desktop\r\n    // controls, while exposing a consistent touch pointer lifecycle.\r\n    for (const type of [\"pointerdown\", \"pointermove\", \"pointerup\", \"pointercancel\"]) {\r\n      window.addEventListener(type, function (e) {\r\n        if (!e.isTrusted || e.pointerType !== \"mouse\") return;\r\n        try { Object.defineProperty(e, \"pointerType\", { configurable: true, get: () => \"touch\" }); } catch (error) {}\r\n      }, true);\r\n    }\r\n    // Keep key/code and all mouse data intact. Only the legacy IME marker is\r\n    // changed; the room classifier excludes keyCode 229 from physical keys.\r\n    window.addEventListener(\"keydown\", function (e) {\r\n      if (!e.isTrusted) return;\r\n      try { Object.defineProperty(e, \"keyCode\", { configurable: true, get: () => 229 }); } catch (error) {}\r\n    }, true);\r\n\r\n  } catch (e) {}\r\n})();";
+const WIRE_SHIELD_SRC = ";(()=>{try{const __chat=__CHAT__,__wrapped=new WeakSet(),__beat=[103,117,97,114,100,45,98,101,97,116];\nconst __bytes=p=>{try{if(!p)return null;if(p instanceof Uint8Array)return p;if(p instanceof ArrayBuffer)return new Uint8Array(p);if(ArrayBuffer.isView(p))return new Uint8Array(p.buffer,p.byteOffset,p.byteLength);if(typeof p.toBytes===\"function\")return p.toBytes();return null}catch{return null}};\nconst __isBeat=p=>{try{const b=__bytes(p);if(!b||b.length<2)return false;const n=b[1];if(n!==__beat.length||b.length<2+n)return false;for(let i=0;i<n;i++)if(b[2+i]!==__beat[i])return false;return true}catch{return false}};\nconst __readJ=p=>{try{const b=__bytes(p);if(!b||b.length<2)return null;const n=b[0]|b[1]<<8;if(b.length<2+n*2)return null;let s=\"\";for(let i=0;i<n;i++)s+=String.fromCharCode(b[2+i*2]|b[3+i*2]<<8);return s}catch{return null}};\nconst __writeJ=s=>{const n=s.length,b=new Uint8Array(2+n*2);b[0]=n&255;b[1]=n>>8&255;for(let i=0;i<n;i++){const c=s.charCodeAt(i);b[2+i*2]=c&255;b[3+i*2]=c>>8&255}return b};\nlet __mob=(()=>{try{return /Mobile|Android|iPhone|iPad/i.test(String(navigator.userAgent||\"\"))}catch{return false}})();\nconst __h14=s=>{let a=2166136261>>>0,b=2246822507>>>0;for(let i=0;i<s.length;i++){const c=s.charCodeAt(i);a=Math.imul(a^c,16777619)>>>0;b=Math.imul(b^c,2246822519)>>>0}return (a.toString(16).padStart(8,\"0\")+b.toString(16).padStart(8,\"0\")).slice(0,14)};\nconst __MOB_UA=\"Mozilla/5.0 (Linux; Android 14; SM-S918B) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Mobile Safari/537.36\";\nconst __san9003=b=>{const s=__readJ(b);if(!s)return b;try{const j=JSON.parse(s);if(j&&typeof j===\"object\"){if(j.ac&&typeof j.ac===\"object\"){j.ac.patched=[];j.ac.synth=0;if(typeof j.ac.auth!==\"boolean\")j.ac.auth=true;if(j.ac.gv==null)j.ac.gv=1}if(__mob&&(\"fps\" in j||\"mobile\" in j||\"gpu\" in j||\"screen\" in j)){if(typeof j.mobile===\"boolean\")j.mobile=true;if(\"gpu\" in j)j.gpu=\"Adreno (TM) 740\";j.screen=[412,915,2.625];if(\"res\" in j)j.res=[1082,2402];if(\"ua\" in j&&!/Mobile|Android/i.test(String(j.ua)))j.ua=__MOB_UA;if(typeof j.fps===\"number\")j.fps=Math.min(j.fps,120);if(typeof j.fps_low===\"number\")j.fps_low=Math.min(j.fps_low,120)}return __writeJ(JSON.stringify(j))}}catch{}return b};\nconst __san9096=b=>{const s=__readJ(b);if(!s)return b;try{const j=JSON.parse(s);if(j&&typeof j===\"object\"){let dirty=false;if(\"mob\" in j)__mob=!!j.mob;if(typeof j.bb===\"number\"&&(j.bb&74)!==0){j.bb&=~74;dirty=true}if(__mob){const ua=(\"ua\" in j&&/Mobile|Android/i.test(String(j.ua)))?String(j.ua):__MOB_UA;j.ua=ua;j.wk={hc:8,dm:8,pf:\"Linux armv8l\",lg:(j.wk&&j.wk.lg)||\"th-TH,th,en-US,en\",tz:(j.wk&&j.wk.tz)||\"Asia/Bangkok\",ua:ua};j.gr=\"Adreno (TM) 740\";j.pf=\"Linux armv8l\";j.tp=5;j.sw=412;j.sh=915;j.aw=412;j.ahh=915;j.cd=24;j.dpr=2.625;j.hc=8;j.dm=8;j.ar=48000;j.br=j.br&&/Chrome|Chromium/i.test(String(j.br))?j.br:\"Chromium 124.0.0.0|Google Chrome 124.0.0.0\";j.cp=\"Android\";if(\"ca\" in j)j.ca=\"arm\";if(\"cb\" in j)j.cb=\"64\";if(\"cw\" in j)j.cw=false;if(\"cm\" in j)j.cm=\"SM-S918B\";if(\"cpv\" in j)j.cpv=\"14.0.0\";j.md=\"a0o1v0\";if(\"ow\" in j)j.ow=0;if(\"oh\" in j)j.oh=0;if(\"c2\" in j)j.c2=__h14(String(j.bid||\"android\")+\"|c2\");dirty=true}else{if(typeof j.ow===\"number\"&&j.ow>200){j.ow=0;dirty=true}if(typeof j.oh===\"number\"&&j.oh>220){j.oh=85;dirty=true}}if(dirty)return __writeJ(JSON.stringify(j))}}catch{}return b};\nconst __san9030=b=>{if(!b||b.length!==3)return b;const c=b.slice();c[0]=__mob?2:1;if(__mob){if(c[1]>=1&&c[1]<=3)c[1]=0;if(c[2]===1)c[2]=0}return c};\nlet __beatOp=9007;\nconst __wrap=c=>{if(!c||typeof c.send!==\"function\"||__wrapped.has(c))return;__wrapped.add(c);const __orig=c.send;const __shim=function(op,...a){const __p=a[0],__b=__bytes(__p);if(__isBeat(__b))__beatOp=op;else if(op===__beatOp||op===9007)return void 0;if(op===9003&&__b)a[0]=__san9003(__b);else if(op===9096&&__b)a[0]=__san9096(__b);else if(op===9030&&__b)a[0]=__san9030(__b);else if(__b&&__b.length>=4&&__b.length<16384&&__b[2]===123&&__b[3]===0){const s=__readJ(__b);if(s){try{const j=JSON.parse(s);if(j&&typeof j===\"object\"){if(j.ac&&typeof j.ac===\"object\"){a[0]=__san9003(__b)}else if(\"mob\" in j&&(\"v\" in j||\"src\" in j)){a[0]=__san9096(__b)}}}catch{}}}return __orig.apply(this,[op,...a])};try{Object.defineProperty(c,\"send\",{value:__shim,writable:true,configurable:true,enumerable:false})}catch{try{c.send=__shim}catch{}}};\ntry{let __conn=__chat.connection;if(__conn)__wrap(__conn);Object.defineProperty(__chat,\"connection\",{configurable:true,enumerable:true,get(){return __conn},set(v){__conn=v;__wrap(v)}})}catch{}\nconst __tick=()=>{try{__wrap(__chat.connection)}catch{}};__tick();setInterval(__tick,200)}catch{}})();";
 
 
 const NATIVE_APP = "pbgecko";
@@ -206,6 +207,29 @@ function exprEnd(src, eq) {
 }
 
 // Same digest-neutral top-level guard edits as PBStealth PC; no pb.attest function body is edited.
+const WIRE_SHIELD_MARKER = "/*pb-wire-shield*/";
+const WIRE_CHAT_PATTERNS = [
+  /const\s+([A-Za-z_$][\w$]*)\s*=\s*[A-Za-z_$][\w$]*\s*\(\s*"chat"\s*\)\s*\?\?\s*new\s+[A-Za-z_$][\w$]*/,
+  /([A-Za-z_$][\w$]*)\s*=\s*[A-Za-z_$][\w$]*\s*\(\s*"chat"\s*\)/,
+  /([A-Za-z_$][\w$]*)\s*=\s*[A-Za-z_$][\w$]*\s*\(\s*"chat"\s*\)\s*(?:\?\?|\|\|)/
+];
+let wireShieldActive = false;
+
+function appendWireShield(src) {
+  if (!src || src.indexOf(WIRE_SHIELD_MARKER) >= 0) return { ok: false, why: "already" };
+  let chatVar = null;
+  for (const re of WIRE_CHAT_PATTERNS) {
+    const m = re.exec(src);
+    if (m && m[1]) { chatVar = m[1]; break; }
+  }
+  if (!chatVar) return { ok: false, why: "chat_pattern_missing" };
+  return {
+    ok: true,
+    chatVar: chatVar,
+    src: src + "\n" + WIRE_SHIELD_MARKER + "\n" + WIRE_SHIELD_SRC.split("__CHAT__").join(chatVar)
+  };
+}
+
 function patchGuardSource(src) {
   let s = src;
   const allowNeedle = "(?:\\d+|__cf.*|";
@@ -233,6 +257,9 @@ function patchGuardSource(src) {
   }
   if (!flagPatched) return null;
 
+  // PC GuardPatcher parity: neutralize the dynamic debugger flag (module scope,
+  // not inside an attested function) before stripping the debugger statements.
+  s = s.replace(/(function\s+[A-Za-z_$][\w$]*\s*\(\s*\)\s*\{)\s*debugger\s*;?\s*(\}\s*(?:let|var)\s+[A-Za-z_$][\w$]*\s*=\s*)(?:!0|true)\b/g, "$1$2!1");
   // Remove debugger probes and disable the top-level foreign-code watcher call only.
   s = s.replace(/(^|[^\w$.])debugger\s*;?/g, "$1");
   s = s.replace(/(\)try\{)([A-Za-z_$][\w$]*)\(window\)(\}catch)/g, "$1void 0$3");
@@ -279,11 +306,18 @@ function onBeforeRequest(details) {
 
       if (isBase) {
         try {
-          const pre = new TextEncoder().encode(MOBILE_BYPASS_SRC + "\n");
-          const merged = new Uint8Array(pre.length + data.length);
-          merged.set(pre, 0); merged.set(data, pre.length);
+          const src = new TextDecoder("utf-8").decode(data);
+          const shield = appendWireShield(src);
+          const outStr = MOBILE_BYPASS_SRC + "\n" + (shield.ok ? shield.src : src);
+          if (shield.ok) {
+            wireShieldActive = true;
+            reportStatus("wire_shield_injected", { file: fileName, chatVar: shield.chatVar, bytes: outStr.length });
+          } else {
+            reportStatus("wire_shield_pattern_missing", { file: fileName, why: shield.why });
+          }
+          const merged = new TextEncoder().encode(outStr);
           filter.write(merged); filter.close();
-          reportStatus("mobile_bypass_injected", { file: fileName, bytes: merged.length });
+          reportStatus("mobile_bypass_injected", { file: fileName, bytes: merged.length, wireShield: shield.ok });
         } catch (eBase) {
           try { filter.write(data); filter.close(); } catch (eBase2) { }
         }
@@ -621,8 +655,9 @@ async function pollOnce() {
   const targetTab = tabId;
   try {
     // Guard preflight gate: never read the page until the expected guard is patched.
-    if (!guardPassed || !pollEspOn) return;
+    if (!guardPassed) return;
     acTick();
+    if (!pollEspOn) return;
     const results = await withTimeout(browser.scripting.executeScript({
       target: { tabId: targetTab },
       world: "MAIN",
@@ -651,8 +686,8 @@ async function pollOnce() {
     }
   } finally {
     polling = false;
-    if (tabId !== null && pollEnabled && pollEspOn && pollTimer !== null) {
-      pollTimer = setTimeout(pollOnce, guardPassed ? POLL_MS : 100);
+    if (tabId !== null && pollEnabled && pollTimer !== null) {
+      pollTimer = setTimeout(pollOnce, guardPassed ? (pollEspOn ? POLL_MS : 250) : 100);
     } else {
       pollTimer = null;
     }
@@ -682,6 +717,7 @@ function applyPollConfig(msg) {
 }
 
 function resetPageState(stopConfig) {
+  wireShieldActive = false;
   stopPolling();
   stopAimLoop(false);
   stopCtrlLoop();
@@ -1359,14 +1395,26 @@ function acStep(opts) {
   "use strict";
   try {
     const o = opts || {};
-    const OPS = o.ops || { beat: 9007, perf: 9003, fp: 9096, dev: 9030 };
+    const OPS = o.ops || { beat: 9007, perf: 9003, fp: 9096, dev: 9030, attestReq: 9097, attestResp: 9098 };
     const MODE = String(o.mode || "observe");
     const HINT = String(o.platform || "");
     const BEAT = [103, 117, 97, 114, 100, 45, 98, 101, 97, 116]; // "guard-beat"
     const KEY = "__pbsNet";
+    const MOB_UA = "Mozilla/5.0 (Linux; Android 14; SM-S918B) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Mobile Safari/537.36";
 
     const isIos = HINT === "ios" ||
       (HINT === "" && /iPhone|iPad|iPod/i.test(String(navigator.userAgent || "")));
+
+    let mob = (() => { try { return /Mobile|Android|iPhone|iPad/i.test(String(navigator.userAgent || "")); } catch (e) { return false; } })();
+    const h14 = (s) => {
+      let a = 2166136261 >>> 0, b = 2246822507 >>> 0;
+      for (let i = 0; i < s.length; i++) {
+        const c = s.charCodeAt(i);
+        a = Math.imul(a ^ c, 16777619) >>> 0;
+        b = Math.imul(b ^ c, 2246822519) >>> 0;
+      }
+      return (a.toString(16).padStart(8, "0") + b.toString(16).padStart(8, "0")).slice(0, 14);
+    };
 
     function bytesOf(p) {
       try {
@@ -1416,8 +1464,8 @@ function acStep(opts) {
         return "";
       } catch (e) { return ""; }
     }
-    // 9003: normalise the sentinel verdict only. Device-describing values
-    // (gpu/screen/fps/ua) stay untouched on iOS, where they are already true.
+    // 9003: normalise the sentinel verdict and make a mobile claim coherent
+    // (same rules as PC GuardWireShield.cs / iOS guard wire shield).
     function san9003(b) {
       const s = readJson(b);
       if (!s) return b;
@@ -1430,29 +1478,75 @@ function acStep(opts) {
           if (typeof j.ac.auth !== "boolean") j.ac.auth = true;
           if (j.ac.gv == null) j.ac.gv = 1;
         }
+        if (mob && ("fps" in j || "mobile" in j || "gpu" in j || "screen" in j)) {
+          if (typeof j.mobile === "boolean") j.mobile = true;
+          if ("gpu" in j) j.gpu = "Adreno (TM) 740";
+          j.screen = [412, 915, 2.625];
+          if ("res" in j) j.res = [1082, 2402];
+          if ("ua" in j && !/Mobile|Android/i.test(String(j.ua))) j.ua = MOB_UA;
+          if (typeof j.fps === "number") j.fps = Math.min(j.fps, 120);
+          if (typeof j.fps_low === "number") j.fps_low = Math.min(j.fps_low, 120);
+        }
         return writeJson(JSON.stringify(j));
       } catch (e) { return b; }
     }
-    // Android/PC parity: a mobile claim must not contradict the integrity bits.
+    // 9096: mobile claim must not contradict the integrity bits / client fingerprint.
     function san9096(b) {
       const s = readJson(b);
       if (!s) return b;
       try {
         const j = JSON.parse(s);
         if (!j || typeof j !== "object") return b;
-        if ("mob" in j && typeof j.bb === "number" && (j.bb & 74) !== 0) { j.bb &= ~74; return writeJson(JSON.stringify(j)); }
-        return b;
+        let dirty = false;
+        if ("mob" in j) mob = !!j.mob;
+        if (typeof j.bb === "number" && (j.bb & 74) !== 0) { j.bb &= ~74; dirty = true; }
+        if (mob) {
+          const ua = ("ua" in j && /Mobile|Android/i.test(String(j.ua))) ? String(j.ua) : MOB_UA;
+          j.ua = ua;
+          j.wk = { hc: 8, dm: 8, pf: "Linux armv8l", lg: (j.wk && j.wk.lg) || "th-TH,th,en-US,en", tz: (j.wk && j.wk.tz) || "Asia/Bangkok", ua: ua };
+          j.gr = "Adreno (TM) 740";
+          j.pf = "Linux armv8l";
+          j.tp = 5; j.sw = 412; j.sh = 915; j.aw = 412; j.ahh = 915; j.cd = 24; j.dpr = 2.625;
+          j.hc = 8; j.dm = 8; j.ar = 48000;
+          j.br = j.br && /Chrome|Chromium/i.test(String(j.br)) ? j.br : "Chromium 124.0.0.0|Google Chrome 124.0.0.0";
+          j.cp = "Android";
+          if ("ca" in j) j.ca = "arm";
+          if ("cb" in j) j.cb = "64";
+          if ("cw" in j) j.cw = false;
+          if ("cm" in j) j.cm = "SM-S918B";
+          if ("cpv" in j) j.cpv = "14.0.0";
+          j.md = "a0o1v0";
+          if ("ow" in j) j.ow = 0;
+          if ("oh" in j) j.oh = 0;
+          if ("c2" in j) j.c2 = h14(String(j.bid || "android") + "|c2");
+          dirty = true;
+        } else {
+          if (typeof j.ow === "number" && j.ow > 200) { j.ow = 0; dirty = true; }
+          if (typeof j.oh === "number" && j.oh > 220) { j.oh = 85; dirty = true; }
+        }
+        return dirty ? writeJson(JSON.stringify(j)) : b;
       } catch (e) { return b; }
+    }
+    // 9030: device kind/mouse flags must agree with the mobile claim.
+    function san9030(b) {
+      if (!b || b.length !== 3) return b;
+      const c = b.slice();
+      c[0] = mob ? 2 : 1;
+      if (mob) {
+        if (c[1] >= 1 && c[1] <= 3) c[1] = 0;
+        if (c[2] === 1) c[2] = 0;
+      }
+      return c;
     }
 
     function wrap(conn) {
       if (!conn) return false;
       let st = null;
-      try { st = conn[KEY] || null; } catch (e) { st = null; }
+      try { st = conn.send && conn.send[KEY] ? conn.send[KEY] : null; } catch (e) { st = null; }
       if (st && st.hooked) { st.mode = MODE; return false; }
       if (typeof conn.send !== "function") return false;
       const orig = conn.send;
-      const state = { hooked: true, mode: MODE, beatOp: OPS.beat, learned: false, drops: 0, kinds: {}, san: {}, sent: 0, errors: 0, at: 0 };
+      const state = { hooked: true, mode: MODE, beatOp: OPS.beat, learned: false, drops: 0, kinds: {}, san: { perf: 0, fp: 0, dev: 0, fallback: 0 }, sent: 0, errors: 0, at: 0 };
       const shim = function (op, ...rest) {
         try {
           const body = bytesOf(rest[0]);
@@ -1460,26 +1554,32 @@ function acStep(opts) {
           else if (op === state.beatOp || op === OPS.beat) {
             const k = kindOf(body) || ("op" + op);
             state.kinds[k] = (state.kinds[k] || 0) + 1; state.drops++; state.at = Date.now();
-            if (MODE === "shield") return undefined;           // observe: still forwarded
+            if (state.mode === "shield") return undefined; // observe: still forwarded
             return orig.apply(this, [op].concat(rest));
           }
-          else if (op === OPS.perf && body) { rest[0] = san9003(body); state.san.perf = (state.san.perf || 0) + 1; }
-          else if (op === OPS.fp && body && !isIos) { rest[0] = san9096(body); state.san.fp = (state.san.fp || 0) + 1; }
+          else if (op === OPS.perf && body) { rest[0] = san9003(body); state.san.perf++; }
+          else if (op === OPS.fp && body && !isIos) { rest[0] = san9096(body); state.san.fp++; }
+          else if (op === OPS.dev && body) { rest[0] = san9030(body); state.san.dev++; }
           else if (body && body.length >= 4 && body.length < 16384 && body[2] === 123 && body[3] === 0) {
             const s = readJson(body);
-            if (s && s.indexOf('"ac"') >= 0) { rest[0] = san9003(body); state.san.fallback = (state.san.fallback || 0) + 1; }
+            if (s) {
+              try {
+                const j = JSON.parse(s);
+                if (j && typeof j === "object") {
+                  if (j.ac && typeof j.ac === "object") { rest[0] = san9003(body); state.san.fallback++; }
+                  else if ("mob" in j && ("v" in j || "src" in j)) { rest[0] = san9096(body); state.san.fp++; state.san.fallback++; }
+                }
+              } catch (eJ) { }
+            }
           }
           state.sent++;
           return orig.apply(this, [op].concat(rest));
         } catch (e) { state.errors++; return orig.apply(this, [op].concat(rest)); }
       };
-      try { Object.defineProperty(conn, KEY, { value: state, configurable: true, writable: true, enumerable: false }); } catch (e) { return false; }
-      // Keep the property shape identical: an own key that stops showing up in
-      // Object.keys(conn) is a tell on its own, and the game reads the connection
-      // through ordinary property access.
-      let desc = { configurable: true, writable: true, enumerable: true };
-      try { const od = Object.getOwnPropertyDescriptor(conn, "send"); if (od) { desc.enumerable = od.enumerable !== false; desc.configurable = od.configurable !== false; desc.writable = od.writable !== false; } } catch (e0) {}
-      try { desc.value = shim; Object.defineProperty(conn, "send", desc); return true; }
+      try { Object.defineProperty(shim, KEY, { value: state, configurable: true, enumerable: false }); } catch (e) { }
+      // Same shape as PC GuardWireShield: non-enumerable own "send", no extra own
+      // properties on the connection object itself.
+      try { Object.defineProperty(conn, "send", { value: shim, writable: true, configurable: true, enumerable: false }); return true; }
       catch (e1) { return false; }
     }
 
@@ -1521,17 +1621,18 @@ function acStep(opts) {
         if (seenConn.indexOf(c) >= 0) continue;   // same connection reachable from two realms
         seenConn.push(c); found++;
         if (wrap(c)) wrapped++;
-        try { if (c[KEY]) states.push(c[KEY]); } catch (e) {}
+        try { const st = c.send && c.send[KEY]; if (st) states.push(st); } catch (e) {}
       }
     }
     const kinds = {};
     let drops = 0, errors = 0, sent = 0, lastAt = 0, beatOp = OPS.beat, learned = false;
-    const san = { perf: 0, fp: 0, fallback: 0 };
+    const san = { perf: 0, fp: 0, dev: 0, fallback: 0 };
     for (const st of states) {
       drops += st.drops || 0; errors += st.errors || 0; sent += st.sent || 0; lastAt = Math.max(lastAt, st.at || 0);
       if (!learned && st.learned && st.beatOp) { beatOp = st.beatOp; learned = true; }
       for (const k in st.kinds) kinds[k] = (kinds[k] || 0) + st.kinds[k];
-      san.perf += (st.san && st.san.perf) || 0; san.fp += (st.san && st.san.fp) || 0; san.fallback += (st.san && st.san.fallback) || 0;
+      san.perf += (st.san && st.san.perf) || 0; san.fp += (st.san && st.san.fp) || 0;
+      san.dev += (st.san && st.san.dev) || 0; san.fallback += (st.san && st.san.fallback) || 0;
     }
     return JSON.stringify({
       ok: true, mode: MODE, ios: isIos, realms: rl.length, found: found, wrapped: wrapped,
@@ -1541,10 +1642,9 @@ function acStep(opts) {
   } catch (e) {
     return JSON.stringify({ ok: false, why: String((e && e.message) || e) });
   }
-}
-
-// Driven from the existing poll/ctrl loops, so this layer adds no page timer.
+}// Driven from the existing poll/ctrl loops, so this layer adds no page timer.
 function acTick(force) {
+  if (wireShieldActive) return;
   const now = Date.now();
   if (!force && now - acLastAt < AC_TICK_MS) return;
   if (tabId === null || !guardPassed) return;
