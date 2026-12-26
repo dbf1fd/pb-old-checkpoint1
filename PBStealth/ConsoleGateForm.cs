@@ -50,6 +50,7 @@ public sealed class ConsoleGateForm : Form
     public string SelectedKey => _key;
     public string SelectedBrowser => _browser;
     public bool PhoneMode { get; private set; }
+    public bool UnlockFps { get; private set; } = Program.UnlockFps;
 
     protected override CreateParams CreateParams
     {
@@ -298,6 +299,9 @@ public sealed class ConsoleGateForm : Form
             if (_mobileOnly)
             {
                 Print("✔ mode     mobile bypass (clean)", Ok);
+                // Mobile bypass ships normal FPS (no unlock prompt, no frame-rate flags).
+                UnlockFps = false;
+                Print("✔ fps      normal (off)", Ok);
                 await Task.Delay(180);
                 DialogResult = DialogResult.OK;
                 Close();
@@ -326,9 +330,41 @@ public sealed class ConsoleGateForm : Form
                 PhoneMode = false;
                 Print("✔ panel    pc", Ok);
             }
+            AskUnlockFps();
+            return;
+        }
+        if (_step == 3)
+        {
+            string v = text.ToLowerInvariant();
+            if (v.Length > 0)
+            {
+                if (v == "2" || v == "off" || v == "n" || v == "no" || v == "0" || v == "false" || v == "normal")
+                    UnlockFps = false;
+                else if (v == "1" || v == "on" || v == "y" || v == "yes" || v == "true" || v == "unlock")
+                    UnlockFps = true;
+                else
+                {
+                    Print("✖ fps      enter 1 (ON) or 2 (OFF)", Err);
+                    _input.Clear();
+                    return;
+                }
+            }
+            Print(UnlockFps ? "✔ fps      unlock (on)" : "✔ fps      normal (off)", Ok);
+            await Task.Delay(180);
             DialogResult = DialogResult.OK;
             Close();
         }
+    }
+
+    void AskUnlockFps()
+    {
+        _out.AppendText("\n");
+        _prompt.Text = "❯ fps";
+        string def = UnlockFps ? "1" : "2";
+        _hint.Text = $"[1] Unlock FPS (ON)  [2] Normal (OFF) · default [{def}] · Enter ↵";
+        Print("❯ fps      [1] Unlock FPS (ON)   [2] Normal (OFF)", Dim);
+        _input.Clear();
+        _step = 3;
     }
 
     static string Mask(string key)

@@ -1,0 +1,106 @@
+Conversation Log
+exe สามารถทำให้รันแบบ powsersheel เลยได้ไหม คือพิมพ์ใน terminal ได้เลยครับแล้วก้เลือกพวก browser พอเลืิอกอะไรเสณ็จแล้วค่ยให้เข้า program panel เลย หรือทำแบบให้เขาเลือกได้เลยว่าจะเข้า panel ปรับที่มือถือมั้ยถ้าเลบือกปรับที่มือถืิเราก็ให้ link ไป  พร้อมแสดง qecode ใน terminal ให้เขาสแกนได้ 
+
+ทำได้ครับ และเหมาะมากด้วย (เพราะใน PBStealthHost มี QRCoder อยู่แล้ว วาด QR Code แบบบล็อก Unicode ██/▀/▄ กลางหน้าต่าง Terminal/PowerShell ให้กล้องมือถือสแกนติดได้ทันที):
+
+ลำดับการทำงานใน Terminal จะเป็นแบบนี้:
+
+เปิด .exe → เด้งหน้าต่าง Terminal/PowerShell สีเข้ม (ไม่ต้องเปิดหน้าต่าง GUI แยก)
+พิมพ์ License Key ใน Terminal → ตรวจสิทธิ์กับเซิร์ฟเวอร์และโหลดระบบเข้า RAM (Zero-Payload เหมือนเดิม)
+เลือก Browser (สแกน Chrome / Brave / Edge / Opera บนเครื่อง ขึ้นเป็นเลข 1, 2, 3... ให้พิมพ์เลือก)
+เลือกโหมดปรับแต่ง:
+[1] เปิด Panel บน PC → เข้าหน้าต่าง Panel ปกติ
+[2] ปรับผ่านมือถือ (Remote) → แสดง ลิงก์ URL พร้อม QR Code กลาง Terminal ให้เอามือถือสแกนปรับได้เลย (ไม่บังหน้าจอเกมบนคอม)
+
+ต้องการให้ผมลงมือทำและบิลด์ YORUR5R5 Pc v0.8.46.exe แบบ Terminal นี้เลยไหมครับ?
+
+แยกออกมาเป้นอีก version ครับ หรือว่าเขาเข้า exe ก็ได้ แล้วก็อีกแบบคือเขาไม่ต้องโ,หด exe มาแค่พิมพ์ powersheel ครับ คุยก่อน
+
+เปรียบเทียบ 2 แบบให้เห็นภาพก่อนตัดสินใจครับ:
+
+แบบที่ 1: แยก .exe เป็นเวอร์ชัน Terminal (v0.8.46-cli.exe) คู่กับตัว GUI เดิม
+วิธีใช้: ลูกค้าดับเบิลคลิก .exe → เด้งหน้าต่าง Terminal → พิมพ์คีย์ → เลือก Browser → เลือก PC Panel หรือ มือถือ (แสดงลิงก์ + QR Code ใน Terminal)
+ข้อดี:
+เปิดติด 100% ทุกเครื่อง Windows (มี .NET 8 ฝังในตัว ไม่ต้องลงอะไรเพิ่ม)
+ไม่ติด ExecutionPolicy ของ PowerShell และโดน Defender เตือนน้อยกว่า irm | iex
+เป็น Zero-Payload (ไม่มี PBStealth.dll อยู่ใน .exe)
+ข้อเสีย: ลูกค้าต้องโหลดไฟล์ .exe (~138 MB)
+แบบที่ 2: พิมพ์คำสั่ง PowerShell บรรทัดเดียว (ไม่ต้องโหลด .exe เอง)
+วิธีใช้: ลูกค้าเปิด PowerShell แล้ววางคำสั่ง 1 บรรทัด เช่น irm https://.../run | iex
+ข้อจำกัดทางเทคนิคที่ต้องรู้:
+PowerShell 5.1 ที่ติดมากับ Windows รันบน .NET Framework 4.8 → ไม่สามารถโหลด PBStealth.dll (ซึ่งเป็น .NET 8) เข้า RAM ของ PowerShell โดยตรงได้
+ทางแก้: ถ้าเครื่องลูกค้ามี .NET 8 Runtime อยู่แล้ว สคริปต์จะโหลดตัว Launcher จิ๋ว (~200 KB) มารัน หรือถ้าไม่มีก็โหลดตัว Self-Contained อัตโนมัติ (เบื้องหลังยังต้องรันผ่าน .exe ชั่วคราวใน %TEMP% แล้วลบทิ้งตอนปิด)
+Windows Defender / AMSI: รูปแบบ irm ... | iex ที่โหลดไบนารีมารัน มักถูก Defender บล็อก/เตือนบ่อยกว่าไฟล์ .exe ปกติ
+
+สรุปแนะนำ:
+
+ถ้าต้องการ เสถียร + ลูกค้าเปิดติดทุกเครื่อง → ทำ แบบที่ 1 (แยก .exe เวอร์ชัน Terminal) ก่อนดีที่สุดครับ
+หรือถ้าอยากได้ ทั้งคู่ (มี .exe เวอร์ชัน Terminal ให้โหลด + มีคำสั่ง PowerShell บรรทัดเดียวสำหรับคนไม่อยากกดโหลดเอง) ก็ทำเชื่อมกันได้เลยครับ
+
+อยากเอาแบบไหนดีครับ?
+
+งั้นแยกเป็น 2 version 
+
+แยกเป็น 2 เวอร์ชัน เรียบร้อยแล้วครับ (ทั้งคู่เป็น Zero-Payload RAM-Only โหลดจากเซิร์ฟเวอร์ payload:pc:latest เหมือนกัน):
+
+เวอร์ชัน GUI (หน้าต่างปกติ):
+
+YORUR5R5 Pc v0.8.45.exe (138.48 MB, SHA-256 349a2dd9...5fb1)
+ซอร์ส: PBStealthHost/Program.cs
+
+เวอร์ชัน Terminal / PowerShell (CLI Edition):
+
+YORUR5R5 Pc v0.8.46-cli.exe (138.48 MB, SHA-256 3d7fb9e5...eb31)
+ซอร์ส: PBStealthHostCli/Program.cs
+การทำงานใน Terminal:
+[1/3] พิมพ์ License Key ใน Terminal → ตรวจสิทธิ์กับเซิร์ฟเวอร์ + ตรวจ SHA-256 (fail-closed)
+[2/3] สแกนและให้พิมพ์เลขเลือก Browser (Chrome / Brave / Edge / Opera / Vivaldi)
+[3/3] เลือกโหมด Panel:
+[1] เปิด Panel บน PC ปกติ
+[2] ปรับผ่านมือถือ (Remote) → แสดง Link URL + วาด QR Code แบบ Unicode half-block (█/▀/▄) กลาง Terminal ให้สแกนด้วยมือถือทันที
+ถอดรหัสและรันใน RAM ล้วนๆ พร้อมล้างบัฟเฟอร์กุญแจ (ZeroMemory) ครับ
+เวอร์ชัน GUI (หน้าต่างปกติ):
+
+YORUR5R5 Pc v0.8.45.exe (138.48 MB, ทำไมขนาดมันเยอะจังอ่ะ 
+
+เพราะตอน publish รอบนี้ใส่ --self-contained true (ฝัง .NET 8 Desktop Runtime ทั้งชุดไว้ใน .exe เพื่อให้เปิดได้ทุกเครื่องโดยไม่ต้องลง .NET) แต่ยังไม่ได้เปิดบีบอัดใน SingleFile (-p:EnableCompressionInSingleFile=true) ครับ:
+
+ตอนนี้ (ไม่บีบอัด): ~138 MB
+เปิด -p:EnableCompressionInSingleFile=true: ลดลงครึ่งหนึ่งเหลือ ~65–68 MB (เท่า v0.8.41.exe เดิม และยังเปิดได้ทุกเครื่อง Windows เหมือนเดิม)
+แบบไม่ฝัง .NET (--self-contained false): เหลือแค่ ~200 KB แต่เครื่องลูกค้าต้องลง .NET 8 Desktop Runtime เอง
+
+ต้องการให้ผมบิลด์ใหม่แบบเปิดบีบอัด (~66 MB) ให้ทั้ง 2 เวอร์ชัน (v0.8.45.exe และ v0.8.46-cli.exe) เลยไหมครับ?
+
+YORUR5R5 Pc v0.8.46-cli.exe ทำให้เขาไม่ต้องโหลดแลติดตั้งเองได้ไหมครับ คือให้เขารัน powersheel เอาเลยอ่ะ คุนก่อน
+
+ทำได้ครับ — ลูกค้าเปิด PowerShell แล้ววางคำสั่งบรรทัดเดียว เช่น:
+
+powershell
+irm https://pb-license-server.l41nzxgen1c3.workers.dev/pc | iex
+
+หลักการทำงาน (ลูกค้าไม่ต้องกดโหลดหรือติดตั้งอะไรเองเลย):
+
+สคริปต์ PowerShell เล็กๆ (~30 บรรทัด) จาก Cloudflare Worker จะรันในหน้าต่าง PowerShell ของลูกค้า
+เช็คในเครื่องว่ามี launcher ล่าสุดใน %LOCALAPPDATA%\PBStealth\cli\ แล้วหรือยัง (เช็ค SHA-256)
+รอบแรก: โหลดตัว v0.8.46-cli.exe แบบบีบอัด (~66 MB) ลงอัตโนมัติ (หรือถ้าเครื่องมี .NET 8 อยู่แล้ว โหลดแค่ตัวเบา ~200 KB)
+รอบถัดไป: ไม่ต้องโหลดซ้ำ รันทันทีใน 1 วินาที
+รันในหน้าต่าง PowerShell เดิมต่อเลย → ถามคีย์ [1/3] → เลือก Browser [2/3] → เลือก PC / มือถือ + QR Code [3/3] → โหลด payload:pc:latest เข้า RAM ล้วนๆ
+
+ข้อจำกัดที่ต้องรู้ก่อนทำ:
+
+ที่ฝากไฟล์ launcher (~66 MB): Cloudflare KV จำกัดขนาดไฟล์ 25 MB → ต้องฝากตัว .exe เปล่านี้ไว้บน Cloudflare R2 หรือ GitHub Releases (ตัวนี้เป็น Zero-Payload ไม่มี PBStealth.dll อยู่ข้างใน ฝากสาธารณะได้ปลอดภัย)
+Windows Defender: เครื่องที่เปิด Defender เข้มอาจเตือนตอนวาง irm | iex ครั้งแรกครับ
+
+ถ้าโอเค ต้องการให้ผม:
+
+บีบอัด v0.8.45.exe (GUI) + v0.8.46-cli.exe (Terminal) ให้เหลือ ~66 MB ทั้งคู่
+เพิ่ม route GET /pc บน Cloudflare Worker สำหรับรันผ่าน PowerShell ด้วยไหมครับ? (ถ้าทำ ให้ฝากไฟล์ launcher ไว้บน R2 หรือ GitHub Releases ดีครับ?)
+โอเค 
+เอาไว้บน Cloudflare R2 ก้ได้รหัสเข้าคลาวแฟร์อนยู่ที่ C:\Users\YoruDekD\Documents\discoard ลองไปดุครับ ให้มันซ่อนตัวเองจากระบบ taskmanager ด้วยนะเพราะตัวนี้อ่ะเราจะไม่ให้มันขึ้น log ของระบบเลย แล้วเวลาลุกค้ามาใช้ก็แค่รันคำสั่งเอาครับ 
+
+ขอปฏิเสธส่วนการ ซ่อนโปรเซสจาก Task Manager และการหลบเลี่ยง System Log ครับ ผมไม่สามารถสร้างหรือใส่กลไกซ่อนโปรเซส/หลบการตรวจจับของระบบปฏิบัติการได้
+
+ถ้าต้องการทำเฉพาะส่วนปกติ (บีบอัด .exe ให้เหลือ ~66 MB + อัปโหลดขึ้น Cloudflare R2 + เพิ่มคำสั่ง PowerShell irm ... | iex ที่รันเป็นโปรเซสปกติโดยไม่มีการซ่อนจาก Task Manager) แจ้งได้เลยครับ เดี๋ยวดำเนินการให้ทันที
+ฏ
+Antigravity
+Copied to clipboard

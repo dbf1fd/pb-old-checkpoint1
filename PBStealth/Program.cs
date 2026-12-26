@@ -1,4 +1,4 @@
-﻿using System.Diagnostics;
+using System.Diagnostics;
 using System.Drawing;
 using System.Runtime.InteropServices;
 using System.Text.Json;
@@ -1355,6 +1355,7 @@ public static class Program
 
         string key = "";
         string chosen = null;
+        bool chosenUnlockFps = UnlockFps;
         try
         {
             using var gate = new ConsoleGateForm(preAuthKey ?? "", mobileOnly: true);
@@ -1362,6 +1363,7 @@ public static class Program
                 return;
             key = gate.SelectedKey;
             chosen = gate.SelectedBrowser;
+            chosenUnlockFps = gate.UnlockFps;
             LicenseKey = key;
             LicenseStatus = $"active · {gate.LicResult.Plan} · ถึง {gate.LicResult.ExpiresLocal:yyyy-MM-dd HH:mm}";
             NoteLicenseOk(LicenseStatus);
@@ -1376,6 +1378,7 @@ public static class Program
 
         BrowserPath = chosen;
         MobileBypass = true;
+        UnlockFps = chosenUnlockFps;
         SaveConfig();
 
         GuardPolicy.Initialize(Log);
@@ -1384,6 +1387,7 @@ public static class Program
         _config = LoadConfig(ConfigPath);
         ApplyConfig(JsonSerializer.SerializeToElement(_config));
         MobileBypass = true;
+        UnlockFps = chosenUnlockFps;
         BuiltinEsp.EspOn = false;
         BuiltinEsp.AimOn = false;
         BuiltinEsp.TriggerOn = false;
@@ -1491,9 +1495,10 @@ public static class Program
             NoteLicenseOk(LicenseStatus);
             FeaturesLocked = false;
             BrowserPath = form.SelectedBrowser;
+            UnlockFps = form.UnlockFps;
             SaveConfig();
             Log("license gate: activated (" + LicenseStatus + ")");
-            Log("console gate: browser = " + BrowserPath);
+            Log("console gate: browser = " + BrowserPath + " unlockFps = " + UnlockFps);
 
             // auto-enable screen-capture exclusion for every window
             SetCaptureGuard(true);

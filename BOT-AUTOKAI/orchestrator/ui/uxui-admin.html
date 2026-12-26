@@ -1,0 +1,736 @@
+<!doctype html>
+<html lang="th">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>BOT-AUTOKAI — Admin Dashboard</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Noto+Sans+Thai:wght@400;500;600;700&display=swap" rel="stylesheet">
+<script src="https://unpkg.com/lucide@0.460.0/dist/umd/lucide.min.js"></script>
+<style>
+:root{
+  --bg:#080a0f; --bg2:#0e1118; --card:#12161f; --card2:#181d2a; --card3:#1e2434; --line:#222a3a;
+  --txt:#e9edf5; --mut:#8b94a8; --dim:#5a6377;
+  --acc:#5b8cff; --acc2:#8b6cff; --ok:#2fd39a; --warn:#ffb648; --bad:#ff5d6c; --info:#5ac8fa;
+  --r:14px; --shadow:0 10px 30px rgba(0,0,0,.35);
+}
+*{box-sizing:border-box}
+html,body{margin:0;background:var(--bg);color:var(--txt);font:13px/1.55 "Inter","Noto Sans Thai",system-ui,sans-serif}
+svg.lucide{width:16px;height:16px;flex:none;stroke-width:2}
+.app{display:grid;grid-template-columns:236px 1fr;min-height:100vh}
+.side{background:var(--bg2);border-right:1px solid var(--line);padding:16px 12px;display:flex;flex-direction:column;gap:2px;position:sticky;top:0;height:100vh}
+.logo{display:flex;align-items:center;gap:10px;font-weight:700;font-size:15px;letter-spacing:.3px;padding:6px 10px 16px}
+.logo .mark{width:30px;height:30px;border-radius:9px;background:linear-gradient(135deg,var(--acc),var(--acc2));display:flex;align-items:center;justify-content:center;color:#fff;box-shadow:0 6px 16px rgba(91,140,255,.35)}
+.logo small{display:block;color:var(--dim);font-weight:400;font-size:11px;letter-spacing:0}
+.sec{font-size:10px;letter-spacing:1.2px;color:var(--dim);padding:14px 10px 6px;text-transform:uppercase;font-weight:600}
+.nav{display:flex;align-items:center;gap:10px;padding:9px 10px;border-radius:10px;color:var(--mut);cursor:pointer;border:1px solid transparent;user-select:none;font-weight:500}
+.nav:hover{background:var(--card);color:var(--txt)}
+.nav.on{background:linear-gradient(90deg,rgba(91,140,255,.18),rgba(139,108,255,.08));color:#fff;border-color:rgba(91,140,255,.35);box-shadow:inset 3px 0 0 var(--acc)}
+.side-foot{margin-top:auto;padding:12px 10px 4px;font-size:11px;color:var(--dim);border-top:1px solid var(--line);display:flex;flex-direction:column;gap:6px}
+.side-foot a{display:flex;align-items:center;gap:6px;color:var(--mut);text-decoration:none;font-weight:500;margin-top:4px}
+.side-foot a:hover{color:var(--txt)}
+.main{display:flex;flex-direction:column;min-width:0}
+.top{display:flex;gap:12px;align-items:center;padding:14px 24px;border-bottom:1px solid var(--line);background:rgba(14,17,24,.8);backdrop-filter:blur(8px);position:sticky;top:0;z-index:5}
+.top h1{font-size:16px;margin:0;font-weight:600;display:flex;align-items:center;gap:8px}
+.ctx{display:inline-flex;align-items:center;gap:5px;font-size:10px;padding:3px 9px;border-radius:999px;border:1px solid #4b3b1e;color:var(--warn);background:#221a0d;font-weight:600;letter-spacing:.3px}
+.pills{display:flex;gap:8px;margin-left:auto;flex-wrap:wrap}
+.pill{display:inline-flex;align-items:center;gap:6px;padding:5px 11px;border-radius:999px;border:1px solid var(--line);background:var(--card);font-size:12px;color:var(--mut)}
+.pill b{color:var(--txt);font-weight:600}
+.dot{width:7px;height:7px;border-radius:50%;background:var(--dim);flex:none}
+.dot.ok{background:var(--ok);box-shadow:0 0 0 3px rgba(47,211,154,.15)} .dot.warn{background:var(--warn)} .dot.bad{background:var(--bad)} .dot.acc{background:var(--acc)}
+.wrap{padding:24px;display:flex;flex-direction:column;gap:20px;max-width:1300px;width:100%}
+.view{display:none}
+.view.on{display:flex;flex-direction:column;gap:20px}
+h2{font-size:12px;margin:0;color:var(--mut);font-weight:600;text-transform:uppercase;letter-spacing:.8px;display:flex;align-items:center;gap:7px}
+h2 svg.lucide{width:14px;height:14px}
+.row{display:flex;gap:12px;flex-wrap:wrap}
+.row.mid{align-items:center}
+.grid{display:grid;gap:14px}
+.g4{grid-template-columns:repeat(4,minmax(0,1fr))}
+.g3{grid-template-columns:repeat(3,minmax(0,1fr))}
+.g2{grid-template-columns:repeat(2,minmax(0,1fr))}
+@media(max-width:1100px){.g4{grid-template-columns:repeat(2,minmax(0,1fr))}.g3,.g2{grid-template-columns:1fr}.app{grid-template-columns:68px 1fr}.side .lbl,.side .sec,.logo .txt,.side-foot span{display:none}}
+.card{background:var(--card);border:1px solid var(--line);border-radius:var(--r);padding:16px 18px;box-shadow:var(--shadow)}
+.stat{display:flex;gap:12px;align-items:flex-start}
+.stat .ic{width:36px;height:36px;border-radius:10px;display:flex;align-items:center;justify-content:center;background:var(--card3);color:var(--acc);flex:none}
+.stat .ic.ok{color:var(--ok)} .stat .ic.warn{color:var(--warn)} .stat .ic.bad{color:var(--bad)} .stat .ic.info{color:var(--info)}
+.stat .k{color:var(--mut);font-size:11px;text-transform:uppercase;letter-spacing:.6px;font-weight:600}
+.stat .v{font-size:24px;font-weight:700;margin-top:2px;letter-spacing:-.3px}
+.stat .s{color:var(--dim);font-size:11px;margin-top:2px}
+.bot{display:flex;flex-direction:column;gap:8px}
+.bot .hd{display:flex;align-items:center;gap:8px}
+.bot .nm{font-weight:600}
+.tag{display:inline-flex;align-items:center;gap:4px;font-size:10px;padding:2px 7px;border-radius:999px;background:var(--card3);border:1px solid var(--line);color:var(--mut);font-weight:500}
+.bot .meta{display:flex;justify-content:space-between;color:var(--dim);font-size:11px}
+.st{display:flex;align-items:center;gap:6px;font-size:12px}
+.st-ok{color:var(--ok)} .st-warn{color:var(--warn)} .st-bad{color:var(--bad)} .st-info{color:var(--info)} .st-dim{color:var(--dim)}
+.btn{display:inline-flex;align-items:center;gap:6px;padding:7px 13px;border-radius:9px;border:1px solid var(--line);background:var(--card2);color:var(--txt);font-size:12px;cursor:pointer;user-select:none;font-weight:500;font-family:inherit}
+.btn:hover{border-color:#3a4560;background:var(--card3)}
+.btn.pri{background:linear-gradient(135deg,var(--acc),#4a76e8);border-color:transparent;color:#fff;font-weight:600;box-shadow:0 4px 14px rgba(91,140,255,.3)}
+.btn.bad{border-color:#5a2a33;color:var(--bad)}
+.btn.sm{padding:4px 9px;font-size:11px}
+.btn svg.lucide{width:14px;height:14px}
+.chips{display:flex;gap:6px;flex-wrap:wrap}
+.chip{display:inline-flex;align-items:center;gap:5px;font-family:Consolas,monospace;font-size:11px;padding:4px 9px;border-radius:8px;border:1px solid var(--line);background:var(--bg2);color:var(--mut);cursor:pointer}
+.chip:hover{color:var(--txt);border-color:#3a4560}
+.room .hd{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.room .rid{font-family:Consolas,monospace;background:var(--bg2);border:1px solid var(--line);padding:2px 8px;border-radius:6px;font-size:12px}
+.room .timer{display:flex;align-items:center;gap:10px;margin:10px 0}
+.bar{height:6px;background:var(--bg2);border-radius:99px;overflow:hidden;flex:1}
+.bar>i{display:block;height:100%;background:linear-gradient(90deg,var(--acc),var(--acc2));width:63%}
+.bar.warn>i{background:var(--warn)}
+.logbox{margin-top:10px;background:#07090d;border:1px solid var(--line);border-radius:9px;padding:8px 10px;font-family:Consolas,monospace;font-size:11px;color:var(--mut);min-height:96px;max-height:160px;overflow:auto}
+.logbox .t{color:var(--dim);margin-right:6px}
+.logbox .c{color:var(--info)}
+.table{width:100%;border-collapse:collapse}
+.table th{text-align:left;color:var(--dim);font-weight:600;font-size:10.5px;padding:10px 12px;border-bottom:1px solid var(--line);text-transform:uppercase;letter-spacing:.6px}
+.table td{padding:10px 12px;border-bottom:1px solid #1a1f2c;font-size:12px}
+.table tr:last-child td{border-bottom:none}
+.table tbody tr:hover{background:rgba(255,255,255,.015)}
+.mono{font-family:Consolas,monospace}
+.pill.st-ok{color:var(--ok);border-color:#1e4b3e;background:#0f2a22}
+.pill.st-warn{color:var(--warn);border-color:#4b3b1e;background:#2a2110}
+.pill.st-bad{color:var(--bad);border-color:#4b1e27;background:#2a1015}
+.pill.st-info{color:var(--info);border-color:#1e3d4b;background:#0f222a}
+.pill.st-dim{color:var(--mut)}
+.sw{display:flex;align-items:center;justify-content:space-between;gap:14px;padding:10px 0;border-bottom:1px solid #1a1f2c}
+.sw:last-child{border-bottom:none}
+.sw .n{font-size:12px;font-weight:500}
+.sw .d{font-size:11px;color:var(--dim)}
+.tog{width:38px;height:21px;border-radius:99px;background:#252c3d;position:relative;cursor:pointer;flex:none;transition:.15s}
+.tog::after{content:"";position:absolute;top:2px;left:2px;width:17px;height:17px;border-radius:50%;background:#7a8499;transition:.15s}
+.tog.on{background:linear-gradient(135deg,var(--acc),#4a76e8)}
+.tog.on::after{left:19px;background:#fff}
+.feed .it{display:flex;gap:10px;padding:10px 0;border-bottom:1px solid #1a1f2c;font-size:12px}
+.feed .it:last-child{border-bottom:none}
+.feed .tm{color:var(--dim);font-size:11px;font-family:Consolas,monospace;white-space:nowrap;padding-top:1px}
+.feed .k{font-weight:600}
+.hint{color:var(--dim);font-size:11px}
+.kbd{font-family:Consolas,monospace;font-size:11px;border:1px solid var(--line);padding:1px 6px;border-radius:5px;background:var(--bg2)}
+.field{display:flex;flex-direction:column;gap:4px}
+.field label{font-size:11px;color:var(--mut)}
+.inp{background:var(--bg2);border:1px solid var(--line);border-radius:8px;color:var(--txt);padding:8px 10px;font-family:inherit;font-size:12px;outline:none}
+.inp:focus{border-color:var(--acc)}
+.steps{display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin-top:6px}
+.step{font-size:11px;padding:3px 9px;border-radius:999px;border:1px solid var(--line);color:var(--dim);background:var(--bg2);font-family:Consolas,monospace}
+.step.done{color:var(--ok);border-color:#1e4b3e;background:#0f2a22}
+.step.cur{color:#fff;border-color:var(--acc);background:#1e3a8f}
+.kv{display:grid;grid-template-columns:130px 1fr;gap:7px 10px;font-size:12px;margin-top:10px}
+.kv .k{color:var(--mut)}
+.kv .v{font-family:Consolas,monospace}
+.grad{background:linear-gradient(180deg,rgba(91,140,255,.06),transparent 60%)}
+/* --- screen wall (cloud-phone style) --- */
+.seg{display:inline-flex;background:var(--bg2);border:1px solid var(--line);border-radius:9px;padding:3px;gap:2px}
+.seg span{padding:4px 12px;border-radius:7px;font-size:11px;color:var(--mut);cursor:pointer;font-weight:500}
+.seg span.on{background:var(--card3);color:#fff}
+.search{display:inline-flex;align-items:center;gap:6px;background:var(--bg2);border:1px solid var(--line);border-radius:9px;padding:5px 10px;color:var(--dim);font-size:12px}
+.search input{background:transparent;border:0;outline:none;color:var(--txt);font:inherit;width:160px}
+.grp{border:1px solid var(--line);border-radius:var(--r);background:var(--card);box-shadow:var(--shadow);overflow:hidden}
+.grp-hd{display:flex;align-items:center;gap:10px;flex-wrap:wrap;padding:12px 16px;border-bottom:1px solid var(--line);background:linear-gradient(90deg,rgba(91,140,255,.10),transparent 60%)}
+.grp-hd .who{display:flex;align-items:center;gap:8px;font-weight:600}
+.grp-hd .who .av{width:24px;height:24px;border-radius:50%;background:linear-gradient(135deg,var(--acc),var(--acc2));display:flex;align-items:center;justify-content:center;color:#fff;font-size:11px;font-weight:700}
+.grp-hd .sp{margin-left:auto}
+.grp-body{padding:14px 16px;display:grid;gap:12px;grid-template-columns:repeat(auto-fill,minmax(168px,1fr))}
+.tile{position:relative;border:1px solid var(--line);border-radius:11px;overflow:hidden;background:#070b14;cursor:pointer;transition:.15s}
+.tile:hover{border-color:var(--acc);transform:translateY(-1px);box-shadow:0 8px 20px rgba(91,140,255,.15)}
+.tile .scr{aspect-ratio:16/10;background:radial-gradient(circle at 30% 25%,#16264f,#0a1020 55%,#060a12);display:flex;align-items:center;justify-content:center;color:#3a4a6a;font-size:10px;position:relative}
+.tile .scr svg.lucide{width:26px;height:26px;opacity:.55}
+.tile .tl{position:absolute;top:6px;left:7px;display:flex;align-items:center;gap:5px;font-size:10px;font-weight:600;color:#e9edf5;background:rgba(8,10,15,.65);padding:2px 6px;border-radius:6px}
+.tile .tr{position:absolute;top:6px;right:7px;display:flex;align-items:center;gap:4px;font-size:9px;color:var(--ok);background:rgba(8,10,15,.65);padding:2px 6px;border-radius:6px;font-weight:600}
+.tile .tr.off{color:var(--warn)} .tile .tr.dim{color:var(--dim)}
+.tile .ft{display:flex;justify-content:space-between;align-items:center;padding:6px 8px;font-size:10px;color:var(--dim);background:var(--card2);font-family:Consolas,monospace}
+.tile.shooter{border-color:#7d5cff}
+.tile.shooter .tl{background:rgba(125,92,255,.35)}
+.tile.dead .scr{opacity:.35;filter:grayscale(1)}
+.tile.dead{border-style:dashed}
+.grp-idle .grp-body{opacity:.75}
+.live-dot{width:6px;height:6px;border-radius:50%;background:var(--ok);box-shadow:0 0 0 0 rgba(47,211,154,.6);animation:pulse 1.6s infinite}
+@keyframes pulse{0%{box-shadow:0 0 0 0 rgba(47,211,154,.5)}70%{box-shadow:0 0 0 6px rgba(47,211,154,0)}100%{box-shadow:0 0 0 0 rgba(47,211,154,0)}}
+</style>
+</head>
+<body>
+<div class="app">
+  <aside class="side">
+    <div class="logo"><span class="mark"><i data-lucide="bot"></i></span><span class="txt">BOT&#8209;AUTOKAI<small>Admin · Fleet Control v0.3</small></span></div>
+    <div class="sec">Operator</div>
+    <div class="nav on" data-v="dash"><i data-lucide="layout-dashboard"></i><span class="lbl">แดชบอร์ด</span></div>
+    <div class="nav" data-v="wall"><i data-lucide="monitor-smartphone"></i><span class="lbl">จอรวม (Wall)</span></div>
+    <div class="nav" data-v="orders"><i data-lucide="list-ordered"></i><span class="lbl">ออเดอร์ / คิว</span></div>
+    <div class="nav" data-v="alloc"><i data-lucide="git-compare-arrows"></i><span class="lbl">Allocator</span></div>
+    <div class="nav" data-v="scripts"><i data-lucide="list-tree"></i><span class="lbl">สคริปต์ (Script)</span></div>
+    <div class="nav" data-v="bots"><i data-lucide="cpu"></i><span class="lbl">บอท</span></div>
+    <div class="nav" data-v="accounts"><i data-lucide="users"></i><span class="lbl">บัญชี</span></div>
+    <div class="nav" data-v="activity"><i data-lucide="activity"></i><span class="lbl">กิจกรรม</span></div>
+    <div class="nav" data-v="settings"><i data-lucide="settings"></i><span class="lbl">ตั้งค่า</span></div>
+    <div class="side-foot">
+      <span><i data-lucide="server" style="width:12px;height:12px;vertical-align:-1px"></i> agent <b>3/3</b> ออนไลน์</span>
+      <span class="mono">ws://127.0.0.1:8787</span>
+      <a href="uxui-customer.html"><i data-lucide="arrow-right-left"></i> ไปหน้าลูกค้า (Portal)</a>
+    </div>
+  </aside>
+
+  <div class="main">
+    <div class="top">
+      <h1 id="title">แดชบอร์ด</h1>
+      <span class="ctx"><i data-lucide="shield" style="width:11px;height:11px"></i> ฝั่งแอดมิน</span>
+      <div class="pills">
+        <span class="pill"><i class="dot ok"></i>บอทออนไลน์ <b>12/14</b></span>
+        <span class="pill"><i class="dot acc"></i>ห้องเปิดอยู่ <b>2</b></span>
+        <span class="pill"><i class="dot warn"></i>คิว <b>2</b></span>
+        <span class="pill"><i class="dot bad"></i>แจ้งเตือน <b>1</b></span>
+      </div>
+    </div>
+
+    <div class="wrap">
+
+      <!-- DASHBOARD -->
+      <section class="view on" id="v-dash">
+        <div class="grid g4">
+          <div class="card stat"><div class="ic ok"><i data-lucide="cpu"></i></div><div><div class="k">บอทออนไลน์</div><div class="v">12<span style="color:var(--dim);font-size:15px">/14</span></div><div class="s">ว่าง 2 · ใช้งาน 9 · รีสตาร์ท 1</div></div></div>
+          <div class="card stat"><div class="ic"><i data-lucide="door-open"></i></div><div><div class="k">ห้องที่ ACTIVE</div><div class="v">2</div><div class="s">8 ไก่ ×1 · 3 ไก่ ×1</div></div></div>
+          <div class="card stat"><div class="ic warn"><i data-lucide="hourglass"></i></div><div><div class="k">คิวรอ</div><div class="v">2</div><div class="s">ถัดไปเริ่ม 22:00</div></div></div>
+          <div class="card stat"><div class="ic info"><i data-lucide="wallet"></i></div><div><div class="k">รายได้วันนี้</div><div class="v">฿1,240</div><div class="s">7 ออเดอร์ · 14 ชม.</div></div></div>
+        </div>
+
+        <div class="row mid" style="justify-content:space-between">
+          <h2><i data-lucide="layout-grid"></i> แฟลตบอท (Fleet)</h2>
+          <div class="row">
+            <span class="btn sm" id="btn-all-start"><i data-lucide="play"></i> เริ่มทั้งหมด</span>
+            <span class="btn sm" id="btn-all-stop"><i data-lucide="square"></i> หยุดทั้งหมด</span>
+          </div>
+        </div>
+        <div class="grid g4" id="fleet">
+          <div class="card bot grad"><div class="hd"><i class="dot ok"></i><span class="nm">BOT-01</span><span class="tag"><i data-lucide="crown" style="width:11px;height:11px"></i>หัวห้อง · #K-204</span></div><div class="st st-ok"><i data-lucide="check-circle-2" style="width:13px;height:13px"></i>ยืนไก่ · IN_MATCH</div><div class="meta"><span>acc: farm_head_01</span><span>12 ms</span></div></div>
+          <div class="card bot"><div class="hd"><i class="dot ok"></i><span class="nm">BOT-02</span></div><div class="st st-ok"><i data-lucide="check-circle-2" style="width:13px;height:13px"></i>ยืนไก่ · #K-204</div><div class="meta"><span>acc: chick_02</span><span>14 ms</span></div></div>
+          <div class="card bot"><div class="hd"><i class="dot ok"></i><span class="nm">BOT-03</span></div><div class="st st-ok"><i data-lucide="check-circle-2" style="width:13px;height:13px"></i>ยืนไก่ · #K-204</div><div class="meta"><span>acc: chick_03</span><span>11 ms</span></div></div>
+          <div class="card bot"><div class="hd"><i class="dot warn"></i><span class="nm">BOT-04</span></div><div class="st st-warn"><i data-lucide="loader" style="width:13px;height:13px"></i>รอพร้อม · #K-204</div><div class="meta"><span>acc: chick_04</span><span>16 ms</span></div></div>
+          <div class="card bot grad"><div class="hd"><i class="dot ok"></i><span class="nm">BOT-05</span><span class="tag"><i data-lucide="crown" style="width:11px;height:11px"></i>หัวห้อง · #K-205</span></div><div class="st st-ok"><i data-lucide="check-circle-2" style="width:13px;height:13px"></i>ยืนไก่ · IN_MATCH</div><div class="meta"><span>acc: chick_05</span><span>18 ms</span></div></div>
+          <div class="card bot"><div class="hd"><i class="dot ok"></i><span class="nm">BOT-06</span></div><div class="st st-ok"><i data-lucide="check-circle-2" style="width:13px;height:13px"></i>ยืนไก่ · #K-205</div><div class="meta"><span>acc: chick_06</span><span>17 ms</span></div></div>
+          <div class="card bot"><div class="hd"><i class="dot bad"></i><span class="nm">BOT-07</span></div><div class="st st-bad"><i data-lucide="refresh-cw" style="width:13px;height:13px"></i>รีสตาร์ท · LOGIN</div><div class="meta"><span>acc: chick_07</span><span>—</span></div></div>
+          <div class="card bot"><div class="hd"><i class="dot"></i><span class="nm">BOT-08</span></div><div class="st st-dim"><i data-lucide="circle-dashed" style="width:13px;height:13px"></i>ว่าง · IDLE</div><div class="meta"><span>acc: pool_free_08</span><span>—</span></div></div>
+        </div>
+
+        <div class="grid g2">
+          <div class="card room">
+            <div class="hd"><i data-lucide="door-open" style="color:var(--ok)"></i><b>ห้อง #K-204</b><span class="pill st-ok">ACTIVE</span><span class="rid">ID 884291 · pw 5521</span><span class="tag">SELF · 8 ไก่</span></div>
+            <div class="timer"><span class="hint"><i data-lucide="timer" style="width:13px;height:13px;vertical-align:-2px"></i> เหลือ</span><b class="mono">01:12:44</b><div class="bar"><i></i></div><span class="hint">ลูกค้า: คุณแพน</span></div>
+            <div class="chips" data-room="K-204">
+              <span class="chip"><i data-lucide="send" style="width:11px;height:11px"></i>#W</span><span class="chip"><i data-lucide="log-out" style="width:11px;height:11px"></i>#E</span><span class="chip"><i data-lucide="crosshair" style="width:11px;height:11px"></i>#FR</span><span class="chip">#R</span><span class="chip">#S</span><span class="chip">#Y</span><span class="chip">#D</span><span class="chip">#A</span><span class="chip">#M</span><span class="chip">#BM</span>
+            </div>
+            <div class="logbox" id="log-K-204"><div><span class="t">21:02:10</span>[K-204] หัวห้อง BOT-01 สร้างห้อง · 8 ไก่</div><div><span class="t">21:02:14</span>[K-204] BOT-02..05 join + ready</div><div><span class="t">21:02:17</span>[K-204] เริ่มแมตช์ #1</div></div>
+          </div>
+          <div class="card room">
+            <div class="hd"><i data-lucide="door-open" style="color:var(--warn)"></i><b>ห้อง #K-205</b><span class="pill st-warn">EXPIRING</span><span class="rid">ID 771930 · pw 2204</span><span class="tag">ASSISTED · 3 ไก่</span></div>
+            <div class="timer"><span class="hint"><i data-lucide="timer" style="width:13px;height:13px;vertical-align:-2px"></i> เหลือ</span><b class="mono">00:04:02</b><div class="bar warn"><i style="width:12%"></i></div><span class="hint">ลูกค้า: คุณเจ</span></div>
+            <div class="chips" data-room="K-205">
+              <span class="chip"><i data-lucide="send" style="width:11px;height:11px"></i>#W</span><span class="chip"><i data-lucide="log-out" style="width:11px;height:11px"></i>#E</span><span class="chip"><i data-lucide="crosshair" style="width:11px;height:11px"></i>#FR</span><span class="chip">#R</span><span class="chip">#S</span><span class="chip">#Y</span><span class="chip">#D</span><span class="chip">#A</span><span class="chip">#M</span><span class="chip">#BM</span>
+            </div>
+            <div class="logbox" id="log-K-205"><div><span class="t">20:50:31</span>[K-205] หัวห้อง BOT-05 สร้างห้อง · 3 ไก่ + shooter (cust_phan_01)</div><div><span class="t">20:50:38</span>[K-205] เริ่มแมตช์ #1</div><div><span class="t">21:46:00</span>[K-205] แจ้งเตือนลูกค้า T-5m</div></div>
+          </div>
+        </div>
+      </section>
+
+      <!-- SCREEN WALL -->
+      <section class="view" id="v-wall">
+        <div class="row mid" style="justify-content:space-between">
+          <h2><i data-lucide="monitor-smartphone"></i> จอรวม — แยกตามกลุ่ม/ลูกค้า</h2>
+          <div class="row mid">
+            <span class="seg" id="seg-wall"><span class="on" data-view="groups">ตามกลุ่ม</span><span data-view="flat">แยกทุกจอ</span></span>
+            <span class="search"><i data-lucide="search" style="width:13px;height:13px"></i><input id="wall-search" placeholder="ค้นหา ลูกค้า / ห้อง / บอท"></span>
+            <span class="btn sm"><i data-lucide="refresh-cw" style="width:12px;height:12px"></i> รีเฟรช 1s</span>
+          </div>
+        </div>
+
+        <div id="wall-groups">
+        <!-- group 1 : customer Phan, SELF, 8 chickens -->
+        <div class="grp">
+          <div class="grp-hd">
+            <span class="who"><span class="av">พ</span> คุณแพน <span class="tag">#ORD-1042</span></span>
+            <span class="pill st-ok"><i data-lucide="check-circle-2" style="width:12px;height:12px"></i> ACTIVE</span>
+            <span class="tag"><i data-lucide="gamepad-2" style="width:11px;height:11px"></i> SELF · 8 ไก่</span>
+            <span class="tag"><i data-lucide="door-open" style="width:11px;height:11px"></i> #K-204 · ID 884291 · pw 5521</span>
+            <span class="sp pill"><i data-lucide="timer" style="width:12px;height:12px"></i> 01:12:44</span>
+          </div>
+          <div class="grp-body">
+            <div class="tile"><div class="scr"><i data-lucide="monitor"></i><span class="tl"><i data-lucide="crown" style="width:10px;height:10px"></i>BOT-01 · หัวห้อง</span><span class="tr"><span class="live-dot"></span>LIVE</span></div><div class="ft"><span>farm_head_01</span><span>12 ms</span></div></div>
+            <div class="tile"><div class="scr"><i data-lucide="monitor"></i><span class="tl">BOT-02</span><span class="tr"><span class="live-dot"></span>LIVE</span></div><div class="ft"><span>chick_02</span><span>14 ms</span></div></div>
+            <div class="tile"><div class="scr"><i data-lucide="monitor"></i><span class="tl">BOT-03</span><span class="tr"><span class="live-dot"></span>LIVE</span></div><div class="ft"><span>chick_03</span><span>11 ms</span></div></div>
+            <div class="tile"><div class="scr"><i data-lucide="monitor"></i><span class="tl">BOT-04</span><span class="tr off">READY</span></div><div class="ft"><span>chick_04</span><span>16 ms</span></div></div>
+            <div class="tile"><div class="scr"><i data-lucide="monitor"></i><span class="tl">BOT-05</span><span class="tr"><span class="live-dot"></span>LIVE</span></div><div class="ft"><span>chick_05</span><span>18 ms</span></div></div>
+            <div class="tile"><div class="scr"><i data-lucide="monitor"></i><span class="tl">BOT-06</span><span class="tr"><span class="live-dot"></span>LIVE</span></div><div class="ft"><span>chick_06</span><span>17 ms</span></div></div>
+            <div class="tile dead"><div class="scr"><i data-lucide="monitor-off"></i><span class="tl">BOT-07</span><span class="tr dim">RESTART</span></div><div class="ft"><span>chick_07</span><span>—</span></div></div>
+            <div class="tile"><div class="scr"><i data-lucide="monitor"></i><span class="tl">BOT-08</span><span class="tr"><span class="live-dot"></span>LIVE</span></div><div class="ft"><span>pool_free_08</span><span>—</span></div></div>
+          </div>
+        </div>
+
+        <!-- group 2 : customer Je, ASSISTED, 3 chickens + shooter -->
+        <div class="grp">
+          <div class="grp-hd">
+            <span class="who"><span class="av">จ</span> คุณเจ <span class="tag">#ORD-1043</span></span>
+            <span class="pill st-warn"><i data-lucide="timer" style="width:12px;height:12px"></i> EXPIRING</span>
+            <span class="tag"><i data-lucide="bot" style="width:11px;height:11px"></i> ASSISTED · 3 ไก่</span>
+            <span class="tag"><i data-lucide="door-open" style="width:11px;height:11px"></i> #K-205 · ID 771930 · pw 2204</span>
+            <span class="sp pill" style="color:var(--warn);border-color:#4b3b1e;background:#2a2110"><i data-lucide="timer" style="width:12px;height:12px"></i> 00:04:02</span>
+            <span class="btn sm"><i data-lucide="mouse-pointer-click" style="width:12px;height:12px"></i> ควบคุม</span>
+          </div>
+          <div class="grp-body">
+            <div class="tile shooter"><div class="scr"><i data-lucide="crosshair"></i><span class="tl">cust_phan_01 · SHOOTER</span><span class="tr"><span class="live-dot"></span>LIVE</span></div><div class="ft"><span>script farm-A</span><span>kill 27</span></div></div>
+            <div class="tile"><div class="scr"><i data-lucide="monitor"></i><span class="tl"><i data-lucide="crown" style="width:10px;height:10px"></i>BOT-05 · หัวห้อง</span><span class="tr"><span class="live-dot"></span>LIVE</span></div><div class="ft"><span>chick_05</span><span>18 ms</span></div></div>
+            <div class="tile"><div class="scr"><i data-lucide="monitor"></i><span class="tl">BOT-06</span><span class="tr"><span class="live-dot"></span>LIVE</span></div><div class="ft"><span>chick_06</span><span>17 ms</span></div></div>
+            <div class="tile"><div class="scr"><i data-lucide="monitor"></i><span class="tl">BOT-08</span><span class="tr"><span class="live-dot"></span>LIVE</span></div><div class="ft"><span>pool_free_08</span><span>15 ms</span></div></div>
+          </div>
+        </div>
+
+        <!-- group 3 : customer Bee, ASSISTED, provisioning -->
+        <div class="grp grp-idle">
+          <div class="grp-hd">
+            <span class="who"><span class="av">บ</span> คุณบี <span class="tag">#ORD-1046</span></span>
+            <span class="pill st-warn"><i data-lucide="loader" style="width:12px;height:12px"></i> PROVISIONING</span>
+            <span class="tag"><i data-lucide="bot" style="width:11px;height:11px"></i> ASSISTED · 8 ไก่</span>
+            <span class="tag"><i data-lucide="door-open" style="width:11px;height:11px"></i> #K-206 · กำลังสร้างห้อง…</span>
+            <span class="sp hint">BOT-09 → room.create</span>
+          </div>
+          <div class="grp-body">
+            <div class="tile"><div class="scr"><i data-lucide="loader"></i><span class="tl">BOT-09 · หัวห้อง</span><span class="tr dim">BOOT</span></div><div class="ft"><span>farm_head_09</span><span>—</span></div></div>
+            <div class="tile"><div class="scr"><i data-lucide="loader"></i><span class="tl">BOT-10</span><span class="tr dim">BOOT</span></div><div class="ft"><span>chick_10</span><span>—</span></div></div>
+            <div class="tile"><div class="scr"><i data-lucide="loader"></i><span class="tl">BOT-11</span><span class="tr dim">BOOT</span></div><div class="ft"><span>chick_11</span><span>—</span></div></div>
+            <div class="tile"><div class="scr"><i data-lucide="loader"></i><span class="tl">BOT-12</span><span class="tr dim">BOOT</span></div><div class="ft"><span>chick_12</span><span>—</span></div></div>
+            <div class="tile"><div class="scr"><i data-lucide="loader"></i><span class="tl">BOT-13</span><span class="tr dim">BOOT</span></div><div class="ft"><span>chick_13</span><span>—</span></div></div>
+            <div class="tile"><div class="scr"><i data-lucide="loader"></i><span class="tl">BOT-14</span><span class="tr dim">BOOT</span></div><div class="ft"><span>chick_14</span><span>—</span></div></div>
+            <div class="tile"><div class="scr"><i data-lucide="loader"></i><span class="tl">BOT-15</span><span class="tr dim">BOOT</span></div><div class="ft"><span>chick_15</span><span>—</span></div></div>
+            <div class="tile"><div class="scr"><i data-lucide="loader"></i><span class="tl">BOT-16</span><span class="tr dim">BOOT</span></div><div class="ft"><span>chick_16</span><span>—</span></div></div>
+            <div class="tile shooter"><div class="scr"><i data-lucide="crosshair"></i><span class="tl">cust_bee_01 · SHOOTER</span><span class="tr dim">WAIT</span></div><div class="ft"><span>script farm-A</span><span>—</span></div></div>
+          </div>
+        </div>
+        </div><!-- /wall-groups -->
+
+        <div id="wall-flat" class="grp" style="display:none;padding:14px 16px">
+          <div class="hint" style="margin-bottom:10px">ทุกจอรวมกัน (คลิกจอ = ดูรายละเอียด/ควบคุมกล่อง) — ผูกชื่อลูกค้าไว้ที่มุมจอ</div>
+          <div id="wall-flat-grid" style="display:grid;gap:12px;grid-template-columns:repeat(auto-fill,minmax(168px,1fr))"></div>
+        </div>
+      </section>
+
+      <!-- ORDERS / QUEUE -->
+      <section class="view" id="v-orders">
+        <div class="row mid" style="justify-content:space-between">
+          <h2><i data-lucide="list-ordered"></i> ออเดอร์ / คิว</h2>
+          <div class="row"><span class="btn sm"><i data-lucide="filter"></i> ทั้งหมด</span><span class="btn sm">กำลัง ACTIVE</span><span class="btn sm">รอคิว</span></div>
+        </div>
+        <div class="card" style="padding:0;overflow:hidden">
+          <table class="table">
+            <thead><tr><th>Order</th><th>ลูกค้า</th><th>แพ็กเกจ</th><th>โหมด</th><th>สถานะ</th><th>ห้อง</th><th>เวลา</th><th>การกระทำ</th></tr></thead>
+            <tbody>
+              <tr><td class="mono">#ORD-1042</td><td>คุณแพน</td><td>8 ไก่ · 2 ชม.</td><td><span class="tag">SELF ปั้มเอง</span></td><td><span class="pill st-ok">ACTIVE</span></td><td class="mono">#K-204</td><td class="mono">01:12:44</td><td><span class="btn sm">Hold</span> <span class="btn sm bad">Cancel</span></td></tr>
+              <tr><td class="mono">#ORD-1043</td><td>คุณเจ</td><td>3 ไก่ · 1 ชม.</td><td><span class="tag">ASSISTED ฝากปั้ม</span></td><td><span class="pill st-warn">EXPIRING</span></td><td class="mono">#K-205</td><td class="mono">00:04:02</td><td><span class="btn sm">ต่อเวลา</span> <span class="btn sm">Reassign</span></td></tr>
+              <tr><td class="mono">#ORD-1044</td><td>คุณฟ้า</td><td>8 ไก่ · 1 ชม.</td><td><span class="tag">SELF ปั้มเอง</span></td><td><span class="pill st-info">QUEUED</span></td><td>—</td><td>รอเริ่ม 22:00</td><td><span class="btn sm pri">เริ่มเลย</span> <span class="btn sm">Cancel</span></td></tr>
+              <tr><td class="mono">#ORD-1045</td><td>คุณเอ</td><td>3 ไก่ · 30 นาที</td><td><span class="tag">SELF ปั้มเอง</span></td><td><span class="pill st-info">QUEUED</span></td><td>—</td><td>รอเริ่ม 22:30</td><td><span class="btn sm">Cancel</span></td></tr>
+              <tr><td class="mono">#ORD-1046</td><td>คุณบี</td><td>8 ไก่ · 2 ชม.</td><td><span class="tag">ASSISTED ฝากปั้ม</span></td><td><span class="pill st-warn">PROVISIONING</span></td><td class="mono">#K-206</td><td>—</td><td><span class="btn sm">ดู log</span></td></tr>
+              <tr><td class="mono">#ORD-1040</td><td>คุณซี</td><td>3 ไก่ · 1 ชม.</td><td><span class="tag">SELF</span></td><td><span class="pill st-dim">CLOSED</span></td><td class="mono">#K-203</td><td>จบ 20:00</td><td><span class="btn sm">ใบเสร็จ</span></td></tr>
+            </tbody>
+          </table>
+        </div>
+
+        <h2><i data-lucide="workflow"></i> State machine ออเดอร์</h2>
+        <div class="card">
+          <div class="steps">
+            <span class="step done">CREATED</span><span class="hint">→</span>
+            <span class="step done">CONFIRMED</span><span class="hint">→</span>
+            <span class="step done">QUEUED</span><span class="hint">→</span>
+            <span class="step done">ASSIGNING</span><span class="hint">→</span>
+            <span class="step done">PROVISIONING</span><span class="hint">→</span>
+            <span class="step cur">ACTIVE</span><span class="hint">→</span>
+            <span class="step">EXPIRING</span><span class="hint">→</span>
+            <span class="step">ENDING</span><span class="hint">→</span>
+            <span class="step">CLOSED</span>
+          </div>
+          <p class="hint" style="margin-top:10px">FAILED (refund) / CANCELLED (ก่อน PROVISIONING) · EXTEND = ACTIVE ↔ EXPIRING</p>
+        </div>
+
+        <div class="card">
+          <h2><i data-lucide="zap"></i> พฤติกรรมอัตโนมัติของคิว</h2>
+          <div class="sw"><div><div class="n">เริ่มคิวอัตโนมัติเมื่อถึงเวลา</div><div class="d">สร้างห้อง → ปล่อยไก่ → แจ้ง Room ID ให้ลูกค้า</div></div><div class="tog on"></div></div>
+          <div class="sw"><div><div class="n">หมดเวลา → สั่ง #E แล้วปิดห้อง</div><div class="d">เตะไก่ออก รีเซ็ตสถานะเป็นว่าง</div></div><div class="tog on"></div></div>
+          <div class="sw"><div><div class="n">ต่อคิวถัดไปอัตโนมัติ</div><div class="d">เริ่มคิวถัดไปทันทีหลังปิดห้อง</div></div><div class="tog on"></div></div>
+        </div>
+      </section>
+
+      <!-- ALLOCATOR -->
+      <section class="view" id="v-alloc">
+        <h2><i data-lucide="git-compare-arrows"></i> Allocator view — การจับคู่บอท ↔ ออเดอร์</h2>
+        <div class="grid g2">
+          <div class="card">
+            <div class="row mid" style="justify-content:space-between"><b>#ORD-1046 · PROVISIONING</b><span class="pill st-warn">กำลังสร้างห้อง</span></div>
+            <div class="kv">
+              <span class="k">ลูกค้า</span><span class="v">คุณบี · ASSISTED · 8 ไก่ · 2 ชม.</span>
+              <span class="k">Room</span><span class="v">#K-206 · pw (auto)</span>
+              <span class="k">Head bot</span><span class="v">BOT-09 (agent RES-02 · acc farm_head_09)</span>
+              <span class="k">Members</span><span class="v">BOT-10..16 (7 ตัว)</span>
+              <span class="k">Shooter</span><span class="v">cust_bee_01 (บัญชีลูกค้า)</span>
+              <span class="k">Channel</span><span class="v">default_channel · ส่งตอน room.create</span>
+              <span class="k">ขั้นตอน</span><span class="v">room.create → รอ room.created…</span>
+            </div>
+          </div>
+          <div class="card">
+            <h2><i data-lucide="list-checks"></i> กติกา allocator</h2>
+            <ul style="margin:8px 0 0 18px;padding:0;color:var(--mut);font-size:12px;line-height:1.9">
+              <li>เลือก <span class="kbd">Bot.status == IDLE &amp;&amp; agent.online &amp;&amp; account FREE &amp;&amp; !BANNED</span></li>
+              <li>ต้องได้ครบ N (3|8) ไม่งั้นคงสถานะ QUEUED (FIFO)</li>
+              <li>prefer บอทอยู่ machine/agent เดียวกัน; กัน 1 ตัวเป็น head (uptime สูงสุด)</li>
+              <li>atomic lock (CAS) — ห้าม 2 ออเดอร์ใช้บอทตัวเดียวกัน</li>
+              <li>สร้าง Room record ก่อน → ส่ง provisioning; fail → retry ≤2 เปลี่ยน head</li>
+            </ul>
+          </div>
+        </div>
+        <div class="card" style="padding:0;overflow:hidden">
+          <table class="table">
+            <thead><tr><th>ออเดอร์</th><th>สถานะ</th><th>ห้อง</th><th>Head</th><th>Members</th><th>Shooter</th><th>Agent(s)</th></tr></thead>
+            <tbody>
+              <tr><td class="mono">#ORD-1042</td><td><span class="pill st-ok">ACTIVE</span></td><td class="mono">#K-204</td><td>BOT-01</td><td>BOT-02..08</td><td>— (ลูกค้าเอง)</td><td>RES-01</td></tr>
+              <tr><td class="mono">#ORD-1043</td><td><span class="pill st-warn">EXPIRING</span></td><td class="mono">#K-205</td><td>BOT-05</td><td>BOT-05,06,08</td><td>cust_phan_01</td><td>RES-01</td></tr>
+              <tr><td class="mono">#ORD-1046</td><td><span class="pill st-warn">PROVISIONING</span></td><td class="mono">#K-206</td><td>BOT-09</td><td>BOT-10..16</td><td>cust_bee_01</td><td>RES-02</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </section>
+
+      <!-- SCRIPTS -->
+      <section class="view" id="v-scripts">
+        <div class="row mid" style="justify-content:space-between">
+          <h2><i data-lucide="list-tree"></i> สคริปต์การเดิน/หัน/ยิง (Script)</h2>
+          <div class="row">
+            <span class="btn"><i data-lucide="plus"></i> สร้างสคริปต์</span>
+            <span class="btn pri"><i data-lucide="save"></i> บันทึก</span>
+          </div>
+        </div>
+
+        <div class="card" style="padding:0;overflow:hidden">
+          <table class="table">
+            <thead><tr><th>ชื่อสคริปต์</th><th>ใช้กับ</th><th>ขั้นตอน</th><th>jitter</th><th>ใช้ล่าสุด</th><th>สถานะ</th></tr></thead>
+            <tbody>
+              <tr><td><b>farm-A</b> <span class="tag">default ASSISTED</span></td><td>map: คลัง · 8 ไก่</td><td>7 steps · loop</td><td>±120 ms</td><td>#ORD-1043 · ตอนนี้</td><td><span class="pill st-ok">active</span></td></tr>
+              <tr><td><b>farm-B</b></td><td>map: สนามบิน · 3 ไก่</td><td>5 steps · loop</td><td>±90 ms</td><td>#ORD-1031</td><td><span class="pill st-dim">idle</span></td></tr>
+              <tr><td><b>stand-only</b></td><td>SELF · ไก่ยืนเฉย</td><td>2 steps</td><td>±200 ms</td><td>#ORD-1042</td><td><span class="pill st-ok">active</span></td></tr>
+            </tbody>
+          </table>
+        </div>
+
+        <div class="grid g2">
+          <div class="card">
+            <div class="row mid" style="justify-content:space-between">
+              <b style="display:flex;align-items:center;gap:6px"><i data-lucide="pencil-ruler" style="width:15px;height:15px"></i> แก้ไข: <span class="mono">farm-A</span></b>
+              <span class="tag">loop ∞ · มุมเล็งจาก bone</span>
+            </div>
+            <div style="display:flex;flex-direction:column;gap:6px;margin-top:12px">
+              <div class="card" style="padding:8px 10px;display:flex;align-items:center;gap:10px;box-shadow:none">
+                <span class="mono" style="color:var(--dim);width:18px">1</span><span class="tag"><i data-lucide="footprints" style="width:11px;height:11px"></i>move</span>
+                <span class="mono" style="flex:1">KeyW hold 1200 ms</span><span class="btn sm">แก้</span>
+              </div>
+              <div class="card" style="padding:8px 10px;display:flex;align-items:center;gap:10px;box-shadow:none">
+                <span class="mono" style="color:var(--dim);width:18px">2</span><span class="tag"><i data-lucide="move-horizontal" style="width:11px;height:11px"></i>turn</span>
+                <span class="mono" style="flex:1">lookDX +140 · lookDY −10</span><span class="btn sm">แก้</span>
+              </div>
+              <div class="card" style="padding:8px 10px;display:flex;align-items:center;gap:10px;box-shadow:none;border-color:rgba(125,92,255,.5)">
+                <span class="mono" style="color:var(--dim);width:18px">3</span><span class="tag"><i data-lucide="crosshair" style="width:11px;height:11px"></i>aim</span>
+                <span class="mono" style="flex:1">nearest chicken · Bip01_Head</span><span class="btn sm">แก้</span>
+              </div>
+              <div class="card" style="padding:8px 10px;display:flex;align-items:center;gap:10px;box-shadow:none">
+                <span class="mono" style="color:var(--dim);width:18px">4</span><span class="tag"><i data-lucide="flame" style="width:11px;height:11px"></i>fire</span>
+                <span class="mono" style="flex:1">Mouse0 hold 350 ms · burst 3</span><span class="btn sm">แก้</span>
+              </div>
+              <div class="card" style="padding:8px 10px;display:flex;align-items:center;gap:10px;box-shadow:none">
+                <span class="mono" style="color:var(--dim);width:18px">5</span><span class="tag"><i data-lucide="hourglass" style="width:11px;height:11px"></i>wait</span>
+                <span class="mono" style="flex:1">900 ms (สุ่ม ±120)</span><span class="btn sm">แก้</span>
+              </div>
+              <div class="card" style="padding:8px 10px;display:flex;align-items:center;gap:10px;box-shadow:none">
+                <span class="mono" style="color:var(--dim);width:18px">6</span><span class="tag"><i data-lucide="repeat" style="width:11px;height:11px"></i>loop</span>
+                <span class="mono" style="flex:1">กลับไป step 2 · จนจบแมตช์ / #E</span><span class="btn sm">แก้</span>
+              </div>
+              <div class="btn" style="justify-content:center;margin-top:4px"><i data-lucide="plus"></i> เพิ่ม step</div>
+            </div>
+          </div>
+          <div class="card">
+            <h2><i data-lucide="settings-2"></i> ค่า human-like ของสคริปต์</h2>
+            <div class="sw"><div><div class="n">jitter เวลา</div><div class="d">สุ่ม ±120 ms ทุก step</div></div><div class="tog on"></div></div>
+            <div class="sw"><div><div class="n">smoothing การหัน</div><div class="d">แบ่ง lookDX เป็น step ละ ≤25 px</div></div><div class="tog on"></div></div>
+            <div class="sw"><div><div class="n">ยิงเป็น burst</div><div class="d">3–5 นัด/ชุด · ไม่กดค้างยาว</div></div><div class="tog on"></div></div>
+            <div class="sw"><div><div class="n">สุ่มจุดยืน</div><div class="d">คละตำแหน่ง ±0.5 m ต่อแมตช์</div></div><div class="tog on"></div></div>
+            <div class="sw"><div><div class="n">หยุดเมื่อจบแมตช์ → rejoin</div><div class="d">ตาม state RESULT → REJOIN</div></div><div class="tog on"></div></div>
+            <p class="hint" style="margin-top:10px">step executor รันฝั่ง Rust agent — ส่งเป็น CDP Input (trusted) ไม่มีโค้ดฉีดในหน้า (Zero-Injection §16)</p>
+          </div>
+        </div>
+
+        <div class="card">
+          <h2><i data-lucide="link-2"></i> ผูกสคริปต์กับออเดอร์</h2>
+          <div class="kv">
+            <span class="k">ค่าเริ่มต้น</span><span class="v">ASSISTED → farm-A · SELF (ไก่) → stand-only</span>
+            <span class="k">ต่อออเดอร์</span><span class="v">#ORD-1043 → farm-A · #ORD-1046 → farm-B (ตั้งในหน้าออเดอร์)</span>
+            <span class="k">ตาม map</span><span class="v">คลัง → farm-A · สนามบิน → farm-B</span>
+          </div>
+        </div>
+      </section>
+
+      <!-- BOTS -->
+      <section class="view" id="v-bots">
+        <div class="row mid" style="justify-content:space-between">
+          <h2><i data-lucide="cpu"></i> รายละเอียดบอท / จอ (State Machine)</h2>
+          <div class="row">
+            <span class="btn pri" id="btn-new-screen"><i data-lucide="monitor-plus"></i> + สร้างจอใหม่</span>
+          </div>
+        </div>
+
+        <!-- new screen form -->
+        <div class="card" id="new-screen-form" style="display:none;border-color:rgba(91,140,255,.45)">
+          <div class="row mid" style="justify-content:space-between">
+            <b style="display:flex;align-items:center;gap:6px"><i data-lucide="monitor-plus" style="width:15px;height:15px"></i> สร้างจอใหม่ (Bot Instance)</b>
+            <span class="tag">profile + browserId แยกอัตโนมัติ</span>
+          </div>
+          <div class="row" style="margin-top:12px">
+            <div class="field"><label>Agent (เครื่องฟาร์ม)</label><select class="inp"><option>RES-01 (เครื่องนี้ · ออนไลน์)</option><option>RES-02 (ออนไลน์)</option></select></div>
+            <div class="field"><label>ชื่อจอ / บอท</label><input class="inp mono" value="BOT-09" style="width:110px"></div>
+            <div class="field"><label>บัญชีในพูล</label><select class="inp"><option>farm_head_09 (@kai09)</option><option>chick_free_10 (@chick10)</option><option>+ เพิ่มบัญชีใหม่…</option></select></div>
+            <div class="field"><label>proxy</label><input class="inp mono" value="res-10 · auto" style="width:130px"></div>
+            <div class="field"><label>FPS lock</label><select class="inp"><option>30</option><option selected>60</option><option>120</option><option>ไม่จำกัด</option></select></div>
+            <div class="field"><label>Resolution</label><select class="inp"><option>640×360</option><option selected>854×480</option><option>960×540</option><option>1280×720</option></select></div>
+          </div>
+          <div class="row" style="margin-top:10px">
+            <div class="field"><label>Username (เกม)</label><input class="inp" placeholder="ชื่อผู้ใช้ในเกม" autocomplete="off"></div>
+            <div class="field"><label>รหัสผ่านหลัก</label><input class="inp" type="password" placeholder="••••••••" autocomplete="new-password"></div>
+            <div class="field"><label>รหัสผ่านสำรอง</label><input class="inp" type="password" placeholder="•••••••• (ถ้ามี)" autocomplete="new-password"></div>
+            <div class="field"><label>Discord OAuth</label><span class="btn" style="margin-top:1px"><i data-lucide="link"></i> เชื่อม</span></div>
+          </div>
+          <div class="row mid" style="margin-top:12px">
+            <label class="row mid" style="gap:6px"><input type="checkbox" checked> บันทึกเข้ารหัส AES-GCM (vault) · ไม่โชว์ใน log</label>
+            <label class="row mid" style="gap:6px"><input type="checkbox" checked> auto-relogin เมื่อหลุด (ใช้หลัก → สำรอง)</label>
+            <span class="sp" style="margin-left:auto"></span>
+            <span class="btn pri" id="btn-save-screen"><i data-lucide="save"></i> บันทึก + เปิดจอ</span>
+            <span class="btn" id="btn-cancel-screen">ยกเลิก</span>
+          </div>
+          <p class="hint" style="margin-top:8px">สร้างจอ = สร้าง WebView2 environment ใหม่ + user_data_dir ต่อบอท (profile/browserId ใหม่) · เริ่มแบบ staggered 0.5–1.5 วิ</p>
+        </div>
+
+        <div class="card" style="padding:0;overflow:hidden">
+          <table class="table">
+            <thead><tr><th>บอท / จอ</th><th>บัญชี</th><th>username / รหัส (vault)</th><th>สถานะ</th><th>ห้อง</th><th>state</th><th>FPS / จอ</th><th>auto-relogin</th><th>uptime</th><th></th></tr></thead>
+            <tbody>
+              <tr><td><b>BOT-01</b> <span class="tag"><i data-lucide="crown" style="width:11px;height:11px"></i>หัวห้อง</span></td><td>farm_head_01</td><td class="mono">kai_head_01 · <span style="color:var(--ok)">●●●●●●</span> <span class="tag">หลัก</span></td><td><span class="pill st-ok">ยืนไก่</span></td><td class="mono">#K-204</td><td class="mono">IN_MATCH</td><td class="mono">60 · 854×480</td><td><span class="pill st-ok">on</span></td><td>4h 12m</td><td><span class="btn sm">detail</span></td></tr>
+              <tr><td><b>BOT-02</b></td><td>chick_02</td><td class="mono">chick_02 · <span style="color:var(--ok)">●●●●●●</span> <span class="tag">หลัก</span></td><td><span class="pill st-ok">ยืนไก่</span></td><td class="mono">#K-204</td><td class="mono">IN_MATCH</td><td class="mono">60 · 854×480</td><td><span class="pill st-ok">on</span></td><td>4h 12m</td><td><span class="btn sm">detail</span></td></tr>
+              <tr><td><b>BOT-04</b></td><td>chick_04</td><td class="mono">chick_04 · <span style="color:var(--ok)">●●●●●●</span> <span class="tag">หลัก</span></td><td><span class="pill st-warn">รอพร้อม</span></td><td class="mono">#K-204</td><td class="mono">READY_WAIT</td><td class="mono">30 · 640×360</td><td><span class="pill st-ok">on</span></td><td>2h 05m</td><td><span class="btn sm">detail</span></td></tr>
+              <tr><td><b>BOT-07</b></td><td>chick_07</td><td class="mono">chick_07 · <span style="color:var(--warn)">●●●●●●</span> <span class="tag">สำรอง (หลักผิด)</span></td><td><span class="pill st-bad">รีสตาร์ท</span></td><td>—</td><td class="mono">LOGIN</td><td class="mono">60 · 854×480</td><td><span class="pill st-ok">on</span></td><td>0m 40s</td><td><span class="btn sm">detail</span></td></tr>
+              <tr><td><b>BOT-08</b></td><td>pool_free_08</td><td class="mono">pool_08 · <span class="dim">— (OAuth)</span> <span class="tag">discord</span></td><td><span class="pill st-dim">ว่าง</span></td><td>—</td><td class="mono">IDLE</td><td class="mono">30 · 640×360</td><td><span class="pill st-dim">off</span></td><td>—</td><td><span class="btn sm">detail</span></td></tr>
+            </tbody>
+          </table>
+        </div>
+
+        <div class="grid g2">
+          <div class="card">
+            <h2><i data-lucide="key-round"></i> Vault รหัสต่อจอ + รหัสสำรอง</h2>
+            <div class="kv">
+              <span class="k">เก็บ</span><span class="v">AES-GCM ใน vault (key แยก OS keychain) · แสดงเป็น ●●●</span>
+              <span class="k">auto-relogin</span><span class="v">หลุด/รีสตาร์ท/หน้า login → กรอกรหัสหลักอัตโนมัติ (CDP Input)</span>
+              <span class="k">รหัสหลักผิด</span><span class="v">login fail ครั้งที่ 1 → ลองรหัสสำรอง → สำเร็จ → ใช้สำรองต่อ + alert ให้ admin</span>
+              <span class="k">ทั้งคู่ผิด</span><span class="v">หยุดจอนั้น + alert + ไม่재시도ถี่</span>
+              <span class="k">ผู้เห็นรหัส</span><span class="v">admin เท่านั้น (แก้/ทดสอบ/ลบได้) · ห้ามใส่ log/URL/WS payload</span>
+            </div>
+          </div>
+          <div class="card">
+            <h2><i data-lucide="shield-check"></i> กติกาความปลอดภัยของรหัส</h2>
+            <ul style="margin:8px 0 0 18px;padding:0;color:var(--mut);font-size:12px;line-height:1.9">
+              <li>รหัสไม่ถูกส่งผ่าน WS เป็น plaintext — ส่งเฉพาะ opaque id ให้ agent ไปดึงจาก vault (local)</li>
+              <li>agent เก็บ vault local (เครื่องฟาร์ม) ห้ามเก็บใน KV/R2</li>
+              <li>rotate/แก้รหัสได้; ลบ vault ต่อบัญชีเมื่อจบ order ASSISTED</li>
+              <li>attempt limit 3/นาที ต่อจอ — กัน accidental lockout</li>
+            </ul>
+          </div>
+        </div>
+        <div class="grid g2">
+          <div class="card">
+            <h2><i data-lucide="workflow"></i> State machine</h2>
+            <div class="steps" style="margin-top:10px">
+              <span class="step">IDLE</span><span class="hint">→</span>
+              <span class="step">ASSIGNED</span><span class="hint">→</span>
+              <span class="step">LOGIN</span><span class="hint">→</span>
+              <span class="step">LOBBY</span><span class="hint">→</span>
+              <span class="step">JOIN/CREATE</span><span class="hint">→</span>
+              <span class="step">READY_WAIT</span><span class="hint">→</span>
+              <span class="step cur">IN_MATCH</span><span class="hint">→</span>
+              <span class="step">RESULT</span><span class="hint">→</span>
+              <span class="step">REJOIN</span>
+            </div>
+            <p class="hint" style="margin-top:12px">auto-rejoin / auto-OK popup / anti-AFK ทำงานใน state ที่เกี่ยวข้อง</p>
+          </div>
+          <div class="card">
+            <h2><i data-lucide="terminal"></i> คำสั่งด่วน</h2>
+            <div class="chips" style="margin-top:10px">
+              <span class="chip">#FR ยิงปืน</span><span class="chip">#E ออกจากห้อง</span><span class="chip">#W ขอหัวห้อง</span>
+              <span class="chip">#R กดพร้อมสุ่ม</span><span class="chip">#S กดพร้อมตลอด</span><span class="chip">#Y ไม่กดพร้อม</span>
+              <span class="chip">#D ชิดขวา</span><span class="chip">#A ชิดซ้าย</span><span class="chip">#M ไม่ขยับ</span><span class="chip">#BM ปาระเบิด</span>
+            </div>
+            <p class="hint" style="margin-top:10px">บอทอ่านจากแชทในเกม หรือสั่งจากแดชบอร์ด</p>
+          </div>
+        </div>
+      </section>
+
+      <!-- ACCOUNTS -->
+      <section class="view" id="v-accounts">
+        <h2><i data-lucide="users"></i> พูลบัญชี (ฟาร์ม / ลูกค้าฝากปั้ม)</h2>
+        <div class="row">
+          <span class="btn pri"><i data-lucide="plus"></i> เพิ่มบัญชี (Discord OAuth)</span>
+          <span class="btn"><i data-lucide="upload"></i> นำเข้า CSV</span>
+          <span class="btn"><i data-lucide="download"></i> ส่งออก</span>
+        </div>
+        <div class="card" style="padding:0;overflow:hidden">
+          <table class="table">
+            <thead><tr><th>บัญชี</th><th>ชนิด</th><th>Discord</th><th>browserId (pbweb_bid)</th><th>proxy / IP</th><th>สถานะ</th><th>ใช้ล่าสุด</th><th></th></tr></thead>
+            <tbody>
+              <tr><td>farm_head_01</td><td><span class="tag">FARM</span></td><td>@kai_head</td><td class="mono">a3f1c9d20e44</td><td class="mono">res-01 · 203.150.x.x</td><td><span class="pill st-ok">IN_USE · #K-204</span></td><td>ขณะนี้</td><td><span class="btn sm">แก้</span></td></tr>
+              <tr><td>chick_02</td><td><span class="tag">FARM</span></td><td>@chick_02</td><td class="mono">7c82b1e4aa10</td><td class="mono">res-02 · 171.4.x.x</td><td><span class="pill st-ok">IN_USE · #K-204</span></td><td>ขณะนี้</td><td><span class="btn sm">แก้</span></td></tr>
+              <tr><td>cust_phan_01</td><td><span class="tag">CUSTOMER</span></td><td>@phan (ฝากปั้ม)</td><td class="mono">bd2019f8e7c3</td><td class="mono">res-07 · 110.168.x.x</td><td><span class="pill st-ok">IN_USE · #K-205</span></td><td>ขณะนี้</td><td><span class="btn sm">แก้</span></td></tr>
+              <tr><td>cust_bee_01</td><td><span class="tag">CUSTOMER</span></td><td>@bee (ฝากปั้ม)</td><td class="mono">3f08ad9c62b7</td><td class="mono">res-09 · 49.49.x.x</td><td><span class="pill st-warn">IN_USE · #K-206</span></td><td>ขณะนี้</td><td><span class="btn sm">แก้</span></td></tr>
+              <tr><td>pool_free_08</td><td><span class="tag">FARM</span></td><td>@pool_08</td><td class="mono">e440c8b3a6d1</td><td class="mono">res-08 · 58.136.x.x</td><td><span class="pill st-dim">FREE</span></td><td>เมื่อวาน</td><td><span class="btn sm">แก้</span></td></tr>
+              <tr><td>chick_old_09</td><td><span class="tag">FARM</span></td><td>@chick_09</td><td class="mono">11c0ab3297ee</td><td class="mono">—</td><td><span class="pill st-bad">BANNED · ทิ้ง profile</span></td><td>19 ธ.ค.</td><td><span class="btn sm">ลบ</span></td></tr>
+            </tbody>
+          </table>
+        </div>
+        <p class="hint"><i data-lucide="shield-alert" style="width:12px;height:12px;vertical-align:-2px"></i> 1 บัญชี = 1 profile + 1 browserId คงที่ · บัญชีถูกแบนห้ามใช้ profile/browserId ซ้ำ (browser-evade)</p>
+      </section>
+
+      <!-- ACTIVITY -->
+      <section class="view" id="v-activity">
+        <h2><i data-lucide="activity"></i> กิจกรรม / แจ้งเตือน</h2>
+        <div class="card feed">
+          <div class="it"><span class="tm">21:46:00</span><div><span class="k" style="color:var(--warn)">expiry</span> · #ORD-1043 (#K-205) เหลือ 5 นาที · แจ้งลูกค้าแล้ว</div></div>
+          <div class="it"><span class="tm">21:32:14</span><div><span class="k" style="color:var(--info)">provision</span> · #ORD-1046 สร้าง Room #K-206 · head BOT-09 · กำลัง room.create</div></div>
+          <div class="it"><span class="tm">21:30:00</span><div><span class="k">queue</span> · #ORD-1046 CONFIRMED → ASSIGNING (8 ไก่ · ASSISTED)</div></div>
+          <div class="it"><span class="tm">21:03:02</span><div><span class="k" style="color:var(--bad)">alert</span> · BOT-07 หลุดจากห้อง → rejoin อัตโนมัติ (ครั้งที่ 2)</div></div>
+          <div class="it"><span class="tm">21:02:17</span><div><span class="k" style="color:var(--ok)">match</span> · #K-204 เริ่มแมตช์ #1 · ไก่ 5/8 ตัว</div></div>
+          <div class="it"><span class="tm">21:02:10</span><div><span class="k">room</span> · #K-204 หัวห้อง BOT-01 สร้างห้อง 8 ไก่ · ลูกค้า คุณแพน</div></div>
+          <div class="it"><span class="tm">21:00:00</span><div><span class="k">queue</span> · #ORD-1042 เริ่มอัตโนมัติ (8 ไก่ · SELF · 2 ชม.)</div></div>
+          <div class="it"><span class="tm">20:50:38</span><div><span class="k" style="color:var(--ok)">match</span> · #K-205 เริ่มแมตช์ #1 (ASSISTED · shooter cust_phan_01)</div></div>
+        </div>
+      </section>
+
+      <!-- SETTINGS -->
+      <section class="view" id="v-settings">
+        <h2><i data-lucide="settings"></i> ตั้งค่าฟาร์ม (ค่าเริ่มต้นของไก่ทุกตัว)</h2>
+        <div class="card">
+          <div class="sw"><div><div class="n">Auto Ready + Auto Start</div><div class="d">ไก่กดพร้อมเองเมื่อหัวห้องสั่งเริ่ม</div></div><div class="tog on"></div></div>
+          <div class="sw"><div><div class="n">Auto Rejoin</div><div class="d">หลุด/จบเกม → กลับห้องเดิมทันที</div></div><div class="tog on"></div></div>
+          <div class="sw"><div><div class="n">Anti-AFK</div><div class="d">ขยับเล็กน้อย/กดปุ่มกันเตะออก</div></div><div class="tog on"></div></div>
+          <div class="sw"><div><div class="n">Auto OK popup</div><div class="d">กดตกลงหน้าต่างรางวัล/แจ้งเตือนอัตโนมัติ</div></div><div class="tog on"></div></div>
+          <div class="sw"><div><div class="n">อ่านคำสั่งแชท</div><div class="d">#W #E #FR #R #S #Y #D #A #M #BM</div></div><div class="tog on"></div></div>
+        </div>
+
+        <h2><i data-lucide="door-open"></i> กติกาห้อง &amp; การจอง</h2>
+        <div class="card">
+          <div class="row">
+            <div class="field"><label>room_name_template (ค่าเริ่มต้น)</label><input class="inp mono" value="#K-{seq}" style="width:180px"></div>
+            <div class="field"><label>seq ถัดไป</label><input class="inp mono" value="207" style="width:90px"></div>
+            <div class="field"><label>default_server_channel</label><input class="inp mono" value="TH-01 (auto)" style="width:160px"></div>
+            <div class="field"><label>password policy</label>
+              <select class="inp"><option>auto 4 หลัก</option><option>ลูกค้าตั้งเอง</option><option>ทั้งสอง</option></select>
+            </div>
+            <div class="field"><label>warm_pool_min (บอทอุ่นใน lobby)</label><input class="inp mono" value="4" style="width:90px"></div>
+          </div>
+          <div class="sw" style="margin-top:8px"><div><div class="n">SELF: เริ่มนับเวลาตอน ACTIVE (ไม่รอลูกค้า join)</div><div class="d">ปิด = รอลูกค้าเข้าเกมก่อนค่อยเริ่มนับ</div></div><div class="tog on"></div></div>
+          <div class="sw"><div><div class="n">ASSISTED: เปิดโหมดฝากปั้ม</div><div class="d">ลูกค้าเพิ่มบัญชีที่ฝากปั้ม → บอทเล่น shooter ให้</div></div><div class="tog on"></div></div>
+          <div class="sw"><div><div class="n">คืนเงินเต็มเมื่อ FAILED / ยกเลิกก่อน PROVISIONING</div></div><div class="tog on"></div></div>
+        </div>
+
+        <h2><i data-lucide="user-check"></i> Human-like behavior</h2>
+        <div class="card">
+          <div class="sw"><div><div class="n">หน่วงการตอบสนอง</div><div class="d">สุ่ม 180–420 ms ต่อคำสั่ง</div></div><div class="tog on"></div></div>
+          <div class="sw"><div><div class="n">การเดินแบบ smooth</div><div class="d">ไม่ teleport · ความเร็วไม่เกินเกณฑ์</div></div><div class="tog on"></div></div>
+          <div class="sw"><div><div class="n">สุ่มจังหวะ/ตำแหน่งยืน</div><div class="d">กัน ai-result/ai-score pattern ซ้ำ</div></div><div class="tog on"></div></div>
+          <div class="sw"><div><div class="n">Smoothing การหันหน้า</div><div class="d">FOV เล็ก · ไม่ snap</div></div><div class="tog on"></div></div>
+        </div>
+
+        <h2><i data-lucide="shield"></i> Zero-Injection / Transport</h2>
+        <div class="card">
+          <div class="sw"><div><div class="n">ไม่ inject code เข้าเกม (ห้ามทุกกรณี)</div><div class="d">ไม่มี document-start script / global / patch guard / synthetic event</div></div><div class="tog on"></div></div>
+          <div class="sw"><div><div class="n">โหมด input: CDP Input (ต่อ page)</div><div class="d">trusted · ไม่แย่ง focus · ปิด background throttling</div></div><div class="tog on"></div></div>
+          <div class="sw"><div><div class="n">อ่าน state: DOM/AX + screenshot</div><div class="d">Runtime.evaluate read-only = ปิดไว้ default (รอตัดสินใจ)</div></div><div class="tog"></div></div>
+          <div class="sw"><div><div class="n">ไม่เปิด devtools / debug port ค้าง</div><div class="d">ลดร่องรอย automation</div></div><div class="tog on"></div></div>
+          <div class="sw"><div><div class="n">แยก profile + browserId ต่อบัญชี</div><div class="d">pbweb.mac / pbweb_bid คงที่ต่อบัญชี</div></div><div class="tog on"></div></div>
+        </div>
+      </section>
+
+    </div>
+  </div>
+</div>
+
+<script>
+if (window.lucide) lucide.createIcons();
+const titles={dash:"แดชบอร์ด",wall:"จอรวม (Wall)",orders:"ออเดอร์ / คิว",alloc:"Allocator",scripts:"สคริปต์ (Script)",bots:"บอท",accounts:"บัญชี",activity:"กิจกรรม",settings:"ตั้งค่า"};
+document.querySelectorAll('.nav').forEach(n=>n.addEventListener('click',()=>{
+  document.querySelectorAll('.nav').forEach(x=>x.classList.toggle('on',x===n));
+  document.querySelectorAll('.view').forEach(s=>s.classList.toggle('on',s.id==='v-'+n.dataset.v));
+  document.getElementById('title').textContent=titles[n.dataset.v]||n.dataset.v;
+}));
+document.querySelectorAll('.chips[data-room]').forEach(c=>{
+  const room=c.dataset.room, log=document.getElementById('log-'+room);
+  c.querySelectorAll('.chip').forEach(ch=>ch.addEventListener('click',()=>{
+    const d=document.createElement('div');
+    d.innerHTML=`<span class="t">${new Date().toTimeString().slice(0,8)}</span><span class="c">→</span> ส่งคำสั่ง <b>${ch.textContent.replace(/[^#A-Za-z0-9]/g,'').trim()}</b> ไปที่ไก่ทุกตัวใน ${room}`;
+    log.appendChild(d); log.scrollTop=log.scrollHeight;
+  }));
+});
+document.querySelectorAll('.tog').forEach(t=>t.addEventListener('click',()=>t.classList.toggle('on')));
+// --- wall: segmented control (ตามกลุ่ม / แยกทุกจอ) + search ---
+const segWall=document.getElementById('seg-wall');
+const wallGroups=document.getElementById('wall-groups');
+const wallFlat=document.getElementById('wall-flat');
+const wallFlatGrid=document.getElementById('wall-flat-grid');
+function buildFlat(){
+  wallFlatGrid.innerHTML='';
+  document.querySelectorAll('#wall-groups .grp').forEach(g=>{
+    const who=g.querySelector('.grp-hd .who')?.textContent.trim().replace(/\s+/g,' ')||'';
+    g.querySelectorAll('.tile').forEach(t=>{
+      const c=t.cloneNode(true);
+      const ft=c.querySelector('.ft');
+      if(ft){ const s=document.createElement('span'); s.textContent=who.split(' ')[0]+' '+who.split(' ')[1]; s.style.color='var(--mut)'; ft.prepend(s); }
+      wallFlatGrid.appendChild(c);
+    });
+  });
+  if(window.lucide && !wallFlatGrid.dataset.icons){ }
+}
+if(segWall){
+  segWall.querySelectorAll('span').forEach(s=>s.addEventListener('click',()=>{
+    segWall.querySelectorAll('span').forEach(x=>x.classList.toggle('on',x===s));
+    const flat=s.dataset.view==='flat';
+    if(flat){ buildFlat(); if(window.lucide) lucide.createIcons(); }
+    wallGroups.style.display=flat?'none':'block';
+    wallFlat.style.display=flat?'block':'none';
+  }));
+}
+const wsearch=document.getElementById('wall-search');
+if(wsearch) wsearch.addEventListener('input',()=>{
+  const q=wsearch.value.trim().toLowerCase();
+  const flat=wallFlat.style.display!=='none';
+  if(flat){
+    wallFlatGrid.querySelectorAll('.tile').forEach(t=>{ t.style.display=!q||t.textContent.toLowerCase().includes(q)?'':'none'; });
+  }else{
+    document.querySelectorAll('#wall-groups .grp').forEach(g=>{
+      const head=g.querySelector('.grp-hd')?.textContent.toLowerCase()||'';
+      if(!q){ g.style.display=''; g.querySelectorAll('.tile').forEach(t=>t.style.display=''); return; }
+      let any=false;
+      g.querySelectorAll('.tile').forEach(t=>{ const hit=t.textContent.toLowerCase().includes(q)||head.includes(q); t.style.display=hit?'':'none'; if(hit) any=true; });
+      g.style.display=any?'':'none';
+    });
+  }
+});
+// --- new screen form ---
+const btnNew=document.getElementById('btn-new-screen');
+const nf=document.getElementById('new-screen-form');
+if(btnNew && nf) btnNew.addEventListener('click',()=>{
+  nf.style.display = (nf.style.display==='none'||!nf.style.display) ? 'block' : 'none';
+  if(window.lucide) lucide.createIcons();
+});
+document.getElementById('btn-cancel-screen')?.addEventListener('click',()=>{ nf.style.display='none'; });
+document.getElementById('btn-save-screen')?.addEventListener('click',()=>alert('demo: บันทึก vault (รหัสหลัก+สำรอง) + สั่ง agent สร้างจอใหม่ (WebView2 env ใหม่)'));
+
+document.getElementById('btn-all-start').addEventListener('click',()=>alert('demo: สั่งเริ่มบอททั้งหมด'));
+document.getElementById('btn-all-stop').addEventListener('click',()=>alert('demo: สั่งหยุดบอททั้งหมด'));
+</script>
+</body>
+</html>

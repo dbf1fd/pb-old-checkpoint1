@@ -2,13 +2,20 @@ plugins {
     id 'com.android.application'
 }
 
+/* PBStealthGecko-marcro — ASSIST-only Android client (GeckoView + zero-payload extension).
+   Reconstructed 2026-12-26 from the contracts in:
+     serverlicens+discoard/payload-macro/{README.md,scripts/pack-ext.mjs,src-readable/manifest.json}
+     docs/APK_HARDENING.md §14, docs/GUARD_UPDATE_2026-12-25.md §3
+     PBGeckoPlain (same author's GeckoView baseline app)
+   Keystore/R8 pins intentionally mirror the old app; see README.md "Must match" list. */
+
 def universalTest = project.hasProperty('universalTest')
 def mobileAbis = ['arm64-v8a', 'armeabi-v7a']
 def testAbis = ['arm64-v8a', 'armeabi-v7a', 'x86_64']
 def buildAbis = universalTest ? testAbis : mobileAbis
 
 android {
-    namespace 'com.yorur.pbstealthgecko'
+    namespace 'com.yorur.pbstealthgecko.marcro'
     compileSdk {
         version = release(37) {
             minorApiLevel = 2
@@ -16,13 +23,31 @@ android {
     }
 
     defaultConfig {
-        applicationId 'com.yorur.pbstealthgecko'
+        applicationId 'com.yorur.pbstealthgecko.marcro'
         minSdk 26
         targetSdk 35
-        versionCode universalTest ? 99 : 98
-        versionName universalTest ? '0.3.36-emu' : '0.3.36'
+        versionCode universalTest ? 12 : 11
+        versionName universalTest ? '0.4.0-emu' : '0.4.0'
         ndk {
             abiFilters(*buildAbis)
+        }
+        /* Vault key material: AssetVault.java derives AES key from these two values,
+           and payload-macro/scripts/pack-ext.mjs must use the identical pair. */
+        buildConfigField "String", "VAULT_CERT", "\"c35128116f2cfb553c5006c507ffd1ac010194e2df01b1dd4694017bfa8062eb\""
+        buildConfigField "String", "VAULT_SALT", "\"yorur-pbgecko-vault-2026\""
+        buildConfigField "String", "VAULT_AAD", "\"pbgecko:bg:v1\""
+        buildConfigField "String", "PAYLOAD_PLATFORM", "\"android_macro\""
+    }
+
+    signingConfigs {
+        release {
+            /* local.properties keys: keystore.file / keystore.password / keystore.alias /
+               keystore.keyPassword. If absent the release build stays unsigned and the
+               apksigner step in scripts/build.ps1 fails loudly. */
+            enableV1Signing false        // minSdk 26: v1 is pointless and leaks JAR metadata
+            enableV2Signing true
+            enableV3Signing true         // docs/APK_HARDENING.md §1.1 baseline is v2+v3
+            enableV4Signing false
         }
     }
 
@@ -30,8 +55,13 @@ android {
         release {
             minifyEnabled true
             shrinkResources true
-            proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro'
             debuggable false
+            proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro'
+            signingConfig signingConfigs.release
+        }
+        debug {
+            minifyEnabled false
+            debuggable true
         }
     }
 
@@ -40,12 +70,30 @@ android {
         targetCompatibility JavaVersion.VERSION_17
     }
 
+    buildFeatures {
+        buildConfig true
+    }
+
     packaging {
         jniLibs {
             useLegacyPackaging true
         }
+        resources {
+            excludes += ['META-INF/*.version', 'META-INF/*.kotlin_module', '**/kotlin/**']
+        }
     }
 }
+
+/* load signing from local.properties so nothing secret lives in git */
+def lp = new Properties()
+def lpFile = rootProject.file('local.properties')
+if (lpFile.exists()) {
+    lpFile.withInputStream { lp.load(it) }
+}
+android.signingConfigs.release.storeFile = lp.getProperty('keystore.file') ? file(lp.getProperty('keystore.file')) : null
+android.signingConfigs.release.storePassword = lp.getProperty('keystore.password')
+android.signingConfigs.release.keyAlias = lp.getProperty('keystore.alias')
+android.signingConfigs.release.keyPassword = lp.getProperty('keystore.keyPassword')
 
 dependencies {
     implementation 'org.mozilla.geckoview:geckoview:162.0.20261214154921'

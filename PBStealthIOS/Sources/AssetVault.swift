@@ -101,14 +101,27 @@ enum AssetVault {
                 return
             }
 
-            // Verify X-Payload-Sha256 header if present
-            if let serverSha = http.value(forHTTPHeaderField: "X-Payload-Sha256")?.trimmingCharacters(in: .whitespacesAndNewlines),
-               serverSha.count == 64 {
-                let actualSha = sha256Hex(file)
+            /* IOS-5 / DEV_PLAN Phase 2.3: fail closed. The worker's POST /api/v1/payload
+               always hashes the bytes it serves into x-payload-sha256, so a missing or
+               malformed header means this response did not come from that path. This blob is
+               the code-injection channel into the game origin, so "unknown" must never be
+               executed. allowPayloadShaMissing exists only for the window where an old worker
+               is still deployed; it defaults to false. */
+            let serverSha = (http.value(forHTTPHeaderField: "X-Payload-Sha256") ?? "")
+                .trimmingCharacters(in: .whitespacesAndNewlines)
+            let actualSha = sha256Hex(file)
+            if serverSha.count == 64 {
                 if actualSha.caseInsensitiveCompare(serverSha) != .orderedSame {
+                    NSLog("PBS_VAULT payload sha mismatch: got %@ want %@", String(actualSha.prefix(16)), String(serverSha.prefix(16)))
                     DispatchQueue.main.async { completion(false, "ตรวจสอบความถูกต้องของระบบไม่ผ่าน") }
                     return
                 }
+            } else if Prefs.bool("allowPayloadShaMissing", false) {
+                NSLog("PBS_VAULT payload sha header absent, accepted by pref (%@)", String(actualSha.prefix(16)))
+            } else {
+                NSLog("PBS_VAULT payload sha header absent -> rejected")
+                DispatchQueue.main.async { completion(false, "ไม่ได้รับรหัสยืนยันไฟล์ระบบ") }
+                return
             }
 
             guard let plain = decryptVault(file), !plain.isEmpty else {

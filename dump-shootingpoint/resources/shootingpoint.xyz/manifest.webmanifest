@@ -1,0 +1,47 @@
+{
+  "id": "/",
+  "name": "Point Blank เว็บ",
+  "short_name": "Point Blank",
+  "description": "Point Blank บนเบราว์เซอร์ เล่นได้ทั้งคอมและมือถือ",
+  "lang": "th",
+  "dir": "ltr",
+  "start_url": "/",
+  "scope": "/",
+  "display": "fullscreen",
+  "display_override": [
+    "fullscreen",
+    "standalone"
+  ],
+  "orientation": "landscape",
+  "background_color": "#000000",
+  "theme_color": "#000000",
+  "categories": [
+    "games"
+  ],
+  "icons": [
+    {
+      "src": "/bundle/app-icons/pbmb-th-20261026-1/icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/bundle/app-icons/pbmb-th-20261026-1/icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/bundle/app-icons/pbmb-th-20261026-1/icon-192-maskable.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "maskable"
+    },
+    {
+      "src": "/bundle/app-icons/pbmb-th-20261026-1/icon-512-maskable.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "maskable"
+    }
+  ]
+}

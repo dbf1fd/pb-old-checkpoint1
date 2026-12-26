@@ -1,0 +1,537 @@
+[
+  {
+    "name": "https://shootingpoint.xyz/pb-cursor.css?v=gold-original-2",
+    "initiatorType": "link",
+    "size": 0
+  },
+  {
+    "name": "https://shootingpoint.xyz/bundle/pb-selection.css?v=1",
+    "initiatorType": "link",
+    "size": 0
+  },
+  {
+    "name": "https://shootingpoint.xyz/bundle/pb-selection.js?v=1",
+    "initiatorType": "script",
+    "size": 0
+  },
+  {
+    "name": "https://shootingpoint.xyz/bundle/index-D6QME7mf.js",
+    "initiatorType": "script",
+    "size": 0
+  },
+  {
+    "name": "https://shootingpoint.xyz/bundle/modulepreload-polyfill-4_xiQTEw.js",
+    "initiatorType": "other",
+    "size": 0
+  },
+  {
+    "name": "https://shootingpoint.xyz/bundle/vendor-three-CeHnj4Kj.js",
+    "initiatorType": "other",
+    "size": 0
+  },
+  {
+    "name": "https://shootingpoint.xyz/bundle/pb-base-C8BTsFbo.js",
+    "initiatorType": "other",
+    "size": 0
+  },
+  {
+    "name": "https://shootingpoint.xyz/bundle/slotCore-Bt-v408P.js",
+    "initiatorType": "other",
+    "size": 0
+  },
+  {
+    "name": "https://shootingpoint.xyz/bundle/language-AXrBy8oO.js",
+    "initiatorType": "other",
+    "size": 0
+  },
+  {
+    "name": "https://shootingpoint.xyz/bundle/maintenance-qmb0WXW-.js",
+    "initiatorType": "other",
+    "size": 0
+  },
+  {
+    "name": "https://shootingpoint.xyz/bundle/storage-HbYdYfWj.js",
+    "initiatorType": "other",
+    "size": 0
+  },
+  {
+    "name": "https://shootingpoint.xyz/bundle/pageReturnCover-BLxcahjj.js",
+    "initiatorType": "other",
+    "size": 0
+  },
+  {
+    "name": "https://shootingpoint.xyz/bundle/browserId-CSbIHQT1.js",
+    "initiatorType": "other",
+    "size": 0
+  },
+  {
+    "name": "https://shootingpoint.xyz/bundle/accountApi-BFHYjXOx.js",
+    "initiatorType": "other",
+    "size": 0
+  },
+  {
+    "name": "https://shootingpoint.xyz/bundle/fullscreen-Dbf8Ogph.js",
+    "initiatorType": "other",
+    "size": 0
+  },
+  {
+    "name": "https://static.cloudflareinsights.com/beacon.min.js/vce701823e78c4301a35b7e07294d87301792088814092",
+    "initiatorType": "script",
+    "size": 0
+  },
+  {
+    "name": "https://shootingpoint.xyz/pb-cursor.cur?v=gold-original-1",
+    "initiatorType": "css",
+    "size": 300
+  },
+  {
+    "name": "https://shootingpoint.xyz/bundle/boot-C40Qgx-1.js",
+    "initiatorType": "script",
+    "size": 0
+  },
+  {
+    "name": "https://shootingpoint.xyz/bundle/assetBoot-B9NDTqTH.js",
+    "initiatorType": "script",
+    "size": 0
+  },
+  {
+    "name": "https://shootingpoint.xyz/bundle/assetMap-BUEmFvVx.js",
+    "initiatorType": "script",
+    "size": 0
+  },
+  {
+    "name": "https://shootingpoint.xyz/bundle/mapSizeLoader-lmTybRcM.js",
+    "initiatorType": "script",
+    "size": 0
+  },
+  {
+    "name": "https://shootingpoint.xyz/bundle/config-Cf7awBBi.js",
+    "initiatorType": "script",
+    "size": 0
+  },
+  {
+    "name": "https://shootingpoint.xyz/bundle/qualityTier-DI1cp2CR.js",
+    "initiatorType": "script",
+    "size": 0
+  },
+  {
+    "name": "https://shootingpoint.xyz/bundle/physicalInput-BnRY6vV2.js",
+    "initiatorType": "script",
+    "size": 0
+  },
+  {
+    "name": "https://shootingpoint.xyz/bundle/roomInputDevice-B6grv0tJ.js",
+    "initiatorType": "script",
+    "size": 0
+  },
+  {
+    "name": "https://shootingpoint.xyz/bundle/matchHandles-wZYGyI0V.js",
+    "initiatorType": "script",
+    "size": 0
+  },
+  {
+    "name": "https://shootingpoint.xyz/bundle/testBots-DAlnNvuw.js",
+    "initiatorType": "script",
+    "size": 0
+  },
+  {
+    "name": "https://shootingpoint.xyz/bundle/perfReport-DHx5Y-RB.js",
+    "initiatorType": "script",
+    "size": 0
+  },
+  {
+    "name": "https://shootingpoint.xyz/bundle/assets-GKPPOp-c.js",
+    "initiatorType": "script",
+    "size": 0
+  },
+  {
+    "name": "https://shootingpoint.xyz/bundle/assets-DDkStGMg.css",
+    "initiatorType": "link",
+    "size": 0
+  },
+  {
+    "name": "https://shootingpoint.xyz/bundle/respawnSelect-DKnF7tJs.js",
+    "initiatorType": "script",
+    "size": 0
+  },
+  {
+    "name": "https://shootingpoint.xyz/bundle/weaponIds-C4Ztemaa.js",
+    "initiatorType": "script",
+    "size": 0
+  },
+  {
+    "name": "https://shootingpoint.xyz/bundle/types-CIvADmqj.js",
+    "initiatorType": "script",
+    "size": 0
+  },
+  {
+    "name": "https://shootingpoint.xyz/bundle/avatarCombat-DTfTNpPM.js",
+    "initiatorType": "script",
+    "size": 0
+  },
+  {
+    "name": "https://shootingpoint.xyz/bundle/loadoutEffects-CFONcYti.js",
+    "initiatorType": "script",
+    "size": 0
+  },
+  {
+    "name": "https://shootingpoint.xyz/bundle/nameCard-CMiVVcoi.js",
+    "initiatorType": "script",
+    "size": 0
+  },
+  {
+    "name": "https://shootingpoint.xyz/bundle/jsonOnce-YV0YRR_C.js",
+    "initiatorType": "script",
+    "size": 0
+  },
+  {
+    "name": "https://shootingpoint.xyz/bundle/switch-Bw77Gu0L.js",
+    "initiatorType": "script",
+    "size": 0
+  },
+  {
+    "name": "https://shootingpoint.xyz/bundle/pcGuns-C7OcpBVH.js",
+    "initiatorType": "script",
+    "size": 0
+  },
+  {
+    "name": "https://shootingpoint.xyz/bundle/netStats-D_keN_at.js",
+    "initiatorType": "script",
+    "size": 0
+  },
+  {
+    "name": "https://shootingpoint.xyz/bundle/i18n-ct-y53HA.js",
+    "initiatorType": "script",
+    "size": 0
+  },
+  {
+    "name": "https://shootingpoint.xyz/bundle/settings-xuw1b9Gj.js",
+    "initiatorType": "script",
+    "size": 0
+  },
+  {
+    "name": "https://shootingpoint.xyz/bundle/soundMix-C8bAn3fT.js",
+    "initiatorType": "script",
+    "size": 0
+  },
+  {
+    "name": "https://shootingpoint.xyz/bundle/memCut-20bqCRdT.js",
+    "initiatorType": "script",
+    "size": 0
+  },
+  {
+    "name": "https://shootingpoint.xyz/bundle/netStats-DHUkEaUm.css",
+    "initiatorType": "link",
+    "size": 0
+  },
+  {
+    "name": "https://shootingpoint.xyz/bundle/textureRecovery-rHLROvO5.js",
+    "initiatorType": "script",
+    "size": 0
+  },
+  {
+    "name": "https://shootingpoint.xyz/bundle/charaMultiCheck-xjcRKckc.js",
+    "initiatorType": "script",
+    "size": 0
+  },
+  {
+    "name": "https://shootingpoint.xyz/bundle/pbLighting-BoQP1E_q.js",
+    "initiatorType": "script",
+    "size": 0
+  },
+  {
+    "name": "https://shootingpoint.xyz/bundle/compressedTex-Dy33GEj4.js",
+    "initiatorType": "script",
+    "size": 0
+  },
+  {
+    "name": "https://shootingpoint.xyz/bundle/matchCaches-kixyAmbZ.js",
+    "initiatorType": "script",
+    "size": 0
+  },
+  {
+    "name": "https://shootingpoint.xyz/bundle/ktx2-9Fu6J3Il.js",
+    "initiatorType": "script",
+    "size": 0
+  },
+  {
+    "name": "https://shootingpoint.xyz/bundle/levelCache-BxeD0eA7.js",
+    "initiatorType": "script",
+    "size": 0
+  },
+  {
+    "name": "https://shootingpoint.xyz/bundle/charEquip-CcqAk1wg.js",
+    "initiatorType": "script",
+    "size": 0
+  },
+  {
+    "name": "https://shootingpoint.xyz/bundle/accessoryMount-Bq04p5yY.js",
+    "initiatorType": "script",
+    "size": 0
+  },
+  {
+    "name": "https://shootingpoint.xyz/bundle/perfReport-QyfgbHyY.css",
+    "initiatorType": "link",
+    "size": 0
+  },
+  {
+    "name": "https://shootingpoint.xyz/bundle/shotSpread-CCWu0Yse.js",
+    "initiatorType": "script",
+    "size": 0
+  },
+  {
+    "name": "https://shootingpoint.xyz/bundle/roomClient-eF-H2jZB.js",
+    "initiatorType": "script",
+    "size": 0
+  },
+  {
+    "name": "https://shootingpoint.xyz/bundle/strings-B43vD2PM.js",
+    "initiatorType": "script",
+    "size": 0
+  },
+  {
+    "name": "https://shootingpoint.xyz/bundle/announcementBanner-CqmEvAox.js",
+    "initiatorType": "script",
+    "size": 0
+  },
+  {
+    "name": "https://shootingpoint.xyz/bundle/titleFx-C2DeyTb_.js",
+    "initiatorType": "script",
+    "size": 0
+  },
+  {
+    "name": "https://shootingpoint.xyz/bundle/touchDevice-BE3XOvnH.js",
+    "initiatorType": "script",
+    "size": 0
+  },
+  {
+    "name": "https://shootingpoint.xyz/bundle/battleLoading-BZ34Lzpf.js",
+    "initiatorType": "script",
+    "size": 0
+  },
+  {
+    "name": "https://shootingpoint.xyz/bundle/mummy-BunQ9IWY.js",
+    "initiatorType": "script",
+    "size": 0
+  },
+  {
+    "name": "https://shootingpoint.xyz/bundle/pbmb-th-tactical-v4-CjgVX_4z.js",
+    "initiatorType": "script",
+    "size": 0
+  },
+  {
+    "name": "https://shootingpoint.xyz/bundle/battleLoading-n8Cunz5F.css",
+    "initiatorType": "link",
+    "size": 0
+  },
+  {
+    "name": "https://shootingpoint.xyz/bundle/battleLoadingRoster-Ck43XPK9.js",
+    "initiatorType": "script",
+    "size": 0
+  },
+  {
+    "name": "https://shootingpoint.xyz/bundle/startupRecovery-CGgJNXiR.js",
+    "initiatorType": "script",
+    "size": 0
+  },
+  {
+    "name": "https://shootingpoint.xyz/bundle/combatProtocol-CuXNddRX.js",
+    "initiatorType": "script",
+    "size": 0
+  },
+  {
+    "name": "https://shootingpoint.xyz/bundle/announcementBanner-CTl9P96j.css",
+    "initiatorType": "link",
+    "size": 0
+  },
+  {
+    "name": "https://shootingpoint.xyz/bundle/propClip-DYW71pXY.js",
+    "initiatorType": "script",
+    "size": 0
+  },
+  {
+    "name": "https://shootingpoint.xyz/bundle/heroRank-5hVXlO86.js",
+    "initiatorType": "script",
+    "size": 0
+  },
+  {
+    "name": "https://shootingpoint.xyz/bundle/tablesReady-DTN_Jk_m.js",
+    "initiatorType": "script",
+    "size": 0
+  },
+  {
+    "name": "https://shootingpoint.xyz/bundle/escapeGuard-b-hH-_to.js",
+    "initiatorType": "script",
+    "size": 0
+  },
+  {
+    "name": "https://shootingpoint.xyz/bundle/topDonateWelcome-BrzGH90v.js",
+    "initiatorType": "script",
+    "size": 0
+  },
+  {
+    "name": "https://shootingpoint.xyz/bundle/topDonateWelcome-D8RVE1OD.css",
+    "initiatorType": "link",
+    "size": 0
+  },
+  {
+    "name": "https://shootingpoint.xyz/bundle/boot-BR5JoeFH.css",
+    "initiatorType": "link",
+    "size": 0
+  },
+  {
+    "name": "https://shootingpoint.xyz/bundle/accountScreen-Bakd-WIf.css",
+    "initiatorType": "link",
+    "size": 0
+  },
+  {
+    "name": "https://shootingpoint.xyz/bundle/ChakraPetch-Regular-1CdnM9LJ.ttf",
+    "initiatorType": "css",
+    "size": 0
+  },
+  {
+    "name": "https://shootingpoint.xyz/bundle/ChakraPetch-SemiBold-BWGknBCE.ttf",
+    "initiatorType": "css",
+    "size": 0
+  },
+  {
+    "name": "https://shootingpoint.xyz/bundle/ChakraPetch-Bold-BUP93nwv.ttf",
+    "initiatorType": "css",
+    "size": 0
+  },
+  {
+    "name": "https://shootingpoint.xyz/manifest.webmanifest",
+    "initiatorType": "link",
+    "size": 300
+  },
+  {
+    "name": "https://shootingpoint.xyz/bundle/asset-inventory-LHUWNqBT.json",
+    "initiatorType": "fetch",
+    "size": 0
+  },
+  {
+    "name": "https://shootingpoint.xyz/assets/ui/fonts/Gunplay.ttf",
+    "initiatorType": "css",
+    "size": 300
+  },
+  {
+    "name": "https://shootingpoint.xyz/bundle/tables/avatarData-DnSaiZ_m.json",
+    "initiatorType": "fetch",
+    "size": 0
+  },
+  {
+    "name": "https://shootingpoint.xyz/api/game/asset-source",
+    "initiatorType": "fetch",
+    "size": 427
+  },
+  {
+    "name": "https://assets.shootingpoint.xyz/assets/maps/index.json",
+    "initiatorType": "fetch",
+    "size": 0
+  },
+  {
+    "name": "https://shootingpoint.xyz/bundle/app-icons/pbmb-th-20261026-1/icon-192.png",
+    "initiatorType": "other",
+    "size": 300
+  },
+  {
+    "name": "https://assets.shootingpoint.xyz/assets/sfx/char/UI_Button_Click_Select.ogg",
+    "initiatorType": "fetch",
+    "size": 0
+  },
+  {
+    "name": "https://assets.shootingpoint.xyz/assets/sfx/char/UI_MOUSE_CLICK.ogg",
+    "initiatorType": "fetch",
+    "size": 0
+  },
+  {
+    "name": "https://assets.shootingpoint.xyz/assets/sfx/char/UI_PopUp_Open.ogg",
+    "initiatorType": "fetch",
+    "size": 0
+  },
+  {
+    "name": "https://assets.shootingpoint.xyz/assets/sfx/char/UI_PopUp_Close.ogg",
+    "initiatorType": "fetch",
+    "size": 0
+  },
+  {
+    "name": "https://assets.shootingpoint.xyz/assets/sfx/char/UI_Item_Equip.ogg",
+    "initiatorType": "fetch",
+    "size": 0
+  },
+  {
+    "name": "https://assets.shootingpoint.xyz/assets/sfx/char/UI_MOUSE_ON1.ogg",
+    "initiatorType": "fetch",
+    "size": 0
+  },
+  {
+    "name": "https://assets.shootingpoint.xyz/assets/sfx/char/UI_SERVER_CONNECT.ogg",
+    "initiatorType": "fetch",
+    "size": 0
+  },
+  {
+    "name": "https://assets.shootingpoint.xyz/assets/sfx/char/UI_SERVER_ENTER.ogg",
+    "initiatorType": "fetch",
+    "size": 0
+  },
+  {
+    "name": "https://assets.shootingpoint.xyz/assets/sfx/char/UI_WARNING.ogg",
+    "initiatorType": "fetch",
+    "size": 0
+  },
+  {
+    "name": "https://assets.shootingpoint.xyz/assets/sfx/char/UI_Scroll_In.ogg",
+    "initiatorType": "fetch",
+    "size": 0
+  },
+  {
+    "name": "https://assets.shootingpoint.xyz/assets/sfx/char/UI_Scroll_Out.ogg",
+    "initiatorType": "fetch",
+    "size": 0
+  },
+  {
+    "name": "https://assets.shootingpoint.xyz/assets/sfx/char/UI_PAGE_SHIFT.ogg",
+    "initiatorType": "fetch",
+    "size": 0
+  },
+  {
+    "name": "https://assets.shootingpoint.xyz/assets/sfx/char/UI_POPUP_FADE_IN.ogg",
+    "initiatorType": "fetch",
+    "size": 0
+  },
+  {
+    "name": "https://assets.shootingpoint.xyz/assets/sfx/char/UI_Button_Click_Ok.ogg",
+    "initiatorType": "fetch",
+    "size": 0
+  },
+  {
+    "name": "https://assets.shootingpoint.xyz/assets/sfx/char/UI_Button_Click_Cancel.ogg",
+    "initiatorType": "fetch",
+    "size": 0
+  },
+  {
+    "name": "https://shootingpoint.xyz/bundle/pbmb-th-login-loop-ai-4k-v2-poster-C9ROyhbb.jpg",
+    "initiatorType": "css",
+    "size": 0
+  },
+  {
+    "name": "https://shootingpoint.xyz/bundle/pbmb-th-tactical-v4-Dzz8RavK.png",
+    "initiatorType": "img",
+    "size": 0
+  },
+  {
+    "name": "https://shootingpoint.xyz/api/discord/config",
+    "initiatorType": "fetch",
+    "size": 404
+  },
+  {
+    "name": "https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit",
+    "initiatorType": "script",
+    "size": 0
+  },
+  {
+    "name": "https://challenges.cloudflare.com/cdn-cgi/challenge-platform/h/g/turnstile/f/av0/rch/2fnpa/0x4AAAAAAF0uS3Iqi0TyLXKa/dark/fbE/new/flexible?lang=th",
+    "initiatorType": "iframe",
+    "size": 0
+  }
+]

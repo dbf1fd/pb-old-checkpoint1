@@ -4,7 +4,7 @@
 // Output stays outside PBStealthIOS/Resources/ so the IPA remains zero-payload.
 import { createHash, createCipheriv, randomBytes } from "node:crypto";
 import { execFileSync } from "node:child_process";
-import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import vm from "node:vm";
@@ -18,6 +18,14 @@ const epiloguePath = resolve(here, "gecko-epilogue.js");
 const buildDir = resolve(root, "PBStealthIOS", "build");
 mkdirSync(buildDir, { recursive: true });
 
+if (!existsSync(srcPath)) {
+  throw new Error(
+    "iOS pro payload source is missing: " + srcPath + "\n" +
+    "The PBStealthGecko/ tree was deleted; payload:ios:latest cannot be rebuilt from this " +
+    "checkout. Point srcPath at the live runtime source (DEV_PLAN AC-13 / Phase 8.1), or " +
+    "build the assist-only variant from ../serverlicens+discoard/payload-macro/src-readable/background.js."
+  );
+}
 const bgRaw = readFileSync(srcPath, "utf8");
 if (!bgRaw.includes("function probeMain") || !bgRaw.includes("function aimStep") || !bgRaw.includes("function ctrlStep")) {
   throw new Error("PBStealthGecko/src-readable/background.js missing probeMain/aimStep/ctrlStep");

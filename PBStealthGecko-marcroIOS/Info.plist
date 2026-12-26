@@ -22,13 +22,11 @@
 	<string>$(CURRENT_PROJECT_VERSION)</string>
 	<key>LSRequiresIPhoneOS</key>
 	<true/>
-	<key>LSApplicationQueriesSchemes</key>
-	<array>
-		<string>cydia</string>
-		<string>sileo</string>
-		<string>zbra</string>
-		<string>filza</string>
-	</array>
+	<!-- AC-12: the jailbreak URL-scheme probe list is deliberately NOT declared here.
+	     canOpenURL() silently fails without a declaration, which is what we want: a shipped
+	     Info.plist naming cydia/sileo/zbra/filza is a static self-documenting tell inside
+	     the .ipa. Integrity.swift still detects a modified environment through its
+	     filesystem, dyld image and dlsym checks, none of which need declared schemes. -->
 	<key>UIApplicationSceneManifest</key>
 	<dict>
 		<key>UIApplicationSupportsMultipleScenes</key>

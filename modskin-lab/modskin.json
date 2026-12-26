@@ -1,0 +1,18 @@
+{
+  "enabled": true,
+  "folder": "C:\\Users\\YoruDekD\\Documents\\PB-old-checkpoint1\\modskin-lab\\mods",
+  "map": {
+    "sea3123_zombieslayer": "zombie_slayer_onepiece.glb",
+    "sea3123_m1887_1st_garena": "zombie_slayer_onepiece.glb",
+    "sea3123_zombie_slayer_2023anniv": "zombie_slayer_onepiece.glb",
+    "sea3123_zombie_slayer_emerald": "zombie_slayer_onepiece.glb",
+    "sea3123_870mcs": "server:assets/weapons/models/sea3123_m1014_gold.glb",
+    "sea3123_m1887_gsl2015": "server:assets/weapons/models/sea3123_saiga_cqb_pbic2026.glb"
+  },
+  "sources": {
+    "sea3123_zombieslayer": "sea3123_zombieslayer",
+    "sea3123_m1887_1st_garena": "sea3123_zombieslayer",
+    "sea3123_zombie_slayer_2023anniv": "sea3123_zombieslayer",
+    "sea3123_zombie_slayer_emerald": "sea3123_zombieslayer"
+  }
+}

@@ -19,14 +19,25 @@
           _pbIm.textContent = JSON.stringify(_pbMap);
           var _pbRoot = document.head || document.documentElement;
           if (_pbRoot) _pbRoot.appendChild(_pbIm);
-          window.__pbGuardPatched = String(_pbPre.file);
+          /* No page global: state stays behind the bridge closure. */
+          try { if (window.__pbGeckoBridge && window.__pbGeckoBridge.setPatched) window.__pbGeckoBridge.setPatched(_pbPre.file); } catch (eSet) {}
+          /* Self-cleaning channel: the import map node and the blob URL are the only
+             DOM/resource traces this build leaves, so both go away shortly after the
+             guard module has resolved (DEV_PLAN AC-1 / Phase 5.1 branch B). */
+          try {
+            setTimeout(function () {
+              try { if (_pbIm.parentNode) _pbIm.parentNode.removeChild(_pbIm); } catch (eRm) {}
+              try { URL.revokeObjectURL(_pbBlobUrl); } catch (eRv) {}
+            }, 8000);
+          } catch (eCl) {}
         }
       }
     }
   } catch (ePre) {}
 
   try {
-    window.__pbGeckoBridge.ready();
+    try { window.__pbGeckoBridge.ready(); } catch (eRdy) {}
+    try { delete window.__pbUnlockFps; } catch (eU) { try { window.__pbUnlockFps = undefined; } catch (eU2) {} }
     window.addEventListener("pagehide", function () { window.__pbGeckoBridge.gone(); }, true);
     try {
       var _pbGuardTimer = setInterval(function () {

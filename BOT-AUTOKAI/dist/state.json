@@ -1,0 +1,16 @@
+{
+  "seq": 205,
+  "agents": {
+    "RES-01": {
+      "id": "RES-01",
+      "host": "DESKTOP-EKMQHF4",
+      "online": true,
+      "lastSeen": "2026-12-24T22:49:39.8457894+07:00"
+    }
+  },
+  "bots": {},
+  "orders": {},
+  "rooms": {},
+  "commands": {},
+  "nextOrd": 1041
+}

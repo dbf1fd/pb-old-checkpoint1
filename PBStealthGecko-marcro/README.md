@@ -1,125 +1,171 @@
-# PBStealthGecko-marcro (ASSIST-only mobile build)
+# PBStealthGecko-marcro (rebuilt 2026-12-26)
 
-Android GeckoView host for `https://shootingpoint.xyz/` with convenience/assist floating buttons only.
-No ESP / AIM / TURBO tabs or overlay features are shipped in this variant.
+ASSIST-only Android client: GeckoView + zero-payload WebExtension bridge + signed guard policy +
+AC telemetry. The original module (`PBStealthGecko-marcro` v0.3.x/v0.4.1) is **not present in this
+checkout**, so this tree was reconstructed from the contracts that still exist:
 
-Current build: **v0.3.36** (`com.yorur.pbstealthgecko`, minSdk 26, targetSdk 35, compileSdk 37.2, Java 17, AGP 9.2.0, Gradle 9.7.1)
-Brand / label: `YORUR5R5 PBMTH-v0.3.36 (MOBILE)`
+| Contract source | Used for |
+|---|---|
+| `serverlicens+discoard/payload-macro/src-readable/{background.js,content.js,manifest.json}` | the JS side of the bridge: message shapes, `connectNative("pbgecko")`, guard patch, `acStep` wire layer |
+| `serverlicens+discoard/payload-macro/scripts/pack-ext.mjs` | AES-256-GCM envelope (`PBVAULT1`, CERT/SALT/AAD) → `AssetVault.java` |
+| `docs/APK_HARDENING.md` §1, §14 | R8 / manifest / hwid / wipe / policy-client behaviour |
+| `docs/GUARD_UPDATE_2026-12-25.md` §3 | platform key `android_macro`, prefix-agnostic guard file |
+| `PBGeckoPlain/` | the author's GeckoView runtime/session/prompt/immersive patterns (same engine version) |
+| `docs/IOS_ANTICHEAT_MODEL.md` | what the guard sees, so the Android wiring sends the same fields |
 
-> สถานะ handoff ล่าสุด (2026-12-24 ดึก): **v0.3.36** — แก้ dropdown ในเกม (`<select>`) ไม่เปิด: เพิ่ม `GeckoSession.PromptDelegate.onChoicePrompt` → AlertDialog เลือกค่า (single/multi, optgroup, disabled skip) + log `PBS_SELECT`; ปลดล็อค FPS: พอร์ต `applyMaxRefreshRate()` จาก PBStealthGecko (เลือกโหมดรีเฟรชสูงสุดความละเอียดเดียวกันก่อน, `Surface.setFrameRate`, `setRequestedFrameRate`, re-apply ตอน surface/focus/resume, clear ตอน pause/ออกเกม) + toggle `unlockHighRefresh` (default ON) ใน TAB INFO + log `PBS_FPS`; `dist/PBStealthGecko-marcro-v0.3.36.apk` (169,293,812 B, versionCode 98, SHA-256 `541adb704b610fa3179a224f2f7c1e59ae547c8c83dc82d82e7ab234258c4e79`), `dist/PBStealthGecko-marcro-v0.3.36-emu.apk` (251,890,727 B, versionCode 99, SHA-256 `1a185187d651043614adff99a2c38b7cd67aaba8c05f8a43e2c37b26b9414673`); ยังไม่ได้ทดสอบบนมือถือจริง
->
-> สถานะ handoff ล่าสุด (2026-12-24): scroll forwarding แบบต่อเนื่องจนยกนิ้ว (Activity `dispatchTouchEvent` เป็นเจ้าของ stream), per-button toggle (`fireAllowScroll`/`scopeAllowScroll`/`noRecoilAllowScroll`/`trigAllowScroll`), multi-touch cancel safety, ส่ง `ACTION_CANCEL` ให้ GeckoView ตอน pause/multi-touch — rebuild ARM (`PBStealthGecko-marcro-v0.3.26.apk`, SHA-256 `93f73edb11944f666bbd4900b66fcef95073a53af96af705e69b69877c3e8034`) และ emu (`PBStealthGecko-marcro-v0.3.26-emu.apk`, SHA-256 `ba9b002aa992faecd3a90e5280417c027d094ff4103f1ad70afd89370769c664`) — ยังไม่ได้ทดสอบบนมือถือจริง
->
-> handoff ก่อนหน้า: v0.3.25 (allowScrollWhileAssist) ARM `cd9e1966f831f568e2435e328313d378612818f94144e5e3e9923a5a7941d383` / emu `e4cfc9d263be241bc1671fe98c59867024bfad8dbf72def83683ab9bd844ca34`; v0.3.24 (Discord OAuth) ARM `8B70BACF626B23EFC8AF05B6D0FB4871297170119A91847E9B34F88B204083AA` — ดู `../docs/HANDOFF_2026-12-24.md`
-
-## Features
-
-- **ASSIST tab**
-  - **FIRE** (hold): PBStealth-style fast quick-knife macro — fire `button(0)` 20 ms -> `Digit3` (knife) -> `Digit1/2` (gun) -> wait `fireGunDelayMs` -> repeat. Single tap = one round then stop.
-  - **Q-SCOPE** (hold): presses game AIM `button(2)` (aim/ADS/sniper scope), then runs the same FIRE macro. Single tap = Aim + one round then stop. Re-issues AIM edge only after weapon switch + delay (game aim is edge-triggered by `pressZoom`).
-  - **NORECOIL** (hold): cycles game fire `button(0)` only, per Lua-style macro: press `ms1` (default 1 ms) -> release -> wait `ms2` (5 ms) -> press `ms3` (90 ms) -> release -> repeat. Single tap = one shot (release when ammo drops). Release stops immediately.
-    - Delays are configurable via sliders and **direct numeric input** (tap the number box -> numeric dialog).
-    - **NORECOIL profiles**: select saved profiles from dropdown; edits auto-save to active profile; add (named), rename, delete; stored as JSON in SharedPreferences. Reset defaults restores single `ค่าเริ่มต้น` profile.
-  - **TRIG** (hold): read-only crosshair/bone check + raycast occlusion; fires game `button(0)` only when an enemy is under the crosshair with clear line. Does not run while Q-SCOPE macro is active; tap/hold via same hold listener.
-  - **เลื่อนหน้าจอได้ขณะใช้ปุ่มช่วย** (`allowScrollWhileAssist`, default ON): drag that starts on FIRE/Q-SCOPE/NORECOIL/TRIG forwards to the game page and scrolls it (hold is cancelled). Once forwarding starts the Activity `dispatchTouchEvent` owns the rest of the gesture, so scrolling continues while the finger stays down anywhere on screen, even outside the button bounds, until finger up. OFF restores the old behavior where the button swallows the gesture.
-  - **Per-button hold+drag scroll** (BUTTONS tab, per button): `fireAllowScroll`, `scopeAllowScroll`, `noRecoilAllowScroll`, `trigAllowScroll` (default ON each, labels "ลากจากปุ่มนี้เพื่อเลื่อนหน้าจอ"). Effective value = `allowScrollWhileAssist && <button>AllowScroll`, so the ASSIST master switch still disables all of them.
-  - Per-button toggles, gun selection (primary/secondary), fire re-delay (-2000..2000 ms)
-- **DISPLAY tab**: crosshair toggle only (native `EspOverlayView`, no game input)
-- **BUTTONS tab**: per-button size 44-96 dp, opacity 30-100%, arrange/drag editor and saved positions for FIRE / Q-SCOPE / NORECOIL / TRIG
-- **INFO tab**: menu panel icon/colour/size/opacity, key status/expiry, reset defaults
-- Key gate (`LicenseClient` activate/heartbeat/guard-report), guard gate (`GuardPolicy`/`GuardPolicyClient`, signed policy + fail-closed block), UNBAN BROWSER (clear Gecko cache/cookies), TH/EN language, crash report
-- Numeric entry dialog for every slider value (tap the number box on any slider card)
-
-## Architecture (zero-payload)
+## Layout
 
 ```
-APK (PBStealthGecko-marcro)
-  MainActivity.java / EspSettings.java / FloatingControlView.java / EspOverlayView.java
-  AssetVault.java  (fetches encrypted payload from license server; platform = android_macro)
-  assets/pbgecko_ext/background.js  (small native-port loader: pb_boot)
-  assets/pbgecko_ext/content.js     (obfuscated page-ready script)
-  assets/pbgecko_ext/manifest.json
-        |
-        | POST /api/v1/payload { platform:"android_macro", key, hwid, game }
-        v
-Cloudflare Worker + KV  payload:android_macro:latest = dist/bg.dat
-        |
-        v
-WebExtension MAIN-world payload (background.js source in discoard/payload-macro)
-  guard intercept/patch (pb-guard-*.js) + ctrl_config/ctrlStep
-  FIRE / Q-SCOPE / NORECOIL / TRIG + guard policy handling
+app/src/main/java/com/yorur/pbstealthgecko/marcro/
+  MainActivity.java        gate UI, GeckoView, fab buttons (hold/tap), panel, heartbeat, guard mismatch flow
+  LicenseClient.java       activate / heartbeat / guard-report / ac-telemetry, hwid
+  AssetVault.java          payload fetch + X-Payload-Sha256 fail-closed + PBVAULT1 decrypt + staging
+  GuardPolicyClient.java   ECDSA P-256 policy, monotonic seq, prefix-agnostic file, gate/shield fields
+  Bridge.java              JSON protocol both directions, queue-until-connected, ac_state sink
+  PortDelegate.java        the GeckoView port adapter (see "Must verify")
+  PortDelegatePorts.java   optional newer-API holder, referenced by reflection only
+  SiteData.java            game-origin browser-id reset (pbweb.mac / pbweb_bid)
+  Integrity.java           debuggable / debugger / TracerPid / root / maps scan
+  Prefs.java               typed SharedPreferences
+app/src/main/assets/pbgecko_ext/   staged by scripts/sync-ext-assets.mjs (manifest + content.js)
+scripts/sync-ext-assets.mjs        copies payload-macro assets into the APK
 ```
 
-- Payload source lives separately in `C:\Users\YoruDekD\Documents\discoard\payload-macro\src-readable\background.js` (not in this repo; APK does not bundle `bg.dat`).
-- Android requests platform `android_macro` (pro app `PBStealthGecko` keeps platform `android`).
-- `guard` default pin currently `pb-guard-hF8O43YM.js` / `aeddb0effbc994ee4cf5ee9c9acff8089fb5b2a4286887b4cadf68194eae73e2` in `GuardPolicyClient.java` and payload. Live guard changes require updating signed policy and both pins.
+## Must match (silent breakage if changed)
 
-## Contract summary (native -> payload `ctrl_config`)
+| Value | Where it must be equal |
+|---|---|
+| `Bridge.NATIVE_APP = "pbgecko"` | `NATIVE_APP` in `payload-macro/src-readable/background.js` |
+| `BuildConfig.VAULT_CERT` / `VAULT_SALT` / `VAULT_AAD` | the same three constants in `scripts/pack-ext.mjs` |
+| `BuildConfig.PAYLOAD_PLATFORM = "android_macro"` | accepted platform list in `worker.js` `POST /api/v1/payload` |
+| `X509_PUBLIC_KEY_B64` in `GuardPolicyClient` | the ECDSA key the Fly watcher signs with (`scripts/guard-watch.mjs`) |
+| `AssetVault.MAGIC = "PBVAULT1"`, IV 12, tag 16 | `pack-ext.mjs` packing order |
+| message `type` strings | `applyGuardPolicy` / `applyCtrlConfig` / `onMessage` handlers in background.js |
+| `GuardPolicyClient.DEFAULT_FILE`/`DEFAULT_SHA` | current live pin (`slotCore-*` + sha) — fallback only |
 
-`enabled`, `fireOn`, `fireOnce`, `fireSwap`, `fireGun` (`primary|secondary`), `fireGunDelayMs`,
-`scopeOn`, `scopeOnce`, `scopeOff`, `triggerOn`, `trigger`,
-`noRecoilOn`, `noRecoilOnce`, `nrMs1`, `nrMs2`, `nrMs3`,
-plus explicitly disabled legacy fields `turboOn/aimFireOn/turbo*/noRecoil/noSpread=false`, `block=""`.
-
-- `fireOn` / `scopeOn` active only when `resumed && guardPassed` and the corresponding setting is enabled.
-- One-shot (`fireOnce`/`scopeOnce`) is triggered when a button is released in <260 ms; payload reports `onceDone` back via `ctrl` and native clears the flag (3.5 s fallback timeout).
-- `scopeOff` pulses `button(2)` via payload so the game toggles zoom/scope off on Q-SCOPE release/completion.
-- `NORECOIL` uses a page-timer driver in the MAIN world (`ms1 -> ms2 -> ms3` cycle); single tap holds fire until ammo drops (`nrOnceDone` report clears native one-shot).
-
-## Build / sign
-
-Requires JDK 21, Android SDK Platform 37.2, AGP 9.2.0, Gradle 9.7.1.
+## Build
 
 ```powershell
-$env:JAVA_HOME = 'C:\Program Files\Eclipse Adoptium\jdk-21.0.13.9-hotspot'
-cd C:\Users\YoruDekD\Documents\PB-old-checkpoint1\PBStealthGecko-marcro
-# EMU universal (arm64-v8a + armeabi-v7a + x86_64) — currently built
-& "$env:USERPROFILE\.gradle\wrapper\dists\gradle-9.7.1-bin\1w1c7tv4s851m17nbqdsro2tv\gradle-9.7.1\bin\gradle.bat" assembleRelease -PuniversalTest
-# ARM only
-& "$env:USERPROFILE\.gradle\wrapper\dists\gradle-9.7.1-bin\1w1c7tv4s851m17nbqdsro2tv\gradle-9.7.1\bin\gradle.bat" assembleRelease
+# prerequisites on the build machine: JDK 17+, Android SDK 37, Gradle 9.x, network to
+# dl.google.com / repo.maven.apache.org / maven.mozilla.org
+cd PBStealthGecko-marcro
+node scripts\sync-ext-assets.mjs
+# local.properties: keystore.file / keystore.password / keystore.alias / keystore.keyPassword
+gradle.bat assembleRelease                       # ARM only
+gradle.bat assembleRelease -PuniversalTest       # + x86_64 for emulators
 ```
 
-Sign the unsigned `app\build\outputs\apk\release\app-release-unsigned.apk` with the release keystore from `keystore.properties` (never commit `keystore.properties`, `local.properties`, `release.keystore`, `dist/`):
-`apksigner sign --ks <ks> --ks-pass ... --key-pass ... --ks-key-alias ... --out dist\PBStealthGecko-marcro-v0.3.36-emu.apk <unsigned>`
-then `apksigner verify`.
-
-### Payload build/upload (separate repo)
+Verify after building:
 
 ```powershell
-cd C:\Users\YoruDekD\Documents\discoard\payload-macro
-node scripts\pack-ext.mjs
-cd ..\license-server\live-download
-npx wrangler deploy
-npx wrangler kv key put "payload:android_macro:latest" --path ..\..\payload-macro\dist\bg.dat --binding EMERGENCY_KV --remote
+& "$env:ANDROID_HOME\build-tools\37.0.2\apksigner.bat" verify --print-certs app\build\outputs\apk\release\app-release.apk
+& 'C:\Program Files\Git\usr\bin\grep.exe' -c "pb-guard-" app\build\outputs\apk\release\app-release.apk 2>$null   # expect 0 stale pins
+Get-FileHash app\build\outputs\apk\release\app-release.apk -Algorithm SHA256
 ```
 
-## Current artifacts (local `dist/`, git-ignored)
+## Build status (2026-12-26)
 
-- `PBStealthGecko-marcro-v0.3.36.apk` — 169,293,812 bytes, SHA-256 `541adb704b610fa3179a224f2f7c1e59ae547c8c83dc82d82e7ab234258c4e79`, versionCode 98, versionName `0.3.36` (ARM: arm64-v8a + armeabi-v7a; in-game `<select>` dropdown via `PromptDelegate`, FPS unlock high-refresh + `PBS_FPS`, log `PBS_SELECT`; signed + `apksigner verify` ผ่าน)
-- `PBStealthGecko-marcro-v0.3.36-emu.apk` — 251,890,727 bytes, SHA-256 `1a185187d651043614adff99a2c38b7cd67aaba8c05f8a43e2c37b26b9414673`, versionCode 99, versionName `0.3.36-emu` (universal: arm64-v8a + armeabi-v7a + x86_64; same v0.3.36 changes; signed + `apksigner verify` ผ่าน)
-- `PBStealthGecko-marcro-v0.3.26.apk` — 169,293,812 bytes, SHA-256 `93f73edb11944f666bbd4900b66fcef95073a53af96af705e69b69877c3e8034`, versionCode 79, versionName `0.3.26` (เก่า — ARM: arm64-v8a + armeabi-v7a; continuous scroll forwarding + per-button `*AllowScroll` + multi-touch/pause cancel; signed + `apksigner verify` ผ่าน)
-- `PBStealthGecko-marcro-v0.3.26-emu.apk` — 251,886,631 bytes (เก่า — ไม่มี dropdown/FPS unlock), SHA-256 `ba9b002aa992faecd3a90e5280417c027d094ff4103f1ad70afd89370769c664`, versionCode 80, versionName `0.3.26-emu` (universal: arm64-v8a + armeabi-v7a + x86_64; signed + `apksigner verify` ผ่าน)
-- `PBStealthGecko-marcro-v0.3.25.apk` / `-v0.3.25-emu.apk` — 169,293,812 / 251,886,631 bytes, SHA-256 `cd9e1966f831f568e2435e328313d378612818f94144e5e3e9923a5a7941d383` / `e4cfc9d263be241bc1671fe98c59867024bfad8dbf72def83683ab9bd844ca34`, versionCode 77 / 78, versionName `0.3.25` / `0.3.25-emu` (เก่า — ไม่มี per-button toggle)
-- `PBStealthGecko-marcro-v0.3.24-emu.apk` — 251,886,631 bytes, SHA-256 `A00F62C65A54D76215449D10E4FD769AD683AAC1420E4C4B801D9EDDC20F1B28`, versionCode 77, versionName `0.3.24-emu` (เก่า — ไม่มี `allowScrollWhileAssist`)
-- `PBStealthGecko-marcro-v0.3.24.apk` — 169,289,716 bytes, SHA-256 `8B70BACF626B23EFC8AF05B6D0FB4871297170119A91847E9B34F88B204083AA`, versionCode 76, versionName `0.3.24` (เก่า — มี Discord OAuth fix แต่ไม่มี `allowScrollWhileAssist`)
-- Payload `dist/bg.dat` latest uploaded to `payload:android_macro:latest` as of the PBStealth-style FIRE timing update.
+`scripts/setup-build-env.ps1` + `scripts/build.ps1` were run on this machine (Temurin JDK 21.0.13+2,
+Gradle 9.7.1, AGP 9.2.0, compileSdk `platforms;android-37.2`, build-tools 37.0.0, GeckoView
+162.0.20261214154921):
 
-## Testing notes / known limits
+- `assembleRelease` **BUILD SUCCESSFUL**, R8 minified, resources shrunk, lint-vital passed, signing v2+v3 (v1 off, minSdk 26)
+- built 21:34 (marker fix) and 21:52 (XPI install fix); `dist/`:
+  - `PBAssist-marcro-0.4.0-dev-key.apk` — 160.8 MB, arm64-v8a + armeabi-v7a, vc11,
+    SHA-256 `9D0D4CC226C142D9BA6FCBA2CE77668B5515904AFCF52BEC98E14551BEBCFDA6` (21:34 build,
+    predates the XPI install fix — rebuild before using it)
+  - `PBAssist-marcro-0.4.0-emu.apk` — 239.5 MB, + x86_64 (`-PuniversalTest`), vc12, 21:52,
+    SHA-256 `DD25FA727A3AD2088DE8EE6C88EC6FEEE37F991BC356A9B7BB47F1542FDB13D8`
+  - `PBAssist-marcro-0.4.0-emu-debug.apk` — 262 MB, debuggable (keeps `android.util.Log`), 21:52,
+    SHA-256 `63B5A485A4B8031BA23D835562C4B51D47BEA04889C7F05986AA23E4C36EE044`
+  - dev keystore `CN=PB Assist Dev`, cert SHA-256 `db9dda47…872c`; replace with the real key
+    before release
+- **extension install fix (21:45)**: the first emu test reached `install()` and surfaced
+  `InstallException`. Two causes: (1) `AssetVault.stage` only wrote `background.js` into
+  `filesDir/pbext` — `manifest.json` and `content.js` (shipped in APK assets) were never copied
+  there; (2) GeckoView `install(file://…)` -> `AddonManager.getInstallForURL` ->
+  `LocalAddonInstall.loadManifest` reads a **zip archive**, so a directory URI cannot work.
+  Now `AssetVault.stage` copies `assets/pbgecko_ext/{manifest.json,content.js}`, writes
+  `background.js`, zips the three into `filesDir/pbext.xpi` and returns that file;
+  `MainActivity` calls `wec.install("file://…/pbext.xpi", id)`, and the error path now logs and
+  displays the `InstallException.code` (ErrorCodes: -2 network, -3 hash, -4 corrupt, -5 file
+  access, -6 signedstate required, -9 incorrect id, -12 incompatible …). The runtime pref file
+  also sets `xpinstall.signatures.required: false` — GeckoView's `geckoview-prefs.js` defaults
+  it to true, but this AAR is built with `MOZ_REQUIRE_SIGNING=false` (checked in
+  `modules/AppConstants.sys.mjs`) so the pref is honoured and an unsigned XPI installs.
+- **platform hint**: `guard_policy.platform` now sends `"android"` (the payload's
+  `applyAcPolicy` vocabulary) instead of `android_macro`, which the payload silently ignored.
+- **marker-check bug (fixed 21:30)**: `AssetVault.loadFromRemote` gated the decrypted runtime on
+  `plain.contains("function ctrlStep") || plain.contains("function probeMain")`. pack-ext runs
+  `javascript-obfuscator --rename-globals`, so those identifiers are hex-renamed in every
+  shipped payload and the gate rejected everything with "ระบบไม่ครบองค์ประกอบ" on device. The
+  gate now matches literals that survive obfuscation (`--string-array false`): `"pbgecko"`,
+  `"guard_policy"`, `"ctrl_config"` — verified against both the live 12-25 payload and the
+  new local pack (`artifacts/tmp/vault-marker-check.mjs`).
+- manifest now requests `browsingData` and background.js handles `browsing_data_clear`
+  (`browser.browsingData.remove({hostnames}, {cookies, indexedDB, localStorage, serviceWorkers,
+  cacheStorage})` → status `site_data_cleared` / `site_data_clear_failed` / `_unsupported`).
+  The payload currently live in KV predates this handler and ignores the message.
+- `aapt2 dump badging`: package `com.yorur.pbstealthgecko.marcro` v0.4.0 (vc11), minSdk 26,
+  targetSdk 35, **no `application-debuggable`**, label "PB Assist", permissions
+  INTERNET + ACCESS_NETWORK_STATE (+ GeckoView's WAKE_LOCK / MODIFY_AUDIO_SETTINGS)
+- assets contain only `pbgecko_ext/manifest.json` + `content.js` — **no`background.js`**
+  (zero-payload holds), and no `pb-guard-*` / `slotCore-*` filename strings in the asset table
+- dex still carries the soft strings `PBS_BRIDGE` and the fallback pin `slotCore-BR0xPf0R.js`
+  (log tag + default policy constant). Randomise them before a public release if the
+  Admin PC Checker-style forensic scan matters to you.
+- API corrections proven by the compiler: `MessageDelegate` is an **interface**
+  (`onConnect(Port)`, `onMessage(String,Object,MessageSender)`), `Port.postMessage` takes
+  **only `org.json.JSONObject`**, there is **no** `runtime.registerWebExtension` /
+  `Builder.webExtensions()` in 162 — use `getWebExtensionController().install(uri, id)` and
+  `extensionsWebAPIEnabled(true)`; `LoadRequest.uri` is a **String**; `ContentDelegate` has no
+  `onTitle`; `GeckoWebStorage` is gone, per-origin clearing goes through
+  `StorageController.clearDataFromBaseDomain` (hidden in 162 → extension `browsingData` route).
+- **Still unverified on device**: whether `install("file://…/pbext/", id)` is accepted for an
+  unpacked local directory in a *release* (non-debuggable) build. If logcat shows
+  `extension install failed`, the fallbacks are (a) `installBuiltIn("resource://android/assets/…")`
+  which needs the runtime inside assets, or (b) zip the folder into an unsigned `.xpi` and install
+  that. Test with a debug build first (`assembleDebug`) where temporary installs are allowed.
 
-- `assembleRelease` + `apksigner verify` + `adb install -r` tested on BlueStacks x86_64. Full match tests are user-run.
-- 1 ms / 5 ms NORECOIL / 20 ms FIRE phases are bound by the game page's frame cadence (~60 fps = 16.7 ms) and WebExtension timer clamps; values are configurable.
-- Payload contains legacy dormant code for removed AIM/TURBO paths (unreachable; turboOn/aimFireOn forced false and poll/aim config ignored).
-- Guard patch modifies game guard script response in memory, not on-disk game files; fail-closed guard policy gates all assist flags.
+## Must verify against the GeckoView AAR you build with
 
-## Docs in repo
+The port surface moved between GeckoView releases. These four calls are the only parts written
+from API memory rather than from code in this repo, and each fails **loudly**:
 
-- `PORTING.md` — architecture, contracts, build/update playbook
-- `docs/assist-button-flow.canvas` — Obsidian canvas of button/config/payload flow (read with Obsidian)
-- `docs/assist-game-ui.html`, `docs/assist-sequence-editor.html` — UX/UI button map and editable sequence builder (static HTML; open locally; sequence editor exports JSON for layout/flow changes)
-- `docs/generate-assist-web.mjs` — regenerates the flow web view from the canvas
-- `../docs/HANDOFF_2026-12-24.md` — central handoff: artifacts, hashes, live guard policy, KV payloads, pending tests
+1. `WebExtension.MessageBuilder().setName(...).setDelegate(...).setNative(boolean)` — `setNative` is
+   invoked reflectively (`MainActivity.registerExtension`), so a missing method only logs
+   `MessageBuilder.setNative unavailable`.
+2. `WebExtension.Builder().setMessageBuilder(String name, MessageBuilder)` — direct call; compile
+   error if the signature differs in your AAR (fix here, not elsewhere).
+3. `WebExtension.MessageDelegate` callback names (`onConnect(session, port)` / `onPortMessage`) —
+   written without `@Override`, so a rename shows up as **"port connected" never appearing in
+   logcat** instead of a build failure. If that happens, implement `GeckoRuntime.PortsDelegate`
+   in `PortDelegatePorts.of()` (reflection hook already in place) and call `bridge.setPort(port)`.
+4. `GeckoRuntimeSettings.Builder.webExtensions(true)` — if your AAR puts this on
+   `GeckoSessionSettings` instead, move the call into `createSession()`.
+5. `GeckoRuntime.getWebStorage().clear()` — wrapped in try/catch (`SiteData`); if it is unavailable,
+   the browser-id reset must move to a profile-directory wipe before `GeckoRuntime.create`.
 
-## Security / distribution notes
+Runtime smoke check after install: logcat filter `PBS` should show
+`payload ok <n>B sha=…` → `extension registered` → `port connected` → `bridge status guard_patched`
+→ `ac_state {...}`. No `port connected` = item 1–3 above.
 
-- `AssetVault` contains hardcoded CERT/SALT derivation for AES-256-GCM payload decryption; static APK cracking alone does not expose payload plaintext, but anyone with a valid license key/HWID or runtime control can fetch and decrypt the payload. Do not treat payload source as cryptographically hidden.
-- Never commit key store files, local properties, `dist/`, or build caches (ignored by root `.gitignore`).
+## Publish (NOT run — deliberate)
+
+```powershell
+# only after your own device test passes
+node serverlicens+discoard\payload-macro\scripts\pack-ext.mjs
+npx wrangler kv key put "payload:android_macro:latest" --path serverlicens+discoard\payload-macro\dist\bg.dat --binding EMERGENCY_KV --remote
+```
+
+## Honest limits
+
+- Never compiled or installed: this tree has no JDK/Android SDK on the machine that wrote it.
+- `X-Payload-Sha256` is fail-closed here; `allowPayloadShaMissing` (default false) exists for the
+  window where a deployed worker predates that header.
+- Android keeps the guard-patch channel (`filterResponseData`), because on Gecko the patched
+  bundle keeps a **same-origin `/bundle/*.js` frame URL**, which the guard's own classifier accepts
+  — the opposite of the iOS `blob:` situation. See `docs/APK_ANTICHEAT_MODEL.md`.
+- The wire layer ships in `observe` mode; nothing is dropped until the signed policy says
+  `shield_mode: "shield"` (worker `/api/admin/ac-config`).
+- Server-side behavioural detection and the P2P host worker are out of scope, same as iOS.

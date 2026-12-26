@@ -1,0 +1,318 @@
+<!doctype html>
+<html lang="th">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>BOT-AUTOKAI — Flow Diagrams</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Noto+Sans+Thai:wght@400;500;600;700&display=swap" rel="stylesheet">
+<script src="https://cdn.jsdelivr.net/npm/mermaid@11.4.1/dist/mermaid.min.js"></script>
+<style>
+:root{--bg:#080a0f;--bg2:#0e1118;--card:#12161f;--line:#222a3a;--txt:#e9edf5;--mut:#8b94a8;--dim:#5a6377;--acc:#5b8cff;--acc2:#8b6cff;--ok:#2fd39a;--warn:#ffb648;--bad:#ff5d6c;--info:#5ac8fa;--r:14px}
+*{box-sizing:border-box}
+html,body{margin:0;background:var(--bg);color:var(--txt);font:13px/1.55 "Inter","Noto Sans Thai",system-ui,sans-serif}
+.head{display:flex;align-items:center;gap:12px;padding:14px 26px;border-bottom:1px solid var(--line);background:rgba(14,17,24,.85);backdrop-filter:blur(8px);position:sticky;top:0;z-index:5}
+.mark{width:30px;height:30px;border-radius:9px;background:linear-gradient(135deg,var(--acc),var(--acc2));display:flex;align-items:center;justify-content:center;color:#fff;font-weight:700}
+.brand{font-weight:700;font-size:15px}.brand small{display:block;font-weight:400;color:var(--dim);font-size:11px}
+.head nav{margin-left:auto;display:flex;gap:6px;flex-wrap:wrap}
+.head nav a{color:var(--mut);text-decoration:none;font-size:11px;border:1px solid var(--line);padding:4px 9px;border-radius:99px}
+.head nav a:hover{color:#fff;border-color:var(--acc)}
+.wrap{padding:24px;display:flex;flex-direction:column;gap:22px;max-width:1240px;margin:0 auto}
+.sec{background:var(--card);border:1px solid var(--line);border-radius:var(--r);padding:16px 18px;box-shadow:0 10px 30px rgba(0,0,0,.35)}
+.sec h2{font-size:14px;margin:0 0 4px;display:flex;align-items:center;gap:8px}
+.sec h2 .n{font-size:10px;font-family:Consolas,monospace;color:var(--acc);border:1px solid rgba(91,140,255,.4);border-radius:6px;padding:1px 6px}
+.sec p.sub{margin:0 0 14px;color:var(--dim);font-size:11.5px}
+.mermaid{overflow:auto;padding:8px 4px}
+.hint{color:var(--dim);font-size:11px}
+.foot{padding:14px 26px;border-top:1px solid var(--line);color:var(--dim);font-size:11px;display:flex;justify-content:space-between}
+.foot a{color:var(--mut);text-decoration:none}.foot a:hover{color:#fff}
+</style>
+</head>
+<body>
+<div class="head">
+  <div class="mark">B</div>
+  <div class="brand">BOT&#8209;AUTOKAI — Flow Diagrams<small>ระบบปล่อยบอทสำหรับ shootingpoint.xyz · อ่านกับทีมได้ทันที</small></div>
+  <nav>
+    <a href="#s1">1 สถาปัตยกรรม</a><a href="#s2">2 Order lifecycle</a><a href="#s3">3 ลูกค้า</a>
+    <a href="#s4">4 Provisioning</a><a href="#s5">5 Bot agent</a><a href="#s6">6 Zero-Injection</a>
+    <a href="#s7">7 ASSISTED</a><a href="#s8">8 หลุด/รีสตาร์ท</a><a href="#s9">9 Popup</a><a href="#s10">10 คำสั่งแชท</a>
+  </nav>
+</div>
+
+<div class="wrap">
+
+  <section class="sec" id="s1">
+    <h2><span class="n">01</span> สถาปัตยกรรมระบบ (big picture)</h2>
+    <p class="sub">ฝั่งลูกค้า / แอดมิน เป็นเว็บที่ orchestrator serve — exe อยู่ที่เครื่องฟาร์ม (Rust agent) และ server (Go orchestrator)</p>
+    <pre class="mermaid">
+flowchart LR
+  subgraph CUST["ฝั่งลูกค้า (Portal)"]
+    CL["Login"] --> CP["เลือกแพ็กเกจ 3/8 ไก่"]
+    CP --> CO["ตั้งค่าออเดอร์ SELF / ASSISTED"]
+    CO --> CS["สถานะออเดอร์ + Room ID"]
+    CS --> CV["ดูจอ LIVE + สั่งการ shooter"]
+  end
+  subgraph ADM["ฝั่งแอดมิน (Operator)"]
+    AD["แดชบอร์ด / จอรวม (Wall)"]
+    AO["ออเดอร์ / คิว"]
+    AA["Allocator"]
+    AS["สคริปต์ (Script)"]
+    AC["บัญชี / ตั้งค่า"]
+    AD --> AO --> AA
+  end
+  subgraph SRV["Orchestrator (Go, .exe)"]
+    API["REST + WS API"]
+    ALL["Allocator (lock bots)"]
+    SCH["Queue + Rental Timer"]
+    POOL["Account Pool (encrypted)"]
+    RLY["Mirror relay"]
+    API --- ALL
+    API --- SCH
+    API --- POOL
+    API --- RLY
+  end
+  subgraph FARM["เครื่องฟาร์ม (Windows)"]
+    AG["Bot Agent .exe (Rust + WebView2)"]
+    B1["บอท 1: profile + browserId + proxy"]
+    B2["บอท N: profile + browserId + proxy"]
+    AG --> B1
+    AG --> B2
+  end
+  GAME["shootingpoint.xyz (เว็บเกม: server 001 → EXPFARM → สร้างห้อง)"]
+  CUST --> API
+  ADM --> API
+  API <-->|"WS (outbound)"| AG
+  B1 --> GAME
+  B2 --> GAME
+  CV -. "CDP Input / Screen capture" .-> AG
+    </pre>
+  </section>
+
+  <section class="sec" id="s2">
+    <h2><span class="n">02</span> Order lifecycle (state machine)</h2>
+    <p class="sub">ทุกออเดอร์เดินตาม state นี้; timer เริ่มตอน ACTIVE และ freeze ระหว่าง RECONNECTING</p>
+    <pre class="mermaid">
+stateDiagram-v2
+  [*] --> CREATED
+  CREATED --> CONFIRMED: ชำระเงิน
+  CREATED --> CANCELLED: TTL หมด
+  CONFIRMED --> QUEUED: บอทไม่พอ
+  CONFIRMED --> ASSIGNING: บอทพอ
+  QUEUED --> ASSIGNING: มีบอทว่าง (FIFO)
+  ASSIGNING --> PROVISIONING: lock บอท N ตัว + head
+  PROVISIONING --> ACTIVE: room.created + all ready
+  PROVISIONING --> FAILED: retry 2 ครั้งไม่ผ่าน
+  FAILED --> [*]: คืนเงิน
+  ACTIVE --> EXPIRING: T-5m
+  EXPIRING --> ACTIVE: ต่อเวลา
+  EXPIRING --> ENDING: หมดเวลา
+  ACTIVE --> ENDING: หยุดก่อนเวลา / admin
+  ENDING --> CLOSED: #E + ปล่อยบอท
+  CLOSED --> [*]
+  CANCELLED --> [*]
+    </pre>
+  </section>
+
+  <section class="sec" id="s3">
+    <h2><span class="n">03</span> Flow ฝั่งลูกค้า</h2>
+    <p class="sub">5 หน้า: login → แพ็กเกจ → ตั้งค่า → สถานะ/ห้อง → ประวัติ</p>
+    <pre class="mermaid">
+flowchart TD
+  L["1 เข้าสู่ระบบ (email / Discord)"] --> P["2 เลือกแพ็กเกจ: 3 ไก่ หรือ 8 ไก่"]
+  P --> O["3 ตั้งค่าออเดอร์"]
+  O --> M{"โหมด?"}
+  M -->|"SELF ปั้มเอง"| S1["ได้ Room ID + รหัส → เข้าไปยิงไก่เอง"]
+  M -->|"ASSISTED ฝากปั้ม"| A1["เชื่อมบัญชี: Discord OAuth หรือ username/password"]
+  A1 --> A2["บอทเล่น shooter ให้ (script farm-A)"]
+  S1 --> ST["4 สถานะออเดอร์"]
+  A2 --> ST
+  ST --> W["รอคิว → จัดสรรบอท → สร้างห้อง → ACTIVE"]
+  W --> R["โชว์ Server/Channel · ชื่อห้อง · Room ID · pw · เวลาเหลือ"]
+  R --> X{"ASSISTED?"}
+  X -->|"ใช่"| LV["ดูจอ LIVE 1 fps + สั่งการ shooter (เดิน/หัน/ยิง) + manual override"]
+  X -->|"ไม่ (SELF)"| CM["ใช้คำสั่งแชท #FR #D #A #M #BM กับไก่"]
+  LV --> E["ต่อเวลา / หยุด"]
+  CM --> E
+  E --> H["5 ประวัติออเดอร์"]
+    </pre>
+  </section>
+
+  <section class="sec" id="s4">
+    <h2><span class="n">04</span> Provisioning — จัดสรรบอท + สร้างห้อง</h2>
+    <p class="sub">head bot สร้างห้องเอง (server 001 → channel EXPFARM → lobby → Criar sala) — ไม่รอลูกค้า</p>
+    <pre class="mermaid">
+sequenceDiagram
+  autonumber
+  participant CU as ลูกค้า (Portal)
+  participant OR as Orchestrator
+  participant AG as Agent / Bots
+  participant GM as เกม (shootingpoint)
+
+  CU->>OR: POST /orders (SELF/ASSISTED)
+  OR->>OR: Allocator: lock บอท N ตัว + head bot
+  OR->>AG: start/login (warm pool)
+  AG->>GM: server 001 → channel 2 EXPFARM → enter lobby
+  AG->>GM: head bot: Criar sala → map → ชื่อ #K-204 + รหัส
+  GM-->>AG: room id (ROOM_CREATE_ACK 3593)
+  OR->>AG: join(roomId, pw) ให้ member ทุกตัว
+  AG->>GM: join + ready
+  GM-->>AG: all ready
+  AG-->>OR: room info (id · pw · server · channel)
+  OR-->>CU: WS room_ready: Server/Channel, ชื่อห้อง, Room ID, รหัส
+  CU->>GM: (SELF) เข้าด้วย Room ID/pw เอง; (ASSISTED) บอท shooter เริ่ม script
+    </pre>
+  </section>
+
+  <section class="sec" id="s5">
+    <h2><span class="n">05</span> Bot Agent state machine (ต่อ 1 บอท)</h2>
+    <p class="sub">agent ฝั่ง Rust เดิน state นี้ด้วย DOM/AX + screenshot และส่ง input ผ่าน CDP Input</p>
+    <pre class="mermaid">
+stateDiagram-v2
+  [*] --> IDLE
+  IDLE --> ASSIGNED: order จัดสรร
+  ASSIGNED --> LOGIN: profile ถูกเลือก
+  LOGIN --> LOBBY: server 001 · CH EXPFARM
+  LOBBY --> ROOM_CREATE: head: Criar sala
+  LOBBY --> ROOM_JOIN: member: join(roomId, pw)
+  ROOM_CREATE --> READY_WAIT: room created
+  ROOM_JOIN --> READY_WAIT: เข้าห้องแล้ว
+  READY_WAIT --> IN_MATCH: head กด start + countdown จบ
+  IN_MATCH --> RESULT: จบแมตช์ / ครบเวลา
+  RESULT --> READY_WAIT: ปิด popup · กลับ room · ready ใหม่
+  READY_WAIT --> IN_MATCH: แมตช์ถัดไป (loop)
+  READY_WAIT --> DISCONNECTED: หลุด
+  IN_MATCH --> DISCONNECTED: หลุด / server restart
+  DISCONNECTED --> RECONNECTING: backoff 2s→5s→10s
+  RECONNECTING --> LOBBY: กลับมา
+  RECONNECTING --> RECREATE: head: สร้างห้องใหม่
+  RECREATE --> READY_WAIT
+  LOGIN --> READY_WAIT: ASSISTED shooter (บัญชีลูกค้า)
+  READY_WAIT --> IDLE: order ENDING (#E / ปล่อย)
+    </pre>
+  </section>
+
+  <section class="sec" id="s6">
+    <h2><span class="n">06</span> Zero-Injection — ควบคุมเกมโดยไม่ฉีดโค้ด</h2>
+    <p class="sub">ไม่มี document-start script · ไม่มี global/DOM/localStorage · ไม่ patch guard · ไม่ dispatchEvent</p>
+    <pre class="mermaid">
+flowchart LR
+  subgraph AGENT["Agent (Rust, นอกหน้าเว็บ)"]
+    AX["DOM / Accessibility protocol"] --> ST["State detector (lobby / room / popup / result)"]
+    SHOT["Page.captureScreenshot / CapturePreviewAsync"] --> ST
+    SCRIPT["Script executor (steps: move · turn · aim · fire · wait · loop)"] --> ST
+    ST --> ACT["Action planner"]
+    ACT --> INP["CDP Input.dispatchMouseEvent / dispatchKeyEvent (isTrusted = true)"]
+    ACT --> CLICK["PopupHandler (allowlist + multi-step)"]
+    SHOT --> MIR["Mirror → WS → Portal"]
+  end
+  INP --> PAGE["หน้าเกม (ไม่ถูกแก้ไข)"]
+  AX --> PAGE
+  PAGE --> GUARD["pb-guard ทำงานปกติ — ไม่มีสัญญาณ tamper"]
+    </pre>
+  </section>
+
+  <section class="sec" id="s7">
+    <h2><span class="n">07</span> ASSISTED (ฝากปั้ม) — บัญชีลูกค้าเป็น shooter</h2>
+    <pre class="mermaid">
+flowchart TD
+  A["ลูกค้าเลือก ASSISTED"] --> B{"เชื่อมบัญชี"}
+  B -->|"Discord OAuth"| C1["authorize → session ใน profile แยก"]
+  B -->|"username / password"| C2["เก็บเข้ารหัส AES-GCM → login ผ่านฟอร์มเกม"]
+  C1 --> D["profile + browserId + proxy เฉพาะบัญชี"]
+  C2 --> D
+  D --> E["Allocator: shooter = บัญชีลูกค้า + ไก่ N ตัว"]
+  E --> F["head bot สร้างห้อง → shooter + ไก่ join → start"]
+  F --> G["Script farm-A: walk → turn → aim → fire → wait → loop"]
+  G --> H["จบแมตช์ → ปิด popup → rejoin → แมตช์ถัดไป"]
+  H --> E2["จนหมดเวลา → #E → CLOSED"]
+  G -.-> V["Portal: จอ LIVE 1 fps"]
+  V -.-> OV["manual override: pause script → ปุ่มเดิน/หัน/ยิง → คืนให้บอท"]
+  H -.-> N["ลูกค้าไม่ต้องเข้าเกม"]
+    </pre>
+  </section>
+
+  <section class="sec" id="s8">
+    <h2><span class="n">08</span> หลุดทั้งห้อง / server restart — กู้ระบบอัตโนมัติ</h2>
+    <pre class="mermaid">
+flowchart TD
+  D0["WS หลุดทุกตัว / server restart"] --> D1["Room = RECONNECTING · timer freeze (ชดเชย)"]
+  D1 --> D2["reconnect backoff 2s → 5s → 10s (max 60s)"]
+  D2 --> D3{"server 001 / EXPFARM พร้อม?"}
+  D3 -->|"ยัง"| D2
+  D3 -->|"พร้อม"| D4{"head bot ยังอยู่?"}
+  D4 -->|"ไม่"| D5["promote member เป็น head"]
+  D4 -->|"ใช่"| D6["head สร้างห้องใหม่ (ชื่อเดิม · รหัสใหม่)"]
+  D5 --> D6
+  D6 --> D7["members join + ready"]
+  D7 --> D8{"โหมด?"}
+  D8 -->|"ASSISTED"| D9["shooter (บัญชีลูกค้า) join เอง → script เล่นต่อ"]
+  D8 -->|"SELF"| D10["push Room ID ใหม่ → ลูกค้าเข้ามาเอง"]
+  D9 --> D11["ACTIVE · timer เดินต่อ"]
+  D10 --> D11
+    </pre>
+  </section>
+
+  <section class="sec" id="s9">
+    <h2><span class="n">09</span> PopupHandler (auto-click)</h2>
+    <pre class="mermaid">
+flowchart TD
+  P0["ทุก 0.5–1s: อ่าน AX/DOM + screenshot"] --> P1{"มี modal?"}
+  P1 -->|"ไม่"| P0
+  P1 -->|"มี"| P2{"ตรง rule table?"}
+  P2 -->|"ไม่ตรง"| P9["unknown → ห้ามกด → screenshot + alert admin"]
+  P2 -->|"ตรง"| P3["ทำตาม steps[] เช่น รับ → wait → กด X ปิด"]
+  P3 --> P4{"modal หาย?"}
+  P4 -->|"ยัง"| P5["loop (สูงสุด 5 รอบ)"]
+  P5 --> P4
+  P4 -->|"หาย"| P6["log action + screenshot"]
+  P4 -->|"ครบ 5 รอบ"| P9
+  P6 --> P0
+  P9 --> P10["admin ตัดสินจาก dashboard (manual override)"]
+    </pre>
+  </section>
+
+  <section class="sec" id="s10">
+    <h2><span class="n">10</span> คำสั่งแชท (SELF) — ลูกค้าสั่งไก่</h2>
+    <pre class="mermaid">
+sequenceDiagram
+  autonumber
+  participant CUS as ลูกค้า (SELF)
+  participant GAME as เกม/ห้อง #K-204
+  participant HB as Head bot (อ่าน DOM/AX แชท)
+  participant OR as Orchestrator
+  participant BOTS as ไก่ทุกตัว (Agent)
+  CUS->>GAME: พิมพ์ #FR / #D / #A / #M / #BM (#W กระซิบหัวห้อง)
+  GAME-->>HB: ข้อความแชทในห้อง (DOM)
+  HB->>HB: parse: ขึ้นต้น # + code ที่รู้จัก
+  HB->>OR: command {room, code}
+  OR->>BOTS: ส่งคำสั่ง (CDP Input: คีย์/เมาส์)
+  BOTS->>GAME: ยิง / ขยับ / เปลี่ยนท่า ตาม code
+  OR-->>CUS: log ในหน้าสถานะออเดอร์ (optional)
+    </pre>
+  </section>
+
+</div>
+
+<div class="foot"><span>BOT-AUTOKAI · Flow Diagrams · prototype</span>
+  <span><a href="uxui-admin.html">หน้าแอดมิน</a> · <a href="uxui-customer.html">หน้าลูกค้า</a></span></div>
+
+<script>
+mermaid.initialize({
+  startOnLoad: true,
+  theme: 'dark',
+  darkMode: true,
+  securityLevel: 'loose',
+  fontFamily: 'Inter, Noto Sans Thai, sans-serif',
+  themeVariables: {
+    background: '#12161f', primaryColor: '#1e2434', primaryTextColor: '#e9edf5', primaryBorderColor: '#3a4560',
+    lineColor: '#5b8cff', secondaryColor: '#182334', tertiaryColor: '#182334',
+    noteBkgColor: '#1b2030', noteTextColor: '#e9edf5', noteBorderColor: '#3a4560',
+    actorBkg: '#1e2434', actorBorder: '#5b8cff', actorTextColor: '#e9edf5',
+    signalColor: '#8b94a8', signalTextColor: '#e9edf5',
+    labelBoxBkgColor: '#1e2434', labelBoxBorderColor: '#3a4560', labelTextColor: '#e9edf5'
+  }
+});
+</script>
+</body>
+</html>

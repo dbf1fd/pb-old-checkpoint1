@@ -16,9 +16,26 @@ enum GuardPolicy {
     private static var _activeFile = DEFAULT_FILE
     private static var _activeSha = DEFAULT_SHA
     private static var _seq: Int64 = 0
+    /* Advisory AC knobs (DEV_PLAN Phase 5.5 / 9.4). They ride the signed policy
+       response but are NOT covered by the ECDSA payload, so they can only relax our
+       own behaviour (gate mode, shield mode, opcode table) - never authorise a new
+       file or sha, which is what the signature does cover. */
+    private static var _gate = "strict"
+    private static var _shieldMode = "observe"
+    private static var _shieldOps: [String: Any] = [:]
 
     static var activeFile: String { lock.lock(); defer { lock.unlock() }; return _activeFile }
     static var activeSha: String { lock.lock(); defer { lock.unlock() }; return _activeSha }
+    static var guardGate: String { lock.lock(); defer { lock.unlock() }; return _gate }
+    static var shieldMode: String { lock.lock(); defer { lock.unlock() }; return _shieldMode }
+    static var shieldOps: [String: Any] { lock.lock(); defer { lock.unlock() }; return _shieldOps }
+    /// Extra fields merged into the guard_policy message sent to the payload.
+    static var acFields: [String: Any] {
+        lock.lock(); defer { lock.unlock() }
+        var d: [String: Any] = ["guard_gate": _gate, "shield_mode": _shieldMode, "platform": "ios_macro"]
+        if !_shieldOps.isEmpty { d["shield_ops"] = _shieldOps }
+        return d
+    }
     static var snapshot: (file: String, sha: String) {
         lock.lock(); defer { lock.unlock() }
         return (_activeFile, _activeSha)
@@ -31,6 +48,24 @@ enum GuardPolicy {
     static func isApproved(_ name: String) -> Bool {
         return name.caseInsensitiveCompare(activeFile) == .orderedSame
     }
+
+    /* AC-7: guard identity must not depend on a filename. These markers are verified
+       literal in slotCore-Bt-v408P.js; guard-beat / pb-ac-telemetry-v1 are decoded
+       string-table entries in that revision, so they must not be used as source text. */
+    static let GUARD_MARKERS = [
+        "sendCheatSelfReport", "cheatReportBody", "patchedNatives",
+        "ClientSentinel", "GuardBeatTimer", "guardProbes",
+    ]
+
+    static func looksLikeGuard(_ body: String) -> Bool {
+        if body.isEmpty { return false }
+        if !body.contains("pb.attest") { return false }
+        for m in GUARD_MARKERS where body.contains(m) { return true }
+        return false
+    }
+
+    /// Policy-driven gate mode: "off"/"observe" tolerate a mismatch, "strict" blocks.
+    static func gateMode() -> String { return guardGate }
 
     static func loadCache() {
         guard let text = UserDefaults.standard.string(forKey: CACHE_KEY) else { return }
@@ -109,6 +144,11 @@ enum GuardPolicy {
             let cur = (Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String) ?? "0"
             if versionLess(cur, minApp) { return false }
         }
+        let gate = (o["guard_gate"] as? String ?? "").lowercased()
+        if gate == "strict" || gate == "observe" || gate == "off" { _gate = gate }
+        let shield = (o["shield_mode"] as? String ?? "").lowercased()
+        if shield == "observe" || shield == "shield" { _shieldMode = shield }
+        if let ops = o["shield_ops"] as? [String: Any] { _shieldOps = ops }
         _activeFile = file
         _activeSha = sha
         _seq = sq

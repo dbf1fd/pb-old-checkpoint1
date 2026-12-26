@@ -1,0 +1,3 @@
+import{W as r}from"./roomClient-eF-H2jZB.js";import"./pb-base-C8BTsFbo.js";import"./vendor-three-CeHnj4Kj.js";import"./weaponIds-C4Ztemaa.js";import"./storage-HbYdYfWj.js";import"./maintenance-qmb0WXW-.js";import"./language-AXrBy8oO.js";import"./browserId-CSbIHQT1.js";import"./loadoutEffects-CFONcYti.js";import"./types-CIvADmqj.js";import"./testBots-DAlnNvuw.js";import"./accessoryMount-Bq04p5yY.js";function W(o){return o.filter(t=>t.slot>=0&&t.slot<16&&!!t.nick&&(t.bot===!0||t.state>=r))}export{W as battleLoadingSlots};
+
+;(globalThis[Symbol.for("pb.attest")]??=new Map).set("bundle/battleLoadingRoster-Ck43XPK9.js",[W]);

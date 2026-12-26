@@ -1,89 +1,47 @@
-# PBExternalDMA
+# PBExternalDMA (v0.6.1)
 
-Standalone external project inside `PB-old-checkpoint1` with two flows:
+Standalone external ESP + Humanized Aimbot project inside `PB-old-checkpoint1` — **zero game file edits, no triggerbot, capture-excluded Win32 Overlay + Settings GUI (`WDA_EXCLUDEFROMCAPTURE`), OS-level `SendInput` (`isTrusted === true`)**.
 
-- **ESP only (human aim)** — `config.esp-only.json` / `run-esp-only.cmd`
-- **ESP + aimbot/triggerbot** — `config.aimbot-trigger.json` / `run-aimbot-trigger.cmd`
+## Backends
 
-The app launches the game browser, then reads the browser memory from OUTSIDE the
-game process (no game file modification, no JS injection, no CDP). Two memory backends:
+1. **`silent-heap` (default, recommended)** — Zero-patch read-only V8 heap reader (`SilentCdpClient.cs` + `SilentV8HeapReader.cs`):
+   - Launches Chrome/Brave/Edge with `--remote-debugging-port=9225` on dedicated profile `%LOCALAPPDATA%\RuntimeCache\external-heap-profile` (auto-handles Chromium stub handoff exits and reuses port `9225` if already open).
+   - **Never enables `Fetch`, `Debugger`, or `Runtime` CDP domains**:
+     - `slotCore-*.js` and `pb-base-*.js` run 100% original bytes (`pb.attest` 9097/9098 genuine forever, immune to guard updates).
+     - `Se()` debugger loop runs at 0 ms; `Be()` `console.table(j0)` probe runs at <0.1 ms.
+     - Zero globals written to `window`; zero prototype hooks.
+   - **Honeypot-proof against `slotCore` `Vx()` (`heap probe`)**: inspects `Map` / `Array` entries via V8-internal `Runtime.getProperties` (skips `subtype == "proxy"` and getter accessors without invoking JS traps -> verified `decoyTrips: 0`).
+   - Reads live `remotes` / `bots` + `THREE.PerspectiveCamera` (`Bip01_Head`, HP, Name, Distance, Team Red/Green enemy filter).
+2. **`v8scan` (pure external RAM scan, no CDP)** — `V8MatrixScanner.cs` + `Win32MemorySource.cs`:
+   - Uses `VirtualQueryEx` + `ReadProcessMemory` on the Chromium renderer PID.
+   - Scans 128-byte V8 `FixedDoubleArray` (`double[16]`, 4-byte aligned) using exact Three.js `PerspectiveCamera` 136-byte constructor spacing (`-408: matrix == -272: matrixWorld`, `-136: matrixWorldInverse == inv(matrixWorld)`, `0: projectionMatrix`), plus moving skeleton bone clustering (`>= 3` bones).
+   - Limit: cannot separate enemy vs teammate (team/HP live on compressed V8 JS objects, not `Matrix4`).
+3. **`memory` / `dma`** — Static offset `ReadProcessMemory` or optional MemProcFS `vmm.dll`.
 
-- `backend: "memory"` (**default, no hardware needed**) — Win32 `ReadProcessMemory`
-  on the browser PID (read-only handle). Run as Administrator if OpenProcess is denied.
-- `backend: "dma"` — MemProcFS `vmm.dll` + FPGA/DMA hardware (optional).
-
-## Startup flow
-
-1. Load config (falls back to the config beside the exe if cwd differs).
-2. Launch Chrome/Brave/Edge with persistent profile to `gameUrl`
-   (`launchBrowser: true`, `browserPath` empty = auto-detect, `profileDir` empty =
-   `%LOCALAPPDATA%\RuntimeCache\external-profile`). Closing that browser closes the app.
-3. Pick browser PID (config `pid`, or largest-memory process matching `processName`;
-   launched browser name auto-sets `processName` if config is default `chrome.exe`).
-4. Open memory backend, attach, run overlay engine.
-5. If backend/offsets are missing, the overlay still opens and draws the error/status
-   text top-left (yellow) and console pauses on exit — no silent close.
-
-## Build
+## Build & Run
 
 ```powershell
-cd C:\Users\YoruDekD\Documents\PB-old-checkpoint1\PBExternalDMA
-powershell -ExecutionPolicy Bypass -File .\build.ps1
+# Build release
+powershell -NoProfile -ExecutionPolicy Bypass -File "C:\Users\YoruDekD\Documents\PB-old-checkpoint1\PBExternalDMA\build.ps1"
+
+# Run ESP + Aimbot (silent-heap default)
+powershell -NoProfile -ExecutionPolicy Bypass -File "C:\Users\YoruDekD\Documents\PB-old-checkpoint1\PBExternalDMA\dist\start.ps1"
+
+# Run ESP-only / v8scan / Demo
+powershell -NoProfile -ExecutionPolicy Bypass -File "C:\Users\YoruDekD\Documents\PB-old-checkpoint1\PBExternalDMA\dist\start.ps1" -Config config.esp-only.json
+powershell -NoProfile -ExecutionPolicy Bypass -File "C:\Users\YoruDekD\Documents\PB-old-checkpoint1\PBExternalDMA\dist\start.ps1" -Backend v8scan -Attach
+powershell -NoProfile -ExecutionPolicy Bypass -File "C:\Users\YoruDekD\Documents\PB-old-checkpoint1\PBExternalDMA\dist\start.ps1" -Demo
 ```
 
-Output: `dist\PBExternalDMA.exe` (framework-dependent, .NET 8 Desktop Runtime x64).
+## Hotkeys & GUI
 
-## Run
+- `Insert` — Show/Hide capture-excluded Settings GUI (`SettingsPanelForm.cs`: ESP toggles, Show Teammates, My Team Filter `auto/red/blue/all`, Aimbot on/off, Bone `head/chest`, Aim Key, FOV/Smooth/MaxStep, Rescan, Save Config)
+- `F8` — Toggle ESP Overlay
+- `F9` — Toggle Aimbot
+- `End` — Exit cleanly
 
-```powershell
-.\dist\PBExternalDMA.exe --config .\config.esp-only.json
-```
-or `.distPBExternalDMA.exe --config .\config.aimbot-trigger.json`
+## Recent Commits
 
-Useful flags:
-- `--backend memory|dma` override config backend
-- `--pid <n>` force browser PID
-- `--list-processes` list processes matching config `processName` with memory/title
-- `--selftest-mem` verify ReadProcessMemory works
-- `--demo` synthetic overlay (no memory backend needed)
-- `--mode esp|assist` override config mode
-
-Hotkeys: `F8` toggle overlay, `F9` toggle assist input, `End` exit.
-
-## Config / offsets (IMPORTANT)
-
-The project has real memory read + pointer-chain/signature resolver + overlay + input,
-but **game-specific offsets are NOT included** (browser/WebGL JS heap layout depends on
-browser build and game bundle). Without offsets, ESP will not draw any box and the
-overlay status will say which stage failed. Fill in config:
-
-- `processName` (e.g. `chrome.exe`, `brave.exe`), optional `pid`
-- `moduleName`, `moduleBase`/`moduleSize` (0 = resolve locally from the process)
-- `baseSignature` (hex with `??`) + `signatureScanOffset`/`signatureScanSize`/`baseSigOffset`, `baseChain`
-- `entityListAddress` / `entityListOffset` + `entityListChain`
-- `entity.*Offset` (x/y/z float, health float, team int32, optional valid/name, stride)
-- `viewMatrix*` + `projectionMatrix*` (or combined with `separateProjection: false`)
-- `localPos*` (optional, for distance / maxDistance)
-- `viewportX/Y/Width/Height` (0 = primary screen)
-- JSON is decimal only (`32` = `0x20`)
-
-Understanding pointer chain: each step reads a u64 pointer at current address and
-adds the offset; `[]` means current address is used directly (not a pointer).
-
-## Honest limits / ban risk
-
-- ReadProcessMemory is external (no game files touched, JS guard cannot see page
-  injection), but it opens a read handle to the browser renderer: OS EDR/admin tools,
-  process list, task manager can see this app; some browsers may require running as
-  Administrator. DMA backend removes the OS handle but needs hardware.
-- No guarantee of zero ban: server-side behavior analytics (aim snap, trigger timing,
-  recoil) can detect aimbot/triggerbot; ESP-only + human aim is lowest risk.
-- Game guard/server may still flag behavioral patterns; this is not a "never banned"
-  guarantee.
-
-## Demo (no backend/hardware)
-
-```powershell
-.\dist\PBExternalDMA.exe --config .\config.esp-only.json --demo
-```
-Shows 3 synthetic boxes to verify overlay rendering, click-through and hotkeys.
+- `ce4b295` (v0.2.0): Stripped triggerbot, humanized `AimController` (ease-out, sub-pixel accumulator, deadzone, jitter), added `start.ps1`.
+- `3a1fdf6` / `2d58cfe` / `e23cd15` (v0.3.0–v0.5.0): Pure external `V8MatrixScanner` (64-bit `double[16]` 136B Three.js Camera lock + skeleton clustering), `SettingsPanelForm`, Chrome content HWND viewport tracking.
+- `a927e13` / `d297044` (v0.6.0–v0.6.1): Zero-patch `SilentV8HeapReader` + `SilentCdpClient` (honeypot-proof `Vx()` bypass, enemy/team/HP/name/`Bip01_Head`), dedicated `external-heap-profile` + Chrome handoff handling.

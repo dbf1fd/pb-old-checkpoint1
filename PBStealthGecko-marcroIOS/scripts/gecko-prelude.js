@@ -1,12 +1,18 @@
 (function () {
   "use strict";
+  // Every marker this runtime needs is installed non-enumerable and is dropped
+  // by the epilogue once boot completes: the guard's global audit reads
+  // getOwnPropertyNames/getOwnPropertySymbols, so a page-world name is only safe
+  // once it is gone (DEV_PLAN AC-2 / Phase 6). The durable fix is a named
+  // WKContentWorld; until then keep this list empty at steady state.
   if (window.__pbGeckoBooted) return;
-  window.__pbGeckoBooted = true;
+  try { Object.defineProperty(window, "__pbGeckoBooted", { value: true, enumerable: false, configurable: true }); } catch (eBoot) { window.__pbGeckoBooted = true; }
 
   var _pbPortListeners = [];
   var _pbRuntimeListeners = [];
   var _pbPageId = "ios-" + Date.now().toString(36) + "-" + Math.random().toString(36).slice(2, 8);
   var _pbGuardSeen = "";
+  var _pbPatchedFile = ""; /* closed over: replaces the old window.__pbGuardPatched */
   // ---- Unlock FPS beyond display refresh (PC-like disable vsync / frame cap) ----
   // Bound function toString() still matches native code regex, so the guard's
   // patchedNatives check (Function.prototype.toString + /\[native code\]/) passes.
@@ -287,6 +293,11 @@
         try { _pbPortListeners[i](m); } catch (e) {}
       }
     },
+    /* Native calls setPatched through the epilogue once the patched guard module
+       instantiates; GameViewController polls patchedFile() to prove the executing
+       module is ours instead of the server copy (fixes the AC-6 false pass). */
+    setPatched: function (file) { try { _pbPatchedFile = String(file || ""); } catch (e) {} },
+    patchedFile: function () { return _pbPatchedFile; },
     ready: function () { try { dispatchRuntimeMessage({ type: "pb-gecko-page-ready", id: _pbPageId }); } catch (e) {} },
     gone: function () { try { dispatchRuntimeMessage({ type: "pb-gecko-page-gone", id: _pbPageId }); } catch (e) {} },
     guardOk: function (file, sha) {
@@ -295,6 +306,10 @@
         activeGuardSha256 = String(sha || activeGuardSha256).toLowerCase();
         guardPassed = true;
         reportStatus("guard_patched", { file: activeGuardFile, bytes: 0, sha: activeGuardSha256.slice(0, 12), fullSha: activeGuardSha256 });
+        /* Install the wire shield as soon as the guard gate opens, without waiting
+           for a feature loop to start (AC-4): report dropping must be active in the
+           lobby too, where unknown-global / automation findings are raised. */
+        try { acTick(true); } catch (eAc) {}
         if (tabId !== null) {
           startPolling();
           if (aimCfg && aimCfg.enabled && aimCfg.active) startAimLoop();
@@ -351,8 +366,8 @@
             }
           } catch (e2) {}
         }
-        if (!name && typeof window.__pbGuardPatched === "string" && window.__pbGuardPatched) {
-          name = window.__pbGuardPatched;
+        if (!name && _pbPatchedFile) {
+          name = _pbPatchedFile;
         }
         if (name && name !== _pbGuardSeen) {
           _pbGuardSeen = name;
@@ -363,4 +378,9 @@
     }
   };
 
-  _pbSetFpsUnlocked(window.__pbUnlockFps !== false);
+  try {
+    var _fps = (window.__pbGuardPreload && typeof window.__pbGuardPreload.fps !== "undefined")
+      ? window.__pbGuardPreload.fps !== false
+      : window.__pbUnlockFps !== false;
+    _pbSetFpsUnlocked(_fps);
+  } catch (eFps) { _pbSetFpsUnlocked(true); }

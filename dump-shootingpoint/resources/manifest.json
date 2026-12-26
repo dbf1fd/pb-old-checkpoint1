@@ -1,0 +1,580 @@
+[
+  {
+    "url": "https://shootingpoint.xyz/bundle/matchHandles-wZYGyI0V.js",
+    "type": "Script",
+    "mimeType": "text/javascript",
+    "file": "resources\\shootingpoint.xyz\\bundle\\matchHandles-wZYGyI0V.js",
+    "bytes": 339
+  },
+  {
+    "url": "https://shootingpoint.xyz/bundle/assetMap-BUEmFvVx.js",
+    "type": "Script",
+    "mimeType": "text/javascript",
+    "file": "resources\\shootingpoint.xyz\\bundle\\assetMap-BUEmFvVx.js",
+    "bytes": 11319
+  },
+  {
+    "url": "https://shootingpoint.xyz/bundle/propClip-DYW71pXY.js",
+    "type": "Script",
+    "mimeType": "text/javascript",
+    "file": "resources\\shootingpoint.xyz\\bundle\\propClip-DYW71pXY.js",
+    "bytes": 3095
+  },
+  {
+    "url": "https://shootingpoint.xyz/bundle/weaponIds-C4Ztemaa.js",
+    "type": "Script",
+    "mimeType": "text/javascript",
+    "file": "resources\\shootingpoint.xyz\\bundle\\weaponIds-C4Ztemaa.js",
+    "bytes": 721
+  },
+  {
+    "url": "https://shootingpoint.xyz/bundle/settings-xuw1b9Gj.js",
+    "type": "Script",
+    "mimeType": "text/javascript",
+    "file": "resources\\shootingpoint.xyz\\bundle\\settings-xuw1b9Gj.js",
+    "bytes": 19188
+  },
+  {
+    "url": "https://shootingpoint.xyz/bundle/storage-HbYdYfWj.js",
+    "type": "Script",
+    "mimeType": "text/javascript",
+    "file": "resources\\shootingpoint.xyz\\bundle\\storage-HbYdYfWj.js",
+    "bytes": 28072
+  },
+  {
+    "url": "https://shootingpoint.xyz/bundle/netStats-D_keN_at.js",
+    "type": "Script",
+    "mimeType": "text/javascript",
+    "file": "resources\\shootingpoint.xyz\\bundle\\netStats-D_keN_at.js",
+    "bytes": 14651
+  },
+  {
+    "url": "https://shootingpoint.xyz/bundle/pcGuns-C7OcpBVH.js",
+    "type": "Script",
+    "mimeType": "text/javascript",
+    "file": "resources\\shootingpoint.xyz\\bundle\\pcGuns-C7OcpBVH.js",
+    "bytes": 116
+  },
+  {
+    "url": "https://shootingpoint.xyz/bundle/slotCore-Bt-v408P.js",
+    "type": "Script",
+    "mimeType": "text/javascript",
+    "file": "resources\\shootingpoint.xyz\\bundle\\slotCore-Bt-v408P.js",
+    "bytes": 56219
+  },
+  {
+    "url": "https://shootingpoint.xyz/bundle/levelCache-BxeD0eA7.js",
+    "type": "Script",
+    "mimeType": "text/javascript",
+    "file": "resources\\shootingpoint.xyz\\bundle\\levelCache-BxeD0eA7.js",
+    "bytes": 4072
+  },
+  {
+    "url": "https://shootingpoint.xyz/bundle/topDonateWelcome-D8RVE1OD.css",
+    "type": "Stylesheet",
+    "mimeType": "text/css",
+    "file": "resources\\shootingpoint.xyz\\bundle\\topDonateWelcome-D8RVE1OD.css",
+    "bytes": 19721
+  },
+  {
+    "url": "https://shootingpoint.xyz/pb-cursor.css?v=gold-original-2",
+    "type": "Stylesheet",
+    "mimeType": "text/css",
+    "file": "resources\\shootingpoint.xyz\\pb-cursor.css",
+    "bytes": 684
+  },
+  {
+    "url": "https://shootingpoint.xyz/bundle/netStats-DHUkEaUm.css",
+    "type": "Stylesheet",
+    "mimeType": "text/css",
+    "file": "resources\\shootingpoint.xyz\\bundle\\netStats-DHUkEaUm.css",
+    "bytes": 2024
+  },
+  {
+    "url": "https://shootingpoint.xyz/bundle/assetBoot-B9NDTqTH.js",
+    "type": "Script",
+    "mimeType": "text/javascript",
+    "file": "resources\\shootingpoint.xyz\\bundle\\assetBoot-B9NDTqTH.js",
+    "bytes": 6867
+  },
+  {
+    "url": "https://shootingpoint.xyz/bundle/battleLoading-n8Cunz5F.css",
+    "type": "Stylesheet",
+    "mimeType": "text/css",
+    "file": "resources\\shootingpoint.xyz\\bundle\\battleLoading-n8Cunz5F.css",
+    "bytes": 7544
+  },
+  {
+    "url": "https://shootingpoint.xyz/bundle/modulepreload-polyfill-4_xiQTEw.js",
+    "type": "Script",
+    "mimeType": "text/javascript",
+    "file": "resources\\shootingpoint.xyz\\bundle\\modulepreload-polyfill-4_xiQTEw.js",
+    "bytes": 711
+  },
+  {
+    "url": "https://shootingpoint.xyz/bundle/assets-DDkStGMg.css",
+    "type": "Stylesheet",
+    "mimeType": "text/css",
+    "file": "resources\\shootingpoint.xyz\\bundle\\assets-DDkStGMg.css",
+    "bytes": 563
+  },
+  {
+    "url": "https://shootingpoint.xyz/assets/ui/fonts/Gunplay.ttf",
+    "type": "Font",
+    "error": "-32000: No resource with given URL found"
+  },
+  {
+    "url": "https://shootingpoint.xyz/bundle/announcementBanner-CTl9P96j.css",
+    "type": "Stylesheet",
+    "mimeType": "text/css",
+    "file": "resources\\shootingpoint.xyz\\bundle\\announcementBanner-CTl9P96j.css",
+    "bytes": 7917
+  },
+  {
+    "url": "https://shootingpoint.xyz/bundle/touchDevice-BE3XOvnH.js",
+    "type": "Script",
+    "mimeType": "text/javascript",
+    "file": "resources\\shootingpoint.xyz\\bundle\\touchDevice-BE3XOvnH.js",
+    "bytes": 1257
+  },
+  {
+    "url": "https://shootingpoint.xyz/bundle/i18n-ct-y53HA.js",
+    "type": "Script",
+    "mimeType": "text/javascript",
+    "file": "resources\\shootingpoint.xyz\\bundle\\i18n-ct-y53HA.js",
+    "bytes": 25263
+  },
+  {
+    "url": "https://shootingpoint.xyz/bundle/accessoryMount-Bq04p5yY.js",
+    "type": "Script",
+    "mimeType": "text/javascript",
+    "file": "resources\\shootingpoint.xyz\\bundle\\accessoryMount-Bq04p5yY.js",
+    "bytes": 70025
+  },
+  {
+    "url": "https://shootingpoint.xyz/bundle/charaMultiCheck-xjcRKckc.js",
+    "type": "Script",
+    "mimeType": "text/javascript",
+    "file": "resources\\shootingpoint.xyz\\bundle\\charaMultiCheck-xjcRKckc.js",
+    "bytes": 3793
+  },
+  {
+    "url": "https://shootingpoint.xyz/bundle/index-D6QME7mf.js",
+    "type": "Script",
+    "mimeType": "text/javascript",
+    "file": "resources\\shootingpoint.xyz\\bundle\\index-D6QME7mf.js",
+    "bytes": 12932
+  },
+  {
+    "url": "https://shootingpoint.xyz/bundle/pbmb-th-login-loop-ai-4k-v2-poster-C9ROyhbb.jpg",
+    "type": "Image",
+    "mimeType": "image/jpeg",
+    "file": "resources\\shootingpoint.xyz\\bundle\\pbmb-th-login-loop-ai-4k-v2-poster-C9ROyhbb.jpg",
+    "bytes": 991264
+  },
+  {
+    "url": "https://shootingpoint.xyz/bundle/escapeGuard-b-hH-_to.js",
+    "type": "Script",
+    "mimeType": "text/javascript",
+    "file": "resources\\shootingpoint.xyz\\bundle\\escapeGuard-b-hH-_to.js",
+    "bytes": 530
+  },
+  {
+    "url": "https://shootingpoint.xyz/bundle/boot-C40Qgx-1.js",
+    "type": "Script",
+    "mimeType": "text/javascript",
+    "file": "resources\\shootingpoint.xyz\\bundle\\boot-C40Qgx-1.js",
+    "bytes": 125305
+  },
+  {
+    "url": "https://shootingpoint.xyz/bundle/perfReport-DHx5Y-RB.js",
+    "type": "Script",
+    "mimeType": "text/javascript",
+    "file": "resources\\shootingpoint.xyz\\bundle\\perfReport-DHx5Y-RB.js",
+    "bytes": 119825
+  },
+  {
+    "url": "https://shootingpoint.xyz/bundle/switch-Bw77Gu0L.js",
+    "type": "Script",
+    "mimeType": "text/javascript",
+    "file": "resources\\shootingpoint.xyz\\bundle\\switch-Bw77Gu0L.js",
+    "bytes": 975
+  },
+  {
+    "url": "https://shootingpoint.xyz/bundle/memCut-20bqCRdT.js",
+    "type": "Script",
+    "mimeType": "text/javascript",
+    "file": "resources\\shootingpoint.xyz\\bundle\\memCut-20bqCRdT.js",
+    "bytes": 424
+  },
+  {
+    "url": "https://shootingpoint.xyz/bundle/maintenance-qmb0WXW-.js",
+    "type": "Script",
+    "mimeType": "text/javascript",
+    "file": "resources\\shootingpoint.xyz\\bundle\\maintenance-qmb0WXW-.js",
+    "bytes": 502
+  },
+  {
+    "url": "https://shootingpoint.xyz/bundle/testBots-DAlnNvuw.js",
+    "type": "Script",
+    "mimeType": "text/javascript",
+    "file": "resources\\shootingpoint.xyz\\bundle\\testBots-DAlnNvuw.js",
+    "bytes": 3081
+  },
+  {
+    "url": "https://shootingpoint.xyz/bundle/jsonOnce-YV0YRR_C.js",
+    "type": "Script",
+    "mimeType": "text/javascript",
+    "file": "resources\\shootingpoint.xyz\\bundle\\jsonOnce-YV0YRR_C.js",
+    "bytes": 2306
+  },
+  {
+    "url": "https://shootingpoint.xyz/bundle/config-Cf7awBBi.js",
+    "type": "Script",
+    "mimeType": "text/javascript",
+    "file": "resources\\shootingpoint.xyz\\bundle\\config-Cf7awBBi.js",
+    "bytes": 3336
+  },
+  {
+    "url": "https://shootingpoint.xyz/bundle/pbmb-th-tactical-v4-CjgVX_4z.js",
+    "type": "Script",
+    "mimeType": "text/javascript",
+    "file": "resources\\shootingpoint.xyz\\bundle\\pbmb-th-tactical-v4-CjgVX_4z.js",
+    "bytes": 67
+  },
+  {
+    "url": "https://shootingpoint.xyz/bundle/ChakraPetch-Bold-BUP93nwv.ttf",
+    "type": "Font",
+    "error": "-32000: No resource with given URL found"
+  },
+  {
+    "url": "https://shootingpoint.xyz/bundle/startupRecovery-CGgJNXiR.js",
+    "type": "Script",
+    "mimeType": "text/javascript",
+    "file": "resources\\shootingpoint.xyz\\bundle\\startupRecovery-CGgJNXiR.js",
+    "bytes": 773
+  },
+  {
+    "url": "https://shootingpoint.xyz/bundle/textureRecovery-rHLROvO5.js",
+    "type": "Script",
+    "mimeType": "text/javascript",
+    "file": "resources\\shootingpoint.xyz\\bundle\\textureRecovery-rHLROvO5.js",
+    "bytes": 3110
+  },
+  {
+    "url": "https://shootingpoint.xyz/pb-cursor.cur?v=gold-original-1",
+    "type": "Image",
+    "mimeType": "image/x-icon",
+    "file": "resources\\shootingpoint.xyz\\pb-cursor.cur",
+    "bytes": 766
+  },
+  {
+    "url": "https://shootingpoint.xyz/bundle/topDonateWelcome-BrzGH90v.js",
+    "type": "Script",
+    "mimeType": "text/javascript",
+    "file": "resources\\shootingpoint.xyz\\bundle\\topDonateWelcome-BrzGH90v.js",
+    "bytes": 13689
+  },
+  {
+    "url": "https://shootingpoint.xyz/bundle/assets-GKPPOp-c.js",
+    "type": "Script",
+    "mimeType": "text/javascript",
+    "file": "resources\\shootingpoint.xyz\\bundle\\assets-GKPPOp-c.js",
+    "bytes": 28379
+  },
+  {
+    "url": "https://shootingpoint.xyz/bundle/charEquip-CcqAk1wg.js",
+    "type": "Script",
+    "mimeType": "text/javascript",
+    "file": "resources\\shootingpoint.xyz\\bundle\\charEquip-CcqAk1wg.js",
+    "bytes": 35605
+  },
+  {
+    "url": "https://shootingpoint.xyz/manifest.webmanifest",
+    "type": "Manifest",
+    "mimeType": "application/manifest+json",
+    "file": "resources\\shootingpoint.xyz\\manifest.webmanifest",
+    "bytes": 1177
+  },
+  {
+    "url": "https://shootingpoint.xyz/bundle/boot-BR5JoeFH.css",
+    "type": "Stylesheet",
+    "mimeType": "text/css",
+    "file": "resources\\shootingpoint.xyz\\bundle\\boot-BR5JoeFH.css",
+    "bytes": 982
+  },
+  {
+    "url": "https://shootingpoint.xyz/bundle/tablesReady-DTN_Jk_m.js",
+    "type": "Script",
+    "mimeType": "text/javascript",
+    "file": "resources\\shootingpoint.xyz\\bundle\\tablesReady-DTN_Jk_m.js",
+    "bytes": 514
+  },
+  {
+    "url": "https://shootingpoint.xyz/bundle/announcementBanner-CqmEvAox.js",
+    "type": "Script",
+    "mimeType": "text/javascript",
+    "file": "resources\\shootingpoint.xyz\\bundle\\announcementBanner-CqmEvAox.js",
+    "bytes": 136002
+  },
+  {
+    "url": "https://shootingpoint.xyz/bundle/mummy-BunQ9IWY.js",
+    "type": "Script",
+    "mimeType": "text/javascript",
+    "file": "resources\\shootingpoint.xyz\\bundle\\mummy-BunQ9IWY.js",
+    "bytes": 1234
+  },
+  {
+    "url": "https://shootingpoint.xyz/bundle/soundMix-C8bAn3fT.js",
+    "type": "Script",
+    "mimeType": "text/javascript",
+    "file": "resources\\shootingpoint.xyz\\bundle\\soundMix-C8bAn3fT.js",
+    "bytes": 86563
+  },
+  {
+    "url": "https://shootingpoint.xyz/bundle/pb-selection.css?v=1",
+    "type": "Stylesheet",
+    "mimeType": "text/css",
+    "file": "resources\\shootingpoint.xyz\\bundle\\pb-selection.css",
+    "bytes": 931
+  },
+  {
+    "url": "https://shootingpoint.xyz/bundle/avatarCombat-DTfTNpPM.js",
+    "type": "Script",
+    "mimeType": "text/javascript",
+    "file": "resources\\shootingpoint.xyz\\bundle\\avatarCombat-DTfTNpPM.js",
+    "bytes": 6808
+  },
+  {
+    "url": "https://shootingpoint.xyz/bundle/titleFx-C2DeyTb_.js",
+    "type": "Script",
+    "mimeType": "text/javascript",
+    "file": "resources\\shootingpoint.xyz\\bundle\\titleFx-C2DeyTb_.js",
+    "bytes": 21982
+  },
+  {
+    "url": "https://shootingpoint.xyz/bundle/ChakraPetch-Regular-1CdnM9LJ.ttf",
+    "type": "Font",
+    "error": "-32000: No resource with given URL found"
+  },
+  {
+    "url": "https://shootingpoint.xyz/bundle/pb-selection.js?v=1",
+    "type": "Script",
+    "mimeType": "text/javascript",
+    "file": "resources\\shootingpoint.xyz\\bundle\\pb-selection.js",
+    "bytes": 1910
+  },
+  {
+    "url": "https://shootingpoint.xyz/bundle/roomClient-eF-H2jZB.js",
+    "type": "Script",
+    "mimeType": "text/javascript",
+    "file": "resources\\shootingpoint.xyz\\bundle\\roomClient-eF-H2jZB.js",
+    "bytes": 56285
+  },
+  {
+    "url": "https://shootingpoint.xyz/bundle/ChakraPetch-SemiBold-BWGknBCE.ttf",
+    "type": "Font",
+    "error": "-32000: No resource with given URL found"
+  },
+  {
+    "url": "https://shootingpoint.xyz/bundle/accountScreen-Bakd-WIf.css",
+    "type": "Stylesheet",
+    "mimeType": "text/css",
+    "file": "resources\\shootingpoint.xyz\\bundle\\accountScreen-Bakd-WIf.css",
+    "bytes": 19389
+  },
+  {
+    "url": "https://shootingpoint.xyz/bundle/language-AXrBy8oO.js",
+    "type": "Script",
+    "mimeType": "text/javascript",
+    "file": "resources\\shootingpoint.xyz\\bundle\\language-AXrBy8oO.js",
+    "bytes": 1021
+  },
+  {
+    "url": "https://shootingpoint.xyz/bundle/accountApi-BFHYjXOx.js",
+    "type": "Script",
+    "mimeType": "text/javascript",
+    "file": "resources\\shootingpoint.xyz\\bundle\\accountApi-BFHYjXOx.js",
+    "bytes": 6685
+  },
+  {
+    "url": "https://shootingpoint.xyz/bundle/pbmb-th-tactical-v4-Dzz8RavK.png",
+    "type": "Image",
+    "mimeType": "image/png",
+    "file": "resources\\shootingpoint.xyz\\bundle\\pbmb-th-tactical-v4-Dzz8RavK.png",
+    "bytes": 807855
+  },
+  {
+    "url": "https://shootingpoint.xyz/bundle/matchCaches-kixyAmbZ.js",
+    "type": "Script",
+    "mimeType": "text/javascript",
+    "file": "resources\\shootingpoint.xyz\\bundle\\matchCaches-kixyAmbZ.js",
+    "bytes": 1177
+  },
+  {
+    "url": "https://shootingpoint.xyz/bundle/types-CIvADmqj.js",
+    "type": "Script",
+    "mimeType": "text/javascript",
+    "file": "resources\\shootingpoint.xyz\\bundle\\types-CIvADmqj.js",
+    "bytes": 253
+  },
+  {
+    "url": "https://static.cloudflareinsights.com/beacon.min.js/vce701823e78c4301a35b7e07294d87301792088814092",
+    "type": "Script",
+    "error": "-32000: Content unavailable. Resource was not cached"
+  },
+  {
+    "url": "https://shootingpoint.xyz/bundle/roomInputDevice-B6grv0tJ.js",
+    "type": "Script",
+    "mimeType": "text/javascript",
+    "file": "resources\\shootingpoint.xyz\\bundle\\roomInputDevice-B6grv0tJ.js",
+    "bytes": 11546
+  },
+  {
+    "url": "https://shootingpoint.xyz/bundle/nameCard-CMiVVcoi.js",
+    "type": "Script",
+    "mimeType": "text/javascript",
+    "file": "resources\\shootingpoint.xyz\\bundle\\nameCard-CMiVVcoi.js",
+    "bytes": 10391
+  },
+  {
+    "url": "https://shootingpoint.xyz/bundle/browserId-CSbIHQT1.js",
+    "type": "Script",
+    "mimeType": "text/javascript",
+    "file": "resources\\shootingpoint.xyz\\bundle\\browserId-CSbIHQT1.js",
+    "bytes": 915
+  },
+  {
+    "url": "https://shootingpoint.xyz/bundle/qualityTier-DI1cp2CR.js",
+    "type": "Script",
+    "mimeType": "text/javascript",
+    "file": "resources\\shootingpoint.xyz\\bundle\\qualityTier-DI1cp2CR.js",
+    "bytes": 7134
+  },
+  {
+    "url": "https://shootingpoint.xyz/bundle/respawnSelect-DKnF7tJs.js",
+    "type": "Script",
+    "mimeType": "text/javascript",
+    "file": "resources\\shootingpoint.xyz\\bundle\\respawnSelect-DKnF7tJs.js",
+    "bytes": 17494
+  },
+  {
+    "url": "https://shootingpoint.xyz/bundle/fullscreen-Dbf8Ogph.js",
+    "type": "Script",
+    "mimeType": "text/javascript",
+    "file": "resources\\shootingpoint.xyz\\bundle\\fullscreen-Dbf8Ogph.js",
+    "bytes": 1422
+  },
+  {
+    "url": "https://shootingpoint.xyz/bundle/perfReport-QyfgbHyY.css",
+    "type": "Stylesheet",
+    "mimeType": "text/css",
+    "file": "resources\\shootingpoint.xyz\\bundle\\perfReport-QyfgbHyY.css",
+    "bytes": 26443
+  },
+  {
+    "url": "https://shootingpoint.xyz/bundle/battleLoading-BZ34Lzpf.js",
+    "type": "Script",
+    "mimeType": "text/javascript",
+    "file": "resources\\shootingpoint.xyz\\bundle\\battleLoading-BZ34Lzpf.js",
+    "bytes": 14738
+  },
+  {
+    "url": "https://shootingpoint.xyz/bundle/pbLighting-BoQP1E_q.js",
+    "type": "Script",
+    "mimeType": "text/javascript",
+    "file": "resources\\shootingpoint.xyz\\bundle\\pbLighting-BoQP1E_q.js",
+    "bytes": 110984
+  },
+  {
+    "url": "https://shootingpoint.xyz/bundle/pb-base-C8BTsFbo.js",
+    "type": "Script",
+    "mimeType": "text/javascript",
+    "file": "resources\\shootingpoint.xyz\\bundle\\pb-base-C8BTsFbo.js",
+    "bytes": 41902
+  },
+  {
+    "url": "https://shootingpoint.xyz/bundle/shotSpread-CCWu0Yse.js",
+    "type": "Script",
+    "mimeType": "text/javascript",
+    "file": "resources\\shootingpoint.xyz\\bundle\\shotSpread-CCWu0Yse.js",
+    "bytes": 2216
+  },
+  {
+    "url": "https://shootingpoint.xyz/bundle/compressedTex-Dy33GEj4.js",
+    "type": "Script",
+    "mimeType": "text/javascript",
+    "file": "resources\\shootingpoint.xyz\\bundle\\compressedTex-Dy33GEj4.js",
+    "bytes": 12523
+  },
+  {
+    "url": "https://shootingpoint.xyz/bundle/heroRank-5hVXlO86.js",
+    "type": "Script",
+    "mimeType": "text/javascript",
+    "file": "resources\\shootingpoint.xyz\\bundle\\heroRank-5hVXlO86.js",
+    "bytes": 4742
+  },
+  {
+    "url": "https://shootingpoint.xyz/bundle/loadoutEffects-CFONcYti.js",
+    "type": "Script",
+    "mimeType": "text/javascript",
+    "file": "resources\\shootingpoint.xyz\\bundle\\loadoutEffects-CFONcYti.js",
+    "bytes": 5600
+  },
+  {
+    "url": "https://shootingpoint.xyz/bundle/vendor-three-CeHnj4Kj.js",
+    "type": "Script",
+    "mimeType": "text/javascript",
+    "file": "resources\\shootingpoint.xyz\\bundle\\vendor-three-CeHnj4Kj.js",
+    "bytes": 818787
+  },
+  {
+    "url": "https://shootingpoint.xyz/bundle/mapSizeLoader-lmTybRcM.js",
+    "type": "Script",
+    "mimeType": "text/javascript",
+    "file": "resources\\shootingpoint.xyz\\bundle\\mapSizeLoader-lmTybRcM.js",
+    "bytes": 9523
+  },
+  {
+    "url": "https://shootingpoint.xyz/bundle/physicalInput-BnRY6vV2.js",
+    "type": "Script",
+    "mimeType": "text/javascript",
+    "file": "resources\\shootingpoint.xyz\\bundle\\physicalInput-BnRY6vV2.js",
+    "bytes": 19418
+  },
+  {
+    "url": "https://shootingpoint.xyz/bundle/pageReturnCover-BLxcahjj.js",
+    "type": "Script",
+    "mimeType": "text/javascript",
+    "file": "resources\\shootingpoint.xyz\\bundle\\pageReturnCover-BLxcahjj.js",
+    "bytes": 1462
+  },
+  {
+    "url": "https://shootingpoint.xyz/bundle/ktx2-9Fu6J3Il.js",
+    "type": "Script",
+    "mimeType": "text/javascript",
+    "file": "resources\\shootingpoint.xyz\\bundle\\ktx2-9Fu6J3Il.js",
+    "bytes": 3479
+  },
+  {
+    "url": "https://shootingpoint.xyz/bundle/combatProtocol-CuXNddRX.js",
+    "type": "Script",
+    "mimeType": "text/javascript",
+    "file": "resources\\shootingpoint.xyz\\bundle\\combatProtocol-CuXNddRX.js",
+    "bytes": 976
+  },
+  {
+    "url": "https://shootingpoint.xyz/bundle/battleLoadingRoster-Ck43XPK9.js",
+    "type": "Script",
+    "mimeType": "text/javascript",
+    "file": "resources\\shootingpoint.xyz\\bundle\\battleLoadingRoster-Ck43XPK9.js",
+    "bytes": 627
+  },
+  {
+    "url": "https://shootingpoint.xyz/bundle/strings-B43vD2PM.js",
+    "type": "Script",
+    "mimeType": "text/javascript",
+    "file": "resources\\shootingpoint.xyz\\bundle\\strings-B43vD2PM.js",
+    "bytes": 2908
+  }
+]

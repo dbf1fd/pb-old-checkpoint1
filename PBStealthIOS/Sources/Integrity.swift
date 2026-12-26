@@ -27,6 +27,10 @@ enum Integrity {
         return false
     }
 
+    /* Inert by design since the .ipa stopped declaring cydia/sileo/zbra/filza in
+       LSApplicationQueriesSchemes (AC-12): canOpenURL() returns false for
+       undeclared schemes, so the jailbreak verdict comes from the filesystem,
+       dyld image and dlsym checks instead of a plist that advertises them. */
     private static func jbSchemes() -> Bool {
         for s in ["cydia://", "sileo://", "zbra://", "filza://", "undecimus://", "xina://", "dopamine://"] {
             if let u = URL(string: s), UIApplication.shared.canOpenURL(u) { return true }

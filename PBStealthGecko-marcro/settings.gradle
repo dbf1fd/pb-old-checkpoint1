@@ -10,8 +10,9 @@ dependencyResolutionManagement {
     repositories {
         google()
         mavenCentral()
+        /* GeckoView nightlies/ releases live on the Mozilla maven mirror. */
         maven { url "https://maven.mozilla.org/maven2" }
     }
 }
-rootProject.name = "PBStealthGecko"
+rootProject.name = "PBStealthGecko-marcro"
 include ':app'

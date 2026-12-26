@@ -98,3 +98,13 @@ PBGeckoPlain/dist/
 
 # nested git repo (server has its own remote) - never commit into the game repo
 serverlicens+discoard/
+
+# ---- local scratch / build outputs (not pushed) ----
+$d/
+$tmp/
+ac-fp-*/
+codex-session-*.md
+PBStealthHost/build/
+PBStealthHost/dist/
+PBStealthLoader/dist-test/
+sorcegame/

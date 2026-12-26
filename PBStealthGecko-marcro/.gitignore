@@ -1,0 +1,10 @@
+# build outputs and R8 output
+/.gradle/
+/build/
+app/build/
+app/mapping.txt
+/local.properties
+*.jks
+*.keystore
+# staged bridge assets (regenerate with scripts/sync-ext-assets.mjs)
+/app/src/main/assets/pbgecko_ext/

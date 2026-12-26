@@ -23,6 +23,16 @@ final class PaddedLabel: UILabel {
    No game-file edits. */
 final class GameViewController: UIViewController, WKScriptMessageHandler, WKNavigationDelegate, WKUIDelegate, UITextFieldDelegate {
     private var guardBlocked = false
+    /* AC layer state: native input bridge (IosInput.swift) + wire-shield telemetry. */
+    var iosBridgeReady = false
+    var iosBridgeMode = "none"
+    var pointerLockWanted = false
+    private var fabLastPt: CGPoint? = nil
+    private var acLastReportAt: TimeInterval = 0
+    private var acMode = "observe"
+    private var captureObs: NSKeyValueObservation?
+    private var captureGuarded = false
+    private var panelUserVisible = true
     private var guardRefreshing = false
     private var guardGateView: UIView?
     private var guardGateTitle: UILabel?
@@ -416,6 +426,30 @@ final class GameViewController: UIViewController, WKScriptMessageHandler, WKNavi
         present(ac, animated: true)
     }
 
+    /* AC-11: clears only shootingpoint.xyz storage. The game persists a 12-hex browser id
+       (localStorage pbweb.mac + cookie pbweb_bid) and a returning banned id is an instant
+       browser-evade auto ban; discord.com (the login session) is left intact. */
+    private func wipeGameSiteData(_ done: (() -> Void)? = nil) {
+        let types: Set<String> = [WKWebsiteDataStore.cookiesType,
+                                  WKWebsiteDataStore.localStorageType,
+                                  WKWebsiteDataStore.indexedDBData,
+                                  WKWebsiteDataStore.webSQLDatabaseType,
+                                  WKWebsiteDataStore.memoryCacheType,
+                                  WKWebsiteDataStore.diskCacheType]
+        let store = WKWebsiteDataStore.default()
+        store.fetchDataRecords(ofTypes: types) { records in
+            let mine = records.filter { rec in
+                let h = String(rec.variableValue).lowercased()
+                return h == "shootingpoint.xyz" || h.hasSuffix(".shootingpoint.xyz")
+            }
+            guard !mine.isEmpty else { DispatchQueue.main.async { done?() }; return }
+            store.removeData(ofTypes: types, for: mine) {
+                NSLog("PBS_AC site data wiped: %d origins", mine.count)
+                DispatchQueue.main.async { done?() }
+            }
+        }
+    }
+
     private func wipeAllWebData(_ done: (() -> Void)? = nil) {
         let store = WKWebsiteDataStore.default()
         store.removeData(ofTypes: WKWebsiteDataStore.allWebsiteDataTypes(), modifiedSince: .distantPast) {
@@ -567,6 +601,7 @@ final class GameViewController: UIViewController, WKScriptMessageHandler, WKNavi
         let cfg = WKWebViewConfiguration()
         let ucc = cfg.userContentController
         ucc.add(self, name: "pb")
+        registerPointerBridge(ucc)
         for js in injectScripts {
             ucc.addUserScript(WKUserScript(source: js,
                                            injectionTime: .atDocumentStart, forMainFrameOnly: true))
@@ -601,6 +636,7 @@ final class GameViewController: UIViewController, WKScriptMessageHandler, WKNavi
         refreshFpsUnlock()
         root.addSubview(wv)
 
+        startCaptureGuard()
         let ov = EspOverlayView(frame: root.bounds)
         ov.autoresizingMask = [.flexibleWidth, .flexibleHeight]
         overlay = ov
@@ -612,7 +648,18 @@ final class GameViewController: UIViewController, WKScriptMessageHandler, WKNavi
 
         let injCount = injectScripts.reduce(0) { $0 + $1.count }
         NSLog("PBS inject ok (%@, %ld chars)", "gecko", injCount)
-        wv.load(URLRequest(url: URL(string: "https://shootingpoint.xyz/")!))
+        var didLoad = false
+        let startLoad: () -> Void = {
+            if didLoad { return }
+            didLoad = true
+            wv.load(URLRequest(url: URL(string: "https://shootingpoint.xyz/")!))
+        }
+        if Prefs.bool("autoWipeIdentity", true) {
+            wipeGameSiteData { DispatchQueue.main.async { startLoad() } }
+            DispatchQueue.main.asyncAfter(deadline: .now() + 4, execute: startLoad)
+        } else {
+            startLoad()
+        }
     }
 
     private func buildGuardGate(root: UIView) {
@@ -1067,6 +1114,24 @@ final class GameViewController: UIViewController, WKScriptMessageHandler, WKNavi
     /// events when the Touch constructor is usable, with a scroll-offset fallback.
     private func forwardFabTouch(_ pt: CGPoint, _ phase: String) {
         guard let wv = webView else { return }
+        /* Preferred path: the game's own iOS input bridge (window.__pbIosIn, installed
+           because we register the pbPointer handler). Move deltas fed through it are
+           consumed by the game's virtual-input layer, so the page never sees untrusted
+           synthetic events (DEV_PLAN AC-3) and the physicalInput/roomInputDevice trust
+           predicates stay satisfied. */
+        if Prefs.bool("iosNativeInput", true), iosBridgeReady {
+            switch phase {
+            case "start":
+                fabLastPt = pt
+            case "move":
+                if let last = fabLastPt { pageIosLookDelta(pt.x - last.x, pt.y - last.y) }
+                fabLastPt = pt
+            default:
+                fabLastPt = nil
+            }
+            return
+        }
+        fabLastPt = nil
         let x = Double(max(0, min(wv.bounds.width, pt.x)))
         let y = Double(max(0, min(wv.bounds.height, pt.y)))
         let js = """
@@ -1186,6 +1251,8 @@ final class GameViewController: UIViewController, WKScriptMessageHandler, WKNavi
         let show = p.isHidden
         p.isHidden = !show
         s.isHidden = !show
+        panelUserVisible = show
+        if captureGuarded { p.isHidden = true; s.isHidden = true }
     }
 
     private func pickColor(key: String, label: String, def: Int, swatch: UIButton) {
@@ -1209,6 +1276,10 @@ final class GameViewController: UIViewController, WKScriptMessageHandler, WKNavi
     }
 
     func userContentController(_ userContentController: WKUserContentController, didReceive message: WKScriptMessage) {
+        if message.name == GameViewController.pointerHandlerName {
+            handlePointerBridgeMessage(message.body)
+            return
+        }
         guard message.name == "pb" else { return }
         if !message.frameInfo.isMainFrame { return }
         let first = !replyReady
@@ -1256,6 +1327,8 @@ final class GameViewController: UIViewController, WKScriptMessageHandler, WKNavi
                         "window.__pbGeckoBridge && window.__pbGeckoBridge.scanGuard && window.__pbGeckoBridge.scanGuard()",
                         completionHandler: nil)
                 }
+            } else if code.hasPrefix("ac_") {
+                handleAcStatus(code, o)
             } else if code.hasPrefix("guard_") || code.hasPrefix("probe_") || code.hasPrefix("filter_") || code.hasPrefix("webrequest_") {
                 NSLog("PBS_GECKO status: %@ %@", code, o["msg"] as? String ?? "")
             }
@@ -1330,7 +1403,9 @@ final class GameViewController: UIViewController, WKScriptMessageHandler, WKNavi
         let gs = GuardPolicy.activeSha
         if GuardPolicy.isValidFile(gf),
            gs.range(of: "^[0-9a-f]{64}$", options: .regularExpression) != nil {
-            msgs.append(["type": "guard_policy", "file": gf, "sha256": gs])
+            var pm: [String: Any] = ["type": "guard_policy", "file": gf, "sha256": gs]
+            for (k, v) in GuardPolicy.acFields { pm[k] = v }   // shield_mode / shield_ops / gate
+            msgs.append(pm)
         }
         msgs.append(["type": "fps_config", "unlock": Prefs.bool("unlockFps", true)])
         msgs.append(geckoCtrlMsg())
@@ -1356,10 +1431,104 @@ final class GameViewController: UIViewController, WKScriptMessageHandler, WKNavi
             self.panel?.guardStatusText = txt
             self.overlay?.setNeedsDisplay()
             self.hideGuardGate()
+            /* Guard gate green: page is live, detect the native input path (IosInput.swift). */
+            self.probeIosInput()
+            #if DEBUG
+            /* Phase 4.1 baseline capture: dumps what the page world looks like with our
+               runtime injected. Release builds compile AcProbe out entirely. */
+            if Prefs.bool("acProbeOnGuardOk", true), let wv = self.webView {
+                AcProbe.probeAndSave(wv, tag: "app-inpage")
+            }
+            #endif
         }
     }
 
+    /* iOS counterpart of PC CaptureGuard: the overlay and panel are subviews of our own
+       window, so a recording or screenshot captures them. Hide the cheat surface while a
+       capture is attached (button visibility is re-derived by refreshFloatButtons). */
+    private func startCaptureGuard() {
+        NotificationCenter.default.addObserver(self, selector: #selector(userDidTakeScreenshot),
+                                               name: UIApplication.userDidTakeScreenshotNotification,
+                                               object: nil)
+        guard captureObs == nil else { return }
+        captureObs = UIScreen.main.observe(\.isCaptured, options: [.new, .initial]) { [weak self] screen, _ in
+            DispatchQueue.main.async { self?.applyCaptureState(screen.isCaptured) }
+        }
+    }
+
+    @objc private func userDidTakeScreenshot() {
+        NSLog("PBS_AC screenshot: overlay hidden briefly")
+        applyCaptureState(true)
+        DispatchQueue.main.asyncAfter(deadline: .now() + 3) { [weak self] in
+            self?.applyCaptureState(UIScreen.main.isCaptured)
+        }
+    }
+
+    private func applyCaptureState(_ captured: Bool) {
+        if captured == captureGuarded { return }
+        captureGuarded = captured
+        overlay?.isHidden = captured
+        panel?.isHidden = captured || !panelUserVisible
+        refreshFloatButtons()
+        if captured {
+            License.reportAc(key: sessionKey,
+                             guardFile: GuardPolicy.activeFile,
+                             guardSha: GuardPolicy.activeSha,
+                             appVersion: (Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String) ?? "",
+                             platform: "ios_macro", client: "PBStealthGecko-marcroIOS", mode: acMode,
+                             counters: ["screen_captured": 1])
+        }
+    }
+
+    /* AC-6: matching the prefetched SHA does not prove the executing module is the
+       patched one. On WebKit >= 16.4 the epilogue reports the patched file through the
+       bridge closure; empty means the guard loaded unpatched, so the client must not
+       claim "shield active". Below 16.4 import maps do not exist: wire-only, say so. */
+    private func verifyGuardPatched(_ name: String) {
+        if #available(iOS 16.4, *) {
+            guard let wv = webView else { return }
+            let js = "(function(){try{var b=window.__pbGeckoBridge;return (b&&b.patchedFile)?String(b.patchedFile()):''}catch(e){return ''}})()"
+            wv.evaluateJavaScript(js) { [weak self] obj, _ in
+                guard let self = self, !self.guardBlocked else { return }
+                let got = (obj as? String) ?? ""
+                if got.isEmpty || got.caseInsensitiveCompare(name) != .orderedSame {
+                    NSLog("PBS_GUARD executing copy is unpatched (%@)", got.isEmpty ? "none" : got)
+                    License.reportAc(key: self.sessionKey, guardFile: name, guardSha: GuardPolicy.activeSha,
+                                     appVersion: (Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String) ?? "",
+                                     platform: "ios_macro", client: "PBStealthGecko-marcroIOS",
+                                     mode: self.acMode, counters: ["guard_unpatched": 1])
+                    if Prefs.bool("requireGuardPatch", false) {
+                        self.blockGuardHard(name + " unpatched", GuardPolicy.activeSha)
+                    }
+                }
+            }
+        } else {
+            NSLog("PBS_GUARD iOS < 16.4: import maps unavailable, wire-only mode")
+        }
+    }
+
+    /// AC telemetry sink from the payload (acStep -> ac_state). Throttled to 1 / 30 s.
+    private func handleAcStatus(_ code: String, _ o: [String: Any]) {
+        guard code == "ac_state" else { NSLog("PBS_AC %@ %@", code, o["msg"] as? String ?? ""); return }
+        acMode = (o["mode"] as? String) ?? acMode
+        let now = Date().timeIntervalSince1970
+        if now - acLastReportAt < 30 { return }
+        acLastReportAt = now
+        var counters: [String: Any] = [:]
+        for k in ["kinds", "drops", "wrapped", "conns", "beatOp", "realms", "sent"] { if let v = o[k] { counters[k] = v } }
+        counters["input"] = iosBridgeReady ? iosBridgeMode : "dom"
+        License.reportAc(key: sessionKey,
+                         guardFile: GuardPolicy.activeFile,
+                         guardSha: GuardPolicy.activeSha,
+                         appVersion: (Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String) ?? "",
+                         platform: "ios_macro", client: "PBStealthGecko-marcroIOS",
+                         mode: acMode, counters: counters)
+        NSLog("PBS_AC ac_state mode=%@ conns=%@ drops=%@ input=%@", acMode,
+              o["conns"] as? Int ?? -1, o["drops"] as? Int ?? -1, iosBridgeReady ? iosBridgeMode : "dom")
+    }
+
     private func refreshFpsUnlock() {
+
         if !guardBlocked, let wv = webView, Prefs.bool("unlockFps", true) {
             FpsUnlocker.shared.start(wv)
         } else {
@@ -1454,6 +1623,7 @@ final class GameViewController: UIViewController, WKScriptMessageHandler, WKNavi
                     self.blockGuardUpdate(name + " sha=" + String(sha.prefix(12)), sha)
                 } else {
                     self.updateGuardStatus(name)
+                self.verifyGuardPatched(name)
                     let call = "window.__pbGeckoBridge && window.__pbGeckoBridge.guardOk && window.__pbGeckoBridge.guardOk(\(self.jsQuote(name)), \(self.jsQuote(sha)))"
                     self.webView?.evaluateJavaScript(call, completionHandler: nil)
                 }
@@ -1493,6 +1663,18 @@ final class GameViewController: UIViewController, WKScriptMessageHandler, WKNavi
 
     private func blockGuardHard(_ actual: String, _ guardSha: String) {
         if guardBlocked { return }
+        /* AC-7: a guard rename must not brick the fleet - the signed policy carries an
+           advisory gate mode; observe/off report the mismatch and keep playing. */
+        let gate = GuardPolicy.gateMode()
+        if gate != "strict" && !actual.contains("guard_timeout") {
+            NSLog("PBS_GUARD mismatch %@ tolerated in gate mode %@", actual, gate)
+            License.reportAc(key: sessionKey, guardFile: actual, guardSha: guardSha,
+                             appVersion: (Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String) ?? "",
+                             platform: "ios_macro", client: "PBStealthGecko-marcroIOS",
+                             mode: acMode, counters: ["gate_mismatch": 1],
+                             extra: ["approved_file": GuardPolicy.activeFile])
+            return
+        }
         guardBlocked = true
         FpsUnlocker.shared.stop()
         NSLog("PBS_GUARD guard changed: %@", actual)

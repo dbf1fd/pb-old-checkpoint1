@@ -161,6 +161,43 @@ enum License {
         }.resume()
     }
 
+    /* Anti-cheat telemetry (DEV_PLAN Phase 9.4): what the wire layer saw on this
+       device — dropped/observed guard report kinds, opcode it learned as the beat
+       channel, which input path served the FABs. Fire-and-forget: a KV/D1 or
+       network failure must never affect play, so everything is best effort. */
+    static func reportAc(key: String, guardFile: String, guardSha: String,
+                         appVersion: String, platform: String, client: String,
+                         mode: String, counters: [String: Any], extra: [String: Any] = [:]) {
+        if key.isEmpty { return }
+        let hw = hwidCache ?? hwid()
+        var body: [String: Any] = [
+            "key": key,
+            "hwid": hw,
+            "game": "shootingpoint",
+            "platform": platform,
+            "client": client,
+            "app_version": appVersion,
+            "guard_file": guardFile,
+            "guard_sha256": guardSha,
+            "mode": mode,
+            "incidents": counters,
+            "ts": Int(Date().timeIntervalSince1970),
+        ]
+        for (k, v) in extra { body[k] = v }
+        guard let json = try? JSONSerialization.data(withJSONObject: body),
+              let url = URL(string: server + "/api/v1/ac-telemetry") else { return }
+        var req = URLRequest(url: url)
+        req.httpMethod = "POST"
+        req.timeoutInterval = 5
+        req.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        req.setValue("PBStealth-Mobile/" + appVersion, forHTTPHeaderField: "User-Agent")
+        req.httpBody = json
+        URLSession.shared.dataTask(with: req) { _, resp, err in
+            if let h = resp as? HTTPURLResponse { NSLog("PBS_AC telemetry status %d", h.statusCode) }
+            else if err != nil { NSLog("PBS_AC telemetry failed") }
+        }.resume()
+    }
+
     // unix seconds -> "YYYY-MM-DD (N d)" ; 0 = unlimited
     static func fmtExpiry(_ epochSec: Int64) -> String {
         if epochSec <= 0 { return "unlimited" }
