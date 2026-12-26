@@ -15,29 +15,34 @@ public final class EspOverlayView extends View {
     private final Paint hpPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final Paint bgPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final Paint textPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+    private final Paint fovPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
     private volatile JSONObject frame;
     private volatile boolean enabled = true;
     private volatile boolean optBox = true, optBones = true, optHp = true, optName = true, optAlly = true;
+    private volatile boolean optShowFov = true, optAimOn = false, optAimDegMode = true;
     private volatile int optMaxDist = 0;
     private volatile int optTextSize = 12;
+    private volatile int optAimFovDeg = 8, optAimFovPx = 220;
     private volatile int optColorEnemy = 0xFFFF453A;
     private volatile int optColorAlly = 0xFF64D2FF;
     private volatile int optColorSkel = 0xFFFFFFFF;
+    private volatile double lastGameFov = 70.0;
 
     public EspOverlayView(Context ctx) {
         super(ctx);
         setWillNotDraw(false);
         boxPaint.setStyle(Paint.Style.STROKE);
-        boxPaint.setStrokeWidth(3f);
+        boxPaint.setStrokeWidth(1f);
         hpPaint.setStyle(Paint.Style.FILL);
         bgPaint.setStyle(Paint.Style.FILL);
         textPaint.setColor(Color.WHITE);
         textPaint.setTextSize(26f);
+        fovPaint.setStyle(Paint.Style.STROKE);
+        fovPaint.setStrokeWidth(1.5f);
     }
 
     public void setEnabled(boolean on) {
         enabled = on;
-        if (!on) frame = null;
         invalidate();
     }
 
@@ -54,26 +59,84 @@ public final class EspOverlayView extends View {
         invalidate();
     }
 
+    public void setFov(boolean showFov, boolean aimOn, boolean degMode, int fovDeg, int fovPx) {
+        optShowFov = showFov;
+        optAimOn = aimOn;
+        optAimDegMode = degMode;
+        optAimFovDeg = Math.max(1, Math.min(179, fovDeg));
+        optAimFovPx = Math.max(10, Math.min(1400, fovPx));
+        invalidate();
+    }
+
     public void setFrame(JSONObject data) {
         frame = data;
         invalidate();
     }
 
     @Override protected void onDraw(Canvas c) {
+        if (getWidth() <= 0 || getHeight() <= 0) return;
         JSONObject f = frame;
+        float sx = 1f, sy = 1f;
+        float centerX = getWidth() * 0.5f, centerY = getHeight() * 0.5f;
+        float halfH = getHeight() * 0.5f;
+        float rectW = getWidth(), rectH = getHeight();
+        boolean haveRect = false;
+        float w = 0, h = 0;
+        if (f != null) {
+            try {
+                double gw = f.optDouble("w", 0);
+                double gh = f.optDouble("h", 0);
+                if (gw > 1 && gh > 1) {
+                    sx = getWidth() / (float) gw;
+                    sy = getHeight() / (float) gh;
+                    double rx = f.optDouble("rx", 0), ry = f.optDouble("ry", 0);
+                    double rw = f.optDouble("rw", gw), rh = f.optDouble("rh", gh);
+                    if (rw > 1 && rh > 1) {
+                        centerX = (float) ((rx + rw * 0.5) * sx);
+                        centerY = (float) ((ry + rh * 0.5) * sy);
+                        rectW = (float) (rw * sx);
+                        rectH = (float) (rh * sy);
+                        halfH = rectH * 0.5f;
+                        haveRect = true;
+                    }
+                }
+                double fov = f.optDouble("fov", 0);
+                if (fov > 10 && fov < 179) lastGameFov = fov;
+                w = (float) gw; h = (float) gh;
+            } catch (Throwable ignored) {}
+        }
+
+        // FOV ring is independent of the ESP master toggle (as in the UXUI reference).
+        if (optShowFov) {
+            float radius;
+            if (optAimDegMode) {
+                if (optAimFovDeg >= 175) {
+                    radius = (float) Math.hypot(rectW, rectH);
+                } else {
+                    double deg = optAimFovDeg * Math.PI / 180.0;
+                    double base = (lastGameFov > 10 ? lastGameFov : 70.0) * Math.PI / 180.0;
+                    double ratio = Math.tan(deg / 2.0) / Math.tan(base / 2.0);
+                    radius = (float) (ratio * halfH);
+                }
+            } else {
+                radius = optAimFovPx * sx;
+            }
+            if (radius < 12f) radius = 12f;
+            fovPaint.setStrokeWidth(Math.max(1f, getHeight() / 720f * 1.1f));
+            fovPaint.setColor(optAimOn ? 0xB80A84FF : 0x57FFFFFF);
+            c.drawCircle(centerX, centerY, radius, fovPaint);
+        }
+
         if (!enabled || f == null) return;
         try {
-            double w = f.optDouble("w", 0);
-            double h = f.optDouble("h", 0);
-            if (!(w > 1) || !(h > 1)) return;
-            float sx = getWidth() / (float) w;
-            float sy = getHeight() / (float) h;
+            if (!haveRect && (w <= 1 || h <= 1)) return;
             float uiScale = Math.max(1f, getHeight() / 540f);
             textPaint.setTextSize(optTextSize * uiScale);
             JSONObject me = f.optJSONObject("me");
             int meTeam = me != null && me.has("t") ? me.optInt("t", -1) : -1;
             JSONArray players = f.optJSONArray("players");
             if (players == null) return;
+            boxPaint.setStrokeWidth(1f);
             for (int i = 0; i < players.length(); i++) {
                 JSONObject p = players.optJSONObject(i);
                 if (p == null) continue;
@@ -120,17 +183,24 @@ public final class EspOverlayView extends View {
         } catch (Throwable ignored) {}
     }
 
-    private final int[] boneOrder = {0, 2, 3, 1, 2, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15};
-    private final int[][] boneLinks = {{0,1},{1,2},{2,3},{2,4},{4,5},{5,6},{2,7},{7,8},{8,9},{2,10},{10,11},{11,12},{0,13},{13,14},{14,15}};
+    // probeMain packs BONE_GROUPS in this exact order (16 groups):
+    // 0 Head, 1 Neck, 2 Chest, 3 Pelvis, 4 L_UpperArm, 5 L_Forearm, 6 L_Hand,
+    // 7 R_UpperArm, 8 R_Forearm, 9 R_Hand, 10 L_Thigh, 11 L_Calf, 12 L_Foot,
+    // 13 R_Thigh, 14 R_Calf, 15 R_Foot.
+    private final int[][] boneLinks = {
+            {0,1}, {1,2}, {2,3},
+            {2,4}, {4,5}, {5,6},
+            {2,7}, {7,8}, {8,9},
+            {3,10}, {10,11}, {11,12},
+            {3,13}, {13,14}, {14,15}
+    };
 
     private void drawBones(Canvas c, String bn, float sx, float sy, int col) {
         try {
             String[] groups = bn.split(";", -1);
-            float[][] pts = new float[17][];
-            for (int i = 0; i < 17 && i < boneOrder.length; i++) {
-                int gi = boneOrder[i];
-                if (gi >= groups.length) continue;
-                String raw = groups[gi];
+            float[][] pts = new float[16][];
+            for (int i = 0; i < 16 && i < groups.length; i++) {
+                String raw = groups[i];
                 if (raw == null || raw.isEmpty()) continue;
                 String[] xy = raw.split(",");
                 if (xy.length != 2) continue;
@@ -138,13 +208,20 @@ public final class EspOverlayView extends View {
             }
             Paint lp = boxPaint;
             int old = lp.getColor();
+            float oldW = lp.getStrokeWidth();
             lp.setColor(0xFF000000 | (col & 0xFFFFFF));
-            lp.setStrokeWidth(2f);
+            lp.setStrokeWidth(1f);
             for (int[] link : boneLinks) {
                 float[] a = pts[link[0]], b = pts[link[1]];
                 if (a != null && b != null) c.drawLine(a[0], a[1], b[0], b[1], lp);
             }
-            lp.setStrokeWidth(3f);
+            // Head outline from head -> neck segment length when available.
+            if (pts[0] != null && pts[1] != null) {
+                float dx = pts[0][0] - pts[1][0], dy = pts[0][1] - pts[1][1];
+                float rr = Math.max(2f, (float) Math.hypot(dx, dy) * 0.55f);
+                c.drawCircle(pts[0][0], pts[0][1], rr, lp);
+            }
+            lp.setStrokeWidth(oldW);
             lp.setColor(old);
         } catch (Throwable ignored) {}
     }

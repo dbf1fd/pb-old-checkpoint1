@@ -885,9 +885,12 @@
 html, body { width: 100%; height: 100%; margin: 0; padding: 0; background: transparent !important; overflow: hidden; -webkit-tap-highlight-color: transparent; }
 #appWrap { position: fixed; inset: 0; width: 100%; height: 100%; overflow: hidden; background: transparent; }
 #app { position: absolute; left: 0; top: 0; transform-origin: 0 0; border-radius: 0 !important; background: transparent !important; box-shadow: none !important; overflow: hidden; }
+:root { --glass-panel: linear-gradient(180deg, rgba(18, 10, 34, 0.97), rgba(7, 4, 15, 0.98)); --glass-rail: rgba(8, 5, 16, 0.90); --glass-row: linear-gradient(180deg, rgba(24, 15, 44, 0.66), rgba(11, 7, 22, 0.78)); --glass-row-hover: linear-gradient(180deg, rgba(32, 19, 58, 0.78), rgba(14, 9, 28, 0.84)); }
 body { font-family: -apple-system, "SF Pro Display", "SF Pro Text", "Inter", "Roboto", "Noto Sans Thai", "Segoe UI", sans-serif; }
-.panel { left: 0; top: 0; width: 540px; height: 378px; max-width: none; max-height: none; transform-origin: 0 0; transform: translate3d(var(--px, 210px), var(--py, 81px), 0) scale(1); opacity: 1; transition: opacity .22s var(--ease-out), transform .32s var(--spring); }
-.panel.closed { opacity: 0; transform: translate3d(var(--px, 210px), calc(var(--py, 81px) + 12px), 0) scale(.94); pointer-events: none; }
+.panel { left: 0; top: 0; width: var(--pw, 460px); height: var(--ph, 322px); max-width: none; max-height: none; transform-origin: 0 0; transform: translate3d(var(--px, 210px), var(--py, 81px), 0) scale(1); opacity: var(--panel-alpha, 1); transition: opacity .22s var(--ease-out), transform .32s var(--spring); backdrop-filter: blur(14px) saturate(135%); -webkit-backdrop-filter: blur(14px) saturate(135%); background: var(--glass-panel); box-shadow: 0 0 28px -6px rgba(168, 85, 247, 0.32), 0 24px 60px -12px rgba(0, 0, 0, 0.86), var(--rim); }
+.panel.closed { opacity: 0; transform: translate3d(var(--px, 210px), calc(var(--py, 81px) + 10px), 0) scale(.94); pointer-events: none; }
+.panel-body { background: linear-gradient(180deg, rgba(12, 7, 24, 0.92), rgba(7, 4, 14, 0.96)); }
+.row-box { background: var(--glass-row); box-shadow: 0 6px 16px -12px rgba(0, 0, 0, 0.6), inset 0 1px 0 rgba(232, 121, 249, 0.10); }
 .panel.dragging { transition: none; }
 .panel-hdr-bg { opacity: 1; }
 .panel-hdr::after { background: linear-gradient(90deg, rgba(14, 6, 28, 0.10) 0%, rgba(14, 6, 28, 0.02) 72%, rgba(14, 6, 28, 0.58) 100%); }
@@ -951,8 +954,11 @@ body { font-family: -apple-system, "SF Pro Display", "SF Pro Text", "Inter", "Ro
     espOn: true, box: true, skeleton: true, hp: true, name: true, showAlly: true,
     espTextSize: 12, espMaxDist: 0,
     colorEnemy: 0xFF453A, colorAlly: 0x64D2FF, colorSkel: 0xFFFFFF,
+    showFov: true,
     aimOn: false, aimVisibleOnly: true, aimBone: "auto", aimSmooth: 35,
     aimFovDegMode: true, aimFovDeg: 8, aimFovPx: 220, aimPredictMs: 30, aimTrack: 100,
+    aimBlock: "",
+    panelSize: 0, panelOpacity: 100,
     shield: "checking"
   };
   var P = {};
@@ -964,12 +970,30 @@ body { font-family: -apple-system, "SF Pro Display", "SF Pro Text", "Inter", "Ro
   var logicalW = 960, logicalH = 540, uiScale = 1;
   var panelX = 210, panelY = 81;
   var openOnce = false;
+  var PANEL_PRESETS = [[460, 322], [540, 378], [620, 412]];
+  var panelW = 460, panelH = 322;
+  var AIM_PARTS = ["head", "neck", "chest", "pelvis", "upperarm", "forearm", "hand", "thigh", "shin", "foot"];
+  var HITBOX_ZONES = [
+    { key: "head", lbl: "head", parts: ["head"], nx: 73, ny: 26 },
+    { key: "neck", lbl: "neck", parts: ["neck"], nx: 73, ny: 47 },
+    { key: "chest", lbl: "chest", parts: ["chest"], nx: 73, ny: 75 },
+    { key: "pelvis", lbl: "pelvis", parts: ["pelvis"], nx: 73, ny: 109 },
+    { key: "arms", lbl: "arms", parts: ["upperarm", "forearm"], nx: 112, ny: 84 },
+    { key: "hands", lbl: "hands", parts: ["hand"], nx: 120, ny: 121 },
+    { key: "thighs", lbl: "thighs", parts: ["thigh"], nx: 89, ny: 147 },
+    { key: "legs", lbl: "shins", parts: ["shin"], nx: 92, ny: 184 },
+    { key: "feet", lbl: "feet", parts: ["foot"], nx: 94, ny: 209 }
+  ];
 
   var T = {
     espOn: ["ESP", "ESP"], box: ["กล่อง", "Box"], skeleton: ["โครงกระดูก", "Skeleton"],
     hp: ["หลอดเลือด", "HP Bar"], name: ["ชื่อ + ระยะ", "Name + Dist"], ally: ["ทีมเดียวกัน", "Show Allies"],
     maxDist: ["ระยะสูงสุด", "Max Distance"], textSize: ["ขนาดตัวอักษร", "Text Size"],
     colorEnemy: ["ศัตรู", "Enemy"], colorAlly: ["ทีม", "Team"], colorSkel: ["โครงกระดูก", "Skeleton"],
+    showFov: ["แสดง FOV", "Show FOV"], hitbox: ["โซนโดนยิง", "Hitbox"],
+    arms: ["แขน", "Arms"], hands: ["มือ", "Hands"], thighs: ["ต้นขา", "Thighs"], shins: ["น่อง", "Shins"], feet: ["เท้า", "Feet"],
+    presetHead: ["หัว", "Head"], presetUpper: ["ส่วนบน", "Upper"], presetAll: ["ทั้งหมด", "All"],
+    panelSize: ["ขนาดพาแนล", "Panel Size"], opacity: ["ความทึบ", "Opacity"],
     aimOn: ["AIM", "AIM"], visOnly: ["เห็นเฉพาะในจอ", "Visible Only"], target: ["จุดเล็ง", "Target Bone"],
     smooth: ["ความ smoother", "Smooth"], fov: ["FOV", "FOV"], lead: ["นำเป้า", "Lead"], track: ["ตามเป้า", "Track"],
     system: ["ระบบ", "SYSTEM"], clearData: ["ล้างข้อมูล Browser ทั้งหมด", "Clear ALL browser data"],
@@ -1009,6 +1033,17 @@ body { font-family: -apple-system, "SF Pro Display", "SF Pro Text", "Inter", "Ro
     q.aimFovPx = Math.round(clamp(o.aimFovPx, 10, 1400, 220));
     q.aimPredictMs = Math.round(clamp(o.aimPredictMs, 0, 250, 30));
     q.aimTrack = Math.round(clamp(o.aimTrack, 0, 150, 100));
+    q.showFov = o.showFov !== false;
+    var rawBlock = Array.isArray(o.aimBlock) ? o.aimBlock.join(",") : String(o.aimBlock == null ? "" : o.aimBlock);
+    var seenBlock = {};
+    var cleanBlock = [];
+    rawBlock.split(",").forEach(function (x) {
+      var v = String(x || "").trim();
+      if (AIM_PARTS.indexOf(v) >= 0 && !seenBlock[v]) { seenBlock[v] = true; cleanBlock.push(v); }
+    });
+    q.aimBlock = cleanBlock.join(",");
+    q.panelSize = Math.round(clamp(o.panelSize, 0, 2, 0));
+    q.panelOpacity = Math.round(clamp(o.panelOpacity, 50, 100, 100));
     q.shield = typeof o.shield === "string" && o.shield ? o.shield : "checking";
     return q;
   }
@@ -1022,6 +1057,19 @@ body { font-family: -apple-system, "SF Pro Display", "SF Pro Text", "Inter", "Ro
   }
   function pushNow() { clearTimeout(pushTimer); pushTimer = 0; try { bridge.applyConfig(JSON.stringify(P)); } catch (e) {} }
 
+  function applyPanelDims() {
+    var idx = Math.max(0, Math.min(2, Math.round(Number(P.panelSize) || 0)));
+    panelW = PANEL_PRESETS[idx][0];
+    panelH = PANEL_PRESETS[idx][1];
+    var p = $("panelView");
+    if (!p) return;
+    p.style.width = panelW + "px";
+    p.style.height = panelH + "px";
+    p.style.setProperty("--pw", panelW + "px");
+    p.style.setProperty("--ph", panelH + "px");
+    var alpha = Math.max(0.5, Math.min(1, (Number(P.panelOpacity) || 100) / 100));
+    p.style.setProperty("--panel-alpha", String(alpha));
+  }
   function fit() {
     var vw = window.innerWidth || 1920, vh = window.innerHeight || 1080;
     uiScale = vw / 960;
@@ -1034,13 +1082,13 @@ body { font-family: -apple-system, "SF Pro Display", "SF Pro Text", "Inter", "Ro
     if (!dragMoved) centerPanel(); else clampPanel();
   }
   function centerPanel() {
-    panelX = Math.max(6, (logicalW - 540) / 2);
-    panelY = Math.max(6, (logicalH - 378) / 2);
+    panelX = Math.max(6, (logicalW - panelW) / 2);
+    panelY = Math.max(6, (logicalH - panelH) / 2);
     applyPos();
   }
   function clampPanel() {
-    panelX = Math.max(6, Math.min(logicalW - 540 - 6, panelX));
-    panelY = Math.max(6, Math.min(logicalH - 378 - 6, panelY));
+    panelX = Math.max(6, Math.min(logicalW - panelW - 6, panelX));
+    panelY = Math.max(6, Math.min(logicalH - panelH - 6, panelY));
     applyPos();
   }
   function applyPos() {
@@ -1313,7 +1361,8 @@ body { font-family: -apple-system, "SF Pro Display", "SF Pro Text", "Inter", "Ro
           ["skeleton", t("skeleton"), '<path d="M12 3l8 4.5v9L12 21l-8-4.5v-9L12 3z"/><path d="M12 12l8-4.5M12 12v9M12 12L4 7.5"/>'],
           ["hp", t("hp"), '<path d="M22 12h-4l-3 9L9 3l-3 9H2"/>'],
           ["name", t("name"), '<path d="M20.59 13.41l-7.17 7.17a2 2 0 0 1-2.83 0L2 12V2h10l8.59 8.59a2 2 0 0 1 0 2.82z"/><circle cx="7" cy="7" r="1"/>'],
-          ["showAlly", t("ally"), '<circle cx="9" cy="7" r="3.5"/><path d="M2 20c0-3.3 3-6 7-6s7 2.7 7 6"/><circle cx="17" cy="8" r="2.5"/><path d="M17.5 14c2.6.4 4.5 2.4 4.5 5"/>']
+          ["showAlly", t("ally"), '<circle cx="9" cy="7" r="3.5"/><path d="M2 20c0-3.3 3-6 7-6s7 2.7 7 6"/><circle cx="17" cy="8" r="2.5"/><path d="M17.5 14c2.6.4 4.5 2.4 4.5 5"/>'],
+          ["showFov", t("showFov"), '<circle cx="12" cy="12" r="8"/><path d="M12 2v4M12 18v4M2 12h4M18 12h4"/>']
         ]);
         master.appendChild(rev);
       }
@@ -1341,7 +1390,10 @@ body { font-family: -apple-system, "SF Pro Display", "SF Pro Text", "Inter", "Ro
       aimCard.querySelector("#__mAim").onchange = function (e) { P.aimOn = e.target.checked; save(); };
       aimCard.appendChild(elHtml("div", "card-div"));
       var quick = elHtml("div", "", "");
-      addPillGrid(quick, [["aimVisibleOnly", t("visOnly"), '<path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7-10-7-10-7Z"/><circle cx="12" cy="12" r="3"/>']]);
+      addPillGrid(quick, [
+        ["aimVisibleOnly", t("visOnly"), '<path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7-10-7-10-7Z"/><circle cx="12" cy="12" r="3"/>'],
+        ["showFov", t("showFov"), '<circle cx="12" cy="12" r="8"/><path d="M12 2v4M12 18v4M2 12h4M18 12h4"/>']
+      ]);
       aimCard.appendChild(quick);
       var bones = ["auto", "head", "neck", "chest", "pelvis"];
       var boneDisp = [t("auto"), t("head"), t("neck"), t("chest"), t("pelvis")];
@@ -1352,6 +1404,83 @@ body { font-family: -apple-system, "SF Pro Display", "SF Pro Text", "Inter", "Ro
           P.aimBone = v; save(); renderPanel();
         });
       };
+      if (P.aimBone === "auto") {
+        var hbWrap = elHtml("div", "sub-reveal", "");
+        var blocked = {};
+        String(P.aimBlock || "").split(",").forEach(function (x) { if (x) blocked[x] = true; });
+        function zBlocked(z) { for (var i = 0; i < z.parts.length; i++) { if (!blocked[z.parts[i]]) return false; } return true; }
+        function zCls(k) { var z = HITBOX_ZONES.filter(function (x) { return x.key === k; })[0]; return z && zBlocked(z) ? "block" : "allow"; }
+        function renderHitbox() {
+          var allowedCount = HITBOX_ZONES.filter(function (z) { return !zBlocked(z); }).length;
+          hbWrap.innerHTML =
+            '<div class="hitbox-layout">' +
+              '<div class="hb-stage">' +
+                '<svg class="hb-svg" viewBox="0 0 146 224">' +
+                  '<g stroke="rgba(90,200,250,0.35)" stroke-width="1.4" stroke-linecap="round" fill="none" opacity="0.75">' +
+                    '<line x1="73" y1="36" x2="73" y2="112"/><line x1="42" y1="62" x2="104" y2="62"/><line x1="56" y1="112" x2="90" y2="112"/>' +
+                  '</g>' +
+                  '<path class="hb-zone ' + zCls("head") + '" data-zk="head" d="M73 10 C61 10 56 19 56 29 C56 38 63 44 73 44 C83 44 90 38 90 29 C90 19 85 10 73 10 Z"/>' +
+                  '<rect class="hb-zone ' + zCls("neck") + '" data-zk="neck" x="65" y="45" width="16" height="9" rx="4"/>' +
+                  '<path class="hb-zone ' + zCls("chest") + '" data-zk="chest" d="M47 56 C47 54 57 54 73 54 C89 54 99 54 99 56 L95 93 C94 96 86 97 73 97 C60 97 52 96 51 93 Z"/>' +
+                  '<path class="hb-zone ' + zCls("pelvis") + '" data-zk="pelvis" d="M51 99 L95 99 L93 116 C92 120 84 122 73 122 C62 122 54 120 53 116 Z"/>' +
+                  '<path class="hb-zone ' + zCls("arms") + '" data-zk="arms" d="M44 58 C38 59 34 65 31 76 L24 108 C23 111 27 113 31 112 L38 110 L45 79 Z"/>' +
+                  '<path class="hb-zone ' + zCls("arms") + '" data-zk="arms" d="M102 58 C108 59 112 65 115 76 L122 108 C123 111 119 113 115 112 L108 110 L101 79 Z"/>' +
+                  '<rect class="hb-zone ' + zCls("hands") + '" data-zk="hands" x="20" y="114" width="14" height="16" rx="6"/>' +
+                  '<rect class="hb-zone ' + zCls("hands") + '" data-zk="hands" x="112" y="114" width="14" height="16" rx="6"/>' +
+                  '<path class="hb-zone ' + zCls("thighs") + '" data-zk="thighs" d="M53 124 L70 124 L68 164 C68 167 57 167 55 164 L50 132 Z"/>' +
+                  '<path class="hb-zone ' + zCls("thighs") + '" data-zk="thighs" d="M76 124 L93 124 L96 132 L91 164 C89 167 78 167 78 164 Z"/>' +
+                  '<path class="hb-zone ' + zCls("legs") + '" data-zk="legs" d="M55 168 L68 168 L65 201 C65 203 55 203 54 201 Z"/>' +
+                  '<path class="hb-zone ' + zCls("legs") + '" data-zk="legs" d="M78 168 L91 168 L92 201 C91 203 81 203 81 201 Z"/>' +
+                  '<rect class="hb-zone ' + zCls("feet") + '" data-zk="feet" x="49" y="205" width="18" height="10" rx="5"/>' +
+                  '<rect class="hb-zone ' + zCls("feet") + '" data-zk="feet" x="79" y="205" width="18" height="10" rx="5"/>' +
+                  HITBOX_ZONES.map(function (z) {
+                    var blk = zBlocked(z);
+                    return '<circle class="hb-node" cx="' + z.nx + '" cy="' + z.ny + '" r="3.2" fill="' + (blk ? "#ff453a" : "#30d158") + '" stroke="#fff" stroke-width="1"/>';
+                  }).join("") +
+                '</svg>' +
+              '</div>' +
+              '<div class="hb-side">' +
+                '<div class="hb-stat"><span>' + esc(t("hitbox")) + '</span><b>' + allowedCount + '/' + HITBOX_ZONES.length + '</b></div>' +
+                '<div class="hb-presets">' +
+                  '<button type="button" class="hb-pre" data-hpre="head">' + esc(t("presetHead")) + '</button>' +
+                  '<button type="button" class="hb-pre" data-hpre="upper">' + esc(t("presetUpper")) + '</button>' +
+                  '<button type="button" class="hb-pre" data-hpre="all">' + esc(t("presetAll")) + '</button>' +
+                '</div>' +
+                '<div class="hb-pills">' +
+                  HITBOX_ZONES.map(function (z) {
+                    var blk = zBlocked(z);
+                    return '<button type="button" class="hb-pill ' + (blk ? "block" : "allow") + '" data-zk="' + z.key + '">' + esc(t(z.lbl)) + '</button>';
+                  }).join("") +
+                '</div>' +
+              '</div>' +
+            '</div>';
+        }
+        renderHitbox();
+        hbWrap.onclick = function (e) {
+          var pre = e.target.closest("[data-hpre]");
+          if (pre) {
+            blocked = {};
+            var mode = pre.dataset.hpre;
+            if (mode === "head") {
+              HITBOX_ZONES.forEach(function (z) { if (z.key !== "head") z.parts.forEach(function (p) { blocked[p] = true; }); });
+            } else if (mode === "upper") {
+              HITBOX_ZONES.forEach(function (z) { if (["head", "neck", "chest"].indexOf(z.key) < 0) z.parts.forEach(function (p) { blocked[p] = true; }); });
+            }
+            P.aimBlock = Object.keys(blocked).join(",");
+            save(); renderPanel();
+            return;
+          }
+          var zEl = e.target.closest("[data-zk]");
+          if (!zEl) return;
+          var z = HITBOX_ZONES.filter(function (x) { return x.key === zEl.dataset.zk; })[0];
+          if (!z) return;
+          var wasBlocked = zBlocked(z);
+          z.parts.forEach(function (p) { if (wasBlocked) delete blocked[p]; else blocked[p] = true; });
+          P.aimBlock = Object.keys(blocked).join(",");
+          save(); renderPanel();
+        };
+        hbCard.appendChild(hbWrap);
+      }
       var tuneCard = nextRow("");
       tuneCard.appendChild(makeSliderEl(t("smooth"), 1, 100, P.aimSmooth, function (v) { return String(v); }, function (v) { P.aimSmooth = v; }));
       tuneCard.appendChild(elHtml("div", "card-div"));
@@ -1368,6 +1497,13 @@ body { font-family: -apple-system, "SF Pro Display", "SF Pro Text", "Inter", "Ro
 
     var sysCard = nextRow(
       '<div class="sys-brand-row"><div class="sys-brand-logo">PB</div><div class="chk-txt"><div class="chk-lbl" style="font-size:13.5px;font-weight:800">PBStealth Lite</div><div class="chk-sub" style="font-family:var(--mono);font-size:9.5px">com.yorur.pbstealthlite</div></div><div class="sys-meta-pills"><span class="ver-badge">v0.1.0</span><span class="plat-badge"><svg viewBox="0 0 24 24"><rect x="7" y="2" width="10" height="20" rx="2"/><path d="M11 18h2"/></svg>Android</span><span class="info-badge" style="padding:3.5px 9px;border-radius:99px;font-size:10.5px;font-weight:800;white-space:nowrap;color:#6ef094;background:rgba(48,209,88,0.14);border:0.8px solid rgba(48,209,88,0.42)">' + esc(shieldLabel()) + "</span></div></div>");
+    var prefCard = nextRow("");
+    prefCard.appendChild(makeChipsEl(t("panelSize"), ["0", "1", "2"], ["S", "M", "L"], String(P.panelSize), function (v) {
+      P.panelSize = Number(v); save(); applyPanelDims(); dragMoved = false; fit();
+    }));
+    prefCard.appendChild(makeSliderEl(t("opacity"), 50, 100, P.panelOpacity, function (v) { return v + "%"; }, function (v) {
+      P.panelOpacity = v; applyPanelDims(); save();
+    }));
     var actCard = nextRow("");
     var clearSub = elHtml("div", "chk-sub", "cookies · localStorage · cache · service worker");
     var clearBtn = elHtml("button", "act-btn red", esc(t("clearData")));
@@ -1388,6 +1524,9 @@ body { font-family: -apple-system, "SF Pro Display", "SF Pro Text", "Inter", "Ro
         var lang = P.lang;
         P = defaults();
         P.lang = lang;
+        applyPanelDims();
+        dragMoved = false;
+        fit();
         pushNow();
         renderPanel();
         showToast(t("resetDone"));
@@ -1402,6 +1541,7 @@ body { font-family: -apple-system, "SF Pro Display", "SF Pro Text", "Inter", "Ro
     renderPanel();
   }
   function openPanel() {
+    applyPanelDims();
     fit();
     var p = $("panelView"), s = $("panelScrim");
     panelOpen = true;
@@ -1467,6 +1607,7 @@ body { font-family: -apple-system, "SF Pro Display", "SF Pro Text", "Inter", "Ro
       }
       if (!o || typeof o !== "object") o = {};
       P = normState(o);
+      applyPanelDims();
       fit();
       openPanel();
     },
@@ -1483,6 +1624,7 @@ body { font-family: -apple-system, "SF Pro Display", "SF Pro Text", "Inter", "Ro
   };
 
   P = normState(DEFAULT_PREFS);
+  applyPanelDims();
   fit();
   renderAll();
 })();

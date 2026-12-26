@@ -72,6 +72,10 @@ public final class MainActivity extends Activity {
     private int aimSmooth = 35, aimFovDeg = 8, aimFovPx = 220, aimPredictMs = 30, aimTrack = 100;
     private boolean aimVisibleOnly = true, aimDegMode = true;
     private String aimBone = "auto";
+    private String aimBlock = "";
+    private boolean showFov = true;
+    private int panelSize = 0;
+    private int panelOpacity = 100;
     private final Runnable configSendRunnable = () -> {
         try { sendAllConfigs(); } catch (Throwable ignored) {}
     };
@@ -300,6 +304,23 @@ public final class MainActivity extends Activity {
         return "auto";
     }
 
+    private static String sanitizeBlock(String raw) {
+        if (raw == null || raw.isEmpty()) return "";
+        StringBuilder sb = new StringBuilder();
+        String[] parts = raw.split(",");
+        for (String part : parts) {
+            String v = part == null ? "" : part.trim();
+            if ("head".equals(v) || "neck".equals(v) || "chest".equals(v) || "pelvis".equals(v)
+                    || "upperarm".equals(v) || "forearm".equals(v) || "hand".equals(v)
+                    || "thigh".equals(v) || "shin".equals(v) || "foot".equals(v)) {
+                if (sb.indexOf("," + v + ",") >= 0 || ("," + sb + ",").contains("," + v + ",")) continue;
+                if (sb.length() > 0) sb.append(",");
+                sb.append(v);
+            }
+        }
+        return sb.toString();
+    }
+
     private void loadPrefs() {
         prefs = getSharedPreferences("pbstealth_lite", MODE_PRIVATE);
         uiLang = "en".equals(prefs.getString("lang", "th")) ? "en" : "th";
@@ -323,6 +344,10 @@ public final class MainActivity extends Activity {
         aimVisibleOnly = prefs.getBoolean("aimVisibleOnly", true);
         aimDegMode = prefs.getBoolean("aimFovDegMode", true);
         aimBone = normalizeBone(prefs.getString("aimBone", "auto"));
+        aimBlock = sanitizeBlock(prefs.getString("aimBlock", ""));
+        showFov = prefs.getBoolean("showFov", true);
+        panelSize = clampInt(prefs.getInt("panelSize", 0), 0, 2, 0);
+        panelOpacity = clampInt(prefs.getInt("panelOpacity", 100), 50, 100, 100);
     }
 
     private void savePrefs() {
@@ -340,7 +365,9 @@ public final class MainActivity extends Activity {
                     .putInt("aimSmooth", aimSmooth).putInt("aimFovDeg", aimFovDeg).putInt("aimFovPx", aimFovPx)
                     .putInt("aimPredictMs", aimPredictMs).putInt("aimTrack", aimTrack)
                     .putBoolean("aimVisibleOnly", aimVisibleOnly).putBoolean("aimFovDegMode", aimDegMode)
-                    .putString("aimBone", aimBone)
+                    .putString("aimBone", aimBone).putString("aimBlock", aimBlock)
+                    .putBoolean("showFov", showFov)
+                    .putInt("panelSize", panelSize).putInt("panelOpacity", panelOpacity)
                     .apply();
         } catch (Throwable ignored) {}
     }
@@ -408,6 +435,7 @@ public final class MainActivity extends Activity {
             if (overlay != null) {
                 overlay.setOptions(espBox, espBones, espHp, espName, espAlly, espMaxDist);
                 overlay.setStyle(espTextSize, espColorEnemy, espColorAlly, espColorSkel);
+                overlay.setFov(showFov, aimOn, aimDegMode, aimFovDeg, aimFovPx);
                 overlay.setEnabled(espOn);
             }
         } catch (Throwable ignored) {}
@@ -486,6 +514,10 @@ public final class MainActivity extends Activity {
             o.put("aimFovPx", aimFovPx);
             o.put("aimPredictMs", aimPredictMs);
             o.put("aimTrack", aimTrack);
+            o.put("aimBlock", aimBlock);
+            o.put("showFov", showFov);
+            o.put("panelSize", panelSize);
+            o.put("panelOpacity", panelOpacity);
             o.put("shield", shieldState);
             return o.toString();
         } catch (Throwable t) {
@@ -570,6 +602,10 @@ public final class MainActivity extends Activity {
             aimVisibleOnly = o.optBoolean("aimVisibleOnly", aimVisibleOnly);
             aimPredictMs = clampInt(o.optInt("aimPredictMs", aimPredictMs), 0, 250, aimPredictMs);
             aimTrack = clampInt(o.optInt("aimTrack", aimTrack), 0, 150, aimTrack);
+            aimBlock = sanitizeBlock(o.optString("aimBlock", aimBlock));
+            showFov = o.optBoolean("showFov", showFov);
+            panelSize = clampInt(o.optInt("panelSize", panelSize), 0, 2, panelSize);
+            panelOpacity = clampInt(o.optInt("panelOpacity", panelOpacity), 50, 100, panelOpacity);
             updateHud();
             savePrefs();
             scheduleConfigSend();
@@ -589,6 +625,7 @@ public final class MainActivity extends Activity {
                 overlay.setEnabled(espOn);
                 overlay.setOptions(espBox, espBones, espHp, espName, espAlly, espMaxDist);
                 overlay.setStyle(espTextSize, espColorEnemy, espColorAlly, espColorSkel);
+                overlay.setFov(showFov, aimOn, aimDegMode, aimFovDeg, aimFovPx);
             }
             JSONObject poll = new JSONObject();
             poll.put("type", "poll_config");
@@ -609,7 +646,7 @@ public final class MainActivity extends Activity {
             aim.put("visibleOnly", aimVisibleOnly);
             aim.put("predictMs", aimPredictMs);
             aim.put("track", aimTrack);
-            aim.put("block", "");
+            aim.put("block", aimBlock);
             bridge.send(aim);
         } catch (Throwable ignored) {}
         updateHud();
