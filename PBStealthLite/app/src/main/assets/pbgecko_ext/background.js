@@ -91,6 +91,7 @@ function ensurePort() {
       if (m.type === "guard_policy") applyGuardPolicy(m);
       else if (m.type === "ctrl_config") applyCtrlConfig(m);
       else if (m.type === "aim_config") applyAimConfig(m);
+      else if (m.type === "fps_config") applyFpsConfig(m);
       else if (m.type === "poll_config") applyPollConfig(m);
       else if (m.type === "browsing_data_clear") clearBrowsingData(m);
     });
@@ -230,6 +231,143 @@ function appendWireShield(src) {
   };
 }
 
+let fpsCfg = { unlock: true, targetFps: 120 };
+
+function fpsUnlockStep(opts) {
+  "use strict";
+  try {
+    var KEY = "__pbFpsUnlock";
+    var st = window[KEY] || null;
+    if (!st) {
+      st = {
+        active: false, queue: new Map(), nextId: 1, timer: null,
+        nativeRaf: window.requestAnimationFrame, nativeCaf: window.cancelAnimationFrame,
+        targetMs: 1000 / 120, lastFlush: 0
+      };
+      st.schedule = function () {
+        if (!st.active || st.timer !== null || st.queue.size === 0) return;
+        var wait = 0;
+        if (st.targetMs > 0) {
+          var elapsed = performance.now() - st.lastFlush;
+          if (!(elapsed >= 0)) elapsed = 0;
+          wait = Math.max(0, st.targetMs - elapsed);
+        }
+        st.timer = setTimeout(st.flush, wait);
+      };
+      st.flush = function () {
+        st.timer = null;
+        if (!st.active) return;
+        var batch = [];
+        st.queue.forEach(function (cb) { batch.push(cb); });
+        st.queue.clear();
+        var ts = performance.now();
+        st.lastFlush = ts;
+        for (var i = 0; i < batch.length; i++) {
+          try { batch[i](ts); } catch (e) {}
+        }
+        if (st.active && st.queue.size > 0) st.schedule();
+      };
+      st.raf = function (cb) {
+        if (typeof cb !== "function") return 0;
+        var id = st.nextId++;
+        st.queue.set(id, cb);
+        st.schedule();
+        return id;
+      }.bind(null);
+      st.caf = function (id) {
+        try { st.queue.delete(id); } catch (e) {}
+      }.bind(null);
+      try { Object.defineProperty(window, KEY, { value: st, enumerable: false, configurable: true, writable: true }); }
+      catch (e0) { window[KEY] = st; }
+    }
+    var on = !!(opts && opts.on);
+    var tf = Number(opts && opts.targetFps);
+    if (!isFinite(tf) || tf <= 0) tf = 120;
+    tf = Math.max(30, Math.min(360, tf));
+    st.targetMs = 1000 / tf;
+    if (on) {
+      if (!st.active) {
+        st.active = true;
+        st.lastFlush = 0;
+        try {
+          Object.defineProperty(window, "requestAnimationFrame", { configurable: true, writable: true, value: st.raf });
+          Object.defineProperty(window, "cancelAnimationFrame", { configurable: true, writable: true, value: st.caf });
+        } catch (e1) {
+          try { window.requestAnimationFrame = st.raf; window.cancelAnimationFrame = st.caf; } catch (e2) {}
+        }
+        if (st.queue.size > 0) st.schedule();
+      }
+    } else if (st.active) {
+      st.active = false;
+      if (st.timer !== null) { try { clearTimeout(st.timer); } catch (e3) {} st.timer = null; }
+      try {
+        if (st.nativeRaf) window.requestAnimationFrame = st.nativeRaf;
+        if (st.nativeCaf) window.cancelAnimationFrame = st.nativeCaf;
+      } catch (e4) {}
+      if (st.queue.size > 0) {
+        var pending = [];
+        st.queue.forEach(function (cb) { pending.push(cb); });
+        st.queue.clear();
+        for (var p = 0; p < pending.length; p++) {
+          (function (cb) {
+            try {
+              if (st.nativeRaf) st.nativeRaf.call(window, function (ts) { try { cb(ts); } catch (e5) {} });
+              else setTimeout(function () { try { cb(performance.now()); } catch (e6) {} }, 0);
+            } catch (e7) {}
+          })(pending[p]);
+        }
+      }
+    }
+    return JSON.stringify({ ok: true, active: st.active, targetMs: st.targetMs, queued: st.queue.size });
+  } catch (e) {
+    return JSON.stringify({ ok: false, why: String((e && e.message) || e) });
+  }
+}
+
+function fpsBootSource() {
+  try {
+    return "(function(){try{(" + fpsUnlockStep.toString() + ")(" + JSON.stringify({ on: !!fpsCfg.unlock, targetFps: fpsCfg.targetFps }) + ");}catch(e){}})();";
+  } catch (e) { return ""; }
+}
+
+function pushFpsToPage() {
+  if (tabId === null) return;
+  try {
+    const args = [{ on: !!fpsCfg.unlock, targetFps: fpsCfg.targetFps }];
+    const p = browser.scripting.executeScript({
+      target: { tabId: tabId, allFrames: true },
+      world: "MAIN",
+      func: fpsUnlockStep,
+      args: args
+    });
+    if (p && typeof p.then === "function") p.then((results) => {
+      try {
+        const first = results && results[0];
+        const v = parseStepResult(first && first.result, "empty");
+        reportStatus("fps_unlock", { ok: !!(v && v.ok), active: !!(v && v.active), targetMs: v && v.targetMs, frames: Array.isArray(results) ? results.length : 0, error: first && first.error ? String(first.error.message || first.error).slice(0, 80) : (v && v.why ? String(v.why).slice(0, 80) : "") });
+      } catch (eR) {}
+    }, (err) => {
+      reportStatus("fps_unlock_error", { error: String((err && err.message) || err).slice(0, 120) });
+      try {
+        const p2 = browser.scripting.executeScript({ target: { tabId: tabId }, world: "MAIN", func: fpsUnlockStep, args: args });
+        if (p2 && typeof p2.then === "function") p2.then((results) => {
+          const first = results && results[0];
+          const v = parseStepResult(first && first.result, "empty");
+          reportStatus("fps_unlock", { ok: !!(v && v.ok), active: !!(v && v.active), targetMs: v && v.targetMs, frames: 1, error: "" });
+        }, () => {});
+      } catch (e2) {}
+    });
+  } catch (e) { }
+}
+
+function applyFpsConfig(cfg) {
+  if (!cfg || typeof cfg !== "object") return;
+  fpsCfg.unlock = cfg.unlock !== false;
+  const tf = Number(cfg.targetFps);
+  if (isFinite(tf) && tf >= 30 && tf <= 360) fpsCfg.targetFps = Math.round(tf);
+  pushFpsToPage();
+}
+
 function patchGuardSource(src) {
   let s = src;
   const allowNeedle = "(?:\\d+|__cf.*|";
@@ -308,7 +446,8 @@ function onBeforeRequest(details) {
         try {
           const src = new TextDecoder("utf-8").decode(data);
           const shield = appendWireShield(src);
-          const outStr = MOBILE_BYPASS_SRC + "\n" + (shield.ok ? shield.src : src);
+          const fpsBoot = fpsBootSource();
+          const outStr = fpsBoot + "\n" + MOBILE_BYPASS_SRC + "\n" + (shield.ok ? shield.src : src);
           if (shield.ok) {
             wireShieldActive = true;
             reportStatus("wire_shield_injected", { file: fileName, chatVar: shield.chatVar, bytes: outStr.length });
@@ -753,6 +892,7 @@ browser.runtime.onMessage.addListener((message, sender) => {
     }
     activePageId = pid;
     tabId = tab;
+    try { pushFpsToPage(); } catch (eFps) { }
     /* Guard auto: refresh the signed policy on every fresh page (throttled 30 s). */
     try { fetchGuardPolicy(false); } catch (e) { }
     reportStatus("page_ready", { tabId: tab });
@@ -881,9 +1021,10 @@ function aimStep(cfg, dtMs) {
       head: ["Head"], neck: ["Neck"], chest: ["Spine3", "Spine2", "Spine", "Chest"],
       pelvis: ["Pelvis", "Hips", "Root"], upperarm: ["L_UpperArm", "R_UpperArm"],
       forearm: ["L_Forearm", "R_Forearm"], hand: ["L_Hand", "R_Hand"],
-      thigh: ["L_Thigh", "R_Thigh"], shin: ["L_Calf", "R_Calf"], foot: ["L_Foot", "R_Foot"]
+      thigh: ["L_Thigh", "R_Thigh"], shin: ["L_Calf", "R_Calf"], foot: ["L_Foot", "R_Foot"],
+      lhand: ["L_Hand"], rhand: ["R_Hand"], lfoot: ["L_Foot"], rfoot: ["R_Foot"]
     };
-    const PART_HEIGHT = { head: 1.63, neck: 1.48, chest: 1.25, pelvis: 0.98, upperarm: 1.35, forearm: 1.12, hand: 0.98, thigh: 0.78, shin: 0.45, foot: 0.12 };
+    const PART_HEIGHT = { head: 1.63, neck: 1.48, chest: 1.25, pelvis: 0.98, upperarm: 1.35, forearm: 1.12, hand: 0.98, thigh: 0.78, shin: 0.45, foot: 0.12, lhand: 0.98, rhand: 0.98, lfoot: 0.12, rfoot: 0.12 };
     const AUTO_ORDER = ["head", "neck", "chest", "pelvis", "thigh", "shin", "foot", "upperarm", "forearm", "hand"];
 
     const vmi = cam.matrixWorldInverse && cam.matrixWorldInverse.elements;
@@ -1233,10 +1374,10 @@ function applyAimConfig(msg) {
   aimCfg = {
     enabled: true,
     active: true,
-    smooth: clampNum(msg.smooth, 1, 100, 35),
+    smooth: clampNum(msg.smooth, 0, 100, 35),
     fovDegMode: msg.fovDegMode !== false,
     fovDeg: clampNum(msg.fovDeg, 1, 180, 8),
-    fovPx: clampNum(msg.fovPx, 10, 1400, 220),
+    fovPx: clampNum(msg.fovPx, 10, 800, 220),
     bone: typeof msg.bone === "string" && msg.bone ? msg.bone : "head",
     visibleOnly: msg.visibleOnly !== false,
     predictMs: clampNum(msg.predictMs, 0, 250, 30),

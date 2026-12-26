@@ -16,6 +16,7 @@ public final class EspOverlayView extends View {
     private final Paint bgPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final Paint textPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final Paint fovPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+    private final Paint crossPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
     private volatile JSONObject frame;
     private volatile boolean enabled = true;
     private volatile boolean optBox = true, optBones = true, optHp = true, optName = true, optAlly = true;
@@ -26,6 +27,10 @@ public final class EspOverlayView extends View {
     private volatile int optColorEnemy = 0xFFFF453A;
     private volatile int optColorAlly = 0xFF64D2FF;
     private volatile int optColorSkel = 0xFFFFFFFF;
+    private volatile boolean optCrosshairOn = true;
+    private volatile String optCrosshairStyle = "cross";
+    private volatile int optCrosshairSize = 8;
+    private volatile int optCrosshairColor = 0xFF30D158;
     private volatile double lastGameFov = 70.0;
 
     public EspOverlayView(Context ctx) {
@@ -68,6 +73,14 @@ public final class EspOverlayView extends View {
         invalidate();
     }
 
+    public void setCrosshair(boolean on, String style, int size, int color) {
+        optCrosshairOn = on;
+        optCrosshairStyle = style == null ? "cross" : style;
+        optCrosshairSize = Math.max(4, Math.min(24, size));
+        optCrosshairColor = 0xFF000000 | (color & 0xFFFFFF);
+        invalidate();
+    }
+
     public void setFrame(JSONObject data) {
         frame = data;
         invalidate();
@@ -104,6 +117,14 @@ public final class EspOverlayView extends View {
                 if (fov > 10 && fov < 179) lastGameFov = fov;
                 w = (float) gw; h = (float) gh;
             } catch (Throwable ignored) {}
+        }
+
+        // Crosshair (UXUI Tools): toggle, 5 styles, size and colour.
+        if (optCrosshairOn) {
+            float sz = Math.max(4f, Math.min(24f, optCrosshairSize));
+            float gap = Math.max(2f, Math.round(sz * 0.36f));
+            drawCrosshair(c, optCrosshairStyle, centerX, centerY, sz, gap, 3.2f, 0x94000000);
+            drawCrosshair(c, optCrosshairStyle, centerX, centerY, sz, gap, 1.6f, optCrosshairColor);
         }
 
         // FOV ring is independent of the ESP master toggle (as in the UXUI reference).
@@ -181,6 +202,39 @@ public final class EspOverlayView extends View {
                 if (optBones && !bn.isEmpty()) drawBones(c, bn, sx, sy, optColorSkel);
             }
         } catch (Throwable ignored) {}
+    }
+
+    private void drawCrosshair(Canvas c, String style, float cx, float cy, float sz, float gap, float strokeW, int col) {
+        crossPaint.setColor(col);
+        crossPaint.setStrokeWidth(strokeW);
+        crossPaint.setStrokeCap(Paint.Cap.ROUND);
+        crossPaint.setStyle(Paint.Style.STROKE);
+        String st = style == null ? "cross" : style;
+        if ("dot".equals(st)) {
+            crossPaint.setStyle(Paint.Style.FILL);
+            c.drawCircle(cx, cy, Math.max(2f, sz * 0.34f), crossPaint);
+            return;
+        }
+        if ("circle".equals(st)) {
+            c.drawCircle(cx, cy, sz, crossPaint);
+            crossPaint.setStyle(Paint.Style.FILL);
+            c.drawCircle(cx, cy, Math.max(1.4f, strokeW * 0.85f), crossPaint);
+            return;
+        }
+        if ("x".equals(st)) {
+            float d1 = gap * 0.75f, d2 = sz * 0.82f;
+            c.drawLine(cx - d2, cy - d2, cx - d1, cy - d1, crossPaint);
+            c.drawLine(cx + d1, cy + d1, cx + d2, cy + d2, crossPaint);
+            c.drawLine(cx + d2, cy - d2, cx + d1, cy - d1, crossPaint);
+            c.drawLine(cx - d1, cy + d1, cx - d2, cy + d2, crossPaint);
+            return;
+        }
+        c.drawLine(cx - sz, cy, cx - gap, cy, crossPaint);
+        c.drawLine(cx + gap, cy, cx + sz, cy, crossPaint);
+        if (!"tshape".equals(st)) {
+            c.drawLine(cx, cy - sz, cx, cy - gap, crossPaint);
+        }
+        c.drawLine(cx, cy + gap, cx, cy + sz, crossPaint);
     }
 
     // probeMain packs BONE_GROUPS in this exact order (16 groups):

@@ -24,7 +24,9 @@ import android.os.Handler;
 import android.os.Looper;
 import android.util.Log;
 import android.view.KeyEvent;
+import android.view.Display;
 import android.view.MotionEvent;
+import android.view.WindowManager;
 import android.util.SparseArray;
 import android.view.View;
 import android.view.ViewGroup;
@@ -73,7 +75,18 @@ public final class MainActivity extends Activity {
     private boolean aimVisibleOnly = true, aimDegMode = true;
     private String aimBone = "auto";
     private String aimBlock = "";
+    private String aimHold = "always";
     private boolean showFov = true;
+    private boolean crosshairOn = true;
+    private String crosshairStyle = "cross";
+    private int crosshairSize = 8;
+    private int colorCrosshair = 0xFF30D158;
+    private boolean unlockFps = true;
+    private int targetFps = 120;
+    private boolean showGuard = true;
+    private boolean touchHeld = false;
+    private boolean activityResumed = false;
+    private float targetRefreshRate = 0f;
     private int panelSize = 0;
     private int panelOpacity = 100;
     private final Runnable configSendRunnable = () -> {
@@ -300,8 +313,18 @@ public final class MainActivity extends Activity {
     }
 
     private static String normalizeBone(String b) {
-        if ("head".equals(b) || "neck".equals(b) || "chest".equals(b) || "pelvis".equals(b)) return b;
+        if ("head".equals(b) || "neck".equals(b) || "chest".equals(b) || "pelvis".equals(b)
+                || "lhand".equals(b) || "rhand".equals(b) || "lfoot".equals(b) || "rfoot".equals(b)) return b;
         return "auto";
+    }
+
+    private static String normalizeCrosshairStyle(String s) {
+        if ("dot".equals(s) || "circle".equals(s) || "tshape".equals(s) || "x".equals(s)) return s;
+        return "cross";
+    }
+
+    private static String normalizeAimHold(String h) {
+        return "hold".equals(h) ? "hold" : "always";
     }
 
     private static String sanitizeBlock(String raw) {
@@ -331,21 +354,29 @@ public final class MainActivity extends Activity {
         espHp = prefs.getBoolean("hp", true);
         espName = prefs.getBoolean("name", true);
         espAlly = prefs.getBoolean("showAlly", true);
-        espMaxDist = clampInt(prefs.getInt("espMaxDist", 0), 0, 500, 0);
+        espMaxDist = 0; // ESP UI follows UXUI reference (no max-distance control)
         espTextSize = clampInt(prefs.getInt("espTextSize", 12), 10, 20, 12);
         espColorEnemy = 0xFF000000 | (prefs.getInt("colorEnemy", 0xFF453A) & 0xFFFFFF);
         espColorAlly = 0xFF000000 | (prefs.getInt("colorAlly", 0x64D2FF) & 0xFFFFFF);
         espColorSkel = 0xFF000000 | (prefs.getInt("colorSkel", 0xFFFFFF) & 0xFFFFFF);
-        aimSmooth = clampInt(prefs.getInt("aimSmooth", 35), 1, 100, 35);
+        aimSmooth = clampInt(prefs.getInt("aimSmooth", 35), 0, 100, 35);
         aimFovDeg = clampInt(prefs.getInt("aimFovDeg", 8), 1, 180, 8);
-        aimFovPx = clampInt(prefs.getInt("aimFovPx", 220), 10, 1400, 220);
+        aimFovPx = clampInt(prefs.getInt("aimFovPx", 220), 10, 800, 220);
         aimPredictMs = clampInt(prefs.getInt("aimPredictMs", 30), 0, 250, 30);
         aimTrack = clampInt(prefs.getInt("aimTrack", 100), 0, 150, 100);
         aimVisibleOnly = prefs.getBoolean("aimVisibleOnly", true);
         aimDegMode = prefs.getBoolean("aimFovDegMode", true);
         aimBone = normalizeBone(prefs.getString("aimBone", "auto"));
         aimBlock = sanitizeBlock(prefs.getString("aimBlock", ""));
+        aimHold = normalizeAimHold(prefs.getString("aimHold", "always"));
         showFov = prefs.getBoolean("showFov", true);
+        crosshairOn = prefs.getBoolean("crosshairOn", true);
+        crosshairStyle = normalizeCrosshairStyle(prefs.getString("crosshairStyle", "cross"));
+        crosshairSize = clampInt(prefs.getInt("crosshairSize", 8), 4, 24, 8);
+        colorCrosshair = 0xFF000000 | (prefs.getInt("colorCrosshair", 0x30D158) & 0xFFFFFF);
+        unlockFps = prefs.getBoolean("unlockFps", true);
+        targetFps = clampInt(prefs.getInt("targetFps", 120), 30, 360, 120);
+        showGuard = prefs.getBoolean("showGuard", true);
         panelSize = clampInt(prefs.getInt("panelSize", 0), 0, 2, 0);
         panelOpacity = clampInt(prefs.getInt("panelOpacity", 100), 50, 100, 100);
     }
@@ -365,8 +396,12 @@ public final class MainActivity extends Activity {
                     .putInt("aimSmooth", aimSmooth).putInt("aimFovDeg", aimFovDeg).putInt("aimFovPx", aimFovPx)
                     .putInt("aimPredictMs", aimPredictMs).putInt("aimTrack", aimTrack)
                     .putBoolean("aimVisibleOnly", aimVisibleOnly).putBoolean("aimFovDegMode", aimDegMode)
-                    .putString("aimBone", aimBone).putString("aimBlock", aimBlock)
+                    .putString("aimBone", aimBone).putString("aimBlock", aimBlock).putString("aimHold", aimHold)
                     .putBoolean("showFov", showFov)
+                    .putBoolean("crosshairOn", crosshairOn).putString("crosshairStyle", crosshairStyle)
+                    .putInt("crosshairSize", crosshairSize).putInt("colorCrosshair", colorCrosshair & 0xFFFFFF)
+                    .putBoolean("unlockFps", unlockFps).putInt("targetFps", targetFps)
+                    .putBoolean("showGuard", showGuard)
                     .putInt("panelSize", panelSize).putInt("panelOpacity", panelOpacity)
                     .apply();
         } catch (Throwable ignored) {}
@@ -436,8 +471,10 @@ public final class MainActivity extends Activity {
                 overlay.setOptions(espBox, espBones, espHp, espName, espAlly, espMaxDist);
                 overlay.setStyle(espTextSize, espColorEnemy, espColorAlly, espColorSkel);
                 overlay.setFov(showFov, aimOn, aimDegMode, aimFovDeg, aimFovPx);
+                overlay.setCrosshair(crosshairOn, crosshairStyle, crosshairSize, colorCrosshair);
                 overlay.setEnabled(espOn);
             }
+            if (shieldBadge != null) shieldBadge.setVisibility(showGuard ? View.VISIBLE : View.GONE);
         } catch (Throwable ignored) {}
     }
 
@@ -515,7 +552,15 @@ public final class MainActivity extends Activity {
             o.put("aimPredictMs", aimPredictMs);
             o.put("aimTrack", aimTrack);
             o.put("aimBlock", aimBlock);
+            o.put("aimHold", aimHold);
             o.put("showFov", showFov);
+            o.put("crosshairOn", crosshairOn);
+            o.put("crosshairStyle", crosshairStyle);
+            o.put("crosshairSize", crosshairSize);
+            o.put("colorCrosshair", colorCrosshair & 0xFFFFFF);
+            o.put("unlockFps", unlockFps);
+            o.put("targetFps", targetFps);
+            o.put("showGuard", showGuard);
             o.put("panelSize", panelSize);
             o.put("panelOpacity", panelOpacity);
             o.put("shield", shieldState);
@@ -590,25 +635,35 @@ public final class MainActivity extends Activity {
             espName = o.optBoolean("name", espName);
             espAlly = o.optBoolean("showAlly", espAlly);
             espTextSize = clampInt(o.optInt("espTextSize", espTextSize), 10, 20, espTextSize);
-            espMaxDist = clampInt(o.optInt("espMaxDist", espMaxDist), 0, 500, espMaxDist);
+            espMaxDist = 0;
             espColorEnemy = 0xFF000000 | (o.optInt("colorEnemy", espColorEnemy & 0xFFFFFF) & 0xFFFFFF);
             espColorAlly = 0xFF000000 | (o.optInt("colorAlly", espColorAlly & 0xFFFFFF) & 0xFFFFFF);
             espColorSkel = 0xFF000000 | (o.optInt("colorSkel", espColorSkel & 0xFFFFFF) & 0xFFFFFF);
-            aimSmooth = clampInt(o.optInt("aimSmooth", aimSmooth), 1, 100, aimSmooth);
+            aimSmooth = clampInt(o.optInt("aimSmooth", aimSmooth), 0, 100, aimSmooth);
             aimDegMode = o.optBoolean("aimFovDegMode", aimDegMode);
             aimFovDeg = clampInt(o.optInt("aimFovDeg", aimFovDeg), 1, 180, aimFovDeg);
-            aimFovPx = clampInt(o.optInt("aimFovPx", aimFovPx), 10, 1400, aimFovPx);
+            aimFovPx = clampInt(o.optInt("aimFovPx", aimFovPx), 10, 800, aimFovPx);
             aimBone = normalizeBone(o.optString("aimBone", aimBone));
             aimVisibleOnly = o.optBoolean("aimVisibleOnly", aimVisibleOnly);
             aimPredictMs = clampInt(o.optInt("aimPredictMs", aimPredictMs), 0, 250, aimPredictMs);
             aimTrack = clampInt(o.optInt("aimTrack", aimTrack), 0, 150, aimTrack);
             aimBlock = sanitizeBlock(o.optString("aimBlock", aimBlock));
+            aimHold = normalizeAimHold(o.optString("aimHold", aimHold));
             showFov = o.optBoolean("showFov", showFov);
+            crosshairOn = o.optBoolean("crosshairOn", crosshairOn);
+            crosshairStyle = normalizeCrosshairStyle(o.optString("crosshairStyle", crosshairStyle));
+            crosshairSize = clampInt(o.optInt("crosshairSize", crosshairSize), 4, 24, crosshairSize);
+            colorCrosshair = 0xFF000000 | (o.optInt("colorCrosshair", colorCrosshair & 0xFFFFFF) & 0xFFFFFF);
+            boolean oldUnlock = unlockFps;
+            unlockFps = o.optBoolean("unlockFps", unlockFps);
+            targetFps = clampInt(o.optInt("targetFps", targetFps), 30, 360, targetFps);
+            showGuard = o.optBoolean("showGuard", showGuard);
             panelSize = clampInt(o.optInt("panelSize", panelSize), 0, 2, panelSize);
             panelOpacity = clampInt(o.optInt("panelOpacity", panelOpacity), 50, 100, panelOpacity);
             updateHud();
             savePrefs();
             scheduleConfigSend();
+            if (oldUnlock != unlockFps) refreshFrameRateForState();
         } catch (Throwable t) {
             Log.w(TAG, "ui config apply failed", t);
         }
@@ -637,7 +692,8 @@ public final class MainActivity extends Activity {
             JSONObject aim = new JSONObject();
             aim.put("type", "aim_config");
             aim.put("enabled", aimOn);
-            aim.put("active", aimOn);
+            aim.put("active", aimOn && ("always".equals(aimHold) || touchHeld));
+            aim.put("hold", aimHold);
             aim.put("smooth", aimSmooth);
             aim.put("fovDegMode", aimDegMode);
             aim.put("fovDeg", aimFovDeg);
@@ -648,6 +704,11 @@ public final class MainActivity extends Activity {
             aim.put("track", aimTrack);
             aim.put("block", aimBlock);
             bridge.send(aim);
+            JSONObject fps = new JSONObject();
+            fps.put("type", "fps_config");
+            fps.put("unlock", unlockFps);
+            fps.put("targetFps", targetFps);
+            bridge.send(fps);
         } catch (Throwable ignored) {}
         updateHud();
     }
@@ -672,6 +733,8 @@ public final class MainActivity extends Activity {
                     pushShieldToWeb();
                 } else if ("page_ready".equals(code)) {
                     sendAllConfigs();
+                } else if ("fps_unlock".equals(code) || "fps_unlock_error".equals(code)) {
+                    Log.i(TAG, "fps_unlock " + msg.toString());
                 }
             } else if ("ac_state".equals(type)) {
                 Log.i(TAG, "ac_state " + msg.toString());
@@ -808,13 +871,17 @@ public final class MainActivity extends Activity {
     protected void onResume() {
         super.onResume();
         applyImmersive();
+        activityResumed = true;
         if (session != null) {
             try { session.setActive(true); } catch (Throwable ignored) {}
         }
+        refreshFrameRateForState();
     }
 
     @Override
     protected void onPause() {
+        activityResumed = false;
+        clearMaxRefreshRate();
         if (session != null) {
             try { session.setActive(false); } catch (Throwable ignored) {}
         }
@@ -840,11 +907,13 @@ public final class MainActivity extends Activity {
     @Override
     public boolean dispatchTouchEvent(MotionEvent ev) {
         try {
-            if (uiWebView == null || uiWebView.getVisibility() != View.VISIBLE) {
+            boolean panelVisible = uiWebView != null && uiWebView.getVisibility() == View.VISIBLE;
+            if (!panelVisible) {
                 handleThreeFingerTap(ev);
             } else {
                 resetThreeFingerTap();
             }
+            updateTouchHold(ev, panelVisible);
         } catch (Throwable ignored) {}
         return super.dispatchTouchEvent(ev);
     }
@@ -923,8 +992,97 @@ public final class MainActivity extends Activity {
         }
     }
 
+    private void updateTouchHold(MotionEvent ev, boolean panelVisible) {
+        if (ev == null) return;
+        int action = ev.getActionMasked();
+        boolean down = !panelVisible && action != MotionEvent.ACTION_UP && action != MotionEvent.ACTION_CANCEL;
+        if (down != touchHeld) {
+            touchHeld = down;
+            if (aimOn && "hold".equals(aimHold)) {
+                mainHandler.post(() -> { try { sendAllConfigs(); } catch (Throwable ignored) {} });
+            }
+        }
+    }
+
+    /** Runtime FPS unlock: rAF scheduler lives in the WebExtension (fps_config); this also asks
+     *  Android for the display's highest same-resolution refresh mode while in foreground. */
+    private void refreshFrameRateForState() {
+        if (!activityResumed) return;
+        if (!unlockFps) {
+            clearMaxRefreshRate();
+            return;
+        }
+        applyMaxRefreshRate();
+    }
+
+    private void applyMaxRefreshRate() {
+        try {
+            Display display = null;
+            if (Build.VERSION.SDK_INT >= 30) {
+                try { display = getDisplay(); } catch (Throwable ignored) {}
+            }
+            if (display == null && getWindowManager() != null) display = getWindowManager().getDefaultDisplay();
+            if (display == null) return;
+            Display.Mode current = null;
+            try { current = display.getMode(); } catch (Throwable ignored) {}
+            Display.Mode best = current;
+            float bestRate = current != null ? current.getRefreshRate() : 0f;
+            try {
+                Display.Mode[] modes = display.getSupportedModes();
+                Display.Mode bestSame = null, bestAny = null;
+                float bestSameRate = 0f, bestAnyRate = 0f;
+                if (modes != null) {
+                    for (Display.Mode md : modes) {
+                        if (md == null) continue;
+                        float r = md.getRefreshRate();
+                        boolean sameRes = current != null
+                                && md.getPhysicalWidth() == current.getPhysicalWidth()
+                                && md.getPhysicalHeight() == current.getPhysicalHeight();
+                        if (sameRes && r > bestSameRate) { bestSame = md; bestSameRate = r; }
+                        if (r > bestAnyRate || (r == bestAnyRate && sameRes)) { bestAny = md; bestAnyRate = r; }
+                    }
+                }
+                if (bestSame != null) { best = bestSame; bestRate = bestSameRate; }
+                else if (bestAny != null) { best = bestAny; bestRate = bestAnyRate; }
+            } catch (Throwable ignored) {}
+            if (bestRate <= 0f) return;
+            targetRefreshRate = bestRate;
+            if (best != null) {
+                WindowManager.LayoutParams lp = getWindow().getAttributes();
+                if (lp.preferredDisplayModeId != best.getModeId() || lp.preferredRefreshRate != bestRate) {
+                    lp.preferredDisplayModeId = best.getModeId();
+                    lp.preferredRefreshRate = bestRate;
+                    getWindow().setAttributes(lp);
+                }
+            }
+            if (Build.VERSION.SDK_INT >= 35 && geckoView != null) {
+                try { geckoView.setRequestedFrameRate(bestRate); } catch (Throwable ignored) {}
+            }
+            Log.i("PBS_FPS", "unlock target=" + bestRate + " current=" + (current != null ? current.getRefreshRate() : 0f));
+        } catch (Throwable t) {
+            Log.i("PBS_FPS", "unlock failed: " + t);
+        }
+    }
+
+    private void clearMaxRefreshRate() {
+        try {
+            WindowManager.LayoutParams lp = getWindow().getAttributes();
+            if (lp.preferredDisplayModeId != 0 || lp.preferredRefreshRate != 0f) {
+                lp.preferredDisplayModeId = 0;
+                lp.preferredRefreshRate = 0f;
+                getWindow().setAttributes(lp);
+                Log.i("PBS_FPS", "clear: preferred mode reset");
+            }
+            if (Build.VERSION.SDK_INT >= 35 && geckoView != null) {
+                try { geckoView.setRequestedFrameRate(0f); } catch (Throwable ignored) {}
+            }
+        } catch (Throwable ignored) {}
+        targetRefreshRate = 0f;
+    }
+
     @Override
     protected void onDestroy() {
+        clearMaxRefreshRate();
         try {
             if (uiWebView != null) {
                 uiWebView.removeJavascriptInterface("PBUI");
