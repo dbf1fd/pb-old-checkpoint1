@@ -881,7 +881,7 @@ body { font-family: -apple-system, "SF Pro Display", "SF Pro Text", "Inter", "Ro
     espOn: true, box: true, skeleton: true, hp: true, name: true, showAlly: true,
     espTextSize: 12, espMaxDist: 0,
     colorEnemy: 0xFF453A, colorAlly: 0x64D2FF, colorSkel: 0xFFFFFF,
-    showFov: true,
+    showFov: true, colorFov: 0xFFFFFF, fovRgb: false,
     aimOn: false, aimVisibleOnly: true, aimBone: "auto", aimHold: "always", aimSmooth: 35,
     aimFovDegMode: true, aimFovDeg: 8, aimFovPx: 220, aimPredictMs: 30, aimTrack: 100,
     aimBlock: "",
@@ -919,7 +919,7 @@ body { font-family: -apple-system, "SF Pro Display", "SF Pro Text", "Inter", "Ro
     hp: ["หลอดเลือด", "HP Bar"], name: ["ชื่อ + ระยะ", "Name + Dist"], ally: ["ทีมเดียวกัน", "Show Allies"],
     maxDist: ["ระยะสูงสุด", "Max Distance"], textSize: ["ขนาดตัวอักษร", "Font Size"],
     colorEnemy: ["ศัตรู", "Enemy"], colorAlly: ["ทีม", "Team"], colorSkel: ["กระดูก", "Skel"],
-    showFov: ["แสดง FOV", "Show FOV"], hitbox: ["โซนโดนยิง", "Hitbox"],
+    showFov: ["แสดง FOV", "Show FOV"], fovColor: ["สีเส้น FOV", "FOV Color"], fovRgb: ["RGB ไล่สี", "FOV RGB"], hitbox: ["โซนโดนยิง", "Hitbox"],
     arms: ["แขน", "Arms"], hands: ["มือ", "Hands"], thighs: ["ต้นขา", "Thighs"], shins: ["หน้าแข้ง", "Shins"], feet: ["เท้า", "Feet"],
     presetHead: ["หัว", "Head"], presetUpper: ["ส่วนบน", "Upper"], presetAll: ["ทั้งหมด", "All"],
     panelSize: ["ขนาดพาแนล", "Panel Size"], opacity: ["ความทึบ", "Opacity"],
@@ -960,6 +960,8 @@ body { font-family: -apple-system, "SF Pro Display", "SF Pro Text", "Inter", "Ro
     q.colorAlly = Number(o.colorAlly == null ? 0x64D2FF : o.colorAlly) & 0xFFFFFF;
     q.colorSkel = Number(o.colorSkel == null ? 0xFFFFFF : o.colorSkel) & 0xFFFFFF;
     q.showFov = o.showFov !== false;
+    q.colorFov = Number(o.colorFov == null ? 0xFFFFFF : o.colorFov) & 0xFFFFFF;
+    q.fovRgb = !!o.fovRgb;
     q.aimOn = !!o.aimOn; q.aimVisibleOnly = o.aimVisibleOnly !== false;
     var boneVals = ["auto", "head", "neck", "chest", "pelvis", "lhand", "rhand", "lfoot", "rfoot"];
     q.aimBone = boneVals.indexOf(String(o.aimBone)) >= 0 ? String(o.aimBone) : "auto";
@@ -1325,6 +1327,9 @@ body { font-family: -apple-system, "SF Pro Display", "SF Pro Text", "Inter", "Ro
         if (b) openColorPicker(b.dataset.ck, b.dataset.cl);
       };
       styleCard.appendChild(sw);
+      var fovCard = nextRow('<div class="inline-bar"><div class="chk-lbl" style="flex:1">' + esc(t("fovColor")) + '</div><button type="button" class="swatch-btn" id="__fovCol" style="width:36px;height:28px;flex:0 0 auto;background:' + hexColor(P.colorFov) + '"></button></div>');
+      fovCard.querySelector("#__fovCol").onclick = function () { openColorPicker("colorFov", t("fovColor")); };
+      addPillGrid(fovCard, [["fovRgb", t("fovRgb"), '<circle cx="12" cy="12" r="8"/><path d="M12 4a8 8 0 0 1 0 16Z"/><circle cx="12" cy="12" r="3"/>']]);
       return;
     }
 

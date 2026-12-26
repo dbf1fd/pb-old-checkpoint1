@@ -43,6 +43,7 @@ const POLL_IDLE_MS = 33;     // no visible targets: light scan for new entries
 const POLL_HIDDEN_MS = 200;  // page occluded/hidden: back off so the browser gets the CPU back
 const POLL_ERROR_MS = 120;
 const POLL_ESP_OFF_MS = 250;
+const POLL_FPS_MS = 250;     // ESP off: only read the rAF hook's FPS counter
 const CTRL_MS = 25;
 const CTRL_SLOW_MS = 50;
 
@@ -52,6 +53,7 @@ let pollTimer = null;
 let polling = false;
 let pollEnabled = false;
 let pollEspOn = false;
+let pollFps = true;
 let pollBones = true;
 let pollMaxDist = 0;
 let lastExecErrAt = 0;
@@ -246,7 +248,8 @@ function fpsUnlockStep(opts) {
       st = {
         active: false, queue: new Map(), nextId: 1, timer: null, pending: false,
         nativeRaf: window.requestAnimationFrame, nativeCaf: window.cancelAnimationFrame,
-        targetMs: 0, lastFlush: 0, port: null, mc2: null
+        targetMs: 0, lastFlush: 0, port: null, mc2: null,
+        fps: 0, fpsCount: 0, fpsStart: 0
       };
       try {
         if (typeof MessageChannel === "function") {
@@ -289,6 +292,18 @@ function fpsUnlockStep(opts) {
         for (var i = 0; i < batch.length; i++) {
           try { batch[i](ts); } catch (e) {}
         }
+        if (batch.length > 0) {
+          st.fpsCount++;
+          if (st.fpsStart === 0) st.fpsStart = ts;
+          else {
+            var span = ts - st.fpsStart;
+            if (span >= 500) {
+              st.fps = Math.round(st.fpsCount * 1000 / span);
+              st.fpsCount = 0;
+              st.fpsStart = ts;
+            }
+          }
+        }
         if (st.active && st.queue.size > 0) st.schedule();
       };
       st.raf = function (cb) {
@@ -313,6 +328,7 @@ function fpsUnlockStep(opts) {
       if (!st.active) {
         st.active = true;
         st.lastFlush = 0;
+        st.fps = 0; st.fpsCount = 0; st.fpsStart = 0;
         try {
           Object.defineProperty(window, "requestAnimationFrame", { configurable: true, writable: true, value: st.raf });
           Object.defineProperty(window, "cancelAnimationFrame", { configurable: true, writable: true, value: st.caf });
@@ -324,6 +340,7 @@ function fpsUnlockStep(opts) {
     } else if (st.active) {
       st.active = false;
       st.pending = false;
+      st.fps = 0; st.fpsCount = 0; st.fpsStart = 0;
       if (st.timer !== null) { try { clearTimeout(st.timer); } catch (e3) {} st.timer = null; }
       try {
         if (st.nativeRaf) window.requestAnimationFrame = st.nativeRaf;
@@ -343,7 +360,7 @@ function fpsUnlockStep(opts) {
         }
       }
     }
-    return JSON.stringify({ ok: true, active: st.active, adaptive: st.targetMs === 0, targetMs: st.targetMs, queued: st.queue.size });
+    return JSON.stringify({ ok: true, active: st.active, adaptive: st.targetMs === 0, targetMs: st.targetMs, fps: st.fps, queued: st.queue.size });
   } catch (e) {
     return JSON.stringify({ ok: false, why: String((e && e.message) || e) });
   }
@@ -614,12 +631,24 @@ function probeMain(opts) {
     }
     const rx = cr.x, ry = cr.y, rw = cr.w, rh = cr.h;
 
+    // FPS counter: value maintained by the MAIN-world rAF scheduler (fpsUnlockStep).
+    let hookFps = 0;
+    try {
+      const stFps = host.__pbFpsUnlock || window.__pbFpsUnlock || null;
+      if (stFps && typeof stFps.fps === "number" && isFinite(stFps.fps)) hookFps = Math.max(0, Math.round(stFps.fps));
+    } catch (eFps) { }
+
     // Hidden/occluded page: skip the whole actor + bone scan (nothing on screen to draw).
     try {
       if (host.document && host.document.hidden === true) {
-        return { ok: true, hidden: true, w: w, h: h, rx: rx, ry: ry, rw: rw, rh: rh, fov: 0, me: null, players: [] };
+        return { ok: true, hidden: true, fps: hookFps, w: w, h: h, rx: rx, ry: ry, rw: rw, rh: rh, fov: 0, me: null, players: [] };
       }
     } catch (eHid) { }
+
+    // ESP off but FPS counter on: return the light frame only.
+    if (opts && opts.esp === false) {
+      return { ok: true, hidden: false, fps: hookFps, w: w, h: h, rx: rx, ry: ry, rw: rw, rh: rh, fov: 0, me: null, players: [] };
+    }
 
     const cam = pb.camera || (pb.player && pb.player.camera) || null;
     const vmi = cam && cam.matrixWorldInverse && cam.matrixWorldInverse.elements;
@@ -822,7 +851,7 @@ function probeMain(opts) {
         mx: finiteNum(me.maxHp)
       };
     }
-    return { ok: true, hidden: false, w, h, rx, ry, rw, rh, fov: (cam && typeof cam.fov === "number") ? cam.fov : 0, me: meOut, players };
+    return { ok: true, hidden: false, fps: hookFps, w, h, rx, ry, rw, rh, fov: (cam && typeof cam.fov === "number") ? cam.fov : 0, me: meOut, players };
   } catch (e) {
     return { ok: false, why: String((e && e.message) || e) };
   }
@@ -838,13 +867,13 @@ async function pollOnce() {
     // Guard preflight gate: never read the page until the expected guard is patched.
     if (!guardPassed) return;
     acTick();
-    if (!pollEspOn) return;
+    if (!pollEspOn && !pollFps) return;
     const t0 = Date.now();
     const results = await withTimeout(browser.scripting.executeScript({
       target: { tabId: targetTab },
       world: "MAIN",
       func: probeMain,
-      args: [{ bones: pollBones, maxDist: pollMaxDist }]
+      args: [{ esp: pollEspOn, bones: pollBones, maxDist: pollMaxDist }]
     }), EXEC_TIMEOUT_MS);
     const cost = Math.max(0, Date.now() - t0);
     if (tabId !== targetTab) return;
@@ -862,7 +891,8 @@ async function pollOnce() {
       }
       report("frame", { data: value });
       // Adaptive pacing: spend the budget on visible work, coast when the page is hidden or empty.
-      if (value.hidden) nextDelay = POLL_HIDDEN_MS;
+      if (!pollEspOn) nextDelay = POLL_FPS_MS;
+      else if (value.hidden) nextDelay = POLL_HIDDEN_MS;
       else if (!value.ok) nextDelay = POLL_ERROR_MS;
       else if (!Array.isArray(value.players) || value.players.length === 0) nextDelay = POLL_IDLE_MS;
       else nextDelay = Math.max(0, POLL_PACE_MS - cost);
@@ -879,7 +909,7 @@ async function pollOnce() {
   } finally {
     polling = false;
     if (tabId !== null && pollEnabled && pollTimer !== null) {
-      pollTimer = setTimeout(pollOnce, guardPassed ? (pollEspOn ? nextDelay : POLL_ESP_OFF_MS) : 100);
+      pollTimer = setTimeout(pollOnce, guardPassed ? ((pollEspOn || pollFps) ? nextDelay : POLL_ESP_OFF_MS) : 100);
     } else {
       pollTimer = null;
     }
@@ -900,11 +930,12 @@ function stopPolling() {
 function applyPollConfig(msg) {
   const m = msg || {};
   if (typeof m.esp === "boolean") pollEspOn = m.esp;
+  if (typeof m.fps === "boolean") pollFps = m.fps;
   if (typeof m.bones === "boolean") pollBones = m.bones;
   const md = Number(m.maxDist);
   if (Number.isFinite(md) && md >= 0) pollMaxDist = md;
   pollEnabled = m.enabled !== false;
-  if (!pollEnabled || !pollEspOn) stopPolling();
+  if (!pollEnabled || (!pollEspOn && !pollFps)) stopPolling();
   else if (tabId !== null) startPolling();
 }
 

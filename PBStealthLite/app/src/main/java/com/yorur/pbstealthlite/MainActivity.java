@@ -77,6 +77,8 @@ public final class MainActivity extends Activity {
     private String aimBlock = "";
     private String aimHold = "always";
     private boolean showFov = true;
+    private int colorFov = 0xFFFFFFFF;
+    private boolean fovRgb = false;
     private boolean crosshairOn = true;
     private String crosshairStyle = "cross";
     private int crosshairSize = 8;
@@ -383,6 +385,8 @@ public final class MainActivity extends Activity {
         aimBlock = sanitizeBlock(prefs.getString("aimBlock", ""));
         aimHold = normalizeAimHold(prefs.getString("aimHold", "always"));
         showFov = prefs.getBoolean("showFov", true);
+        colorFov = 0xFF000000 | (prefs.getInt("colorFov", 0xFFFFFF) & 0xFFFFFF);
+        fovRgb = prefs.getBoolean("fovRgb", false);
         crosshairOn = prefs.getBoolean("crosshairOn", true);
         crosshairStyle = normalizeCrosshairStyle(prefs.getString("crosshairStyle", "cross"));
         crosshairSize = clampInt(prefs.getInt("crosshairSize", 8), 4, 24, 8);
@@ -415,6 +419,7 @@ public final class MainActivity extends Activity {
                     .putBoolean("aimVisibleOnly", aimVisibleOnly).putBoolean("aimFovDegMode", aimDegMode)
                     .putString("aimBone", aimBone).putString("aimBlock", aimBlock).putString("aimHold", aimHold)
                     .putBoolean("showFov", showFov)
+                    .putInt("colorFov", colorFov & 0xFFFFFF).putBoolean("fovRgb", fovRgb)
                     .putBoolean("crosshairOn", crosshairOn).putString("crosshairStyle", crosshairStyle)
                     .putInt("crosshairSize", crosshairSize).putInt("colorCrosshair", colorCrosshair & 0xFFFFFF)
                     .putBoolean("unlockFps", unlockFps).putInt("targetFps", targetFps)
@@ -487,7 +492,7 @@ public final class MainActivity extends Activity {
             if (overlay != null) {
                 overlay.setOptions(espBox, espBones, espHp, espName, espAlly, espMaxDist);
                 overlay.setStyle(espTextSize, espColorEnemy, espColorAlly, espColorSkel);
-                overlay.setFov(showFov, aimOn, aimDegMode, aimFovDeg, aimFovPx);
+                overlay.setFov(showFov, aimOn, aimDegMode, aimFovDeg, aimFovPx, colorFov, fovRgb);
                 overlay.setCrosshair(crosshairOn, crosshairStyle, crosshairSize, colorCrosshair);
                 overlay.setEnabled(espOn);
             }
@@ -571,6 +576,8 @@ public final class MainActivity extends Activity {
             o.put("aimBlock", aimBlock);
             o.put("aimHold", aimHold);
             o.put("showFov", showFov);
+            o.put("colorFov", colorFov & 0xFFFFFF);
+            o.put("fovRgb", fovRgb);
             o.put("crosshairOn", crosshairOn);
             o.put("crosshairStyle", crosshairStyle);
             o.put("crosshairSize", crosshairSize);
@@ -667,6 +674,8 @@ public final class MainActivity extends Activity {
             aimBlock = sanitizeBlock(o.optString("aimBlock", aimBlock));
             aimHold = normalizeAimHold(o.optString("aimHold", aimHold));
             showFov = o.optBoolean("showFov", showFov);
+            colorFov = 0xFF000000 | (o.optInt("colorFov", colorFov & 0xFFFFFF) & 0xFFFFFF);
+            fovRgb = o.optBoolean("fovRgb", fovRgb);
             crosshairOn = o.optBoolean("crosshairOn", crosshairOn);
             crosshairStyle = normalizeCrosshairStyle(o.optString("crosshairStyle", crosshairStyle));
             crosshairSize = clampInt(o.optInt("crosshairSize", crosshairSize), 4, 24, crosshairSize);
@@ -697,12 +706,13 @@ public final class MainActivity extends Activity {
                 overlay.setEnabled(espOn);
                 overlay.setOptions(espBox, espBones, espHp, espName, espAlly, espMaxDist);
                 overlay.setStyle(espTextSize, espColorEnemy, espColorAlly, espColorSkel);
-                overlay.setFov(showFov, aimOn, aimDegMode, aimFovDeg, aimFovPx);
+                overlay.setFov(showFov, aimOn, aimDegMode, aimFovDeg, aimFovPx, colorFov, fovRgb);
             }
             JSONObject poll = new JSONObject();
             poll.put("type", "poll_config");
             poll.put("enabled", true);
             poll.put("esp", espOn);
+            poll.put("fps", true);
             poll.put("bones", espBones);
             poll.put("maxDist", espMaxDist);
             bridge.send(poll);

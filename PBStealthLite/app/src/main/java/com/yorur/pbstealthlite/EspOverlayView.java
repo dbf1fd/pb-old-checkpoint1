@@ -5,6 +5,7 @@ import android.graphics.Canvas;
 import android.graphics.Color;
 import android.graphics.Paint;
 import android.graphics.RectF;
+import android.os.SystemClock;
 import android.view.View;
 import org.json.JSONArray;
 import org.json.JSONObject;
@@ -31,6 +32,10 @@ public final class EspOverlayView extends View {
     private volatile String optCrosshairStyle = "cross";
     private volatile int optCrosshairSize = 8;
     private volatile int optCrosshairColor = 0xFF30D158;
+    private volatile int optFovColor = 0xFFFFFFFF;
+    private volatile boolean optFovRgb = false;
+    private final float[] fovHsv = new float[3];
+    private final RectF fpsBgRect = new RectF();
     private volatile double lastGameFov = 70.0;
 
     public EspOverlayView(Context ctx) {
@@ -64,12 +69,14 @@ public final class EspOverlayView extends View {
         invalidate();
     }
 
-    public void setFov(boolean showFov, boolean aimOn, boolean degMode, int fovDeg, int fovPx) {
+    public void setFov(boolean showFov, boolean aimOn, boolean degMode, int fovDeg, int fovPx, int fovColor, boolean fovRgb) {
         optShowFov = showFov;
         optAimOn = aimOn;
         optAimDegMode = degMode;
         optAimFovDeg = Math.max(1, Math.min(179, fovDeg));
         optAimFovPx = Math.max(10, Math.min(1400, fovPx));
+        optFovColor = 0xFF000000 | (fovColor & 0xFFFFFF);
+        optFovRgb = fovRgb;
         invalidate();
     }
 
@@ -144,10 +151,20 @@ public final class EspOverlayView extends View {
             }
             if (radius < 12f) radius = 12f;
             fovPaint.setStrokeWidth(Math.max(1f, getHeight() / 720f * 1.1f));
-            fovPaint.setColor(optAimOn ? 0xB80A84FF : 0x57FFFFFF);
+            if (optFovRgb) {
+                long tick = SystemClock.uptimeMillis();
+                fovHsv[0] = (tick % 2400L) * 360f / 2400f;
+                fovHsv[1] = 0.85f;
+                fovHsv[2] = 1f;
+                fovPaint.setColor(Color.HSVToColor(optAimOn ? 0xFF : 0xCC, fovHsv));
+            } else {
+                fovPaint.setColor((optAimOn ? 0xFF000000 : 0xCC000000) | (optFovColor & 0xFFFFFF));
+            }
             c.drawCircle(centerX, centerY, radius, fovPaint);
+            if (optFovRgb && isAttachedToWindow()) postInvalidateOnAnimation();
         }
 
+        if (f != null && f.has("fps")) drawFpsCounter(c, f.optInt("fps", 0));
         if (!enabled || f == null) return;
         try {
             if (!haveRect && (w <= 1 || h <= 1)) return;
@@ -204,6 +221,27 @@ public final class EspOverlayView extends View {
                 if (optBones && !bn.isEmpty()) drawBones(c, bn, sx, sy, optColorSkel);
             }
         } catch (Throwable ignored) {}
+    }
+
+    private void drawFpsCounter(Canvas c, int fps) {
+        float sc = Math.max(1f, getHeight() / 540f);
+        float ts = 11f * sc;
+        float padH = 7f * sc, padV = 4f * sc;
+        String label = (fps > 0 ? fps : "--") + " FPS";
+        textPaint.setTextSize(ts);
+        textPaint.setColor(Color.WHITE);
+        float tw = textPaint.measureText(label);
+        float right = getWidth() - 10f * sc;
+        float top = 10f * sc;
+        float left = right - tw - padH * 2f;
+        float bottom = top + ts + padV * 2f;
+        float rr = 7f * sc;
+        bgPaint.setColor(0x99000000);
+        fpsBgRect.set(left, top, right, bottom);
+        c.drawRoundRect(fpsBgRect, rr, rr, bgPaint);
+        textPaint.setColor(fps > 0 ? 0xFF7CFF8A : 0x99FFFFFF);
+        c.drawText(label, left + padH, top + padV + ts * 0.84f, textPaint);
+        textPaint.setColor(Color.WHITE);
     }
 
     private void drawCrosshair(Canvas c, String style, float cx, float cy, float sz, float gap, float strokeW, int col) {
