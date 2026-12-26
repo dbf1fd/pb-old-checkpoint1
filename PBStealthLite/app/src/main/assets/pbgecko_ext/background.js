@@ -1,5 +1,5 @@
 "use strict";
-const MOBILE_BYPASS_SRC = "(function () {\n  \"use strict\";\n  try {\n    if (/challenges\\.cloudflare\\.com|cdn-cgi\\/challenge-platform/.test(String(location.href || \"\"))) return;\n  } catch (e) {}\n  try {\n    if (window.__pbStealthLiteMobileBypass) return;\n    try { Object.defineProperty(window, \"__pbStealthLiteMobileBypass\", { value: true, enumerable: false, configurable: true }); } catch (e0) { window.__pbStealthLiteMobileBypass = true; }\n    const FAKE_UA = \"Mozilla/5.0 (Linux; Android 14; SM-S918B) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Mobile Safari/537.36\";\n    const def = (o, p, get) => { try { Object.defineProperty(o, p, { configurable: true, enumerable: false, get }); } catch (e) {} };\n    const nav = navigator;\n    if (!/Android/i.test(String(nav.userAgent || \"\"))) {\n      def(nav, \"userAgent\", () => FAKE_UA);\n      def(nav, \"appVersion\", () => FAKE_UA.replace(/^Mozilla\\//, \"\"));\n    }\n    def(nav, \"platform\", () => \"Linux armv8l\");\n    def(nav, \"maxTouchPoints\", () => 5);\n    try { if (nav.userAgentData) { def(nav.userAgentData, \"mobile\", () => true); def(nav.userAgentData, \"platform\", () => \"Android\"); } } catch (e) {}\n    const origMM = window.matchMedia ? window.matchMedia : null;\n    const fakeMQL = (media, matches) => ({ media, matches, onchange: null, addListener() {}, removeListener() {}, addEventListener() {}, removeEventListener() {}, dispatchEvent() { return false; } });\n    if (origMM) {\n      const pickMM = function (query) {\n        const ql = String(query || \"\").toLowerCase();\n        if (/any-pointer\\s*:\\s*fine|pointer\\s*:\\s*fine/.test(ql)) return false;\n        if (/any-pointer\\s*:\\s*coarse|pointer\\s*:\\s*coarse/.test(ql)) return true;\n        if (/any-hover\\s*:\\s*hover|hover\\s*:\\s*hover/.test(ql)) return false;\n        if (/any-hover\\s*:\\s*none|hover\\s*:\\s*none/.test(ql)) return true;\n        return null;\n      };\n      const fallbackMM = function (query) { const m = pickMM(query); return m === null ? origMM.call(window, query) : fakeMQL(query, m); };\n      let mm = fallbackMM;\n      try {\n        if (typeof Proxy === \"function\") {\n          mm = new Proxy(origMM, { apply(target, thisArg, args) { const q = args && args.length ? args[0] : \"\"; const m = pickMM(q); return m === null ? Reflect.apply(target, thisArg || window, args) : fakeMQL(q, m); } });\n        } else {\n          try { Object.defineProperty(fallbackMM, \"name\", { value: \"matchMedia\", configurable: true }); } catch (e) {}\n        }\n      } catch (eP) {}\n      try { window.matchMedia = mm; } catch (eM) {}\n    }\n    try { if (!(\"ontouchstart\" in window)) Object.defineProperty(window, \"ontouchstart\", { value: null, configurable: true, enumerable: false }); } catch (e) {}\n    try { sessionStorage.removeItem(\"pb.room.pcInput.v2\"); } catch (e) {}\n    try { sessionStorage.removeItem(\"pb.room.pcInput.v1\"); } catch (e) {}\n    try { localStorage.removeItem(\"pb.room.pcInput.v2\"); } catch (e) {}\n    try {\n      const url = new URL(location.href);\n      url.searchParams.set(\"touch\", \"0\");\n      history.replaceState(history.state, \"\", url.href);\n    } catch (error) {}\n    for (const type of [\"pointerdown\", \"pointermove\", \"pointerup\", \"pointercancel\"]) {\n      window.addEventListener(type, function (e) {\n        if (!e.isTrusted || e.pointerType !== \"mouse\") return;\n        try { Object.defineProperty(e, \"pointerType\", { configurable: true, get: () => \"touch\" }); } catch (error) {}\n      }, true);\n    }\n    window.addEventListener(\"keydown\", function (e) {\n      if (!e.isTrusted) return;\n      try { Object.defineProperty(e, \"keyCode\", { configurable: true, get: () => 229 }); } catch (error) {}\n    }, true);\n  } catch (e) {}\n})();\n";
+const FPS_UNLOCK_SRC = "(function(){\n\"use strict\";\ntry {\n// ---- Unlock FPS beyond display refresh (PC-like disable vsync / frame cap) ----\n  // Bound function toString() still matches native code regex, so the guard's\n  // patchedNatives check (Function.prototype.toString + /\\[native code\\]/) passes.\n  var _pbNativeRaf = (typeof window.requestAnimationFrame === \"function\") ? window.requestAnimationFrame : null;\n  var _pbNativeCaf = (typeof window.cancelAnimationFrame === \"function\") ? window.cancelAnimationFrame : null;\n  var _pbRafQueue = new Map();\n  var _pbRafNextId = 1;\n  var _pbRafTimer = null;\n  var _pbRafActive = false;\n  var _pbRafFlushRef = null;\n\n  function _pbRafNow() {\n    try { return (typeof performance !== \"undefined\" && performance && typeof performance.now === \"function\") ? performance.now() : Date.now(); }\n    catch (e) { return Date.now(); }\n  }\n\n  function _pbRafFlush() {\n    _pbRafTimer = null;\n    var batch = [];\n    _pbRafQueue.forEach(function (cb, id) { batch.push([id, cb]); });\n    _pbRafQueue.clear();\n    var ts = _pbRafNow();\n    for (var i = 0; i < batch.length; i++) {\n      try { batch[i][1].call(window, ts); } catch (err) {\n        try { setTimeout(function () { throw err; }, 0); } catch (e2) {}\n      }\n    }\n    if (_pbRafActive && _pbRafQueue.size && _pbRafTimer === null) {\n      _pbRafTimer = setTimeout(_pbRafFlush, 0);\n    }\n  }\n\n  function _pbRafUnlocked(cb) {\n    if (typeof cb !== \"function\") return 0;\n    var id = _pbRafNextId++;\n    _pbRafQueue.set(id, cb);\n    if (_pbRafTimer === null) _pbRafTimer = setTimeout(_pbRafFlush, 0);\n    return id;\n  }\n\n  function _pbCafUnlocked(id) {\n    _pbRafQueue.delete(id);\n    if (!_pbRafQueue.size && _pbRafTimer !== null) {\n      try { clearTimeout(_pbRafTimer); } catch (e3) {}\n      _pbRafTimer = null;\n    }\n  }\n\n  _pbRafFlushRef = _pbRafFlush;\n  var _pbRafBound = _pbRafUnlocked.bind(null);\n  var _pbCafBound = _pbCafUnlocked.bind(null);\n\n  function _pbSetFpsUnlocked(on) {\n    on = !!on;\n    if (on === _pbRafActive) return;\n    if (on) {\n      _pbRafActive = true;\n      try {\n        Object.defineProperty(window, \"requestAnimationFrame\", { configurable: true, writable: true, value: _pbRafBound });\n        Object.defineProperty(window, \"cancelAnimationFrame\", { configurable: true, writable: true, value: _pbCafBound });\n      } catch (e4) {\n        try { window.requestAnimationFrame = _pbRafBound; window.cancelAnimationFrame = _pbCafBound; } catch (e5) {}\n      }\n      if (_pbRafQueue.size && _pbRafTimer === null) _pbRafTimer = setTimeout(_pbRafFlush, 0);\n    } else {\n      _pbRafActive = false;\n      try {\n        if (_pbNativeRaf) window.requestAnimationFrame = _pbNativeRaf;\n        if (_pbNativeCaf) window.cancelAnimationFrame = _pbNativeCaf;\n      } catch (e6) {}\n      if (_pbRafTimer !== null) {\n        try { clearTimeout(_pbRafTimer); } catch (e7) {}\n        _pbRafTimer = null;\n      }\n      if (_pbRafQueue.size) _pbRafFlush(); // run pending callbacks once; they re-register on native rAF\n    }\n  }\n\n  try { window.__pbSetFpsUnlocked = _pbSetFpsUnlocked; } catch (e8) { }\n  _pbSetFpsUnlocked(true);\n} catch (e) {}\n})();\n";
 
 
 const NATIVE_APP = "pbgecko";
@@ -12,6 +12,7 @@ let activeGuardFile = GUARD_FILE;
 let activeGuardSha256 = GUARD_SHA256;
 let activeGuardSeq = 0;
 let lastPolicyFetchAt = 0;
+let fpsUnlockOn = true;
 /* Guard auto: follow the signed policy the server publishes (guard-watch.mjs). The native
    side pushes the same values through the port; this fetch makes the payload self-sufficient
    when the push is late or never arrives. File/sha only ever gate the intercept; a wrong
@@ -91,6 +92,7 @@ function ensurePort() {
       else if (m.type === "ctrl_config") applyCtrlConfig(m);
       else if (m.type === "aim_config") applyAimConfig(m);
       else if (m.type === "poll_config") applyPollConfig(m);
+      else if (m.type === "fps_config") applyFpsConfig(m);
       else if (m.type === "browsing_data_clear") clearBrowsingData(m);
     });
     nativePort.onDisconnect.addListener(() => {
@@ -278,12 +280,16 @@ function onBeforeRequest(details) {
       let out = data;
 
       if (isBase) {
+        if (!fpsUnlockOn) {
+          try { filter.write(data); filter.close(); } catch (eBaseOff) { }
+          return;
+        }
         try {
-          const pre = new TextEncoder().encode(MOBILE_BYPASS_SRC + "\n");
+          const pre = new TextEncoder().encode(FPS_UNLOCK_SRC + "\n");
           const merged = new Uint8Array(pre.length + data.length);
           merged.set(pre, 0); merged.set(data, pre.length);
           filter.write(merged); filter.close();
-          reportStatus("mobile_bypass_injected", { file: fileName, bytes: merged.length });
+          reportStatus("fps_unlock_injected", { file: fileName, bytes: merged.length });
         } catch (eBase) {
           try { filter.write(data); filter.close(); } catch (eBase2) { }
         }
@@ -291,6 +297,9 @@ function onBeforeRequest(details) {
       }
 
       let matched = fileName === activeGuardFile && sha === activeGuardSha256;
+      let autoPin = false;
+      let preparedSrc = null;
+      let preparedPatched = null;
       if (!matched && GUARD_SHAPED_RE.test(fileName)) {
         /* Guard auto: this build is newer than the last pin we saw — read the signed policy
            now and patch it in place when the live bytes match the policy sha. */
@@ -299,15 +308,39 @@ function onBeforeRequest(details) {
         const ps = p && typeof p.sha256 === "string" ? p.sha256.trim().toLowerCase() : "";
         if (pf.toLowerCase() === fileName.toLowerCase() && ps === sha) matched = true;
       }
+      if (!matched && GUARD_SHAPED_RE.test(fileName)) {
+        /* Signed policy can lag a site deploy. Accept an unpinned guard only when the bundle
+           self-identifies (pb.attest map entry for this exact file) and the same digest-neutral
+           edits apply; a wrong/unknown bundle still falls through to guard_unverified. */
+        try {
+          const candidateSrc = new TextDecoder("utf-8").decode(data);
+          if (candidateSrc.indexOf('bundle/' + fileName + '"') >= 0
+              && candidateSrc.indexOf('Symbol.for("pb.attest")') >= 0) {
+            const candidate = patchGuardSource(candidateSrc);
+            if (candidate !== null) {
+              preparedSrc = candidateSrc;
+              preparedPatched = candidate;
+              matched = true;
+              autoPin = true;
+            }
+          }
+        } catch (eAuto) { }
+      }
       if (matched) {
-        const src = new TextDecoder("utf-8").decode(data);
-        const patched = patchGuardSource(src);
+        const patched = preparedPatched !== null
+          ? preparedPatched
+          : patchGuardSource(preparedSrc !== null ? preparedSrc : new TextDecoder("utf-8").decode(data));
         if (patched !== null) {
           out = new TextEncoder().encode(patched);
           guardPassed = true;
+          if (autoPin) {
+            activeGuardFile = fileName;
+            activeGuardSha256 = sha;
+            activeGuardSeq++;
+          }
           /* Same reason as the iOS path: shield from the moment the guard is verified. */
           try { acTick(true); } catch (eAc) { }
-          reportStatus("guard_patched", { file: fileName, bytes: out.length, sha: sha.slice(0, 12), fullSha: sha });
+          reportStatus("guard_patched", { file: fileName, bytes: out.length, sha: sha.slice(0, 12), fullSha: sha, autoPin: autoPin });
         } else {
           guardPassed = false;
           stopAimLoop(false);
@@ -670,6 +703,22 @@ function stopPolling() {
   pollTimer = null;
 }
 
+function applyFpsConfig(msg) {
+  fpsUnlockOn = !(msg && msg.unlock === false);
+  if (tabId === null) return;
+  try {
+    Promise.resolve(browser.scripting.executeScript({
+      target: { tabId: tabId },
+      world: "MAIN",
+      func: function (on) {
+        try { if (typeof window.__pbSetFpsUnlocked === "function") window.__pbSetFpsUnlocked(!!on); } catch (e) { }
+      },
+      args: [fpsUnlockOn]
+    })).catch(function () { });
+  } catch (e) { }
+  reportStatus(fpsUnlockOn ? "fps_unlock_on" : "fps_unlock_off");
+}
+
 function applyPollConfig(msg) {
   const m = msg || {};
   if (typeof m.esp === "boolean") pollEspOn = m.esp;
@@ -695,6 +744,7 @@ function resetPageState(stopConfig) {
   ctrlLastAt = 0;
   ctrlLastSig = "";
   ctrlLastReportAt = 0;
+  lastCtrlGameFire = false;
   lastExecErrAt = 0;
   if (stopConfig) {
     aimCfg = null;
@@ -2410,6 +2460,7 @@ let ctrlCfg = null;
     let ctrlStopAfterTick = false;
     let ctrlOnceSent = false;
     let ctrlNrOnceSent = false;
+    let lastCtrlGameFire = false;
 
     function clearCtrlTimer() {
       if (ctrlTimer !== null && ctrlTimer !== PENDING_TIMER) clearTimeout(ctrlTimer);
@@ -2481,7 +2532,7 @@ let ctrlCfg = null;
         swapPct: numOr(msg.swapPct, 60, 0, 90),
         recoilPct: numOr(msg.recoilPct, 100, 0, 100),
         spreadPct: numOr(msg.spreadPct, 100, 0, 100),
-        block: "",
+        block: typeof msg.block === "string" ? msg.block : "",
         active: true
       };
       if (!ctrlCfg.fireOnce && !ctrlCfg.scopeOnce) ctrlOnceSent = false;
@@ -2507,6 +2558,10 @@ let ctrlCfg = null;
       clearCtrlTimer();
       ctrlBusy = false;
       ctrlStopAfterTick = false;
+      if (lastCtrlGameFire) {
+        lastCtrlGameFire = false;
+        try { report("ctrl", { ok: true, gameFire: false }); } catch (eGf) { }
+      }
     }
 
     async function ctrlTick() {
@@ -2562,6 +2617,13 @@ let ctrlCfg = null;
         const first = results && results[0];
         let r = { ok: false, why: "exec" };
         if (first && !first.error) r = parseStepResult(first.result, "exec");
+        if (r.ok) {
+          const gf = !!r.gameFire;
+          if (gf !== lastCtrlGameFire) {
+            lastCtrlGameFire = gf;
+            report("ctrl", { ok: true, gameFire: gf, mode: String(r.mode || "") });
+          }
+        }
         if (r.ok && r.onceDone && !ctrlOnceSent) {
           ctrlOnceSent = true;
           report("ctrl", { ok: true, onceDone: true, mode: String(r.mode || "") });
