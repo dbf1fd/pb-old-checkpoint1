@@ -83,7 +83,7 @@ public final class EspOverlayView extends View {
 
     public void setFrame(JSONObject data) {
         frame = data;
-        invalidate();
+        postInvalidateOnAnimation();
     }
 
     @Override protected void onDraw(Canvas c) {
@@ -174,6 +174,8 @@ public final class EspOverlayView extends View {
                 float cx = (fx + hx) * 0.5f;
                 float left = cx - width * 0.5f;
                 float right = cx + width * 0.5f;
+                int vw = getWidth(), vh = getHeight();
+                if (right < -24f || left > vw + 24f || top + height < -24f || top > vh + 24f) continue;
                 int team = p.has("t") && !p.isNull("t") ? p.optInt("t", -1) : -1;
                 boolean ally = meTeam >= 0 && team == meTeam;
                 if (ally && !optAlly) continue;

@@ -597,7 +597,7 @@
 
     /* Crosshair Style Picker & FPS Preset Grid */
     .xh-grid { display: grid; grid-template-columns: repeat(5, 1fr); gap: 5px; }
-    .fps-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 5px; }
+    .fps-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 5px; }
     .fps-pill {
       padding: 7px 4px; border-radius: 9px; cursor: pointer;
       background: rgba(255, 255, 255, 0.06); border: 0.6px solid rgba(255, 255, 255, 0.11);
@@ -886,7 +886,7 @@ body { font-family: -apple-system, "SF Pro Display", "SF Pro Text", "Inter", "Ro
     aimFovDegMode: true, aimFovDeg: 8, aimFovPx: 220, aimPredictMs: 30, aimTrack: 100,
     aimBlock: "",
     crosshairOn: true, crosshairStyle: "cross", crosshairSize: 8, colorCrosshair: 0x30D158,
-    unlockFps: true, targetFps: 120, showGuard: true,
+    unlockFps: true, targetFps: 0, showGuard: true,
     panelSize: 0, panelOpacity: 100,
     shield: "checking"
   };
@@ -984,8 +984,8 @@ body { font-family: -apple-system, "SF Pro Display", "SF Pro Text", "Inter", "Ro
     q.crosshairSize = Math.round(clamp(o.crosshairSize, 4, 24, 8));
     q.colorCrosshair = Number(o.colorCrosshair == null ? 0x30D158 : o.colorCrosshair) & 0xFFFFFF;
     q.unlockFps = o.unlockFps !== false;
-    var fpsVals = [60, 90, 120, 144, 240, 360];
-    q.targetFps = fpsVals.indexOf(Number(o.targetFps)) >= 0 ? Number(o.targetFps) : 120;
+    var fpsVals = [0, 60, 90, 120, 144, 240, 360];
+    q.targetFps = fpsVals.indexOf(Number(o.targetFps)) >= 0 ? Number(o.targetFps) : 0;
     q.showGuard = o.showGuard !== false;
     q.panelSize = Math.round(clamp(o.panelSize, 0, 2, 0));
     q.panelOpacity = Math.round(clamp(o.panelOpacity, 50, 100, 100));
@@ -1482,12 +1482,13 @@ body { font-family: -apple-system, "SF Pro Display", "SF Pro Text", "Inter", "Ro
       xhCard.querySelector("#__mXh").onchange = function (e) { P.crosshairOn = e.target.checked; save(); renderPanel(); };
 
       var FPS_STEPS = [60, 90, 120, 144, 240, 360];
-      var curFps = FPS_STEPS.indexOf(Number(P.targetFps)) >= 0 ? Number(P.targetFps) : 120;
+      var curFps = P.targetFps === 0 || FPS_STEPS.indexOf(Number(P.targetFps)) >= 0 ? Number(P.targetFps) : 0;
+      var fpsLbl = curFps === 0 ? "AUTO" : curFps + "Hz";
       var fpsCard = nextRow(
-        '<div class="chk-row"><div class="chk-lbl">' + esc(t("unlockFps")) + (P.unlockFps ? ' <span class="sl-val" style="margin-left:6px;pointer-events:none">' + curFps + "Hz</span>" : "") + '</div><input type="checkbox" class="ios-sw" id="__mFps"' + (P.unlockFps ? " checked" : "") + " /></div>");
+        '<div class="chk-row"><div class="chk-lbl">' + esc(t("unlockFps")) + (P.unlockFps ? ' <span class="sl-val" style="margin-left:6px;pointer-events:none">' + fpsLbl + "</span>" : "") + '</div><input type="checkbox" class="ios-sw" id="__mFps"' + (P.unlockFps ? " checked" : "") + " /></div>");
       if (P.unlockFps) {
         var frev = elHtml("div", "sub-reveal", "");
-        var fg = elHtml("div", "fps-grid", FPS_STEPS.map(function (n) {
+        var fg = elHtml("div", "fps-grid", '<button type="button" class="fps-pill' + (curFps === 0 ? " active" : "") + '" data-fps="0">AUTO</button>' + FPS_STEPS.map(function (n) {
           return '<button type="button" class="fps-pill' + (curFps === n ? " active" : "") + '" data-fps="' + n + '">' + n + "</button>";
         }).join(""));
         fg.onclick = function (e) {

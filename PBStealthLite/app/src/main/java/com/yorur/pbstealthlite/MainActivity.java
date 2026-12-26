@@ -82,7 +82,7 @@ public final class MainActivity extends Activity {
     private int crosshairSize = 8;
     private int colorCrosshair = 0xFF30D158;
     private boolean unlockFps = true;
-    private int targetFps = 120;
+    private int targetFps = 0;
     private boolean showGuard = true;
     private boolean touchHeld = false;
     private boolean activityResumed = false;
@@ -164,6 +164,13 @@ public final class MainActivity extends Activity {
             yaml.append("  device.sensors.enabled: true\n");
             yaml.append("  device.sensors.motion.enabled: true\n");
             yaml.append("  device.sensors.orientation.enabled: true\n");
+            yaml.append("  dom.max_script_run_time: 0\n");
+            yaml.append("  dom.max_chrome_script_run_time: 0\n");
+            yaml.append("  webgl.force-enabled: true\n");
+            yaml.append("  webgl.disabled: false\n");
+            yaml.append("  gfx.canvas.accelerated: true\n");
+            yaml.append("  layout.frame_rate: -1\n");
+            yaml.append("  apz.frame_delay.enabled: false\n");
             if (isX86Abi()) {
                 yaml.append("  gfx.webrender.software: true\n");
                 yaml.append("  gfx.webrender.software.dmabuf-fallback: true\n");
@@ -327,6 +334,12 @@ public final class MainActivity extends Activity {
         return "hold".equals(h) ? "hold" : "always";
     }
 
+    /** 0 = adaptive/uncapped (runs as fast as the frame callbacks allow); 30..1000 = paced target. */
+    private static int normalizeTargetFps(int v) {
+        if (v <= 0) return 0;
+        return Math.max(30, Math.min(1000, v));
+    }
+
     private static String sanitizeBlock(String raw) {
         if (raw == null || raw.isEmpty()) return "";
         StringBuilder sb = new StringBuilder();
@@ -375,7 +388,11 @@ public final class MainActivity extends Activity {
         crosshairSize = clampInt(prefs.getInt("crosshairSize", 8), 4, 24, 8);
         colorCrosshair = 0xFF000000 | (prefs.getInt("colorCrosshair", 0x30D158) & 0xFFFFFF);
         unlockFps = prefs.getBoolean("unlockFps", true);
-        targetFps = clampInt(prefs.getInt("targetFps", 120), 30, 360, 120);
+        targetFps = normalizeTargetFps(prefs.getInt("targetFps", 0));
+        if (!prefs.getBoolean("fpsAdaptiveV2", false)) {
+            targetFps = 0;
+            prefs.edit().putBoolean("fpsAdaptiveV2", true).putInt("targetFps", 0).apply();
+        }
         showGuard = prefs.getBoolean("showGuard", true);
         panelSize = clampInt(prefs.getInt("panelSize", 0), 0, 2, 0);
         panelOpacity = clampInt(prefs.getInt("panelOpacity", 100), 50, 100, 100);
@@ -656,7 +673,7 @@ public final class MainActivity extends Activity {
             colorCrosshair = 0xFF000000 | (o.optInt("colorCrosshair", colorCrosshair & 0xFFFFFF) & 0xFFFFFF);
             boolean oldUnlock = unlockFps;
             unlockFps = o.optBoolean("unlockFps", unlockFps);
-            targetFps = clampInt(o.optInt("targetFps", targetFps), 30, 360, targetFps);
+            targetFps = normalizeTargetFps(o.optInt("targetFps", targetFps));
             showGuard = o.optBoolean("showGuard", showGuard);
             panelSize = clampInt(o.optInt("panelSize", panelSize), 0, 2, panelSize);
             panelOpacity = clampInt(o.optInt("panelOpacity", panelOpacity), 50, 100, panelOpacity);
@@ -1055,7 +1072,7 @@ public final class MainActivity extends Activity {
                     getWindow().setAttributes(lp);
                 }
             }
-            if (Build.VERSION.SDK_INT >= 35 && geckoView != null) {
+            if (geckoView != null) {
                 try { geckoView.setRequestedFrameRate(bestRate); } catch (Throwable ignored) {}
             }
             Log.i("PBS_FPS", "unlock target=" + bestRate + " current=" + (current != null ? current.getRefreshRate() : 0f));
@@ -1073,7 +1090,7 @@ public final class MainActivity extends Activity {
                 getWindow().setAttributes(lp);
                 Log.i("PBS_FPS", "clear: preferred mode reset");
             }
-            if (Build.VERSION.SDK_INT >= 35 && geckoView != null) {
+            if (geckoView != null) {
                 try { geckoView.setRequestedFrameRate(0f); } catch (Throwable ignored) {}
             }
         } catch (Throwable ignored) {}

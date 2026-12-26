@@ -38,7 +38,11 @@ async function fetchGuardPolicy(force) {
     return null;
   }
 }
-const POLL_MS = 11;
+const POLL_PACE_MS = 8;      // adaptive ESP budget: cycle ~= execCost + gap, high-rate while targets are on screen
+const POLL_IDLE_MS = 33;     // no visible targets: light scan for new entries
+const POLL_HIDDEN_MS = 200;  // page occluded/hidden: back off so the browser gets the CPU back
+const POLL_ERROR_MS = 120;
+const POLL_ESP_OFF_MS = 250;
 const CTRL_MS = 25;
 const CTRL_SLOW_MS = 50;
 
@@ -231,7 +235,7 @@ function appendWireShield(src) {
   };
 }
 
-let fpsCfg = { unlock: true, targetFps: 120 };
+let fpsCfg = { unlock: true, targetFps: 0 };
 
 function fpsUnlockStep(opts) {
   "use strict";
@@ -240,22 +244,42 @@ function fpsUnlockStep(opts) {
     var st = window[KEY] || null;
     if (!st) {
       st = {
-        active: false, queue: new Map(), nextId: 1, timer: null,
+        active: false, queue: new Map(), nextId: 1, timer: null, pending: false,
         nativeRaf: window.requestAnimationFrame, nativeCaf: window.cancelAnimationFrame,
-        targetMs: 1000 / 120, lastFlush: 0
+        targetMs: 0, lastFlush: 0, port: null, mc2: null
       };
+      try {
+        if (typeof MessageChannel === "function") {
+          var ch = new MessageChannel();
+          st.port = ch.port1; st.mc2 = ch.port2;
+          st.port.onmessage = function () {
+            st.pending = false;
+            if (st.active) st.flush();
+          };
+        }
+      } catch (eCh) { st.port = null; }
       st.schedule = function () {
-        if (!st.active || st.timer !== null || st.queue.size === 0) return;
+        if (!st.active || st.pending || st.queue.size === 0) return;
         var wait = 0;
         if (st.targetMs > 0) {
           var elapsed = performance.now() - st.lastFlush;
           if (!(elapsed >= 0)) elapsed = 0;
-          wait = Math.max(0, st.targetMs - elapsed);
+          wait = st.targetMs - elapsed;
+          if (!(wait > 0)) wait = 0;
         }
-        st.timer = setTimeout(st.flush, wait);
+        if (wait <= 1) {
+          if (st.port) {
+            st.pending = true;
+            try { st.port.postMessage(1); return; } catch (eP) { st.pending = false; }
+          }
+          if (st.timer === null) st.timer = setTimeout(st.flush, 0);
+          return;
+        }
+        if (st.timer === null) st.timer = setTimeout(st.flush, wait);
       };
       st.flush = function () {
         st.timer = null;
+        st.pending = false;
         if (!st.active) return;
         var batch = [];
         st.queue.forEach(function (cb) { batch.push(cb); });
@@ -282,9 +306,9 @@ function fpsUnlockStep(opts) {
     }
     var on = !!(opts && opts.on);
     var tf = Number(opts && opts.targetFps);
-    if (!isFinite(tf) || tf <= 0) tf = 120;
-    tf = Math.max(30, Math.min(360, tf));
-    st.targetMs = 1000 / tf;
+    if (!isFinite(tf) || tf < 0) tf = 0;
+    tf = tf <= 0 ? 0 : Math.max(30, Math.min(1000, tf));
+    st.targetMs = tf > 0 ? (1000 / tf) : 0;
     if (on) {
       if (!st.active) {
         st.active = true;
@@ -299,6 +323,7 @@ function fpsUnlockStep(opts) {
       }
     } else if (st.active) {
       st.active = false;
+      st.pending = false;
       if (st.timer !== null) { try { clearTimeout(st.timer); } catch (e3) {} st.timer = null; }
       try {
         if (st.nativeRaf) window.requestAnimationFrame = st.nativeRaf;
@@ -318,7 +343,7 @@ function fpsUnlockStep(opts) {
         }
       }
     }
-    return JSON.stringify({ ok: true, active: st.active, targetMs: st.targetMs, queued: st.queue.size });
+    return JSON.stringify({ ok: true, active: st.active, adaptive: st.targetMs === 0, targetMs: st.targetMs, queued: st.queue.size });
   } catch (e) {
     return JSON.stringify({ ok: false, why: String((e && e.message) || e) });
   }
@@ -364,7 +389,7 @@ function applyFpsConfig(cfg) {
   if (!cfg || typeof cfg !== "object") return;
   fpsCfg.unlock = cfg.unlock !== false;
   const tf = Number(cfg.targetFps);
-  if (isFinite(tf) && tf >= 30 && tf <= 360) fpsCfg.targetFps = Math.round(tf);
+  if (isFinite(tf)) fpsCfg.targetFps = tf <= 0 ? 0 : Math.max(30, Math.min(1000, Math.round(tf)));
   pushFpsToPage();
 }
 
@@ -589,6 +614,13 @@ function probeMain(opts) {
     }
     const rx = cr.x, ry = cr.y, rw = cr.w, rh = cr.h;
 
+    // Hidden/occluded page: skip the whole actor + bone scan (nothing on screen to draw).
+    try {
+      if (host.document && host.document.hidden === true) {
+        return { ok: true, hidden: true, w: w, h: h, rx: rx, ry: ry, rw: rw, rh: rh, fov: 0, me: null, players: [] };
+      }
+    } catch (eHid) { }
+
     const cam = pb.camera || (pb.player && pb.player.camera) || null;
     const vmi = cam && cam.matrixWorldInverse && cam.matrixWorldInverse.elements;
     const pm = cam && cam.projectionMatrix && cam.projectionMatrix.elements;
@@ -737,6 +769,15 @@ function probeMain(opts) {
       const feet = proj(p[0], p[1], p[2]);
       const head = proj(p[0], headY, p[2]);
       if (!feet || !head) continue;
+      if (feet.behind || head.behind) continue;
+      // On-screen culling: only pack targets whose box can actually be seen in the viewport.
+      {
+        const pad = 72;
+        const bx0 = Math.min(feet.x, head.x), bx1 = Math.max(feet.x, head.x);
+        const by0 = Math.min(feet.y, head.y), by1 = Math.max(feet.y, head.y);
+        const bw = Math.max(14, (by1 - by0) * 0.35);
+        if (bx1 + bw < rx - pad || bx0 - bw > rx + rw + pad || by1 < ry - pad || by0 > ry + rh + pad) continue;
+      }
 
       const dx = p[0] - camX;
       const dy = p[1] + 1.0 - camY;
@@ -781,7 +822,7 @@ function probeMain(opts) {
         mx: finiteNum(me.maxHp)
       };
     }
-    return { ok: true, w, h, rx, ry, rw, rh, fov: (cam && typeof cam.fov === "number") ? cam.fov : 0, me: meOut, players };
+    return { ok: true, hidden: false, w, h, rx, ry, rw, rh, fov: (cam && typeof cam.fov === "number") ? cam.fov : 0, me: meOut, players };
   } catch (e) {
     return { ok: false, why: String((e && e.message) || e) };
   }
@@ -792,21 +833,25 @@ async function pollOnce() {
   if (tabId === null) { pollTimer = null; return; }
   polling = true;
   const targetTab = tabId;
+  let nextDelay = guardPassed ? POLL_IDLE_MS : 100;
   try {
     // Guard preflight gate: never read the page until the expected guard is patched.
     if (!guardPassed) return;
     acTick();
     if (!pollEspOn) return;
+    const t0 = Date.now();
     const results = await withTimeout(browser.scripting.executeScript({
       target: { tabId: targetTab },
       world: "MAIN",
       func: probeMain,
       args: [{ bones: pollBones, maxDist: pollMaxDist }]
     }), EXEC_TIMEOUT_MS);
+    const cost = Math.max(0, Date.now() - t0);
     if (tabId !== targetTab) return;
     const first = results && results[0];
     if (!first) return;
     if (first.error) {
+      nextDelay = POLL_ERROR_MS;
       reportStatus("probe_error", { error: String(first.error.message || first.error) });
       return;
     }
@@ -816,8 +861,16 @@ async function pollOnce() {
         aimBaseFov = value.fov;
       }
       report("frame", { data: value });
+      // Adaptive pacing: spend the budget on visible work, coast when the page is hidden or empty.
+      if (value.hidden) nextDelay = POLL_HIDDEN_MS;
+      else if (!value.ok) nextDelay = POLL_ERROR_MS;
+      else if (!Array.isArray(value.players) || value.players.length === 0) nextDelay = POLL_IDLE_MS;
+      else nextDelay = Math.max(0, POLL_PACE_MS - cost);
+    } else {
+      nextDelay = POLL_ERROR_MS;
     }
   } catch (e) {
+    nextDelay = POLL_ERROR_MS;
     const now = Date.now();
     if (now - lastExecErrAt > 5000) {
       lastExecErrAt = now;
@@ -826,7 +879,7 @@ async function pollOnce() {
   } finally {
     polling = false;
     if (tabId !== null && pollEnabled && pollTimer !== null) {
-      pollTimer = setTimeout(pollOnce, guardPassed ? (pollEspOn ? POLL_MS : 250) : 100);
+      pollTimer = setTimeout(pollOnce, guardPassed ? (pollEspOn ? nextDelay : POLL_ESP_OFF_MS) : 100);
     } else {
       pollTimer = null;
     }
