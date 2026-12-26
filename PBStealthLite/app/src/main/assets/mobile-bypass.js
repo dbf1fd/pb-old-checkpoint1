@@ -58,7 +58,7 @@
     // The game owns pointer lock, menus, mouse look, and keyboard controls.
     try {
       const url = new URL(location.href);
-      url.searchParams.set("touch", "0");
+      url.searchParams.set("touch", "1");
       history.replaceState(history.state, "", url.href);
     } catch (error) {}
 
