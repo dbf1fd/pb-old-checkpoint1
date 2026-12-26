@@ -95,3 +95,6 @@ PBGeckoPlain/build/
 PBGeckoPlain/app/build/
 PBGeckoPlain/local.properties
 PBGeckoPlain/dist/
+
+# nested git repo (server has its own remote) - never commit into the game repo
+serverlicens+discoard/

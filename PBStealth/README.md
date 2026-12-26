@@ -1,6 +1,6 @@
 # PBStealth â€” YORUR5R5 Pc
 
-Current version: **0.8.86** (`Program.Version`, `PBStealth.csproj <Version>`)
+Current version: **0.8.86** (`Program.Version`, `PBStealth.csproj <Version>`) — bootstrap scripts republished as 0.8.89 (see build log)
 Brand: **RuntimeBroker** (Windows-service style disguise)
 
 Windows Chromium/CDP game companion. We only run our own host application and
@@ -499,6 +499,91 @@ Build the current standalone EXE with `./PBStealth/build-customer.ps1` from the 
 - Verified: actual bootstrap run extracts to `RuntimeCache\rc-*` and loader process starts
   (`RuntimeBroker.exe` under rc-*), local loader+payload path shows ConsoleGateForm for both builds,
   worker logs confirm key-based payload fetch works. Full live key test after fix still pending.
+
+## Build v0.8.89 (2026-12-26): keep browser profile/settings on exit (stable device identity)
+
+- Request: keep the browser profile across runs so the game's device identity (cookies / localStorage /
+  spoofed MAC fingerprint) does not change when the customer closes and reopens the program; customers
+  reset it themselves from the in-app **1-Click Clean** (cache + fingerprint + profile) when they want a
+  fresh identity (e.g. ban evasion).
+- `PBStealth/launcher.ps1` `Remove-AppFiles`: no longer deletes `RuntimeCache\profile`, `state.dat`,
+  `cache.dat` (config); only `trace.log` is removed from the cache root. Still removed on exit: own
+  binaries + detached `rmdir /s /q rc-*` of the own run folder, stale `rc-*`/`app*` folders older than
+  60s, legacy `%LOCALAPPDATA%\PBStealth`, `%TEMP%\svc-*.dll` / `upd-*.exe` / `upd-*.cmd` /
+  `selftest.txt`, user-level traces (UserAssist / MUICache / RunMRU / Recent / PSReadLine), and (only
+  when already elevated) Prefetch / BAM / PowerShell event logs.
+- Artifacts `PBStealth/dist` (bootstrap rebuilt with `tools/build-bootstrap.ps1 -Version 0.8.89 -LoaderDir dist\Loader-0.8.86`):
+  - `pbstealth-powershell-0.8.89.ps1` 208,091 B — SHA-256 `24ecfe56a3bd54ecc335d3f07e42c33af66839e1ee117513f866660d1c1b0afe`
+  - `PC-BYPASSMOBILE-powershell-0.8.89.ps1` 208,096 B — SHA-256 `7da2b24835ee467eb2331498187e309a24823975785d7db42661ad849d8bef46`
+  - Uploaded to R2 + live-verified: `/ps` 208,091 B `24ecfe56…`, `/ps/mobile` 208,096 B `7da2b248…`.
+- Verified (Windows PowerShell 5.1, sandboxed LOCALAPPDATA): `-CleanOnly -RootOverride <rc-*>` keeps
+  `profile` + `state.dat` + `cache.dat`, removes `trace.log`, own binaries/folder (after detached cmd),
+  stale `rc-*`, legacy dir and temp svc/upd files; fresh sibling `rc-*` untouched. 0.8.89 bootstrap
+  extracts 6 entries and `start.ps1` == `launcher.ps1`.
+
+## Build v0.8.88 (2026-12-26): full self-removal on exit + user-level trace cleanup
+
+- Request: on close, remove everything from the customer machine and scrub traces.
+- `PBStealth/launcher.ps1` (`start.ps1` inside the bootstrap zip) — `Remove-AppFiles` now:
+  - deletes the whole `%LOCALAPPDATA%\RuntimeCache` state on exit: browser `profile` (retry loop, 8s),
+    `state.dat` / `cache.dat` / `trace.log`, and every stale `rc-*`/`app*` run folder older than 60s
+    (a younger folder is skipped so a quick relaunch is never nuked); own binaries removed, then a
+    detached `cmd` does `rmdir /s /q <own rc-*>` + non-recursive `rd RuntimeCache` (only if empty);
+  - removes legacy `%LOCALAPPDATA%\PBStealth`, `%TEMP%\svc-*.dll`, `upd-*.exe`, `upd-*.cmd`, `selftest.txt`;
+  - user-level traces (no admin): PSReadLine history (existing), UserAssist ROT13 value names (both GUID
+    trees), MUICache, RunMRU, Recent shortcuts with our needles (+ powershell.exe/pwsh.exe);
+  - only when the launcher is ALREADY elevated (never prompts): Prefetch *.pf (RuntimeBroker/RuntimeCache/
+    RuntimeHost/PBStealth/START.PS1/POWERSHELL/PWSH/DOTNET), BAM UserSettings values, clears PowerShell
+    event logs via `wevtutil cl`.
+- Artifacts `PBStealth/dist` (bootstrap rebuilt with `tools/build-bootstrap.ps1 -Version 0.8.88 -LoaderDir dist\Loader-0.8.86`):
+  - `pbstealth-powershell-0.8.88.ps1` 208,059 B — SHA-256 `8be1c408670fe13d33830a4b861d3c7db302ccd2f33a73591dd2e7a29aaf3f52`
+  - `PC-BYPASSMOBILE-powershell-0.8.88.ps1` 208,064 B — SHA-256 `ac84132ca8e8739ac7cafd1f4cf0e05234058b93444521baa030213891cb5b14`
+  - Uploaded to R2 + live-verified: `/ps` 208,059 B sha256-match `8be1c408…`, `/ps/mobile` 208,064 B `ac84132c…`.
+- Verified (Windows PowerShell 5.1, sandboxed LOCALAPPDATA/TEMP): `-CleanOnly -RootOverride <rc-*>` removes
+  own binaries, `profile`, state files, stale rc-*, legacy dir, temp svc/upd files; own folder gone after
+  detached cmd; fresh sibling rc-* untouched; RuntimeCache root removed when empty; registry matcher +
+  ROT13 tested on a throwaway HKCU key. 0.8.88 bootstrap extracts 6 entries, `start.ps1` == new launcher.
+  Live/user-session end-to-end run + `Clear-UserTraces` on the real HKCU not executed in tests.
+- Notes / limits: deleting `RuntimeCache\profile` resets the browser identity + website login every run
+  (drop the `profile` line in Remove-AppFiles to keep it). Task Manager still lists the process
+  (RuntimeBroker.exe) — hiding it needs a signed kernel driver; no service is installed (would need
+  UAC + Event 7045 + Services-tab entry and runs in session 0 without UI). Non-admin runs cannot clear
+  Prefetch/BAM/Event Logs/4688/Sysmon/SRUM/Amcache.
+
+## Build v0.8.87 (2026-12-26): bootstrap no longer stages a zip in %TEMP% (Defender fix)
+
+- Symptom: `irm .../ps/mobile | iex` threw
+  `Exception calling "OpenRead" ... Could not find file '...\Temp\rt-<guid>.zip'` — the bootstrap wrote
+  the loader zip to `%TEMP%` and it was gone by the time `ZipFile.OpenRead` ran.
+- Root cause:
+  1. AV/Defender real-time protection quarantines a freshly written archive in `%TEMP%` (hidden
+     PowerShell drop); and/or
+  2. old `start.ps1` cleanup swept `%TEMP%\rt-*.zip` globally, so a previous instance's cleanup
+     (launcher finally-block after the next run Stop-Process'd its loader) deleted the new run's zip.
+  Both are removed by not writing a temp archive at all.
+- Fix (bootstrap template `PBStealth/bootstrap.ps1`, built by `PBStealth/tools/build-bootstrap.ps1`):
+  - loader zip is decoded from the embedded base64 into a `MemoryStream` and unpacked with
+    `System.IO.Compression.ZipArchive` directly into `%LOCALAPPDATA%\RuntimeCache\rc-<8hex>`;
+    no `rt-*.zip`, nothing staged in `%TEMP%`;
+  - per-file write retry (15 x 150ms) + post-extract verification of every entry (exists + length);
+    3 attempts, each on a fresh `rc-*` folder, failed folders removed;
+  - on failure (hidden console) a MessageBox explains the Defender steps and can open Windows
+    Security protection history (`windowsdefender://threatprotection`);
+  - `launcher.ps1` (`start.ps1` in the zip): removed the global `rt-*.zip` sweep; if Process.Start
+    still fails after 20 retries it now shows a MessageBox instead of exiting silently.
+- `PBStealth/tools/build-bootstrap.ps1 -Version 0.8.87 -LoaderDir dist\Loader-0.8.86`:
+  packs Loader-0.8.86 files + current `launcher.ps1` as `start.ps1`; same zip for both platforms,
+  only the `-Platform` argument differs. Loader/payload binaries unchanged (still 0.8.86).
+- Artifacts `PBStealth/dist`:
+  - `pbstealth-powershell-0.8.87.ps1` 205,929 B — SHA-256 `69202fbf731abb5dfe9ce61085ba85a951a1588b2c5c68e38f347453b3dd1c07`
+  - `PC-BYPASSMOBILE-powershell-0.8.87.ps1` 205,934 B — SHA-256 `3753e8401b10c59562f92794831b9505f7e94a42d4fd35703a3553716f003f49`
+- Verified locally (sandboxed `LOCALAPPDATA`, Windows PowerShell 5.1): generated script parses,
+  extracts all 6 entries byte-identical to `dist\Loader-0.8.86` + `launcher.ps1`, exit 0, zero
+  `rt-*.zip` in `%TEMP%`; corrupted-payload run exits 1 with `PBStealth: unpack failed` and leaves
+  no `rc-*` folders. Failure dialog itself not visually tested.
+- Uploaded to R2 and live-verified (2026-12-26 16:58 UTC+7): `/ps` = 205,929 B sha256 `69202fbf…d1c07`,
+  `/ps/mobile` = 205,934 B sha256 `3753e840…03f49`, both `text/plain; charset=utf-8`, match local files
+  (customer commands unchanged).
 
 ## Build v0.8.85 (2026-12-26): separated encrypted RAM-only payload + loader (anti-crack, both builds)
 
