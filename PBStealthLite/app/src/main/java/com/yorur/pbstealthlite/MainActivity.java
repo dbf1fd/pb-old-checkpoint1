@@ -113,6 +113,9 @@ public final class MainActivity extends Activity {
     private int panelScale = 100;
     private int panelOpacity = 100;
     private boolean marcoButtons = true;
+    private boolean macroFireOn = true, macroScopeOn = true, macroNoRecoilOn = true, macroTrigOn = true;
+    private int macroFireDelayMs = 100, macroNrMs1 = 1, macroNrMs2 = 5, macroNrMs3 = 90;
+    private JSONObject macroProfiles = null;
     private boolean macroFireHeld = false, macroFireOne = false;
     private boolean macroScopeHeld = false, macroScopeOne = false;
     private boolean macroNoRecoilHeld = false, macroNoRecoilOne = false;
@@ -202,12 +205,7 @@ public final class MainActivity extends Activity {
             yaml.append("  gfx.canvas.accelerated: true\n");
             yaml.append("  layout.frame_rate: -1\n");
             yaml.append("  apz.frame_delay.enabled: false\n");
-            if (isX86Abi()) {
-                yaml.append("  gfx.webrender.software: true\n");
-                yaml.append("  gfx.webrender.software.dmabuf-fallback: true\n");
-            } else {
-                yaml.append("  gfx.webrender.all: true\n");
-            }
+            yaml.append("  gfx.webrender.all: true\n");
             java.io.File cfg = new java.io.File(getFilesDir(), "geckoview-runtime-prefs.yaml");
             try (java.io.FileOutputStream fos = new java.io.FileOutputStream(cfg)) {
                 fos.write(yaml.toString().getBytes(java.nio.charset.StandardCharsets.UTF_8));
@@ -443,6 +441,15 @@ public final class MainActivity extends Activity {
         presetsJson = prefs.getString("presets", "[]");
         if (presetsJson == null || !presetsJson.trim().startsWith("[")) presetsJson = "[]";
         marcoButtons = prefs.getBoolean("marcoButtons", true);
+        macroFireOn = prefs.getBoolean("macroFireOn", true);
+        macroScopeOn = prefs.getBoolean("macroScopeOn", true);
+        macroNoRecoilOn = prefs.getBoolean("macroNoRecoilOn", true);
+        macroTrigOn = prefs.getBoolean("macroTrigOn", true);
+        macroFireDelayMs = clampInt(prefs.getInt("macroFireDelayMs", 100), 0, 2000, 100);
+        macroNrMs1 = clampInt(prefs.getInt("macroNrMs1", 1), 1, 500, 1);
+        macroNrMs2 = clampInt(prefs.getInt("macroNrMs2", 5), 1, 500, 5);
+        macroNrMs3 = clampInt(prefs.getInt("macroNrMs3", 90), 1, 2000, 90);
+        macroProfiles = normalizeMacroProfiles(prefs.getString("macroProfiles", null));
         targetFps = normalizeTargetFps(prefs.getInt("targetFps", 0));
         if (!prefs.getBoolean("fpsAdaptiveV2", false)) {
             targetFps = 0;
@@ -482,6 +489,11 @@ public final class MainActivity extends Activity {
                     .putInt("specialRecoilPct", specialRecoilPct).putInt("specialSpreadPct", specialSpreadPct)
                     .putString("presets", presetsJson)
                     .putBoolean("marcoButtons", marcoButtons)
+                    .putBoolean("macroFireOn", macroFireOn).putBoolean("macroScopeOn", macroScopeOn)
+                    .putBoolean("macroNoRecoilOn", macroNoRecoilOn).putBoolean("macroTrigOn", macroTrigOn)
+                    .putInt("macroFireDelayMs", macroFireDelayMs)
+                    .putInt("macroNrMs1", macroNrMs1).putInt("macroNrMs2", macroNrMs2).putInt("macroNrMs3", macroNrMs3)
+                    .putString("macroProfiles", ensureMacroProfiles().toString())
                     .putBoolean("showGuard", showGuard)
                     .putInt("panelSize", panelSize).putInt("panelScale", panelScale).putInt("panelOpacity", panelOpacity)
                     .apply();
@@ -557,11 +569,7 @@ public final class MainActivity extends Activity {
                 overlay.setEnabled(espOn);
             }
             if (shieldBadge != null) shieldBadge.setVisibility(showGuard ? View.VISIBLE : View.GONE);
-            int macroVis = marcoButtons ? View.VISIBLE : View.GONE;
-            if (btnMacroFire != null) btnMacroFire.setVisibility(macroVis);
-            if (btnMacroScope != null) btnMacroScope.setVisibility(macroVis);
-            if (btnMacroNoRecoil != null) btnMacroNoRecoil.setVisibility(macroVis);
-            if (btnMacroTrig != null) btnMacroTrig.setVisibility(macroVis);
+            applyMacroButtons();
             try { Process.setThreadPriority(fpsBoost ? Process.THREAD_PRIORITY_DISPLAY : Process.THREAD_PRIORITY_DEFAULT); } catch (Throwable ignored) {}
         } catch (Throwable ignored) {}
     }
@@ -578,8 +586,99 @@ public final class MainActivity extends Activity {
         mainHandler.post(() -> { try { sendAllConfigs(); } catch (Throwable ignored) {} });
     }
 
-    private FloatingMacroButton addMacroButton(final FrameLayout root, final String id, String label, int color, final float fracY) {
-        FloatingMacroButton b = new FloatingMacroButton(this, label, color, new FloatingMacroButton.Listener() {
+    private static void putMacroDefault(JSONObject all, String id, int x, int y, int s, int a, int c) {
+        try {
+            JSONObject o = new JSONObject();
+            o.put("x", x); o.put("y", y); o.put("s", s); o.put("a", a); o.put("c", c);
+            all.put(id, o);
+        } catch (Throwable ignored) {}
+    }
+
+    private static JSONObject macroDefaults() {
+        JSONObject all = new JSONObject();
+        putMacroDefault(all, "fire", 88, 58, 58, 92, 0xFF9F2B);
+        putMacroDefault(all, "scope", 88, 42, 58, 92, 0x39C8E8);
+        putMacroDefault(all, "norecoil", 88, 26, 58, 92, 0xB388FF);
+        putMacroDefault(all, "trig", 88, 74, 58, 92, 0xFF5D6C);
+        return all;
+    }
+
+    private static JSONObject normalizeMacroProfiles(String raw) {
+        JSONObject defs = macroDefaults();
+        JSONObject parsed = null;
+        if (raw != null && !raw.trim().isEmpty()) {
+            try { parsed = new JSONObject(raw); } catch (Throwable ignored) {}
+        }
+        JSONObject all = new JSONObject();
+        String[] ids = { "fire", "scope", "norecoil", "trig" };
+        for (String id : ids) {
+            JSONObject d = defs.optJSONObject(id);
+            JSONObject src = parsed != null ? parsed.optJSONObject(id) : null;
+            int dx = d != null ? d.optInt("x", 88) : 88;
+            int dy = d != null ? d.optInt("y", 58) : 58;
+            int ds = d != null ? d.optInt("s", 58) : 58;
+            int da = d != null ? d.optInt("a", 92) : 92;
+            int dc = d != null ? d.optInt("c", 0xFFFFFF) : 0xFFFFFF;
+            try {
+                JSONObject o = new JSONObject();
+                o.put("x", clampInt(src != null ? src.optInt("x", dx) : dx, 0, 100, dx));
+                o.put("y", clampInt(src != null ? src.optInt("y", dy) : dy, 0, 100, dy));
+                o.put("s", clampInt(src != null ? src.optInt("s", ds) : ds, 36, 96, ds));
+                o.put("a", clampInt(src != null ? src.optInt("a", da) : da, 20, 100, da));
+                o.put("c", (src != null ? src.optInt("c", dc) : dc) & 0xFFFFFF);
+                all.put(id, o);
+            } catch (Throwable ignored) {}
+        }
+        return all;
+    }
+
+    private JSONObject ensureMacroProfiles() {
+        if (macroProfiles == null) macroProfiles = normalizeMacroProfiles(null);
+        return macroProfiles;
+    }
+
+    private void applyMacroButtons() {
+        applyMacroButton("fire", btnMacroFire, macroFireOn);
+        applyMacroButton("scope", btnMacroScope, macroScopeOn);
+        applyMacroButton("norecoil", btnMacroNoRecoil, macroNoRecoilOn);
+        applyMacroButton("trig", btnMacroTrig, macroTrigOn);
+    }
+
+    private void applyMacroButton(String id, FloatingMacroButton b, boolean enabledOn) {
+        if (b == null) return;
+        boolean vis = marcoButtons && enabledOn;
+        b.setVisibility(vis ? View.VISIBLE : View.GONE);
+        JSONObject pr = ensureMacroProfiles().optJSONObject(id);
+        if (pr == null) return;
+        int sizeDp = clampInt(pr.optInt("s", 58), 36, 96, 58);
+        int alphaPct = clampInt(pr.optInt("a", 92), 20, 100, 92);
+        int xPct = clampInt(pr.optInt("x", 88), 0, 100, 88);
+        int yPct = clampInt(pr.optInt("y", 58), 0, 100, 58);
+        b.setButtonColor(pr.optInt("c", 0xFFFFFF) & 0xFFFFFF);
+        b.setButtonAlpha(alphaPct / 100f);
+        b.setButtonSizeDp(sizeDp);
+        int sizePx = dp(sizeDp);
+        if (!(b.getParent() instanceof ViewGroup)) return;
+        ViewGroup parent = (ViewGroup) b.getParent();
+        if (!(b.getLayoutParams() instanceof FrameLayout.LayoutParams)) return;
+        FrameLayout.LayoutParams lp = (FrameLayout.LayoutParams) b.getLayoutParams();
+        boolean changed = lp.width != sizePx || lp.height != sizePx;
+        lp.width = sizePx;
+        lp.height = sizePx;
+        lp.gravity = Gravity.TOP | Gravity.START;
+        int pw = parent.getWidth(), ph = parent.getHeight();
+        if (pw > 0 && ph > 0) {
+            int nx = Math.round(Math.max(0, pw - sizePx) * (xPct / 100f));
+            int ny = Math.round(Math.max(0, ph - sizePx) * (yPct / 100f));
+            if (lp.leftMargin != nx || lp.topMargin != ny) changed = true;
+            lp.leftMargin = nx;
+            lp.topMargin = ny;
+        }
+        if (changed) b.setLayoutParams(lp);
+    }
+
+    private FloatingMacroButton addMacroButton(final FrameLayout root, final String id, String label) {
+        FloatingMacroButton b = new FloatingMacroButton(this, label, 0xFFFFFFFF, new FloatingMacroButton.Listener() {
             @Override public void onHoldChanged(boolean held) {
                 if ("fire".equals(id)) macroFireHeld = held;
                 else if ("scope".equals(id)) macroScopeHeld = held;
@@ -595,36 +694,32 @@ public final class MainActivity extends Activity {
                 macroSendConfig();
             }
             @Override public void onMoved(int x, int y) {}
-            @Override public void onDragEnd(int x, int y) {
-                prefs.edit().putInt("macroX_" + id, x).putInt("macroY_" + id, y).apply();
+            @Override public void onDragEnd(int x, int y, int parentW, int parentH, int size) {
+                try {
+                    JSONObject pr = ensureMacroProfiles().optJSONObject(id);
+                    if (pr == null) return;
+                    int spanX = Math.max(1, parentW - size);
+                    int spanY = Math.max(1, parentH - size);
+                    pr.put("x", clampInt(Math.round(x * 100f / spanX), 0, 100, 88));
+                    pr.put("y", clampInt(Math.round(y * 100f / spanY), 0, 100, 58));
+                    savePrefs();
+                } catch (Throwable ignored) {}
             }
         });
-        int size = dp(58);
-        FrameLayout.LayoutParams lp = new FrameLayout.LayoutParams(size, size);
+        FrameLayout.LayoutParams lp = new FrameLayout.LayoutParams(dp(58), dp(58));
         lp.gravity = Gravity.TOP | Gravity.START;
         b.setLayoutParams(lp);
         root.addView(b);
-        final int savedX = prefs.getInt("macroX_" + id, -1);
-        final int savedY = prefs.getInt("macroY_" + id, -1);
-        root.post(() -> {
-            try {
-                int w = root.getWidth(), h = root.getHeight();
-                FrameLayout.LayoutParams p = (FrameLayout.LayoutParams) b.getLayoutParams();
-                p.leftMargin = savedX >= 0 ? savedX : Math.max(dp(4), w - size - dp(12));
-                p.topMargin = savedY >= 0 ? savedY : Math.max(dp(4), Math.min(h - size - dp(4), Math.round(h * fracY)));
-                p.gravity = Gravity.TOP | Gravity.START;
-                b.setLayoutParams(p);
-            } catch (Throwable ignored) {}
-        });
         return b;
     }
 
-    private void setupMacroButtons(FrameLayout root) {
+    private void setupMacroButtons(final FrameLayout root) {
         try {
-            btnMacroFire = addMacroButton(root, "fire", "FIRE", 0xFFFF9F2B, 0.58f);
-            btnMacroScope = addMacroButton(root, "scope", "Q-SCOPE", 0xFF39C8E8, 0.42f);
-            btnMacroNoRecoil = addMacroButton(root, "norecoil", "NORECOIL", 0xFFB388FF, 0.26f);
-            btnMacroTrig = addMacroButton(root, "trig", "TRIG", 0xFFFF5D6C, 0.74f);
+            btnMacroFire = addMacroButton(root, "fire", "FIRE");
+            btnMacroScope = addMacroButton(root, "scope", "Q-SCOPE");
+            btnMacroNoRecoil = addMacroButton(root, "norecoil", "NORECOIL");
+            btnMacroTrig = addMacroButton(root, "trig", "TRIG");
+            root.post(this::applyMacroButtons);
         } catch (Throwable t) {
             Log.w(TAG, "macro buttons setup failed", t);
         }
@@ -745,6 +840,15 @@ public final class MainActivity extends Activity {
             o.put("specialSpreadPct", specialSpreadPct);
             o.put("presets", presetsJson);
             o.put("marcoButtons", marcoButtons);
+            o.put("macroFireOn", macroFireOn);
+            o.put("macroScopeOn", macroScopeOn);
+            o.put("macroNoRecoilOn", macroNoRecoilOn);
+            o.put("macroTrigOn", macroTrigOn);
+            o.put("macroFireDelayMs", macroFireDelayMs);
+            o.put("macroNrMs1", macroNrMs1);
+            o.put("macroNrMs2", macroNrMs2);
+            o.put("macroNrMs3", macroNrMs3);
+            o.put("macroProfiles", ensureMacroProfiles().toString());
             o.put("showGuard", showGuard);
             o.put("panelSize", panelSize);
             o.put("panelScale", panelScale);
@@ -862,6 +966,23 @@ public final class MainActivity extends Activity {
             boolean prevMarco = marcoButtons;
             marcoButtons = o.optBoolean("marcoButtons", marcoButtons);
             if (prevMarco != marcoButtons && !marcoButtons) clearMacroStates();
+            boolean prevFireOn = macroFireOn, prevScopeOn = macroScopeOn, prevNrOn = macroNoRecoilOn, prevTrigOn = macroTrigOn;
+            macroFireOn = o.optBoolean("macroFireOn", macroFireOn);
+            macroScopeOn = o.optBoolean("macroScopeOn", macroScopeOn);
+            macroNoRecoilOn = o.optBoolean("macroNoRecoilOn", macroNoRecoilOn);
+            macroTrigOn = o.optBoolean("macroTrigOn", macroTrigOn);
+            if (prevFireOn && !macroFireOn) { macroFireHeld = false; macroFireOne = false; }
+            if (prevScopeOn && !macroScopeOn) { macroScopeHeld = false; macroScopeOne = false; }
+            if (prevNrOn && !macroNoRecoilOn) { macroNoRecoilHeld = false; macroNoRecoilOne = false; }
+            if (prevTrigOn && !macroTrigOn) { macroTrigHeld = false; }
+            macroFireDelayMs = clampInt(o.optInt("macroFireDelayMs", macroFireDelayMs), 0, 2000, macroFireDelayMs);
+            macroNrMs1 = clampInt(o.optInt("macroNrMs1", macroNrMs1), 1, 500, macroNrMs1);
+            macroNrMs2 = clampInt(o.optInt("macroNrMs2", macroNrMs2), 1, 500, macroNrMs2);
+            macroNrMs3 = clampInt(o.optInt("macroNrMs3", macroNrMs3), 1, 2000, macroNrMs3);
+            String mp = o.optString("macroProfiles", null);
+            if (mp != null && mp.trim().startsWith("{")) {
+                try { new JSONObject(mp); macroProfiles = normalizeMacroProfiles(mp); } catch (Throwable ignored) {}
+            }
             String pr = o.optString("presets", null);
             if (pr != null && pr.length() < 300000) {
                 String pt = pr.trim();
@@ -930,30 +1051,34 @@ public final class MainActivity extends Activity {
             bridge.send(fps);
             boolean anySpecial = specialReload || specialSwitch || specialNoRecoil || specialNoSpread;
             boolean macroOn = marcoButtons;
-            boolean fireActive = macroOn && (macroFireHeld || macroFireOne);
-            boolean scopeActive = macroOn && (macroScopeHeld || macroScopeOne);
-            boolean nrActive = macroOn && (macroNoRecoilHeld || macroNoRecoilOne);
-            boolean trigActive = macroOn && macroTrigHeld;
+            boolean fireAllowed = macroOn && macroFireOn;
+            boolean scopeAllowed = macroOn && macroScopeOn;
+            boolean nrAllowed = macroOn && macroNoRecoilOn;
+            boolean trigAllowed = macroOn && macroTrigOn;
+            boolean fireActive = fireAllowed && (macroFireHeld || macroFireOne);
+            boolean scopeActive = scopeAllowed && (macroScopeHeld || macroScopeOne);
+            boolean nrActive = nrAllowed && (macroNoRecoilHeld || macroNoRecoilOne);
+            boolean trigActive = trigAllowed && macroTrigHeld;
             boolean scopeOff = macroScopeSent && !scopeActive;
             macroScopeSent = scopeActive;
             JSONObject ctrl = new JSONObject();
             ctrl.put("type", "ctrl_config");
             ctrl.put("enabled", anySpecial || fireActive || scopeActive || nrActive || trigActive || scopeOff);
             ctrl.put("fireOn", fireActive);
-            ctrl.put("fireOnce", macroOn && macroFireOne && !macroFireHeld);
+            ctrl.put("fireOnce", fireAllowed && macroFireOne && !macroFireHeld);
             ctrl.put("fireSwap", true);
             ctrl.put("fireGun", "primary");
-            ctrl.put("fireGunDelayMs", 100);
+            ctrl.put("fireGunDelayMs", macroFireDelayMs);
             ctrl.put("scopeOn", scopeActive);
-            ctrl.put("scopeOnce", macroOn && macroScopeOne && !macroScopeHeld);
+            ctrl.put("scopeOnce", scopeAllowed && macroScopeOne && !macroScopeHeld);
             ctrl.put("scopeOff", scopeOff);
             ctrl.put("triggerOn", trigActive);
             ctrl.put("trigger", true);
             ctrl.put("noRecoilOn", nrActive);
-            ctrl.put("noRecoilOnce", macroOn && macroNoRecoilOne && !macroNoRecoilHeld);
-            ctrl.put("nrMs1", 1);
-            ctrl.put("nrMs2", 5);
-            ctrl.put("nrMs3", 90);
+            ctrl.put("noRecoilOnce", nrAllowed && macroNoRecoilOne && !macroNoRecoilHeld);
+            ctrl.put("nrMs1", macroNrMs1);
+            ctrl.put("nrMs2", macroNrMs2);
+            ctrl.put("nrMs3", macroNrMs3);
             ctrl.put("aimFireOn", false);
             ctrl.put("turboOn", anySpecial);
             ctrl.put("turboReload", specialReload);

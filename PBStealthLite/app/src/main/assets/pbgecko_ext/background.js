@@ -38,14 +38,16 @@ async function fetchGuardPolicy(force) {
     return null;
   }
 }
-const POLL_PACE_MS = 8;      // adaptive ESP budget: cycle ~= execCost + gap, high-rate while targets are on screen
-const POLL_IDLE_MS = 33;     // no visible targets: light scan for new entries
+const POLL_FAST_MS = 16;     // ESP cycle floor (~60 Hz) while probe is cheap
+const POLL_BUDGET_MUL = 4;   // cycle >= cost * 4 -> probe stays <= ~25% of main-thread time
+const POLL_SLOW_MS = 66;     // ESP cycle ceiling when probe got expensive
+const POLL_IDLE_MS = 40;     // no visible targets: light scan for new entries
 const POLL_HIDDEN_MS = 200;  // page occluded/hidden: back off so the browser gets the CPU back
 const POLL_ERROR_MS = 120;
 const POLL_ESP_OFF_MS = 250;
 const POLL_FPS_MS = 250;     // ESP off: only read the rAF hook's FPS counter
 const CTRL_MS = 25;
-const CTRL_SLOW_MS = 50;
+const CTRL_SLOW_MS = 100;
 
 let nativePort = null;
 let tabId = null;
@@ -304,13 +306,13 @@ function fpsUnlockStep(opts) {
           if (paced < floorMs) paced = floorMs;
           if (st.targetMs <= 0) {
             // Adaptive (AUTO): keep compositor headroom; Boost trims it to squeeze more FPS.
-            var need = cost * (st.boost ? 1.12 : 1.35);
+            var need = cost * (st.boost ? 1.05 : 1.35);
             if (need > paced) paced = need;
             if (paced > 33) paced = 33;
             st.adaptMs = st.adaptMs > 0 ? (st.adaptMs * 0.7 + paced * 0.3) : paced;
             paced = st.adaptMs;
           } else {
-            var guardF = st.boost ? 1.03 : 1.15;
+            var guardF = st.boost ? 1.01 : 1.15;
             if (cost * guardF > paced) paced = cost * guardF;
           }
           st.nextAt = start + paced;
@@ -939,7 +941,12 @@ async function pollOnce() {
       else if (!value.ok) nextDelay = value.why === "no-pb" ? 200 : POLL_ERROR_MS;
       else if (value.hidden) nextDelay = POLL_HIDDEN_MS;
       else if (!Array.isArray(value.players) || value.players.length === 0) nextDelay = POLL_IDLE_MS;
-      else nextDelay = Math.max(0, POLL_PACE_MS - cost);
+      else {
+        // Native-friendly adaptive pacing: fast (up to ~60 Hz) when probe is cheap, back off
+        // proportionally when many bones/targets are on screen so the game keeps its frame time.
+        const target = Math.min(POLL_SLOW_MS, Math.max(POLL_FAST_MS, cost * POLL_BUDGET_MUL));
+        nextDelay = Math.max(0, target - cost);
+      }
     } else {
       nextDelay = POLL_ERROR_MS;
     }
@@ -2788,7 +2795,7 @@ let ctrlCfg = null;
     function scheduleCtrlNext() {
       clearCtrlTimer();
       if (!ctrlLoopOn || !ctrlCfg || !ctrlCfg.enabled || !ctrlCfg.active || ctrlStopAfterTick || tabId === null) return;
-      const fast = !!(ctrlCfg.fireOn || ctrlCfg.triggerOn || ctrlCfg.scopeOn || ctrlCfg.scopeOff || ctrlCfg.noRecoilOn || ctrlCfg.noRecoilOnce || ctrlCfg.aimFireOn || ctrlCfg.turboOn);
+      const fast = !!(ctrlCfg.fireOn || ctrlCfg.triggerOn || ctrlCfg.scopeOn || ctrlCfg.scopeOff || ctrlCfg.noRecoilOn || ctrlCfg.noRecoilOnce || ctrlCfg.aimFireOn);
       ctrlTimer = setTimeout(ctrlTick, fast ? CTRL_MS : CTRL_SLOW_MS);
     }
 

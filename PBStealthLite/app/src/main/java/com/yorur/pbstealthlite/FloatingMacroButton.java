@@ -18,11 +18,13 @@ public final class FloatingMacroButton extends TextView {
         void onHoldChanged(boolean held);
         void onTap();
         void onMoved(int x, int y);
-        void onDragEnd(int x, int y);
+        void onDragEnd(int x, int y, int parentW, int parentH, int size);
     }
 
     private final Listener listener;
+    private final GradientDrawable bg;
     private final int touchSlop;
+    private float baseAlpha = 0.92f;
     private float downRawX, downRawY;
     private int startLeft, startTop;
     private boolean dragging, holdActive;
@@ -45,7 +47,7 @@ public final class FloatingMacroButton extends TextView {
         setSingleLine(false);
         setIncludeFontPadding(false);
         setPadding(0, 0, 0, 0);
-        GradientDrawable bg = new GradientDrawable();
+        bg = new GradientDrawable();
         bg.setShape(GradientDrawable.OVAL);
         bg.setColor((color & 0xFFFFFF) | 0xD9000000);
         bg.setStroke(Math.max(1, dp(ctx, 1)), 0x66FFFFFF);
@@ -53,7 +55,21 @@ public final class FloatingMacroButton extends TextView {
         setElevation(dp(ctx, 4));
         setClickable(true);
         setFocusable(false);
-        setAlpha(0.92f);
+        setAlpha(baseAlpha);
+    }
+
+    public void setButtonColor(int rgb) {
+        bg.setColor((rgb & 0xFFFFFF) | 0xD9000000);
+        invalidate();
+    }
+
+    public void setButtonAlpha(float a) {
+        baseAlpha = Math.max(0.2f, Math.min(1f, a));
+        setAlpha(baseAlpha);
+    }
+
+    public void setButtonSizeDp(int sizeDp) {
+        setTextSize(TypedValue.COMPLEX_UNIT_SP, Math.max(7f, Math.min(13f, 9f * sizeDp / 58f)));
     }
 
     @Override
@@ -67,7 +83,6 @@ public final class FloatingMacroButton extends TextView {
                 dragging = false;
                 holdActive = true;
                 downAt = SystemClock.uptimeMillis();
-                setAlpha(1f);
                 listener.onHoldChanged(true);
                 return true;
             case MotionEvent.ACTION_MOVE: {
@@ -98,10 +113,11 @@ public final class FloatingMacroButton extends TextView {
                 return true;
             }
             case MotionEvent.ACTION_UP: {
-                setAlpha(0.92f);
                 if (dragging) {
                     dragging = false;
-                    listener.onDragEnd(getLeft(), getTop());
+                    int pw = getParent() instanceof android.view.View ? ((android.view.View) getParent()).getWidth() : 0;
+                    int ph = getParent() instanceof android.view.View ? ((android.view.View) getParent()).getHeight() : 0;
+                    listener.onDragEnd(getLeft(), getTop(), pw, ph, getWidth());
                 } else {
                     long dur = SystemClock.uptimeMillis() - downAt;
                     if (holdActive) {
@@ -113,7 +129,6 @@ public final class FloatingMacroButton extends TextView {
                 return true;
             }
             case MotionEvent.ACTION_CANCEL: {
-                setAlpha(0.92f);
                 dragging = false;
                 if (holdActive) {
                     holdActive = false;

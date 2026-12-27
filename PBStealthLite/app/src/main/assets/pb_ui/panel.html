@@ -464,25 +464,25 @@
     .panel-rail {
       width: 108px; flex: 0 0 auto; background: var(--glass-rail);
       border-right: 0.5px solid rgba(255, 255, 255, 0.10);
-      display: flex; flex-direction: column; padding: 8px 7px; gap: 5px;
+      display: flex; flex-direction: column; padding: 6px 7px; gap: 4px;
     }
     .rail-tabs { position: relative; flex: 1; overflow-y: auto; display: flex; flex-direction: column; gap: 2px; }
     .rail-tabs::-webkit-scrollbar, .panel-scroll::-webkit-scrollbar { width: 0; height: 0; }
     .rail-indicator {
-      position: absolute; left: 0; right: 0; top: 0; height: 28px; border-radius: 9px;
+      position: absolute; left: 0; right: 0; top: 0; height: 24px; border-radius: 8px;
       background: linear-gradient(135deg, rgba(10, 132, 255, 0.95), rgba(94, 92, 230, 0.92));
       box-shadow: 0 6px 16px -4px var(--blue-glow), inset 0 1px 0 rgba(255, 255, 255, 0.32);
       pointer-events: none; will-change: transform; z-index: 0;
     }
     .tab-btn {
-      position: relative; z-index: 1; height: 28px;
-      width: 100%; border: 0; border-radius: 9px; padding: 0 9px;
-      display: flex; align-items: center; gap: 7px;
-      font-size: 11.5px; font-weight: 700; letter-spacing: -.01em;
+      position: relative; z-index: 1; height: 24px;
+      width: 100%; border: 0; border-radius: 8px; padding: 0 8px;
+      display: flex; align-items: center; gap: 6px;
+      font-size: 10.5px; font-weight: 700; letter-spacing: -.01em;
       background: transparent; color: var(--muted); cursor: pointer;
       transition: color .16s, transform .14s var(--spring);
     }
-    .tab-btn svg { width: 13px; height: 13px; flex: 0 0 auto; stroke: currentColor; fill: none; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; opacity: .82; }
+    .tab-btn svg { width: 12px; height: 12px; flex: 0 0 auto; stroke: currentColor; fill: none; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; opacity: .82; }
     .tab-btn:hover { color: var(--text); }
     .tab-btn:active { transform: scale(0.96); }
     .tab-btn.active { color: #fff; }
@@ -918,6 +918,9 @@ textarea.ios-text-in { width: 100%; min-height: 110px; padding: 8px 10px; resize
     specialReloadPct: 80, specialSwapPct: 85, specialRecoilPct: 85, specialSpreadPct: 85,
     presets: [],
     marcoButtons: true,
+    macroFireOn: true, macroScopeOn: true, macroNoRecoilOn: true, macroTrigOn: true,
+    macroFireDelayMs: 100, macroNrMs1: 1, macroNrMs2: 5, macroNrMs3: 90,
+    macroProfiles: null,
     showGuard: true,
     panelSize: 0, panelScale: 100, panelOpacity: 100,
     shield: "checking"
@@ -926,6 +929,7 @@ textarea.ios-text-in { width: 100%; min-height: 110px; padding: 8px 10px; resize
   var activeTab = 0;
   var activePresetName = "";
   var presetDropdownOpen = false;
+  var macroEditSel = "fire";
   var panelOpen = false;
   var dragMoved = false;
   var pushTimer = 0;
@@ -988,6 +992,10 @@ textarea.ios-text-in { width: 100%; min-height: 110px; padding: 8px 10px; resize
     presetEmpty: ["ยังไม่มี preset", "No presets yet"], presetPasteTitle: ["วาง JSON preset", "Paste preset JSON"], presetExportTitle: ["ส่งออก preset (คัดลอกข้อความ)", "Export presets (copy text)"],
     presetSelect: ["เลือก preset...", "Select preset..."], copyAll: ["คัดลอก", "Copy"], copied: ["คัดลอกแล้ว", "Copied"], copyFail: ["คัดลอกไม่สำเร็จ", "Copy failed"],
     marcoBtn: ["ปุ่ม Marco (ลอย)", "Marco floating buttons"], marcoSub: ["ปุ่ม FIRE / Q-SCOPE / NORECOIL / TRIG ลากย้ายได้ กดค้าง/แตะยิงครั้งเดียว", "Draggable FIRE / Q-SCOPE / NORECOIL / TRIG buttons; hold or tap for one-shot"],
+    macro: ["มาโคร", "MARCO"], macroOn: ["เปิดใช้ปุ่ม Marco", "Enable Marco buttons"], macroPick: ["เลือกปุ่มที่จะปรับ", "Select button to edit"],
+    macroBtnFireOn: ["ปุ่ม FIRE", "FIRE button"], macroBtnScopeOn: ["ปุ่ม Q-SCOPE", "Q-SCOPE button"], macroBtnNrOn: ["ปุ่ม NORECOIL", "NORECOIL button"], macroBtnTrigOn: ["ปุ่ม TRIG", "TRIG button"],
+    macroPosX: ["ตำแหน่ง X", "Position X"], macroPosY: ["ตำแหน่ง Y", "Position Y"], macroSize: ["ขนาดปุ่ม", "Button size"], macroAlpha: ["ความใส", "Opacity"], macroColor: ["สีปุ่ม", "Button color"],
+    macroDelayTitle: ["ดีเลย์", "Delays"], macroFireDelay: ["ดีเลย์ FIRE", "FIRE delay"], macroNrDelay1: ["ดีเลย์ NORECOIL 1", "NORECOIL delay 1"], macroNrDelay2: ["ดีเลย์ NORECOIL 2", "NORECOIL delay 2"], macroNrDelay3: ["ดีเลย์ NORECOIL 3", "NORECOIL delay 3"],
     specialReloadPctLbl: ["รีโหลดไว", "Fast Reload"], specialSwapPctLbl: ["เปลี่ยนอาวุธเร็ว", "Fast Switch"], specialRecoilPctLbl: ["โนรีคอย", "No Recoil"], specialSpreadPctLbl: ["กระสุนตรง", "No Spread"],
     ok: ["ตกลง", "OK"], close: ["ปิด", "Close"], cancel: ["ยกเลิก", "Cancel"], save: ["บันทึก", "Save"],
     exit: ["ออก", "Exit"], exitTitle: ["ออกจากแอป", "Exit app"], exitMsg: ["ปิด PBMTH ANDROID?", "Close PBMTH ANDROID?"],
@@ -1066,6 +1074,15 @@ textarea.ios-text-in { width: 100%; min-height: 110px; padding: 8px 10px; resize
     }
     q.presets = cleanPresets;
     q.marcoButtons = o.marcoButtons !== false;
+    q.macroFireOn = o.macroFireOn !== false;
+    q.macroScopeOn = o.macroScopeOn !== false;
+    q.macroNoRecoilOn = o.macroNoRecoilOn !== false;
+    q.macroTrigOn = o.macroTrigOn !== false;
+    q.macroFireDelayMs = Math.round(clamp(o.macroFireDelayMs, 0, 2000, 100));
+    q.macroNrMs1 = Math.round(clamp(o.macroNrMs1, 1, 500, 1));
+    q.macroNrMs2 = Math.round(clamp(o.macroNrMs2, 1, 500, 5));
+    q.macroNrMs3 = Math.round(clamp(o.macroNrMs3, 1, 2000, 90));
+    q.macroProfiles = normalizeMacroProfiles(o.macroProfiles);
     q.showGuard = o.showGuard !== false;
     q.panelSize = Math.round(clamp(o.panelSize, 0, 2, 0));
     q.panelScale = Math.round(clamp(o.panelScale, 60, 160, 100));
@@ -1073,7 +1090,39 @@ textarea.ios-text-in { width: 100%; min-height: 110px; padding: 8px 10px; resize
     q.shield = typeof o.shield === "string" && o.shield ? o.shield : "checking";
     return q;
   }
-  function defaults() { var q = {}; for (var k in DEFAULT_PREFS) q[k] = DEFAULT_PREFS[k]; q.lang = P.lang || "th"; return q; }
+  var MACRO_IDS = ["fire", "scope", "norecoil", "trig"];
+  var MACRO_DEFAULTS = {
+    fire: { x: 88, y: 58, s: 58, a: 92, c: 0xFF9F2B },
+    scope: { x: 88, y: 42, s: 58, a: 92, c: 0x39C8E8 },
+    norecoil: { x: 88, y: 26, s: 58, a: 92, c: 0xB388FF },
+    trig: { x: 88, y: 74, s: 58, a: 92, c: 0xFF5D6C }
+  };
+  function normalizeMacroProfiles(raw) {
+    var src = raw;
+    if (typeof src === "string") { try { src = JSON.parse(src); } catch (eMp) { src = null; } }
+    if (!src || typeof src !== "object") src = {};
+    var out = {};
+    MACRO_IDS.forEach(function (id) {
+      var d = MACRO_DEFAULTS[id];
+      var it = (src[id] && typeof src[id] === "object") ? src[id] : {};
+      out[id] = {
+        x: Math.round(clamp(it.x, 0, 100, d.x)),
+        y: Math.round(clamp(it.y, 0, 100, d.y)),
+        s: Math.round(clamp(it.s, 36, 96, d.s)),
+        a: Math.round(clamp(it.a, 20, 100, d.a)),
+        c: Number(it.c == null ? d.c : it.c) & 0xFFFFFF
+      };
+    });
+    return out;
+  }
+  function defaults() {
+    var q = {};
+    for (var k in DEFAULT_PREFS) q[k] = DEFAULT_PREFS[k];
+    q.lang = P.lang || "th";
+    q.macroProfiles = normalizeMacroProfiles(null);
+    q.presets = [];
+    return q;
+  }
   var lastPushAt = 0;
   function pushConfigNow() { try { bridge.applyConfig(JSON.stringify(P)); } catch (e) {} }
   function save() {
@@ -1190,8 +1239,8 @@ textarea.ios-text-in { width: 100%; min-height: 110px; padding: 8px 10px; resize
       }
     );
   }
-  function openColorPicker(key, label) {
-    var cur = Number(P[key] || 0xFFFFFF);
+  function openColorPicker(key, label, onPick, curOverride) {
+    var cur = Number(curOverride != null ? curOverride : (P[key] || 0xFFFFFF));
     var r = (cur >> 16) & 255, g = (cur >> 8) & 255, b = cur & 255;
     openModal(
       "<h4>" + esc(label) + '</h4><div class="cp-preview" id="__cpPrev" style="background:rgb(' + r + "," + g + "," + b + ')"></div>' +
@@ -1213,7 +1262,8 @@ textarea.ios-text-in { width: 100%; min-height: 110px; padding: 8px 10px; resize
         [ir, ig, ib].forEach(function (x) { updateRangeFill(x); x.oninput = sync; });
         dlg.querySelector("#__cpNo").onclick = close;
         dlg.querySelector("#__cpOk").onclick = function () {
-          P[key] = ((r << 16) | (g << 8) | b) & 0xFFFFFF;
+          var rgb = ((r << 16) | (g << 8) | b) & 0xFFFFFF;
+          if (typeof onPick === "function") onPick(rgb); else P[key] = rgb;
           save();
           close();
           renderPanel();
@@ -1251,6 +1301,7 @@ textarea.ios-text-in { width: 100%; min-height: 110px; padding: 8px 10px; resize
     { th: "AIM", en: "AIM", ico: '<circle cx="12" cy="12" r="8"/><path d="M12 2v4M12 18v4M2 12h4M18 12h4"/>' },
     { th: "หน้าจอ", en: "DISPLAY", ico: '<rect x="3" y="4" width="18" height="13" rx="2"/><path d="M8 21h8M12 17v4"/>' },
     { th: "พิเศษ", en: "SPECIAL", ico: '<path d="M13 2 4 14h6l-1 8 9-12h-6l1-8Z"/>' },
+    { th: "มาโคร", en: "MARCO", ico: '<path d="M4 7h16a2 2 0 0 1 2 2v6a2 2 0 0 1-2 2h-4l-2-3H10l-2 3H4a2 2 0 0 1-2-2V9a2 2 0 0 1 2-2Z"/><path d="M7 10v4M5 12h4M15.5 11h.01M18 13h.01"/>' },
     { th: "เครื่องมือ", en: "TOOLS", ico: '<path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.77-3.77a6 6 0 0 1-7.94 7.94l-6.91 6.91a2.12 2.12 0 0 1-3-3l6.91-6.91a6 6 0 0 1 7.94-7.94l-3.76 3.76Z"/>' },
     { th: "ระบบ", en: "SYSTEM", ico: '<path d="M12 3 4 6v6c0 5 3.4 8.2 8 9 4.6-.8 8-4 8-9V6l-8-3Z"/>' }
   ];
@@ -1269,14 +1320,14 @@ textarea.ios-text-in { width: 100%; min-height: 110px; padding: 8px 10px; resize
       b.innerHTML = '<svg viewBox="0 0 24 24">' + td.ico + "</svg><span>" + esc(P.lang === "en" ? td.en : td.th) + "</span>";
       wrap.appendChild(b);
     });
-    ind.style.transform = "translate3d(0," + (activeTab * 30) + "px,0)";
+    ind.style.transform = "translate3d(0," + (activeTab * 26) + "px,0)";
     wrap.onclick = function (e) {
       var b = e.target.closest("[data-ti]");
       if (!b) return;
       activeTab = Number(b.dataset.ti);
       var btns = wrap.querySelectorAll(".tab-btn");
       for (var i = 0; i < btns.length; i++) btns[i].classList.toggle("active", i === activeTab);
-      ind.style.transform = "translate3d(0," + (activeTab * 30) + "px,0)";
+      ind.style.transform = "translate3d(0," + (activeTab * 26) + "px,0)";
       renderPanel();
     };
     updateRailFooter();
@@ -1666,12 +1717,53 @@ textarea.ios-text-in { width: 100%; min-height: 110px; padding: 8px 10px; resize
         if (P.specialNoRecoil) addSpTune(t("specialRecoilPctLbl"), 100, P.specialRecoilPct, function (v) { P.specialRecoilPct = v; save(); });
         if (P.specialNoSpread) addSpTune(t("specialSpreadPctLbl"), 100, P.specialSpreadPct, function (v) { P.specialSpreadPct = v; save(); });
       }
-      var marcoCard = nextRow('<div class="chk-row"><div class="chk-lbl">' + esc(t("marcoBtn")) + '</div><input type="checkbox" class="ios-sw" id="__mMarco"' + (P.marcoButtons ? " checked" : "") + ' /></div><div class="chk-sub">' + esc(t("marcoSub")) + "</div>");
-      marcoCard.querySelector("#__mMarco").onchange = function (e) { P.marcoButtons = e.target.checked; save(); };
       return;
     }
 
     if (activeTab === 4) {
+      // ===== MARCO: floating buttons settings =====
+      var macroMaster = nextRow(
+        '<div class="chk-row"><div class="chk-lbl">' + esc(t("macroOn")) + '</div><input type="checkbox" class="ios-sw" id="__mMarco"' + (P.marcoButtons ? " checked" : "") + ' /></div>');
+      macroMaster.querySelector("#__mMarco").onchange = function (e) { P.marcoButtons = e.target.checked; save(); renderPanel(); };
+      if (P.marcoButtons) {
+        var mToggle = nextRow("");
+        addPillGrid(mToggle, [
+          ["macroFireOn", t("macroBtnFireOn"), '<path d="M13 2 4 14h6l-1 8 9-12h-6l1-8Z"/>'],
+          ["macroScopeOn", t("macroBtnScopeOn"), '<circle cx="12" cy="12" r="7"/><path d="M12 5v3M12 16v3M5 12h3M16 12h3"/>'],
+          ["macroNoRecoilOn", t("macroBtnNrOn"), '<path d="M3 12h4l3-8 4 16 3-8h4"/>'],
+          ["macroTrigOn", t("macroBtnTrigOn"), '<circle cx="12" cy="12" r="3"/><path d="M12 2v4M12 18v4M2 12h4M18 12h4"/>']
+        ]);
+        if (typeof macroEditSel !== "string" || MACRO_IDS.indexOf(macroEditSel) < 0) macroEditSel = "fire";
+        var prof = P.macroProfiles[macroEditSel] || P.macroProfiles.fire;
+        var mEdit = nextRow("");
+        mEdit.appendChild(makeChipsEl(t("macroPick"), MACRO_IDS, ["FIRE", "Q-SCOPE", "NORECOIL", "TRIG"], macroEditSel, function (v) { macroEditSel = v; renderPanel(); }));
+        mEdit.appendChild(elHtml("div", "card-div"));
+        mEdit.appendChild(makeSliderEl(t("macroPosX"), 0, 100, prof.x, function (v) { return v + "%"; }, function (v) { P.macroProfiles[macroEditSel].x = v; save(); }));
+        mEdit.appendChild(elHtml("div", "card-div"));
+        mEdit.appendChild(makeSliderEl(t("macroPosY"), 0, 100, prof.y, function (v) { return v + "%"; }, function (v) { P.macroProfiles[macroEditSel].y = v; save(); }));
+        mEdit.appendChild(elHtml("div", "card-div"));
+        mEdit.appendChild(makeSliderEl(t("macroSize"), 36, 96, prof.s, function (v) { return v + " dp"; }, function (v) { P.macroProfiles[macroEditSel].s = v; save(); }));
+        mEdit.appendChild(elHtml("div", "card-div"));
+        mEdit.appendChild(makeSliderEl(t("macroAlpha"), 20, 100, prof.a, function (v) { return v + "%"; }, function (v) { P.macroProfiles[macroEditSel].a = v; save(); }));
+        mEdit.appendChild(elHtml("div", "card-div"));
+        var mColorRow = elHtml("div", "inline-bar", '<div class="chk-lbl" style="flex:1">' + esc(t("macroColor")) + '</div><button type="button" class="swatch-btn" id="__macroCol" style="width:36px;height:28px;flex:0 0 auto;background:' + hexColor(prof.c) + '"></button>');
+        mColorRow.querySelector("#__macroCol").onclick = function () {
+          openColorPicker("", t("macroColor"), function (rgb) { P.macroProfiles[macroEditSel].c = rgb; }, P.macroProfiles[macroEditSel].c);
+        };
+        mEdit.appendChild(mColorRow);
+      }
+      var mDelay = nextRow('<div class="chk-lbl" style="font-size:12px;font-weight:800">' + esc(t("macroDelayTitle")) + "</div>");
+      mDelay.appendChild(makeSliderEl(t("macroFireDelay"), 0, 2000, P.macroFireDelayMs, function (v) { return v + " ms"; }, function (v) { P.macroFireDelayMs = v; save(); }));
+      mDelay.appendChild(elHtml("div", "card-div"));
+      mDelay.appendChild(makeSliderEl(t("macroNrDelay1"), 1, 500, P.macroNrMs1, function (v) { return v + " ms"; }, function (v) { P.macroNrMs1 = v; save(); }));
+      mDelay.appendChild(elHtml("div", "card-div"));
+      mDelay.appendChild(makeSliderEl(t("macroNrDelay2"), 1, 500, P.macroNrMs2, function (v) { return v + " ms"; }, function (v) { P.macroNrMs2 = v; save(); }));
+      mDelay.appendChild(elHtml("div", "card-div"));
+      mDelay.appendChild(makeSliderEl(t("macroNrDelay3"), 1, 2000, P.macroNrMs3, function (v) { return v + " ms"; }, function (v) { P.macroNrMs3 = v; save(); }));
+      return;
+    }
+
+    if (activeTab === 5) {
       // ===== TOOLS: Crosshair + Unlock FPS + Shield + Reset Data =====
       var XH_STYLES = [
         { k: "cross", lb: "+", svg: '<path d="M12 4v5M12 15v5M4 12h5M15 12h5"/>' },
@@ -1972,7 +2064,7 @@ textarea.ios-text-in { width: 100%; min-height: 110px; padding: 8px 10px; resize
     setShield: function (state) {
       P.shield = typeof state === "string" && state ? state : "checking";
       updateHeaderShield();
-      if (activeTab === 5) renderPanel();
+      if (activeTab === 6) renderPanel();
     },
     open: function () { openPanel(); },
     onClosed: function () {

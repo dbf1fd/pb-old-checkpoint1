@@ -39,6 +39,10 @@ public final class EspOverlayView extends View {
     private volatile String optFpsStyle = "pill";
     private final float[] fovHsv = new float[3];
     private final RectF fpsBgRect = new RectF();
+    private final RectF boxRect = new RectF();
+    private final float[] boneX = new float[16];
+    private final float[] boneY = new float[16];
+    private final boolean[] boneHas = new boolean[16];
     private volatile double lastGameFov = 70.0;
 
     public EspOverlayView(Context ctx) {
@@ -209,8 +213,8 @@ public final class EspOverlayView extends View {
                 int col = ally ? optColorAlly : optColorEnemy;
                 boxPaint.setColor(col);
                 if (optBox) {
-                    RectF r = new RectF(left, top, right, top + height);
-                    c.drawRect(r, boxPaint);
+                    boxRect.set(left, top, right, top + height);
+                    c.drawRect(boxRect, boxPaint);
                 }
                 double hp = p.optDouble("hp", Double.NaN);
                 double mx = p.optDouble("mx", Double.NaN);
@@ -322,31 +326,56 @@ public final class EspOverlayView extends View {
             {3,13}, {13,14}, {14,15}
     };
 
+    private static float parseCoord(String s, int from, int to) {
+        boolean neg = false;
+        int i = from;
+        if (i < to && s.charAt(i) == '-') { neg = true; i++; }
+        float val = 0f;
+        while (i < to) {
+            char ch = s.charAt(i);
+            if (ch < '0' || ch > '9') break;
+            val = val * 10f + (ch - '0');
+            i++;
+        }
+        return neg ? -val : val;
+    }
+
     private void drawBones(Canvas c, String bn, float sx, float sy, int col) {
         try {
-            String[] groups = bn.split(";", -1);
-            float[][] pts = new float[16][];
-            for (int i = 0; i < 16 && i < groups.length; i++) {
-                String raw = groups[i];
-                if (raw == null || raw.isEmpty()) continue;
-                String[] xy = raw.split(",");
-                if (xy.length != 2) continue;
-                pts[i] = new float[]{(float) Double.parseDouble(xy[0]) * sx, (float) Double.parseDouble(xy[1]) * sy};
+            for (int k = 0; k < 16; k++) boneHas[k] = false;
+            int len = bn.length();
+            int start = 0;
+            int seg = 0;
+            while (seg < 16 && start <= len) {
+                int end = bn.indexOf(';', start);
+                if (end < 0) end = len;
+                if (end > start) {
+                    int comma = bn.indexOf(',', start);
+                    if (comma > start && comma < end) {
+                        boneX[seg] = parseCoord(bn, start, comma) * sx;
+                        boneY[seg] = parseCoord(bn, comma + 1, end) * sy;
+                        boneHas[seg] = true;
+                    }
+                }
+                seg++;
+                if (end >= len) break;
+                start = end + 1;
             }
             Paint lp = boxPaint;
             int old = lp.getColor();
             float oldW = lp.getStrokeWidth();
             lp.setColor(0xFF000000 | (col & 0xFFFFFF));
             lp.setStrokeWidth(1f);
-            for (int[] link : boneLinks) {
-                float[] a = pts[link[0]], b = pts[link[1]];
-                if (a != null && b != null) c.drawLine(a[0], a[1], b[0], b[1], lp);
+            for (int li = 0; li < boneLinks.length; li++) {
+                int[] link = boneLinks[li];
+                if (boneHas[link[0]] && boneHas[link[1]]) {
+                    c.drawLine(boneX[link[0]], boneY[link[0]], boneX[link[1]], boneY[link[1]], lp);
+                }
             }
-            // Head outline from head -> neck segment length when available.
-            if (pts[0] != null && pts[1] != null) {
-                float dx = pts[0][0] - pts[1][0], dy = pts[0][1] - pts[1][1];
+            if (boneHas[0] && boneHas[1]) {
+                float dx = boneX[0] - boneX[1], dy = boneY[0] - boneY[1];
                 float rr = Math.max(2f, (float) Math.hypot(dx, dy) * 0.55f);
-                c.drawCircle(pts[0][0], pts[0][1], rr, lp);
+                c.drawCircle(boneX[0], boneY[0], rr, lp);
             }
             lp.setStrokeWidth(oldW);
             lp.setColor(old);
