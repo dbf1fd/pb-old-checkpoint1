@@ -1576,11 +1576,11 @@ public final class MainActivity extends Activity {
                 pushGateState();
             });
         }
-        @JavascriptInterface public void openDiscord() {
+        @JavascriptInterface public void openDiscord(final String url) {
+            final String u = url == null ? "" : url.trim();
+            if (!(u.startsWith("https://discord.gg/") || u.startsWith("https://discord.com/") || u.startsWith("https://discordapp.com/"))) return;
             mainHandler.post(() -> {
-                try {
-                    startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse("https://discord.gg/")));
-                } catch (Throwable ignored) {}
+                try { startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(u))); } catch (Throwable ignored) {}
             });
         }
         @JavascriptInterface public void exit() { mainHandler.post(() -> { try { finishAndRemoveTask(); } catch (Throwable ignored) { finish(); } }); }
