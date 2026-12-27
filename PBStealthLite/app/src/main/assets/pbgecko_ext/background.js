@@ -2745,7 +2745,7 @@ let ctrlCfg = null;
     function scheduleCtrlNext() {
       clearCtrlTimer();
       if (!ctrlLoopOn || !ctrlCfg || !ctrlCfg.enabled || !ctrlCfg.active || ctrlStopAfterTick || tabId === null) return;
-      const fast = !!(ctrlCfg.fireOn || ctrlCfg.triggerOn || ctrlCfg.scopeOn || ctrlCfg.scopeOff || ctrlCfg.noRecoilOn || ctrlCfg.noRecoilOnce || ctrlCfg.aimFireOn);
+      const fast = !!(ctrlCfg.fireOn || ctrlCfg.triggerOn || ctrlCfg.scopeOn || ctrlCfg.scopeOff || ctrlCfg.noRecoilOn || ctrlCfg.noRecoilOnce || ctrlCfg.aimFireOn || ctrlCfg.turboOn);
       ctrlTimer = setTimeout(ctrlTick, fast ? CTRL_MS : CTRL_SLOW_MS);
     }
 

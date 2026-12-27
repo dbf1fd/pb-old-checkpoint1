@@ -34,6 +34,9 @@ public final class EspOverlayView extends View {
     private volatile int optCrosshairColor = 0xFF30D158;
     private volatile int optFovColor = 0xFFFFFFFF;
     private volatile boolean optFovRgb = false;
+    private volatile boolean optShowFps = true;
+    private volatile String optFpsCorner = "tr";
+    private volatile String optFpsStyle = "pill";
     private final float[] fovHsv = new float[3];
     private final RectF fpsBgRect = new RectF();
     private volatile double lastGameFov = 70.0;
@@ -66,6 +69,13 @@ public final class EspOverlayView extends View {
         optColorEnemy = 0xFF000000 | (enemyColor & 0xFFFFFF);
         optColorAlly = 0xFF000000 | (allyColor & 0xFFFFFF);
         optColorSkel = 0xFF000000 | (skelColor & 0xFFFFFF);
+        invalidate();
+    }
+
+    public void setFps(boolean show, String corner, String style) {
+        optShowFps = show;
+        optFpsCorner = corner == null ? "tr" : corner;
+        optFpsStyle = style == null ? "pill" : style;
         invalidate();
     }
 
@@ -164,7 +174,7 @@ public final class EspOverlayView extends View {
             if (optFovRgb && isAttachedToWindow()) postInvalidateOnAnimation();
         }
 
-        if (f != null && f.has("fps")) drawFpsCounter(c, f.optInt("fps", 0));
+        if (optShowFps && f != null && f.has("fps")) drawFpsCounter(c, f.optInt("fps", 0));
         if (!enabled || f == null) return;
         try {
             if (!haveRect && (w <= 1 || h <= 1)) return;
@@ -231,16 +241,39 @@ public final class EspOverlayView extends View {
         textPaint.setTextSize(ts);
         textPaint.setColor(Color.WHITE);
         float tw = textPaint.measureText(label);
-        float right = getWidth() - 10f * sc;
-        float top = 10f * sc;
-        float left = right - tw - padH * 2f;
-        float bottom = top + ts + padV * 2f;
-        float rr = 7f * sc;
-        bgPaint.setColor(0x99000000);
-        fpsBgRect.set(left, top, right, bottom);
-        c.drawRoundRect(fpsBgRect, rr, rr, bgPaint);
-        textPaint.setColor(fps > 0 ? 0xFF7CFF8A : 0x99FFFFFF);
-        c.drawText(label, left + padH, top + padV + ts * 0.84f, textPaint);
+        float bw = tw + padH * 2f, bh = ts + padV * 2f;
+        float margin = 10f * sc;
+        String corner = optFpsCorner == null ? "tr" : optFpsCorner;
+        boolean leftSide = corner.endsWith("l");
+        boolean bottom = corner.startsWith("b");
+        float left = leftSide ? margin : (getWidth() - margin - bw);
+        float top = bottom ? (getHeight() - margin - bh) : margin;
+        float baseline = top + padV + ts * 0.84f;
+        String style = optFpsStyle == null ? "pill" : optFpsStyle;
+        if ("plain".equals(style)) {
+            textPaint.setColor(0xCC000000);
+            c.drawText(label, left + padH + 1.5f * sc, baseline + 1.5f * sc, textPaint);
+            textPaint.setColor(fps > 0 ? 0xFFFFFFFF : 0x99FFFFFF);
+            c.drawText(label, left + padH, baseline, textPaint);
+        } else if ("glass".equals(style)) {
+            fpsBgRect.set(left, top, left + bw, top + bh);
+            float rr = 8f * sc;
+            bgPaint.setColor(0x731A2436);
+            c.drawRoundRect(fpsBgRect, rr, rr, bgPaint);
+            fovPaint.setStyle(Paint.Style.STROKE);
+            fovPaint.setStrokeWidth(Math.max(1f, sc));
+            fovPaint.setColor(0x66FFFFFF);
+            c.drawRoundRect(fpsBgRect, rr, rr, fovPaint);
+            textPaint.setColor(fps > 0 ? 0xFFEAF2FF : 0x99FFFFFF);
+            c.drawText(label, left + padH, baseline, textPaint);
+        } else {
+            fpsBgRect.set(left, top, left + bw, top + bh);
+            float rr = 7f * sc;
+            bgPaint.setColor(0x99000000);
+            c.drawRoundRect(fpsBgRect, rr, rr, bgPaint);
+            textPaint.setColor(fps > 0 ? 0xFF7CFF8A : 0x99FFFFFF);
+            c.drawText(label, left + padH, baseline, textPaint);
+        }
         textPaint.setColor(Color.WHITE);
     }
 

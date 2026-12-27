@@ -85,6 +85,13 @@ public final class MainActivity extends Activity {
     private int colorCrosshair = 0xFF30D158;
     private boolean unlockFps = true;
     private int targetFps = 0;
+    private boolean showFps = true;
+    private String fpsCorner = "tr";
+    private String fpsStyle = "pill";
+    private boolean specialReload = false;
+    private boolean specialSwitch = false;
+    private boolean specialNoRecoil = false;
+    private boolean specialNoSpread = false;
     private boolean showGuard = true;
     private boolean touchHeld = false;
     private boolean activityResumed = false;
@@ -342,6 +349,14 @@ public final class MainActivity extends Activity {
         return Math.max(30, Math.min(1000, v));
     }
 
+    private static String normalizeFpsCorner(String c) {
+        return ("tl".equals(c) || "bl".equals(c) || "br".equals(c)) ? c : "tr";
+    }
+
+    private static String normalizeFpsStyle(String s) {
+        return ("glass".equals(s) || "plain".equals(s)) ? s : "pill";
+    }
+
     private static String sanitizeBlock(String raw) {
         if (raw == null || raw.isEmpty()) return "";
         StringBuilder sb = new StringBuilder();
@@ -392,6 +407,13 @@ public final class MainActivity extends Activity {
         crosshairSize = clampInt(prefs.getInt("crosshairSize", 8), 4, 24, 8);
         colorCrosshair = 0xFF000000 | (prefs.getInt("colorCrosshair", 0x30D158) & 0xFFFFFF);
         unlockFps = prefs.getBoolean("unlockFps", true);
+        showFps = prefs.getBoolean("showFps", true);
+        fpsCorner = normalizeFpsCorner(prefs.getString("fpsCorner", "tr"));
+        fpsStyle = normalizeFpsStyle(prefs.getString("fpsStyle", "pill"));
+        specialReload = prefs.getBoolean("specialReload", false);
+        specialSwitch = prefs.getBoolean("specialSwitch", false);
+        specialNoRecoil = prefs.getBoolean("specialNoRecoil", false);
+        specialNoSpread = prefs.getBoolean("specialNoSpread", false);
         targetFps = normalizeTargetFps(prefs.getInt("targetFps", 0));
         if (!prefs.getBoolean("fpsAdaptiveV2", false)) {
             targetFps = 0;
@@ -423,6 +445,9 @@ public final class MainActivity extends Activity {
                     .putBoolean("crosshairOn", crosshairOn).putString("crosshairStyle", crosshairStyle)
                     .putInt("crosshairSize", crosshairSize).putInt("colorCrosshair", colorCrosshair & 0xFFFFFF)
                     .putBoolean("unlockFps", unlockFps).putInt("targetFps", targetFps)
+                    .putBoolean("showFps", showFps).putString("fpsCorner", fpsCorner).putString("fpsStyle", fpsStyle)
+                    .putBoolean("specialReload", specialReload).putBoolean("specialSwitch", specialSwitch)
+                    .putBoolean("specialNoRecoil", specialNoRecoil).putBoolean("specialNoSpread", specialNoSpread)
                     .putBoolean("showGuard", showGuard)
                     .putInt("panelSize", panelSize).putInt("panelOpacity", panelOpacity)
                     .apply();
@@ -494,6 +519,7 @@ public final class MainActivity extends Activity {
                 overlay.setStyle(espTextSize, espColorEnemy, espColorAlly, espColorSkel);
                 overlay.setFov(showFov, aimOn, aimDegMode, aimFovDeg, aimFovPx, colorFov, fovRgb);
                 overlay.setCrosshair(crosshairOn, crosshairStyle, crosshairSize, colorCrosshair);
+                overlay.setFps(showFps, fpsCorner, fpsStyle);
                 overlay.setEnabled(espOn);
             }
             if (shieldBadge != null) shieldBadge.setVisibility(showGuard ? View.VISIBLE : View.GONE);
@@ -584,6 +610,13 @@ public final class MainActivity extends Activity {
             o.put("colorCrosshair", colorCrosshair & 0xFFFFFF);
             o.put("unlockFps", unlockFps);
             o.put("targetFps", targetFps);
+            o.put("showFps", showFps);
+            o.put("fpsCorner", fpsCorner);
+            o.put("fpsStyle", fpsStyle);
+            o.put("specialReload", specialReload);
+            o.put("specialSwitch", specialSwitch);
+            o.put("specialNoRecoil", specialNoRecoil);
+            o.put("specialNoSpread", specialNoSpread);
             o.put("showGuard", showGuard);
             o.put("panelSize", panelSize);
             o.put("panelOpacity", panelOpacity);
@@ -683,6 +716,13 @@ public final class MainActivity extends Activity {
             boolean oldUnlock = unlockFps;
             unlockFps = o.optBoolean("unlockFps", unlockFps);
             targetFps = normalizeTargetFps(o.optInt("targetFps", targetFps));
+            showFps = o.optBoolean("showFps", showFps);
+            fpsCorner = normalizeFpsCorner(o.optString("fpsCorner", fpsCorner));
+            fpsStyle = normalizeFpsStyle(o.optString("fpsStyle", fpsStyle));
+            specialReload = o.optBoolean("specialReload", specialReload);
+            specialSwitch = o.optBoolean("specialSwitch", specialSwitch);
+            specialNoRecoil = o.optBoolean("specialNoRecoil", specialNoRecoil);
+            specialNoSpread = o.optBoolean("specialNoSpread", specialNoSpread);
             showGuard = o.optBoolean("showGuard", showGuard);
             panelSize = clampInt(o.optInt("panelSize", panelSize), 0, 2, panelSize);
             panelOpacity = clampInt(o.optInt("panelOpacity", panelOpacity), 50, 100, panelOpacity);
@@ -737,6 +777,20 @@ public final class MainActivity extends Activity {
             fps.put("targetFps", targetFps);
             fps.put("maxHz", displayMaxHz());
             bridge.send(fps);
+            boolean anySpecial = specialReload || specialSwitch || specialNoRecoil || specialNoSpread;
+            JSONObject ctrl = new JSONObject();
+            ctrl.put("type", "ctrl_config");
+            ctrl.put("enabled", anySpecial);
+            ctrl.put("turboOn", anySpecial);
+            ctrl.put("turboReload", specialReload);
+            ctrl.put("turboSwitch", specialSwitch);
+            ctrl.put("noRecoil", specialNoRecoil);
+            ctrl.put("noSpread", specialNoSpread);
+            ctrl.put("reloadPct", 80);
+            ctrl.put("swapPct", 85);
+            ctrl.put("recoilPct", 85);
+            ctrl.put("spreadPct", 85);
+            bridge.send(ctrl);
         } catch (Throwable ignored) {}
         updateHud();
     }
