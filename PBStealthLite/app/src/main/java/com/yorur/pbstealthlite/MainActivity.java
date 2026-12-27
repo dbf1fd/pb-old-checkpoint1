@@ -126,6 +126,7 @@ public final class MainActivity extends Activity {
     private TextView editSizeLbl, editAlphaLbl, editDoneBtn, editColorLbl;
     private View macroEditSwatch;
     private float editBarDownX = 0f, editBarDownY = 0f, editBarBaseTx = 0f, editBarBaseTy = 0f;
+    private long gameTouchDownTime = 0L;
     private SeekBar editSizeSeek, editAlphaSeek;
     private final TextView[] editChips = new TextView[4];
     private static final String[] MACRO_IDS = { "fire", "scope", "norecoil", "trig" };
@@ -691,6 +692,25 @@ public final class MainActivity extends Activity {
         if (changed) b.setLayoutParams(lp);
     }
 
+    /** Forwards a hold-drag that started on a macro button into GeckoView so the game camera
+     *  keeps rotating while FIRE/TRIG/etc. stay held. */
+    private void forwardTouchToGecko(float rawX, float rawY, int action) {
+        try {
+            if (geckoView == null) return;
+            int[] loc = new int[2];
+            geckoView.getLocationOnScreen(loc);
+            long now = android.os.SystemClock.uptimeMillis();
+            if (action == MotionEvent.ACTION_DOWN || gameTouchDownTime == 0L) gameTouchDownTime = now;
+            MotionEvent ev = MotionEvent.obtain(gameTouchDownTime, now, action, rawX - loc[0], rawY - loc[1], 0);
+            ev.setSource(android.view.InputDevice.SOURCE_TOUCHSCREEN);
+            geckoView.dispatchTouchEvent(ev);
+            ev.recycle();
+            if (action == MotionEvent.ACTION_UP || action == MotionEvent.ACTION_CANCEL) gameTouchDownTime = 0L;
+        } catch (Throwable ignored) {
+            if (action == MotionEvent.ACTION_UP || action == MotionEvent.ACTION_CANCEL) gameTouchDownTime = 0L;
+        }
+    }
+
     private FloatingMacroButton addMacroButton(final FrameLayout root, final String id, String label) {
         FloatingMacroButton b = new FloatingMacroButton(this, label, 0xFFFFFFFF, new FloatingMacroButton.Listener() {
             @Override public void onHoldChanged(boolean held) {
@@ -718,6 +738,9 @@ public final class MainActivity extends Activity {
                     pr.put("y", clampInt(Math.round(y * 100f / spanY), 0, 100, 58));
                     savePrefs();
                 } catch (Throwable ignored) {}
+            }
+            @Override public void onGameTouch(float rawX, float rawY, int action) {
+                forwardTouchToGecko(rawX, rawY, action);
             }
         });
         FrameLayout.LayoutParams lp = new FrameLayout.LayoutParams(dp(58), dp(58));

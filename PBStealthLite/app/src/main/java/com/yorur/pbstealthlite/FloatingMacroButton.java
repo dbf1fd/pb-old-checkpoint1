@@ -19,6 +19,7 @@ public final class FloatingMacroButton extends TextView {
         void onTap();
         void onMoved(int x, int y);
         void onDragEnd(int x, int y, int parentW, int parentH, int size);
+        void onGameTouch(float rawX, float rawY, int action);
     }
 
     private final Listener listener;
@@ -29,6 +30,7 @@ public final class FloatingMacroButton extends TextView {
     private int startLeft, startTop;
     private boolean dragging, holdActive;
     private boolean dragEnabled = false, actionsEnabled = true;
+    private boolean forwarding = false;
     private long downAt;
 
     private static int dp(Context c, int v) {
@@ -76,6 +78,7 @@ public final class FloatingMacroButton extends TextView {
         if (!edit) {
             dragging = false;
             holdActive = false;
+            forwarding = false;
         }
     }
 
@@ -92,6 +95,7 @@ public final class FloatingMacroButton extends TextView {
                 startLeft = getLeft();
                 startTop = getTop();
                 dragging = false;
+                forwarding = false;
                 downAt = SystemClock.uptimeMillis();
                 if (actionsEnabled) {
                     holdActive = true;
@@ -105,6 +109,16 @@ public final class FloatingMacroButton extends TextView {
                 float dy = e.getRawY() - downRawY;
                 if (dragEnabled && !dragging && Math.hypot(dx, dy) > touchSlop) {
                     dragging = true;
+                }
+                if (!dragEnabled && actionsEnabled) {
+                    float dist = (float) Math.hypot(dx, dy);
+                    if (!forwarding && dist > touchSlop) {
+                        forwarding = true;
+                        listener.onGameTouch(downRawX, downRawY, MotionEvent.ACTION_DOWN);
+                        listener.onGameTouch(e.getRawX(), e.getRawY(), MotionEvent.ACTION_MOVE);
+                    } else if (forwarding) {
+                        listener.onGameTouch(e.getRawX(), e.getRawY(), MotionEvent.ACTION_MOVE);
+                    }
                 }
                 if (dragging && getLayoutParams() instanceof ViewGroup.MarginLayoutParams) {
                     ViewGroup.MarginLayoutParams lp = (ViewGroup.MarginLayoutParams) getLayoutParams();
@@ -131,16 +145,23 @@ public final class FloatingMacroButton extends TextView {
                     listener.onDragEnd(getLeft(), getTop(), pw, ph, getWidth());
                 } else if (actionsEnabled) {
                     long dur = SystemClock.uptimeMillis() - downAt;
+                    boolean wasForwarding = forwarding;
+                    forwarding = false;
+                    if (wasForwarding) listener.onGameTouch(e.getRawX(), e.getRawY(), MotionEvent.ACTION_UP);
                     if (holdActive) {
                         holdActive = false;
                         listener.onHoldChanged(false);
                     }
-                    if (dur < 260L) listener.onTap();
+                    if (!wasForwarding && dur < 260L) listener.onTap();
                 }
                 return true;
             }
             case MotionEvent.ACTION_CANCEL: {
                 dragging = false;
+                if (forwarding) {
+                    forwarding = false;
+                    listener.onGameTouch(e.getRawX(), e.getRawY(), MotionEvent.ACTION_CANCEL);
+                }
                 if (holdActive) {
                     holdActive = false;
                     listener.onHoldChanged(false);
