@@ -902,7 +902,8 @@ textarea.ios-text-in { width: 100%; min-height: 110px; padding: 8px 10px; resize
 <script>
 (function () {
   "use strict";
-  var bridge = window.PBUI || { applyConfig: function () {}, clearBrowserData: function () {}, closePanel: function () {}, exitApp: function () {}, log: function () {}, copyText: function () {}, editButtons: function () {} };
+  var bridge = window.PBUI || { applyConfig: function () {}, clearBrowserData: function () {}, closePanel: function () {}, exitApp: function () {}, log: function () {}, copyText: function () {}, editButtons: function () {}, checkUpdate: function () {}, downloadUpdate: function () {} };
+
   var DEFAULT_PREFS = {
     lang: "th",
     espOn: true, box: true, skeleton: true, hp: true, name: true, showAlly: true,
@@ -923,7 +924,8 @@ textarea.ios-text-in { width: 100%; min-height: 110px; padding: 8px 10px; resize
     macroProfiles: null,
     showGuard: true,
     panelSize: 0, panelScale: 100, panelOpacity: 100,
-    shield: "checking"
+    shield: "checking",
+    appVersion: "", updAvailable: false, updVersion: "", updBusy: false, updStatus: ""
   };
   var P = {};
   var activeTab = 0;
@@ -971,7 +973,7 @@ textarea.ios-text-in { width: 100%; min-height: 110px; padding: 8px 10px; resize
     resetMsg: ["คืนค่า ESP และ AIM ทั้งหมดเป็นค่าเริ่มต้น?", "Reset all ESP and AIM settings to defaults?"],
     resetDone: ["คืนค่าเริ่มต้นแล้ว", "Defaults restored"],
     auto: ["อัตโนมัติ", "Auto"], head: ["หัว", "Head"], neck: ["คอ", "Neck"], chest: ["อก", "Chest"], pelvis: ["เชิงกราน", "Pelvis"], waist: ["เอว", "Waist"],
-    hold: ["กดค้าง", "Hold"], always: ["ตลอด", "Always"], tools: ["เครื่องมือ", "TOOLS"],
+    hold: ["กดค้าง", "Hold"], always: ["ตลอด", "Always"], aimBtnMode: ["ปุ่ม AIM", "AIM Button"], tools: ["เครื่องมือ", "TOOLS"],
     crosshair: ["ครอสแฮร์", "Crosshair"], crosshairColor: ["สีครอสแฮร์", "Crosshair Color"], size: ["ขนาด", "Size"], color: ["สี", "Color"],
     unlockFps: ["ปลดล็อก FPS", "Unlock FPS"], showFps: ["ตัวนับ FPS", "FPS Counter"],
     fpsCorner: ["ตำแหน่งตัวนับ", "Counter Position"], fpsStyle: ["รูปแบบตัวนับ", "Counter Style"],
@@ -983,6 +985,8 @@ textarea.ios-text-in { width: 100%; min-height: 110px; padding: 8px 10px; resize
     specialNoRecoil: ["โนรีคอย", "No Recoil"], specialNoSpread: ["กระสุนตรง", "No Spread"],
     specialSub: ["ทำงานทันทีในเกมเมื่อเปิด", "Applies live in-game when enabled"],
     shieldLbl: ["โล่กันตรวจ", "Shield"],
+    update: ["อัปเดตแอป", "App Update"], updCheck: ["ตรวจสอบอัปเดต", "Check Update"], updRun: ["อัปเดต", "Update"],
+    updLatest: ["อัปเดตล่าสุด", "Up to date"], updFound: ["พบอัปเดต", "Update available"], updDownloading: ["กำลังอัปเดต...", "Updating..."],
     resetData: ["คืนค่าการตั้งค่า", "Reset settings"], resetDataTitle: ["คืนค่าการตั้งค่า", "Reset settings"],
     resetDataMsg: ["คืนค่า ESP / AIM / หน้าจอ / พิเศษ เป็นค่าเริ่มต้น? (ข้อมูล browser ไม่ถูกล้าง)", "Restore ESP / AIM / display / special settings? Browser data is kept."],
     presetTitle: ["ชุดค่าที่บันทึก", "Settings Presets"],
@@ -991,7 +995,7 @@ textarea.ios-text-in { width: 100%; min-height: 110px; padding: 8px 10px; resize
     presetImported: ["เพิ่มชุดค่าแล้ว: ", "Imported presets: "], presetInvalid: ["JSON ไม่ถูกต้อง", "Invalid JSON"], presetNone: ["ไม่พบชุดค่าที่ใช้ได้", "No valid preset found"],
     presetEmpty: ["ยังไม่มีชุดค่า", "No presets yet"], presetDefault: ["ชุดค่า", "Preset"], presetPasteTitle: ["วางข้อความชุดค่า (JSON)", "Paste preset JSON"], presetExportTitle: ["ส่งออกชุดค่า (คัดลอกข้อความ)", "Export presets (copy text)"],
     presetSelect: ["เลือกชุดค่า...", "Select preset..."], copyAll: ["คัดลอก", "Copy"], copied: ["คัดลอกแล้ว", "Copied"], copyFail: ["คัดลอกไม่สำเร็จ", "Copy failed"],
-    marcoBtn: ["ปุ่มมาโครลอย", "Marco floating buttons"], marcoSub: ["ปุ่ม FIRE / Q-SCOPE / NORECOIL / TRIG ลากย้ายได้ กดค้าง/แตะยิงครั้งเดียว", "Draggable FIRE / Q-SCOPE / NORECOIL / TRIG buttons; hold or tap for one-shot"],
+    marcoBtn: ["ปุ่มมาโครลอย", "Marco floating buttons"], marcoSub: ["ปุ่ม FIRE / Q-SCOPE / NORECOIL / TRIG / AIM ลากย้ายได้ กดค้าง/แตะยิงครั้งเดียว (ปุ่ม AIM แตะเพื่อเปิด-ปิด AIM)", "Draggable FIRE / Q-SCOPE / NORECOIL / TRIG / AIM buttons; hold or tap for one-shot (AIM button taps to toggle AIM)"],
     macro: ["มาโคร", "MARCO"], macroOn: ["เปิดใช้งานปุ่มมาโคร", "Enable Marco buttons"], macroPick: ["เลือกปุ่มที่ต้องการปรับ", "Select button to edit"],
     macroBtnFireOn: ["ปุ่ม FIRE", "FIRE button"], macroBtnScopeOn: ["ปุ่ม Q-SCOPE", "Q-SCOPE button"], macroBtnNrOn: ["ปุ่ม NORECOIL", "NORECOIL button"], macroBtnTrigOn: ["ปุ่ม TRIG", "TRIG button"], macroBtnAimOn: ["ปุ่ม AIM", "AIM button"], macroTrigLatch: ["ค้างยิงอัตโนมัติ", "Latch auto fire"],
     macroPosX: ["ตำแหน่ง X", "Position X"], macroPosY: ["ตำแหน่ง Y", "Position Y"], macroSize: ["ขนาดปุ่ม", "Button size"], macroAlpha: ["ความใส", "Opacity"], macroColor: ["สีปุ่ม", "Button color"],
@@ -1025,7 +1029,7 @@ textarea.ios-text-in { width: 100%; min-height: 110px; padding: 8px 10px; resize
     q.aimOn = !!o.aimOn; q.aimVisibleOnly = o.aimVisibleOnly !== false;
     var boneVals = ["auto", "head", "neck", "chest", "pelvis", "lhand", "rhand", "lfoot", "rfoot"];
     q.aimBone = boneVals.indexOf(String(o.aimBone)) >= 0 ? String(o.aimBone) : "auto";
-    q.aimHold = String(o.aimHold || "") === "hold" ? "hold" : "always";
+    q.aimHold = (String(o.aimHold || "") === "hold" || String(o.aimHold || "") === "macro") ? String(o.aimHold) : "always";
     q.aimSmooth = Math.round(clamp(o.aimSmooth, 0, 100, 35));
     q.aimFovDegMode = !!o.aimFovDegMode;
     q.aimFovDeg = Math.round(clamp(o.aimFovDeg, 1, 180, 8));
@@ -1091,6 +1095,11 @@ textarea.ios-text-in { width: 100%; min-height: 110px; padding: 8px 10px; resize
     q.panelScale = Math.round(clamp(o.panelScale, 60, 160, 100));
     q.panelOpacity = Math.round(clamp(o.panelOpacity, 50, 100, 100));
     q.shield = typeof o.shield === "string" && o.shield ? o.shield : "checking";
+    q.appVersion = typeof o.appVersion === "string" ? o.appVersion : "";
+    q.updAvailable = !!o.updAvailable;
+    q.updVersion = typeof o.updVersion === "string" ? o.updVersion : "";
+    q.updBusy = !!o.updBusy;
+    q.updStatus = typeof o.updStatus === "string" ? o.updStatus : "";
     return q;
   }
   var MACRO_IDS = ["fire", "scope", "norecoil", "trig", "aim"];
@@ -1407,7 +1416,7 @@ textarea.ios-text-in { width: 100%; min-height: 110px; padding: 8px 10px; resize
   function snapshotSettings() {
     var d = {};
     for (var k in DEFAULT_PREFS) {
-      if (k === "presets" || k === "lang" || k === "shield") continue;
+      if (k === "presets" || k === "lang" || k === "shield" || k === "appVersion" || k === "updAvailable" || k === "updVersion" || k === "updBusy" || k === "updStatus") continue;
       if (P[k] !== undefined) d[k] = P[k];
     }
     return JSON.parse(JSON.stringify(d));
@@ -1581,7 +1590,7 @@ textarea.ios-text-in { width: 100%; min-height: 110px; padding: 8px 10px; resize
         ["showFov", t("showFov"), '<circle cx="12" cy="12" r="8"/><path d="M12 2v4M12 18v4M2 12h4M18 12h4"/>']
       ]);
       aimCard.appendChild(quick);
-      aimCard.appendChild(makeChipsEl("", ["hold", "always"], [t("hold"), t("always")], P.aimHold, function (v) { P.aimHold = v; save(); }));
+      aimCard.appendChild(makeChipsEl("", ["hold", "always", "macro"], [t("hold"), t("always"), t("aimBtnMode")], P.aimHold, function (v) { P.aimHold = v; save(); }));
       var bones = ["auto", "head", "neck", "chest", "pelvis", "lhand", "rhand", "lfoot", "rfoot"];
       var boneDisp = [t("auto"), t("head"), t("neck"), t("chest"), t("pelvis"), "L_Hand", "R_Hand", "L_Foot", "R_Foot"];
       var bi = Math.max(0, bones.indexOf(P.aimBone));
@@ -1861,6 +1870,26 @@ textarea.ios-text-in { width: 100%; min-height: 110px; padding: 8px 10px; resize
       return;
     }
 
+    var upState = P.updStatus || (P.updAvailable ? (t("updFound") + " v" + P.updVersion) : t("updLatest"));
+    var upCard = nextRow('<div class="chk-lbl" style="font-size:12px;font-weight:800">' + esc(t("update")) + '</div><div class="chk-sub">v' + esc(P.appVersion || "") + ' · ' + esc(upState) + '</div>');
+    var upBtns = elHtml("div", "preset-actions", "");
+    var upChk = elHtml("button", "preset-btn", esc(P.updBusy ? t("updDownloading") : t("updCheck")));
+    upChk.type = "button";
+    upChk.disabled = !!P.updBusy;
+    upChk.onclick = function () {
+      try { bridge.checkUpdate(); } catch (e) {}
+      P.updStatus = t("updDownloading");
+      renderPanel();
+    };
+    var upRun = elHtml("button", "preset-btn primary", esc(t("updRun") + (P.updVersion ? " v" + P.updVersion : "")));
+    upRun.type = "button";
+    upRun.disabled = !!P.updBusy;
+    if (!P.updAvailable) upRun.style.display = "none";
+    upRun.onclick = function () { try { bridge.downloadUpdate(); } catch (e) {} };
+    upBtns.appendChild(upChk);
+    upBtns.appendChild(upRun);
+    upCard.appendChild(upBtns);
+
     var sysCard = nextRow(
       '<div class="sys-brand-row"><img class="sys-brand-logo sys-brand-logo-img" src="https://www.image2url.com/r2/default/files/1798326312300-143ccd5e-5659-4e1a-8f59-220b1f552bb7.png" alt="PBMTH" /><div class="sys-brand-txt"><div class="sys-brand-name">PBMB THAILAND <span class="sys-brand-ver">v1.1.1</span></div></div><div class="sys-meta-pills"><span class="info-badge" style="padding:3.5px 9px;border-radius:99px;font-size:10.5px;font-weight:800;white-space:nowrap;color:#6ef094;background:rgba(48,209,88,0.14);border:0.8px solid rgba(48,209,88,0.42)">' + esc(shieldLabel()) + "</span></div></div>");
     var prefCard = nextRow("");
@@ -2071,6 +2100,17 @@ textarea.ios-text-in { width: 100%; min-height: 110px; padding: 8px 10px; resize
       P.shield = typeof state === "string" && state ? state : "checking";
       updateHeaderShield();
       if (activeTab === 6) renderPanel();
+    },
+    setUpdateState: function (raw) {
+      var o = raw;
+      if (typeof raw === "string") { try { o = JSON.parse(raw); } catch (e) { o = {}; } }
+      if (!o || typeof o !== "object") o = {};
+      if (o.appVersion != null) P.appVersion = String(o.appVersion);
+      P.updAvailable = !!o.updAvailable;
+      P.updVersion = typeof o.updVersion === "string" ? o.updVersion : "";
+      P.updBusy = !!o.updBusy;
+      P.updStatus = typeof o.updStatus === "string" ? o.updStatus : "";
+      if (activeTab === 6 && panelOpen) renderPanel();
     },
     open: function () { openPanel(); },
     onClosed: function () {

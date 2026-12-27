@@ -193,11 +193,11 @@ Built on that base:
 
 The plan above is historical (Phase 1 / WebView pivot). Current implementation:
 
-- GeckoView 162 host restored, package `com.yorur.pbstealthlite`, label `PBMB THAILAND v1.1.1`.
+- GeckoView 162 host restored, package `com.yorur.pbstealthlite`, label `PBMB THAILAND v1.1.3` (versionCode 6).
 - Zero-payload APK: `assets/pbgecko_ext/background.js` = 1,816 B loader; payload is decrypted
   in RAM from KV `payload:android-fulloption:latest` (`pbfo1`, AES-256-GCM, AAD
-  `pbfo1:android-fulloption`). Current payload: `dist/bg.js` 151,242 B, SHA-256
-  `9aca970e89bc87c3c485b8fa65101a72df2bc9215001e70317f6781da5130e75`.
+  `pbfo1:android-fulloption`). Current payload: `dist/bg.js` 154,618 B, SHA-256
+  `e1b25e1d3107acee6430ab744e27c33d7a9dbb1fc532a15f9591d218cdac7e03`.
 - License gate, heartbeat, guard policy, auto-update, announcement/maintenance UI and native
   ESP overlay / macro buttons are implemented (see `PBStealthLite/README.md`).
 - Device profile V3: 38 global/international phones, weighted brand mix (Samsung 32, Xiaomi 24,
@@ -207,9 +207,10 @@ The plan above is historical (Phase 1 / WebView pivot). Current implementation:
   eval and persists `profileId` in `SharedPreferences("pb_boot_identity")` bound to HWID.
   x86 emulators never get a flagship tier (tier 2 default, tier 1 when weak).
 - Builds:
-  - `PBStealthLite/dist/PBMB-THAILAND-v1.1.1-emu.apk` - ABIs arm64-v8a/armeabi-v7a/x86_64,
-    versionCode 4, 255,720,471 B, SHA-256 `3c4c97b7c312055c864f2510068a00bd5bb825f12c68ccf6cac59aea5012e0be`.
-  - `PBStealthLite/dist/PBMB-THAILAND-v1.1.1-android.apk` - ABIs arm64-v8a/armeabi-v7a,
-    versionCode 3, 173,126,160 B, SHA-256 `59e8985957cf7cadd3e7c9e4c0a2fda09c88d062a5671c74c39440c8051d1fb5`.
+  - `PBStealthLite/dist/PBMB-THAILAND-v1.1.3-emu.apk` - ABIs arm64-v8a/armeabi-v7a/x86_64,
+    versionCode 6, 255,725,071 B, SHA-256 `948dacea68b323cf938c3345edc744094086a042d5df2c83bfb8c1217b211bc6`.
+  - `PBStealthLite/dist/PBMB-THAILAND-v1.1.3-android.apk` - ABIs arm64-v8a/armeabi-v7a,
+    versionCode 6, 173,130,760 B, SHA-256 `e6b9d56ccd870fcdc21dd193c6e577af6cf799218cdb7cfb84a852f4c07ed17b`.
   - Both signed v2+v3; `apksigner verify` / `aapt2 dump badging` pass.
+  - v1.1.3 changes: ESP box sizing fix, AIM HUD button linked to AIM switch + `ปุ่ม AIM` macro mode, floating icon drag fix, in-app update fixes (PackageInstaller prompt, permission retry, streaming SHA-256), hybrid vsync FPS scheduler in payload.
 - Full design, field coherence, tier rules, verification and known limits: `PBStealthLite/README.md`.

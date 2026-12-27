@@ -1,4 +1,4 @@
-# PBStealthLite (PBMB THAILAND v1.1.1)
+# PBStealthLite (PBMB THAILAND v1.1.3)
 
 Android GeckoView 162 host for the Shooting Point remote payload (`android-fulloption`).
 The APK contains only the WebExtension loader; the actual payload is fetched encrypted
@@ -16,17 +16,16 @@ The APK contains only the WebExtension loader; the actual payload is fetched enc
 
 | Artifact | Target | ABIs | versionCode | Size (B) | SHA-256 |
 |---|---|---|---|---:|---|
-| `dist/PBMB-THAILAND-v1.1.1-emu.apk` | BlueStacks / emulator | `arm64-v8a`, `armeabi-v7a`, `x86_64` | 4 | 255,720,471 | `3c4c97b7c312055c864f2510068a00bd5bb825f12c68ccf6cac59aea5012e0be` |
-| `dist/PBMB-THAILAND-v1.1.1-android.apk` | Real Android phones (customers) | `arm64-v8a`, `armeabi-v7a` | 3 | 173,126,160 | `59e8985957cf7cadd3e7c9e4c0a2fda09c88d062a5671c74c39440c8051d1fb5` |
+| `dist/PBMB-THAILAND-v1.1.3-emu.apk` | BlueStacks / emulator | `arm64-v8a`, `armeabi-v7a`, `x86_64` | 6 | 255,725,071 | `948dacea68b323cf938c3345edc744094086a042d5df2c83bfb8c1217b211bc6` |
+| `dist/PBMB-THAILAND-v1.1.3-android.apk` | Real Android phones | `arm64-v8a`, `armeabi-v7a` | 6 | 173,130,760 | `e6b9d56ccd870fcdc21dd193c6e577af6cf799218cdb7cfb84a852f4c07ed17b` |
 
-Both: `com.yorur.pbstealthlite`, versionName `1.1.1`, label `PBMB THAILAND v1.1.1`,
+Both: `com.yorur.pbstealthlite`, versionName `1.1.3`, versionCode `6`, label `PBMB THAILAND v1.1.3`,
 minSdk 26, targetSdk 35, compileSdk 37.2, signed v2+v3 with the PB release keystore,
 zero-payload loader `assets/pbgecko_ext/background.js` = 1,816 B.
 `PBStealthLite-v0.1.0-emu-gecko.apk` is a copy of the emu APK.
 
-Both builds use the same applicationId/signing key: they cannot coexist on one device.
-If a device already has the emu build (versionCode 4), uninstall it before installing the
-customer Android build (versionCode 3).
+Both builds use the same applicationId/signing key/versionCode: they cannot coexist on one device
+and either installs over older v1.1.1 builds.
 
 ### Build commands
 
@@ -35,18 +34,79 @@ cd C:\Users\YoruDekD\Documents\PB-old-checkpoint1\PBStealthLite
 $env:JAVA_HOME='C:\Program Files\Eclipse Adoptium\jdk-21.0.13.9-hotspot'
 $gradle='C:\Users\YoruDekD\.gradle\wrapper\dists\gradle-9.7.1-bin\1w1c7tv4s851m17nbqdsro2tv\gradle-9.7.1\bin\gradle.bat'
 
-# Emulator / BlueStacks (x86_64 + ARM)
+# Emulator / BlueStacks (x86_64 + ARM) - also the published update APK
 & $gradle assembleRelease -PuniversalTest
-Copy-Item app\build\outputs\apk\release\app-release.apk dist\PBMB-THAILAND-v1.1.1-emu.apk -Force
+Copy-Item app\build\outputs\apk\release\app-release.apk dist\PBMB-THAILAND-v1.1.2-emu.apk -Force
 
 # Customer real Android (ARM only)
 & $gradle assembleRelease
-Copy-Item app\build\outputs\apk\release\app-release.apk dist\PBMB-THAILAND-v1.1.1-android.apk -Force
+Copy-Item app\build\outputs\apk\release\app-release.apk dist\PBMB-THAILAND-v1.1.2-android.apk -Force
 ```
+
+## Floating HUD icon for panel toggle (2026-12-27)
+
+- Added `FloatingIconButton.java` and wired it in `MainActivity.java`: a draggable 50dp PB launcher-icon
+  button above the game/panel z-order. Single tap opens the settings panel; tapping again closes it.
+  The existing 3-finger double-tap gesture still works; the icon is the fallback for devices where it
+  does not register.
+- Icon is visible only in game UI (hidden on license gate / guard overlay / blocked states), drag position
+  is stored in SharedPreferences `hudIconX`/`hudIconY` (percent, default 3/16, clamps to screen), and it
+  highlights blue while the panel is open.
+- Rebuilt both APKs (emu/universalTest and android customer); payload/KV unchanged (V3
+  `9aca970e...`).
+
+## Floating icon drag fix + AIM macro-button mode (2026-12-27, v1.1.3)
+
+- `FloatingIconButton.java`: drag uses `leftMargin/topMargin` as start and tracks `curLeft/curTop`
+  so `onDragEnd` reports the real drop point; `isDragging()` exposed.
+- `MainActivity.java`: root layout listener only repositions the icon when the root size actually
+  changes, and `positionHudIcon()` skips while dragging — dragging no longer snaps back.
+- AIM tab now has three activation chips: `กดค้าง` (`hold` = screen touch), `ตลอด` (`always`),
+  and `ปุ่ม AIM` (`macro` = hold the HUD/macro AIM button to aim). `aim_config.active`:
+  `always` → active when `aimOn`; `hold` → `aimOn && touchHeld`; `macro` → `aimOn && marcoButtons && macroAimOn && macroAimHeld`.
+  In `macro` mode a quick tap on HUD AIM does not toggle `aimOn` (hold = aim only); in the other
+  modes tap still toggles `aimOn`. Payload unchanged.
+- Rebuilt both APKs (emu/universalTest and android customer), version `1.1.3` / versionCode `6`.
+
+## ESP box sizing fix + AIM HUD button (2026-12-27)
+
+- `EspOverlayView.java`: removed the fixed `top = fy - 90f * sy; height = 90f * sy` fallback
+  that inflated every distant target whose feet/head projection span was under 18 px into a
+  ~180 px box (with matching tall HP bar). Box height is now the projected feet-head span with a
+  scaled floor `max(4, 9*sy)`; width floor is `max(3, 4*sy)`. Close targets are unchanged;
+  distant targets now get small proportional boxes.
+- HUD `AIM` macro button is linked to the AIM switch (`aimOn`) on the AIM tab:
+  quick tap toggles `aimOn`, persists it, updates the overlay FOV ring and pushes
+  `aim_config`; the panel switch reflects the same state when the panel is opened.
+  Holding the button still aims while pressed in hold mode through `touchHeld`; holding
+  >=260 ms does not toggle. The button highlights (full-color fill + white 3dp stroke + 1.08x)
+  whenever `aimOn` is on. Panel edits to the AIM switch update the button highlight via
+  `applyUiConfig -> updateHud -> applyMacroButtons`.
+- Panel MARCO subtitle now mentions AIM and that tapping toggles AIM.
+- Rebuilt both APKs (emu/universalTest and android customer); payload/KV unchanged (V3
+  `9aca970e...`).
+
+## Unlock FPS scheduler (hybrid vsync, 2026-12-27)
+
+- Fixed targets (`60/90/120/144/240/360`) cap fps at `min(target, maxHz display, render cost)`.
+  `maxHz` comes from the highest same-resolution display mode requested by `MainActivity.applyMaxRefreshRate`.
+- `fpsUnlockStep` (in `src-readable/background.js`, payload V3) now prefers native vsync rAF when
+  the native monitor observes rAF at panel refresh:
+  - AUTO or target >= display Hz -> native rAF directly (vsync-aligned).
+  - target < display Hz -> vsync frame-skip wrapper (e.g. 60 on 120Hz = every 2nd vsync exact;
+    30 on 120Hz = every 4th; 90 on 120Hz mixes 8.33/16.67 ms).
+  - If native rAF is capped below display (e.g. 60 on a 120Hz panel), falls back to the existing
+    `setTimeout` adaptive/target scheduler.
+  - `tickFps` counts delivered frames in every mode; HUD FPS remains accurate.
+- Live KV updated: `payload:android-fulloption:latest` 154,618 B sha256 `e1b25e1d...cdac7e03`
+  (read-back matches). Payload is fetched at app launch, so no APK rebuild is needed for existing
+  v1.1.3 builds; restart the app / reopen game page to load it.
+- Simulated 120Hz harness: AUTO and 120 -> 8.33ms exact; 60 -> 16.67ms exact; 30 -> 33.33ms exact;
+  90 -> avg 11.14ms (8.33/16.67); cancel test passes.
 
 ## Remote payload V3 (KV live)
 
-- `dist/bg.js`: 151,242 B, SHA-256 `9aca970e89bc87c3c485b8fa65101a72df2bc9215001e70317f6781da5130e75`.
+- `dist/bg.js`: 154,618 B, SHA-256 `e1b25e1d3107acee6430ab744e27c33d7a9dbb1fc532a15f9591d218cdac7e03`.
 - KV binding `EMERGENCY_KV`, key `payload:android-fulloption:latest` (uploaded and read-back hash verified).
 - `dist/content.js`: 1,823 B, SHA-256 `9c7c05de53c05fcabeba607aaffa37962279ce994aeb375639bad786bbaa4584`.
 
@@ -107,7 +167,7 @@ One profile is selected once per HWID / installation and drives every layer
 - Source + obfuscated-dist VM tests: 38 unique/coherent profiles, brand/tier weight distribution, same-HWID deterministic after cleared storage, native `profileId` priority, legacy fallback, 12 tier-mapping cases, bypass/wire/acStep runtime: PASS.
 - `gradle assembleRelease -PuniversalTest` and `gradle assembleRelease`: BUILD SUCCESSFUL.
 - `apksigner verify`: v2 + v3 signed on both APKs; `aapt2 dump badging`: package/label/version/ABIs confirmed.
-- KV read-back: 151,242 B, SHA-256 `9aca970e...` matches uploaded `dist/bg.js`.
+- KV read-back: 154,618 B, SHA-256 `e1b25e1d3107acee6430ab744e27c33d7a9dbb1fc532a15f9591d218cdac7e03` matches uploaded `dist/bg.js`.
 - Not runtime-tested on emulator/device in this round (operator tests on device).
 
 ## Known limitations / risks

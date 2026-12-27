@@ -61,7 +61,7 @@ import org.mozilla.geckoview.GeckoView;
 public final class MainActivity extends Activity {
     private static final String START_URL = "https://shootingpoint.xyz/";
     private static final String TAG = "PBStealthLite";
-    public static final String VERSION_LABEL = "1.1.1";
+    public static final String VERSION_LABEL = "1.1.3";
 
     private final Handler mainHandler = new Handler(Looper.getMainLooper());
     private final Bridge bridge = new Bridge();
@@ -150,6 +150,8 @@ public final class MainActivity extends Activity {
     private boolean gateVisible = false, licenseBusy = false, downloadBusy = false, licensed = false;
     private boolean guardBlocked = false, guardPassedNow = false, guardPolicyRefreshing = false, heartbeatRunning = false, exitingBlocked = false;
     private boolean checkingUpdate = false, autoUpdate = true, autoUpdateTried = false, gameUiVisible = false;
+    private boolean pendingInstallPermission = false;
+    private String updateStatus = "";
     private String gateStatus = "", gateStatusKind = "info", licenseKey = "", licensePlan = "";
     private long licenseExpiresAt = 0L;
     private GuardPolicyClient.Info guardPolicy;
@@ -161,6 +163,10 @@ public final class MainActivity extends Activity {
         try { lastConfigSendAt = android.os.SystemClock.uptimeMillis(); sendAllConfigs(); } catch (Throwable ignored) {}
     };
     private long lastConfigSendAt = 0;
+    private FloatingIconButton hudIcon;
+    private int hudIconX = 3;
+    private int hudIconY = 16;
+    private int lastRootW = 0, lastRootH = 0;
     private boolean g3Track = false;
     private int g3Peak = 0;
     private long g3StartAt = 0;
@@ -189,6 +195,7 @@ public final class MainActivity extends Activity {
         buildHud(root);
         setupMacroButtons(root);
         setupUiWebView(root);
+        setupToggleIcon(root);
         bridge.setBootProvider(this::buildBootCodeWithIdentity);
         guardPolicy = GuardPolicyClient.loadCached(this);
         setupLicenseGate(root);
@@ -395,7 +402,9 @@ public final class MainActivity extends Activity {
     }
 
     private static String normalizeAimHold(String h) {
-        return "hold".equals(h) ? "hold" : "always";
+        if ("hold".equals(h)) return "hold";
+        if ("macro".equals(h)) return "macro";
+        return "always";
     }
 
     /** 0 = adaptive/uncapped (runs as fast as the frame callbacks allow); 30..1000 = paced target. */
@@ -498,6 +507,8 @@ public final class MainActivity extends Activity {
         panelSize = clampInt(prefs.getInt("panelSize", 0), 0, 2, 0);
         panelScale = clampInt(prefs.getInt("panelScale", 100), 60, 160, 100);
         panelOpacity = clampInt(prefs.getInt("panelOpacity", 100), 50, 100, 100);
+        hudIconX = clampInt(prefs.getInt("hudIconX", 3), 0, 100, 3);
+        hudIconY = clampInt(prefs.getInt("hudIconY", 16), 0, 100, 16);
     }
 
     private void savePrefs() {
@@ -536,7 +547,85 @@ public final class MainActivity extends Activity {
                     .putString("macroProfiles", ensureMacroProfiles().toString())
                     .putBoolean("showGuard", showGuard)
                     .putInt("panelSize", panelSize).putInt("panelScale", panelScale).putInt("panelOpacity", panelOpacity)
+                    .putInt("hudIconX", hudIconX).putInt("hudIconY", hudIconY)
                     .apply();
+        } catch (Throwable ignored) {}
+    }
+
+    private void setupToggleIcon(final FrameLayout root) {
+        try {
+            hudIcon = new FloatingIconButton(this, new FloatingIconButton.Listener() {
+                @Override public void onToggle() { toggleSettingsPanel(); }
+                @Override public void onMoved(int x, int y) {}
+                @Override public void onDragEnd(int x, int y, int parentW, int parentH, int size) {
+                    try {
+                        int spanX = Math.max(1, parentW - size);
+                        int spanY = Math.max(1, parentH - size);
+                        hudIconX = clampInt(Math.round(x * 100f / spanX), 0, 100, hudIconX);
+                        hudIconY = clampInt(Math.round(y * 100f / spanY), 0, 100, hudIconY);
+                        savePrefs();
+                    } catch (Throwable ignored) {}
+                }
+            });
+            FrameLayout.LayoutParams lp = new FrameLayout.LayoutParams(dp(50), dp(50));
+            lp.gravity = Gravity.TOP | Gravity.START;
+            hudIcon.setLayoutParams(lp);
+            hudIcon.setVisibility(View.GONE);
+            root.addView(hudIcon);
+            root.addOnLayoutChangeListener((v, l, t, r, b, ol, ot, or, ob) -> {
+                int w = r - l, h = b - t;
+                if (w != lastRootW || h != lastRootH) {
+                    lastRootW = w;
+                    lastRootH = h;
+                    positionHudIcon();
+                }
+            });
+            root.post(this::positionHudIcon);
+        } catch (Throwable t) {
+            Log.w(TAG, "toggle icon setup failed", t);
+        }
+    }
+
+    private void positionHudIcon() {
+        try {
+            if (hudIcon == null || rootView == null || hudIcon.isDragging()) return;
+            if (!(hudIcon.getLayoutParams() instanceof FrameLayout.LayoutParams)) return;
+            FrameLayout.LayoutParams lp = (FrameLayout.LayoutParams) hudIcon.getLayoutParams();
+            int size = hudIcon.getWidth() > 0 ? hudIcon.getWidth() : dp(50);
+            int pw = rootView.getWidth(), ph = rootView.getHeight();
+            if (pw <= 0 || ph <= 0) return;
+            int spanX = Math.max(1, pw - size);
+            int spanY = Math.max(1, ph - size);
+            int nx = Math.max(0, Math.min(spanX, Math.round(spanX * (hudIconX / 100f))));
+            int ny = Math.max(0, Math.min(spanY, Math.round(spanY * (hudIconY / 100f))));
+            if (lp.leftMargin != nx || lp.topMargin != ny) {
+                lp.leftMargin = nx;
+                lp.topMargin = ny;
+                hudIcon.setLayoutParams(lp);
+            }
+        } catch (Throwable ignored) {}
+    }
+
+    private void updateToggleIcon() {
+        try {
+            if (hudIcon == null) return;
+            boolean panelVisible = uiWebView != null && uiWebView.getVisibility() == View.VISIBLE;
+            boolean guardVisible = guardOverlay != null && guardOverlay.getVisibility() == View.VISIBLE;
+            boolean vis = gameUiVisible && !gateVisible && !guardBlocked && !guardVisible;
+            hudIcon.setActive(panelVisible);
+            hudIcon.setVisibility(vis ? View.VISIBLE : View.GONE);
+            if (vis) {
+                hudIcon.bringToFront();
+                positionHudIcon();
+            }
+        } catch (Throwable ignored) {}
+    }
+
+    private void toggleSettingsPanel() {
+        try {
+            if (editMode) { exitEditMode(); return; }
+            boolean panelVisible = uiWebView != null && uiWebView.getVisibility() == View.VISIBLE;
+            if (panelVisible) hideSettingsPanel(); else showSettingsPanel();
         } catch (Throwable ignored) {}
     }
 
@@ -702,6 +791,7 @@ public final class MainActivity extends Activity {
         b.setButtonColor(pr.optInt("c", 0xFFFFFF) & 0xFFFFFF);
         b.setButtonAlpha(alphaPct / 100f);
         b.setButtonSizeDp(sizeDp);
+        if ("aim".equals(id)) b.setActiveState(aimOn);
         int sizePx = dp(sizeDp);
         if (!(b.getParent() instanceof ViewGroup)) return;
         ViewGroup parent = (ViewGroup) b.getParent();
@@ -752,6 +842,10 @@ public final class MainActivity extends Activity {
                 macroSendConfig();
             }
             @Override public void onTap() {
+                if ("aim".equals(id)) {
+                    if (!"macro".equals(aimHold)) toggleAimFromHud();
+                    return;
+                }
                 if ("fire".equals(id)) macroFireOne = true;
                 else if ("scope".equals(id)) macroScopeOne = true;
                 else if ("norecoil".equals(id)) macroNoRecoilOne = true;
@@ -779,6 +873,14 @@ public final class MainActivity extends Activity {
         b.setLayoutParams(lp);
         root.addView(b);
         return b;
+    }
+
+    /** HUD AIM button mirrors the AIM switch on the AIM tab (tap toggles aimOn). */
+    private void toggleAimFromHud() {
+        aimOn = !aimOn;
+        savePrefs();
+        updateHud();
+        try { sendAllConfigs(); } catch (Throwable ignored) {}
     }
 
     private void setupMacroButtons(final FrameLayout root) {
@@ -1185,6 +1287,7 @@ public final class MainActivity extends Activity {
         try { if (!visible && uiWebView != null) uiWebView.setVisibility(View.GONE); } catch (Throwable ignored) {}
         try { if (!visible && macroEditBar != null) macroEditBar.setVisibility(View.GONE); } catch (Throwable ignored) {}
         applyMacroButtons();
+        updateToggleIcon();
     }
 
     private void showLicenseGate() {
@@ -1212,6 +1315,37 @@ public final class MainActivity extends Activity {
         int vc = updateManifest.optInt("versionCode", 0);
         int minVc = updateManifest.optInt("minVersionCode", 0);
         return (updateManifest.optBoolean("force", false) && vc > cur) || (minVc > cur);
+    }
+
+    private boolean hasPendingUpdate() {
+        return updateManifest != null && updateManifest.optInt("versionCode", 0) > currentVersionCode();
+    }
+
+    private String pendingUpdateVersion() {
+        if (updateManifest == null) return "";
+        return updateManifest.optString("versionName", String.valueOf(updateManifest.optInt("versionCode", 0)));
+    }
+
+    private String buildUpdateStateJson() {
+        try {
+            JSONObject o = new JSONObject();
+            o.put("appVersion", VERSION_LABEL);
+            o.put("appVersionCode", currentVersionCode());
+            o.put("updAvailable", hasPendingUpdate());
+            o.put("updVersion", updateManifest != null ? pendingUpdateVersion() : "");
+            o.put("updBusy", downloadBusy);
+            o.put("updStatus", updateStatus);
+            return o.toString();
+        } catch (Throwable t) { return "{}"; }
+    }
+
+    private void pushUpdateToWeb() {
+        if (uiWebView == null || !uiLoaded) return;
+        try {
+            uiWebView.evaluateJavascript(
+                    "window.PB&&window.PB.setUpdateState&&window.PB.setUpdateState(" + JSONObject.quote(buildUpdateStateJson()) + ")",
+                    null);
+        } catch (Throwable ignored) {}
     }
 
     private void pushGateState() {
@@ -1260,13 +1394,15 @@ public final class MainActivity extends Activity {
                 checkingUpdate = false;
                 boolean wasCheck = gateStatus.startsWith("กำลังตรวจสอบ");
                 if (fcfg != null) {
-                    boolean hasUpd = updateManifest != null && updateManifest.optInt("versionCode", 0) > currentVersionCode();
+                    boolean hasUpd = hasPendingUpdate();
                     if (hasUpd) {
-                        gateStatus = "พบอัปเดต v" + updateManifest.optString("versionName", String.valueOf(updateManifest.optInt("versionCode", 0)));
+                        gateStatus = "พบอัปเดต v" + pendingUpdateVersion();
                         gateStatusKind = "info";
+                        updateStatus = gateStatus;
                     } else if (wasCheck || initial) {
                         gateStatus = "อัปเดตล่าสุดแล้ว";
                         gateStatusKind = "ok";
+                        updateStatus = gateStatus;
                     }
                     if (autoUpdate && !autoUpdateTried && hasUpd && !downloadBusy) {
                         autoUpdateTried = true;
@@ -1275,8 +1411,10 @@ public final class MainActivity extends Activity {
                 } else if (!ferr.isEmpty()) {
                     gateStatus = "โหลดข้อมูลเซิร์ฟเวอร์ไม่ได้: " + ferr;
                     gateStatusKind = "";
+                    updateStatus = "ตรวจสอบอัปเดตไม่สำเร็จ";
                 }
                 pushGateState();
+                pushUpdateToWeb();
             });
         });
     }
@@ -1420,10 +1558,12 @@ public final class MainActivity extends Activity {
         guardOverlayBtn.setVisibility(blocked ? View.VISIBLE : View.GONE);
         guardOverlay.setVisibility(View.VISIBLE);
         guardOverlay.bringToFront();
+        updateToggleIcon();
     }
 
     private void hideGuardOverlay() {
         if (guardOverlay != null) guardOverlay.setVisibility(View.GONE);
+        updateToggleIcon();
     }
 
     private void exitBlockedApp() {
@@ -1532,37 +1672,48 @@ public final class MainActivity extends Activity {
         }
     };
 
+    private void checkUpdateNow() {
+        if (checkingUpdate) return;
+        checkingUpdate = true;
+        gateStatus = "กำลังตรวจสอบการอัปเดต...";
+        gateStatusKind = "info";
+        updateStatus = "กำลังตรวจสอบอัปเดต...";
+        pushGateState();
+        pushUpdateToWeb();
+        fetchAppConfigAsync(false);
+    }
+
     private void startUpdateDownload() {
         if (downloadBusy) return;
-        if (updateManifest == null) { gateStatus = "ยังไม่มีอัปเดต"; gateStatusKind = "info"; pushGateState(); return; }
+        if (!hasPendingUpdate()) { gateStatus = "อัปเดตล่าสุดแล้ว"; gateStatusKind = "info"; updateStatus = "อัปเดตล่าสุดแล้ว"; pushGateState(); pushUpdateToWeb(); return; }
         downloadBusy = true;
         gateStatus = "กำลังดาวน์โหลดอัปเดต...";
         gateStatusKind = "info";
+        updateStatus = gateStatus;
         pushGateState();
+        pushUpdateToWeb();
         UpdateManager.downloadAndInstall(this, updateManifest, (status, message) -> mainHandler.post(() -> {
             downloadBusy = false;
             gateStatus = message == null ? "" : message;
             gateStatusKind = "installing".equals(status) ? "ok" : ("permission".equals(status) ? "info" : "");
+            updateStatus = gateStatus;
             if ("permission".equals(status)) {
+                pendingInstallPermission = true;
                 try {
                     startActivity(new Intent(android.provider.Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.parse("package:" + getPackageName())));
                 } catch (Throwable ignored) {}
+            } else {
+                pendingInstallPermission = false;
             }
             pushGateState();
+            pushUpdateToWeb();
         }));
     }
 
     private final class GateBridge {
         @JavascriptInterface public void connect(final String key) { mainHandler.post(() -> gateConnect(key)); }
         @JavascriptInterface public void checkUpdate() {
-            mainHandler.post(() -> {
-                if (checkingUpdate) return;
-                checkingUpdate = true;
-                gateStatus = "กำลังตรวจสอบการอัปเดต...";
-                gateStatusKind = "info";
-                pushGateState();
-                fetchAppConfigAsync(false);
-            });
+            mainHandler.post(MainActivity.this::checkUpdateNow);
         }
         @JavascriptInterface public void downloadUpdate() { mainHandler.post(MainActivity.this::startUpdateDownload); }
         @JavascriptInterface public void clearKey() {
@@ -1723,6 +1874,12 @@ public final class MainActivity extends Activity {
             o.put("panelScale", panelScale);
             o.put("panelOpacity", panelOpacity);
             o.put("shield", shieldState);
+            o.put("appVersion", VERSION_LABEL);
+            o.put("appVersionCode", currentVersionCode());
+            o.put("updAvailable", hasPendingUpdate());
+            o.put("updVersion", updateManifest != null ? pendingUpdateVersion() : "");
+            o.put("updBusy", downloadBusy);
+            o.put("updStatus", updateStatus);
             return o.toString();
         } catch (Throwable t) {
             return "{}";
@@ -1737,7 +1894,7 @@ public final class MainActivity extends Activity {
                 + (open ? "window.PB&&window.PB.open();" : "");
         try {
             uiWebView.evaluateJavascript(js, value -> {
-                if (open && uiWebView != null) { try { uiWebView.onResume(); } catch (Throwable ignored) {} uiWebView.setVisibility(View.VISIBLE); }
+                if (open && uiWebView != null) { try { uiWebView.onResume(); } catch (Throwable ignored) {} uiWebView.setVisibility(View.VISIBLE); updateToggleIcon(); }
             });
         } catch (Throwable t) {
             Log.w(TAG, "ui state push failed", t);
@@ -1767,6 +1924,7 @@ public final class MainActivity extends Activity {
             try { uiWebView.onResume(); } catch (Throwable ignored) {}
             uiWebView.setVisibility(View.VISIBLE);
             propagateStateToWeb(true);
+            updateToggleIcon();
         }
     }
 
@@ -1778,6 +1936,7 @@ public final class MainActivity extends Activity {
             uiWebView.setVisibility(View.GONE);
             if (fpsBoost) { try { uiWebView.onPause(); } catch (Throwable ignored) {} }
         }
+        updateToggleIcon();
         try {
             InputMethodManager imm = (InputMethodManager) getSystemService(INPUT_METHOD_SERVICE);
             if (imm != null && uiWebView != null) imm.hideSoftInputFromWindow(uiWebView.getWindowToken(), 0);
@@ -1835,7 +1994,7 @@ public final class MainActivity extends Activity {
             boolean prevMarco = marcoButtons;
             marcoButtons = o.optBoolean("marcoButtons", marcoButtons);
             if (prevMarco != marcoButtons && !marcoButtons) clearMacroStates();
-            boolean prevFireOn = macroFireOn, prevScopeOn = macroScopeOn, prevNrOn = macroNoRecoilOn, prevTrigOn = macroTrigOn, prevAimOn = macroAimOn;
+            boolean prevFireOn = macroFireOn, prevScopeOn = macroScopeOn, prevNrOn = macroNoRecoilOn, prevTrigOn = macroTrigOn;
             macroFireOn = o.optBoolean("macroFireOn", macroFireOn);
             macroScopeOn = o.optBoolean("macroScopeOn", macroScopeOn);
             macroNoRecoilOn = o.optBoolean("macroNoRecoilOn", macroNoRecoilOn);
@@ -1845,7 +2004,7 @@ public final class MainActivity extends Activity {
             if (prevNrOn && !macroNoRecoilOn) { macroNoRecoilHeld = false; macroNoRecoilOne = false; }
             if (prevTrigOn && !macroTrigOn) { macroTrigHeld = false; }
             macroAimOn = o.optBoolean("macroAimOn", macroAimOn);
-            if (prevAimOn && !macroAimOn) { macroAimHeld = false; }
+            if (!macroAimOn) macroAimHeld = false;
             macroTrigLatch = o.optBoolean("macroTrigLatch", macroTrigLatch);
             macroFireDelayMs = clampInt(o.optInt("macroFireDelayMs", macroFireDelayMs), 0, 2000, macroFireDelayMs);
             macroNrMs1 = clampInt(o.optInt("macroNrMs1", macroNrMs1), 1, 500, macroNrMs1);
@@ -1903,7 +2062,10 @@ public final class MainActivity extends Activity {
             aim.put("type", "aim_config");
             aim.put("enabled", aimOn);
             boolean aimBtnActive = marcoButtons && macroAimOn && macroAimHeld;
-            aim.put("active", aimOn && ("always".equals(aimHold) || touchHeld || aimBtnActive));
+            boolean aimActive = "always".equals(aimHold)
+                    || ("hold".equals(aimHold) && touchHeld)
+                    || ("macro".equals(aimHold) && aimBtnActive);
+            aim.put("active", aimOn && aimActive);
             aim.put("hold", aimHold);
             aim.put("smooth", aimSmooth);
             aim.put("fovDegMode", aimDegMode);
@@ -2087,6 +2249,14 @@ public final class MainActivity extends Activity {
             mainHandler.post(() -> applyUiConfig(json));
         }
         @JavascriptInterface
+        public void checkUpdate() {
+            mainHandler.post(MainActivity.this::checkUpdateNow);
+        }
+        @JavascriptInterface
+        public void downloadUpdate() {
+            mainHandler.post(MainActivity.this::startUpdateDownload);
+        }
+        @JavascriptInterface
         public void clearBrowserData() {
             mainHandler.post(() -> {
                 hideSettingsPanel();
@@ -2226,6 +2396,13 @@ public final class MainActivity extends Activity {
             try { session.setActive(true); } catch (Throwable ignored) {}
         }
         refreshFrameRateForState();
+        if (pendingInstallPermission) {
+            boolean canInstall = Build.VERSION.SDK_INT < 26 || getPackageManager().canRequestPackageInstalls();
+            if (canInstall) {
+                pendingInstallPermission = false;
+                mainHandler.post(this::startUpdateDownload);
+            }
+        }
     }
 
     @Override

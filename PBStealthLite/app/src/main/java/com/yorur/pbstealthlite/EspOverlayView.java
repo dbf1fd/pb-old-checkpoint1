@@ -204,9 +204,9 @@ public final class EspOverlayView extends View {
                 if (fx == 0 && fy == 0 && hx == 0 && hy == 0) continue;
                 float top = Math.min(fy, hy);
                 float bottom = Math.max(fy, hy);
-                float height = Math.max(24f, bottom - top);
-                if (bottom - top < 18f) { top = fy - 90f * sy; height = 90f * sy; }
-                float width = Math.max(18f, height * 0.45f);
+                // Scale the minimum with the view; a fixed 90px fallback blew distant boxes up.
+                float height = Math.max(Math.max(4f, 9f * sy), bottom - top);
+                float width = Math.max(Math.max(3f, 4f * sy), height * 0.45f);
                 float cx = (fx + hx) * 0.5f;
                 float left = cx - width * 0.5f;
                 float right = cx + width * 0.5f;

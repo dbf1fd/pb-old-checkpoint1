@@ -28,6 +28,7 @@ public final class FloatingMacroButton extends TextView {
     private float baseAlpha = 0.92f;
     private int colorRgb = 0xFFFFFF;
     private boolean pressedVisual = false;
+    private boolean activeVisual = false;
     private float downRawX, downRawY;
     private int startLeft, startTop;
     private boolean dragging, holdActive;
@@ -66,23 +67,33 @@ public final class FloatingMacroButton extends TextView {
 
     public void setButtonColor(int rgb) {
         colorRgb = rgb & 0xFFFFFF;
-        styleBg(pressedVisual);
-        invalidate();
+        applyVisual();
     }
 
-    private void styleBg(boolean pressed) {
+    public void setActiveState(boolean active) {
+        if (activeVisual == active) return;
+        activeVisual = active;
+        applyVisual();
+    }
+
+    private void styleBg(boolean highlight) {
         int strokeUnit = Math.max(1, dp(getContext(), 1));
-        bg.setColor(colorRgb | (pressed ? 0xFF000000 : 0xD9000000));
-        bg.setStroke(pressed ? strokeUnit * 3 : strokeUnit, pressed ? 0xFFFFFFFF : 0x66FFFFFF);
+        bg.setColor(colorRgb | (highlight ? 0xFF000000 : 0xD9000000));
+        bg.setStroke(highlight ? strokeUnit * 3 : strokeUnit, highlight ? 0xFFFFFFFF : 0x66FFFFFF);
+    }
+
+    private void applyVisual() {
+        boolean highlight = pressedVisual || activeVisual;
+        styleBg(highlight);
+        setScaleX(highlight ? 1.08f : 1f);
+        setScaleY(highlight ? 1.08f : 1f);
+        invalidate();
     }
 
     private void setPressedVisual(boolean pressed) {
         if (pressedVisual == pressed) return;
         pressedVisual = pressed;
-        styleBg(pressed);
-        setScaleX(pressed ? 1.08f : 1f);
-        setScaleY(pressed ? 1.08f : 1f);
-        invalidate();
+        applyVisual();
     }
 
     public void setButtonAlpha(float a) {
