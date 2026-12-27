@@ -1159,6 +1159,10 @@ public final class MainActivity extends Activity {
             ws.setCacheMode(WebSettings.LOAD_NO_CACHE);
             ws.setSupportZoom(false);
             ws.setBuiltInZoomControls(false);
+            ws.setDisplayZoomControls(false);
+            ws.setUseWideViewPort(false);
+            ws.setLoadWithOverviewMode(false);
+            ws.setTextZoom(100);
             ws.setMediaPlaybackRequiresUserGesture(true);
             licenseWebView.setWebViewClient(new WebViewClient() {
                 @Override public boolean shouldOverrideUrlLoading(WebView view, android.webkit.WebResourceRequest request) { return true; }

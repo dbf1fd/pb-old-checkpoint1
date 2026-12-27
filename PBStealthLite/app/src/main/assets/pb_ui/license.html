@@ -34,29 +34,24 @@
       --font: -apple-system, BlinkMacSystemFont, "SF Pro Display", "SF Pro Text", "Inter", "Segoe UI", "Noto Sans Thai", sans-serif;
       --mono: ui-monospace, "SF Mono", "JetBrains Mono", Menlo, Consolas, monospace;
     }
- 0) scale(1); }
-    }
-    @keyframes modalPop {
+@keyframes modalPop {
       from { opacity: 0; transform: translate3d(0, 16px, 0) scale(0.92); }
       to { opacity: 1; transform: translate3d(0, 0, 0) scale(1); }
     }
-    @keyframes pulseRing {
+@keyframes pulseRing {
       0% { transform: scale(1); opacity: 0.78; }
       75% { transform: scale(2.5); opacity: 0; }
       100% { transform: scale(2.5); opacity: 0; }
     }
-    @keyframes spinSlow { to { transform: rotate(360deg); } }
-    @keyframes floatAmbient {
+@keyframes spinSlow { to { transform: rotate(360deg); } }
+@keyframes floatAmbient {
       0%, 100% { transform: translate3d(0, 0, 0) scale(1); }
       50% { transform: translate3d(14px, -10px, 0) scale(1.06); }
     }
-    @keyframes shimmerSweep {
+@keyframes shimmerSweep {
       0% { transform: translate3d(-120%, 0, 0); }
       100% { transform: translate3d(220%, 0, 0); }
     }
-
-    /* ========== 1. LOGIN GATE (macOS Sequoia Frosted Window) ========== */
-    .logi
 /* ========== 1. LOGIN GATE (macOS Sequoia Frosted Window) ========== */
     .login-bg {
       position: absolute; inset: 0; overflow: hidden;
@@ -213,21 +208,13 @@
     * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
     html, body { height: 100%; margin: 0; background: #0a0d16; color: var(--text); font-family: var(--font); overflow: hidden; -webkit-font-smoothing: antialiased; user-select: none; }
     .hidden { display: none !important; }
-    .login-bg { position: fixed; }
+    .login-bg { position: fixed; inset: 0; }
     .login-card { max-height: 96vh; overflow-y: auto; }
     .login-card::-webkit-scrollbar { width: 0; }
-    .ann-box {
-      padding: 9px 11px; border-radius: 12px; background: rgba(10, 132, 255, 0.14);
-      border: 0.8px solid rgba(10, 132, 255, 0.45); font-size: 12px; line-height: 1.45; color: var(--text);
-      text-align: left; white-space: pre-wrap; word-break: break-word;
-    }
+    .ann-box { padding: 9px 11px; border-radius: 12px; background: rgba(10, 132, 255, 0.14); border: 0.8px solid rgba(10, 132, 255, 0.45); font-size: 12px; line-height: 1.45; color: var(--text); text-align: left; white-space: pre-wrap; word-break: break-word; }
     .ann-box .ann-lbl { font-size: 10px; font-weight: 800; letter-spacing: .05em; text-transform: uppercase; color: #8ecbff; margin-bottom: 3px; }
     .ann-box .ann-meta { font-size: 10px; color: var(--muted); margin-top: 4px; }
-    .maint-box {
-      padding: 9px 11px; border-radius: 12px; background: rgba(255, 69, 58, 0.15);
-      border: 0.8px solid rgba(255, 69, 58, 0.55); font-size: 12px; line-height: 1.45; color: #ffd7d4;
-      text-align: left; white-space: pre-wrap;
-    }
+    .maint-box { padding: 9px 11px; border-radius: 12px; background: rgba(255, 69, 58, 0.15); border: 0.8px solid rgba(255, 69, 58, 0.55); font-size: 12px; line-height: 1.45; color: #ffd7d4; text-align: left; white-space: pre-wrap; }
     .maint-box .ann-lbl { color: #ff8a84; }
     .login-status.ok { color: #30d158; } .login-status.info { color: #5ac8fa; } .login-status.err { color: #ff8a84; }
     .dc-modal-bg { position: fixed; inset: 0; z-index: 99; background: rgba(4, 6, 12, 0.66); backdrop-filter: blur(8px); display: flex; align-items: center; justify-content: center; padding: 18px; }
