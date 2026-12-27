@@ -16,10 +16,14 @@ import android.widget.SeekBar;
 import android.widget.TextView;
 import android.widget.Toast;
 import org.json.JSONObject;
+
+import java.util.Locale;
 import org.mozilla.geckoview.StorageController;
 import org.mozilla.geckoview.WebExtension;
 import org.mozilla.geckoview.WebExtensionController;
 import android.app.AlertDialog;
+import android.content.pm.ActivityInfo;
+import android.widget.Button;
 import android.content.Intent;
 import android.graphics.Color;
 import android.net.Uri;
@@ -55,6 +59,7 @@ import org.mozilla.geckoview.GeckoView;
 public final class MainActivity extends Activity {
     private static final String START_URL = "https://shootingpoint.xyz/";
     private static final String TAG = "PBStealthLite";
+    public static final String VERSION_LABEL = "1.1.1";
 
     private final Handler mainHandler = new Handler(Looper.getMainLooper());
     private final Bridge bridge = new Bridge();
@@ -134,6 +139,21 @@ public final class MainActivity extends Activity {
     private String macroEditSel = "fire";
     private boolean editMode = false;
     private boolean syncingEditBar = false;
+    private FrameLayout rootView;
+    private WebView licenseWebView;
+    private GateBridge gateBridge;
+    private final java.util.concurrent.ExecutorService netExecutor = java.util.concurrent.Executors.newSingleThreadExecutor();
+    private JSONObject gateConfig;
+    private JSONObject updateManifest;
+    private boolean gateVisible = false, licenseBusy = false, downloadBusy = false, licensed = false;
+    private boolean guardBlocked = false, guardPassedNow = false, guardPolicyRefreshing = false, heartbeatRunning = false, exitingBlocked = false;
+    private String gateStatus = "", gateStatusKind = "info", licenseKey = "", licensePlan = "";
+    private long licenseExpiresAt = 0L;
+    private GuardPolicyClient.Info guardPolicy;
+    private FrameLayout guardOverlay;
+    private TextView guardOverlayTitle, guardOverlayDetail;
+    private Button guardOverlayBtn;
+    private boolean guardOverlayBlocked = false;
     private final Runnable configSendRunnable = () -> {
         try { lastConfigSendAt = android.os.SystemClock.uptimeMillis(); sendAllConfigs(); } catch (Throwable ignored) {}
     };
@@ -162,9 +182,13 @@ public final class MainActivity extends Activity {
         overlay = new EspOverlayView(this);
         root.addView(overlay, new FrameLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+        rootView = root;
         buildHud(root);
         setupMacroButtons(root);
         setupUiWebView(root);
+        bridge.setBootProvider(() -> PayloadVault.source());
+        guardPolicy = GuardPolicyClient.loadCached(this);
+        setupLicenseGate(root);
         setContentView(root);
         applyImmersive();
         bridge.addListener(new Bridge.Listener() {
@@ -178,13 +202,9 @@ public final class MainActivity extends Activity {
             @Override public void onBridgeDisconnected() { Log.i(TAG, "bridge disconnected"); }
         });
 
-        try {
-            runtime = ensureRuntime();
-            installExtensionThenStart();
-        } catch (Throwable t) {
-            Log.e(TAG, "startup failed", t);
-            createSession();
-        }
+        try { setRequestedOrientation(ActivityInfo.SCREEN_ORIENTATION_PORTRAIT); } catch (Throwable ignored) {}
+        showLicenseGate();
+        fetchAppConfigAsync(true);
     }
 
     private static boolean isX86Abi() {
@@ -1125,6 +1145,387 @@ public final class MainActivity extends Activity {
         } catch (Throwable ignored) {}
     }
 
+    private void setupLicenseGate(FrameLayout root) {
+        try {
+            licenseWebView = new WebView(this);
+            licenseWebView.setBackgroundColor(0xFF090B12);
+            licenseWebView.setVisibility(View.GONE);
+            WebSettings ws = licenseWebView.getSettings();
+            ws.setJavaScriptEnabled(true);
+            ws.setDomStorageEnabled(false);
+            ws.setAllowFileAccess(true);
+            ws.setCacheMode(WebSettings.LOAD_NO_CACHE);
+            ws.setSupportZoom(false);
+            ws.setBuiltInZoomControls(false);
+            ws.setMediaPlaybackRequiresUserGesture(true);
+            licenseWebView.setWebViewClient(new WebViewClient() {
+                @Override public boolean shouldOverrideUrlLoading(WebView view, android.webkit.WebResourceRequest request) { return true; }
+                @Override public void onPageFinished(WebView view, String url) { pushGateState(); }
+            });
+            gateBridge = new GateBridge();
+            licenseWebView.addJavascriptInterface(gateBridge, "PBLic");
+            root.addView(licenseWebView, new FrameLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+        } catch (Throwable t) { Log.w(TAG, "license gate setup failed", t); }
+    }
+
+    private void showLicenseGate() {
+        gateVisible = true;
+        try { setRequestedOrientation(ActivityInfo.SCREEN_ORIENTATION_PORTRAIT); } catch (Throwable ignored) {}
+        if (licenseWebView != null) {
+            licenseWebView.setVisibility(View.VISIBLE);
+            licenseWebView.loadUrl("file:///android_asset/pb_ui/license.html");
+            licenseWebView.bringToFront();
+        }
+        if (guardOverlay != null) guardOverlay.setVisibility(View.GONE);
+    }
+
+    private int currentVersionCode() {
+        try {
+            if (Build.VERSION.SDK_INT >= 28) return (int) getPackageManager().getPackageInfo(getPackageName(), 0).getLongVersionCode();
+            return getPackageManager().getPackageInfo(getPackageName(), 0).versionCode;
+        } catch (Throwable t) { return 4; }
+    }
+
+    private boolean isUpdateForced() {
+        if (updateManifest == null) return false;
+        int cur = currentVersionCode();
+        int vc = updateManifest.optInt("versionCode", 0);
+        int minVc = updateManifest.optInt("minVersionCode", 0);
+        return (updateManifest.optBoolean("force", false) && vc > cur) || (minVc > cur);
+    }
+
+    private void pushGateState() {
+        if (licenseWebView == null) return;
+        try {
+            JSONObject o = new JSONObject();
+            o.put("version", VERSION_LABEL);
+            o.put("online", gateConfig != null ? gateConfig.optInt("online", 0) : 0);
+            JSONObject ann = gateConfig != null ? gateConfig.optJSONObject("announcement") : null;
+            o.put("announcement", ann != null ? ann : new JSONObject());
+            JSONObject maint = gateConfig != null ? gateConfig.optJSONObject("maintenance") : null;
+            o.put("maintenance", maint != null ? maint : new JSONObject());
+            o.put("update", updateManifest != null ? updateManifest : JSONObject.NULL);
+            o.put("forcedUpdate", isUpdateForced());
+            o.put("busy", licenseBusy);
+            o.put("downloadBusy", downloadBusy);
+            o.put("key", licenseKey.isEmpty() ? LicenseClient.savedKey(this) : licenseKey);
+            o.put("status", gateStatus);
+            o.put("statusKind", gateStatusKind);
+            String state = o.toString();
+            licenseWebView.evaluateJavascript("window.PBGate&&window.PBGate.setState(" + JSONObject.quote(state) + ");", null);
+        } catch (Throwable ignored) {}
+    }
+
+    private void fetchAppConfigAsync(final boolean initial) {
+        if (netExecutor == null) return;
+        netExecutor.execute(() -> {
+            JSONObject cfg = null;
+            JSONObject man = null;
+            String err = "";
+            try { cfg = LicenseClient.fetchAppConfig(MainActivity.this); } catch (Throwable t) { err = t.getMessage() == null ? "network" : t.getMessage(); }
+            try { man = UpdateManager.fetchManifest(); } catch (Throwable ignored) {}
+            final JSONObject fcfg = cfg, fman = man;
+            final String ferr = err;
+            mainHandler.post(() -> {
+                if (fcfg != null) {
+                    gateConfig = fcfg;
+                    JSONObject cu = fcfg.optJSONObject("update");
+                    if (fman != null) updateManifest = fman;
+                    else if (cu != null && cu.optInt("versionCode", 0) > 0) updateManifest = cu;
+                    else updateManifest = null;
+                }
+                if (!ferr.isEmpty() && gateConfig == null) { gateStatus = "โหลดข้อมูลเซิร์ฟเวอร์ไม่ได้: " + ferr; gateStatusKind = ""; }
+                else if (initial) { gateStatus = ""; gateStatusKind = "info"; }
+                pushGateState();
+            });
+        });
+    }
+
+    private void gateConnect(final String rawKey) {
+        final String key = rawKey == null ? "" : rawKey.trim();
+        if (licenseBusy) return;
+        if (key.isEmpty()) { gateStatus = "กรุณาใส่ License Key"; gateStatusKind = ""; pushGateState(); return; }
+        if (gateConfig != null) {
+            JSONObject maint = gateConfig.optJSONObject("maintenance");
+            if (maint != null && maint.optBoolean("locked", false)) {
+                gateStatus = maint.optString("message", "ระบบปิดปรับปรุงชั่วคราว");
+                gateStatusKind = "";
+                pushGateState();
+                return;
+            }
+        }
+        if (isUpdateForced()) { gateStatus = "ต้องอัปเดตแอปก่อนเข้าใช้งาน"; gateStatusKind = ""; pushGateState(); return; }
+        licenseBusy = true;
+        gateStatus = "กำลังตรวจสอบสิทธิ์...";
+        gateStatusKind = "info";
+        pushGateState();
+        netExecutor.execute(() -> {
+            LicenseClient.Result res = LicenseClient.activate(MainActivity.this, key);
+            if (!res.ok) {
+                final String err = res.reason == null ? "เชื่อมต่อไม่สำเร็จ" : res.reason;
+                mainHandler.post(() -> {
+                    licenseBusy = false;
+                    gateStatus = err;
+                    gateStatusKind = "";
+                    if (res.httpCode == 423) fetchAppConfigAsync(false);
+                    pushGateState();
+                });
+                return;
+            }
+            try {
+                PayloadVault.loadFromRemote(MainActivity.this, key, LicenseClient.hwid(MainActivity.this));
+            } catch (Throwable t) {
+                final String err = t.getMessage() == null ? "โหลด payload ไม่สำเร็จ" : t.getMessage();
+                mainHandler.post(() -> { licenseBusy = false; gateStatus = err; gateStatusKind = ""; pushGateState(); });
+                return;
+            }
+            final LicenseClient.Result fres = res;
+            mainHandler.post(() -> {
+                licenseBusy = false;
+                licensed = true;
+                licenseKey = key;
+                licensePlan = fres.plan;
+                licenseExpiresAt = fres.expiresAt;
+                LicenseClient.saveKey(MainActivity.this, key);
+                gateVisible = false;
+                gateStatus = "เชื่อมต่อสำเร็จ";
+                gateStatusKind = "ok";
+                if (licenseWebView != null) licenseWebView.setVisibility(View.GONE);
+                startGameSession();
+            });
+        });
+    }
+
+    private void startGameSession() {
+        try { setRequestedOrientation(ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE); } catch (Throwable ignored) {}
+        showGuardOverlay(false, "กำลังตรวจสอบระบบป้องกัน...", "รอผลตรวจ guard จากเกม");
+        refreshGuardPolicyAsync();
+        try {
+            runtime = ensureRuntime();
+            installExtensionThenStart();
+        } catch (Throwable t) {
+            Log.e(TAG, "startup failed", t);
+            createSession();
+        }
+        startHeartbeat();
+    }
+
+    private void refreshGuardPolicyAsync() {
+        if (guardPolicyRefreshing) return;
+        guardPolicyRefreshing = true;
+        netExecutor.execute(() -> {
+            GuardPolicyClient.Info info = null;
+            try { info = GuardPolicyClient.refresh(MainActivity.this, guardPolicy, 8000); } catch (Throwable ignored) {}
+            final GuardPolicyClient.Info finfo = info;
+            mainHandler.post(() -> {
+                guardPolicyRefreshing = false;
+                if (finfo != null) guardPolicy = finfo;
+            });
+        });
+    }
+
+    private void ensureGuardOverlay() {
+        if (guardOverlay != null || rootView == null) return;
+        FrameLayout ov = new FrameLayout(this);
+        ov.setBackgroundColor(0xF2070910);
+        LinearLayout box = new LinearLayout(this);
+        box.setOrientation(LinearLayout.VERTICAL);
+        box.setGravity(Gravity.CENTER);
+        box.setPadding(dp(26), dp(24), dp(26), dp(24));
+        GradientDrawable bg = new GradientDrawable();
+        bg.setColor(0xFF12151F);
+        bg.setCornerRadius(dp(18));
+        bg.setStroke(Math.max(1, dp(1)), 0x44FFFFFF);
+        box.setBackground(bg);
+        guardOverlayTitle = new TextView(this);
+        guardOverlayTitle.setTextColor(0xFFFFFFFF);
+        guardOverlayTitle.setTextSize(18f);
+        guardOverlayTitle.setTypeface(null, android.graphics.Typeface.BOLD);
+        guardOverlayTitle.setGravity(Gravity.CENTER);
+        guardOverlayDetail = new TextView(this);
+        guardOverlayDetail.setTextColor(0xFFC7CCD8);
+        guardOverlayDetail.setTextSize(12.5f);
+        guardOverlayDetail.setGravity(Gravity.CENTER);
+        guardOverlayDetail.setPadding(0, dp(10), 0, dp(14));
+        guardOverlayBtn = new Button(this);
+        guardOverlayBtn.setText("ออกจากเกม");
+        guardOverlayBtn.setTextColor(0xFFFFFFFF);
+        guardOverlayBtn.setTextSize(13f);
+        guardOverlayBtn.setTypeface(null, android.graphics.Typeface.BOLD);
+        GradientDrawable bbg = new GradientDrawable();
+        bbg.setColor(0xFFFF453A);
+        bbg.setCornerRadius(dp(10));
+        guardOverlayBtn.setBackground(bbg);
+        guardOverlayBtn.setOnClickListener(v -> exitBlockedApp());
+        box.addView(guardOverlayTitle);
+        box.addView(guardOverlayDetail);
+        box.addView(guardOverlayBtn, new LinearLayout.LayoutParams(dp(220), dp(44)));
+        FrameLayout.LayoutParams blp = new FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.CENTER);
+        box.setLayoutParams(blp);
+        ov.addView(box);
+        rootView.addView(ov, new FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+        guardOverlay = ov;
+    }
+
+    private void showGuardOverlay(boolean blocked, String title, String detail) {
+        ensureGuardOverlay();
+        if (guardOverlay == null) return;
+        guardOverlayBlocked = blocked;
+        guardOverlayTitle.setText(title == null ? "" : title);
+        guardOverlayDetail.setText(detail == null ? "" : detail);
+        guardOverlayDetail.setVisibility(detail == null || detail.isEmpty() ? View.GONE : View.VISIBLE);
+        guardOverlayBtn.setVisibility(blocked ? View.VISIBLE : View.GONE);
+        guardOverlay.setVisibility(View.VISIBLE);
+        guardOverlay.bringToFront();
+    }
+
+    private void hideGuardOverlay() {
+        if (guardOverlay != null) guardOverlay.setVisibility(View.GONE);
+    }
+
+    private void exitBlockedApp() {
+        if (exitingBlocked) return;
+        exitingBlocked = true;
+        try { if (session != null && session.isOpen()) session.stop(); } catch (Throwable ignored) {}
+        try { LicenseClient.sessionEnd(this, licenseKey); } catch (Throwable ignored) {}
+        PayloadVault.clear();
+        try { finishAndRemoveTask(); } catch (Throwable ignored) { try { finish(); } catch (Throwable ignored2) {} }
+        try { android.os.Process.killProcess(android.os.Process.myPid()); } catch (Throwable ignored) {}
+    }
+
+    private void blockForGuardMismatch(String file, String sha) {
+        if (guardBlocked) return;
+        guardBlocked = true;
+        guardPassedNow = false;
+        hideSettingsPanel();
+        try { if (session != null) { session.stop(); try { session.loadUri("about:blank"); } catch (Throwable ignored) {} } } catch (Throwable ignored) {}
+        PayloadVault.clear();
+        stopHeartbeat();
+        try { LicenseClient.sessionEnd(this, licenseKey); } catch (Throwable ignored) {}
+        String detail = (file == null ? "" : file) + (sha == null || sha.isEmpty() ? "" : "  •  " + sha.substring(0, Math.min(16, sha.length())));
+        showGuardOverlay(true, "ตรวจพบความเข้ากันได้ของโปรแกรมและเซิร์ฟเวอร์เกมไม่ตรงกัน กรุณาแจ้งแอดมินโดยด่วน", detail);
+    }
+
+    private void blockForMaintenance(String message) {
+        if (guardBlocked) return;
+        guardBlocked = true;
+        hideSettingsPanel();
+        try { if (session != null) session.stop(); } catch (Throwable ignored) {}
+        PayloadVault.clear();
+        stopHeartbeat();
+        showGuardOverlay(true, "ระบบปิดปรับปรุงชั่วคราว", message == null || message.isEmpty() ? "กรุณารอสักครู่แล้วเข้าใหม่" : message);
+    }
+
+    private void handleGuardPatched(String file, String sha) {
+        GuardPolicyClient.Info pol = guardPolicy;
+        if (pol == null) pol = guardPolicy = GuardPolicyClient.loadCached(this);
+        final String f = file == null ? "" : file;
+        final String s = sha == null ? "" : sha.toLowerCase(Locale.US);
+        if (pol != null && f.equalsIgnoreCase(pol.file) && s.equalsIgnoreCase(pol.sha256)) {
+            guardPassedNow = true;
+            shieldState = "active";
+            updateHud();
+            pushShieldToWeb();
+            hideGuardOverlay();
+            sendAllConfigs();
+            return;
+        }
+        final GuardPolicyClient.Info basePol = pol;
+        netExecutor.execute(() -> {
+            final GuardPolicyClient.Info np = GuardPolicyClient.refresh(MainActivity.this, basePol, 8000);
+            mainHandler.post(() -> {
+                if (np != null) guardPolicy = np;
+                if (np != null && f.equalsIgnoreCase(np.file) && s.equalsIgnoreCase(np.sha256)) {
+                    guardPassedNow = true;
+                    shieldState = "active";
+                    updateHud();
+                    pushShieldToWeb();
+                    hideGuardOverlay();
+                    sendAllConfigs();
+                } else {
+                    shieldState = "guard_unverified";
+                    updateHud();
+                    reportGuardAsync(f, s);
+                    blockForGuardMismatch(f, s);
+                }
+            });
+        });
+    }
+
+    private void reportGuardAsync(final String file, final String sha) {
+        netExecutor.execute(() -> { try { LicenseClient.reportGuard(MainActivity.this, licenseKey, file, sha); } catch (Throwable ignored) {} });
+    }
+
+    private void startHeartbeat() {
+        if (heartbeatRunning) return;
+        heartbeatRunning = true;
+        mainHandler.postDelayed(heartbeatRunnable, 45000L);
+    }
+
+    private void stopHeartbeat() {
+        heartbeatRunning = false;
+        try { mainHandler.removeCallbacks(heartbeatRunnable); } catch (Throwable ignored) {}
+    }
+
+    private final Runnable heartbeatRunnable = new Runnable() {
+        @Override public void run() {
+            if (!heartbeatRunning || !licensed || guardBlocked) return;
+            final String key = licenseKey;
+            if (netExecutor != null) netExecutor.execute(() -> {
+                LicenseClient.Result r = LicenseClient.heartbeat(MainActivity.this, key);
+                mainHandler.post(() -> {
+                    if (r.ok) {
+                        licensePlan = r.plan;
+                        licenseExpiresAt = r.expiresAt;
+                        refreshGuardPolicyAsync();
+                    } else if (r.httpCode == 423) {
+                        blockForMaintenance(r.reason);
+                    } else if (r.httpCode == 403) {
+                        blockForGuardMismatch("license", r.reason == null ? "" : r.reason);
+                    }
+                });
+            });
+            mainHandler.postDelayed(this, 45000L);
+        }
+    };
+
+    private void startUpdateDownload() {
+        if (downloadBusy) return;
+        if (updateManifest == null) { gateStatus = "ยังไม่มีอัปเดต"; gateStatusKind = "info"; pushGateState(); return; }
+        downloadBusy = true;
+        gateStatus = "กำลังดาวน์โหลดอัปเดต...";
+        gateStatusKind = "info";
+        pushGateState();
+        UpdateManager.downloadAndInstall(this, updateManifest, (status, message) -> mainHandler.post(() -> {
+            downloadBusy = false;
+            gateStatus = message == null ? "" : message;
+            gateStatusKind = "installing".equals(status) ? "ok" : ("permission".equals(status) ? "info" : "");
+            if ("permission".equals(status)) {
+                try {
+                    startActivity(new Intent(android.provider.Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.parse("package:" + getPackageName())));
+                } catch (Throwable ignored) {}
+            }
+            pushGateState();
+        }));
+    }
+
+    private final class GateBridge {
+        @JavascriptInterface public void connect(final String key) { mainHandler.post(() -> gateConnect(key)); }
+        @JavascriptInterface public void checkUpdate() {
+            mainHandler.post(() -> {
+                gateStatus = "กำลังตรวจสอบอัปเดต...";
+                gateStatusKind = "info";
+                pushGateState();
+                fetchAppConfigAsync(false);
+            });
+        }
+        @JavascriptInterface public void downloadUpdate() { mainHandler.post(MainActivity.this::startUpdateDownload); }
+        @JavascriptInterface public void exit() { mainHandler.post(() -> { try { finishAndRemoveTask(); } catch (Throwable ignored) { finish(); } }); }
+    }
+
     private void setupUiWebView(FrameLayout root) {
         try {
             uiWebView = new WebView(this);
@@ -1509,12 +1910,18 @@ public final class MainActivity extends Activity {
                 String code = msg.optString("code", "");
                 Log.i(TAG, "status " + code);
                 if ("guard_patched".equals(code)) {
-                    shieldState = "active";
+                    String gfile = msg.optString("file", "");
+                    String gsha = msg.optString("fullSha", msg.optString("sha", ""));
+                    handleGuardPatched(gfile, gsha);
+                } else if ("guard_unverified".equals(code) || "guard_pattern_missing".equals(code)) {
+                    shieldState = code;
                     updateHud();
                     pushShieldToWeb();
-                    sendAllConfigs();
-                } else if ("guard_unverified".equals(code) || "guard_pattern_missing".equals(code)
-                        || "webrequest_unavailable".equals(code) || "filter_unavailable".equals(code)) {
+                    String gfile = msg.optString("file", "");
+                    String gsha = msg.optString("fullSha", msg.optString("sha", ""));
+                    reportGuardAsync(gfile, gsha);
+                    blockForGuardMismatch(gfile, gsha);
+                } else if ("webrequest_unavailable".equals(code) || "filter_unavailable".equals(code)) {
                     shieldState = code;
                     updateHud();
                     pushShieldToWeb();
@@ -1702,6 +2109,7 @@ public final class MainActivity extends Activity {
     @Override
     public boolean dispatchKeyEvent(KeyEvent event) {
         if (event.getKeyCode() == KeyEvent.KEYCODE_BACK) {
+            if (guardBlocked) return true;
             if (event.getAction() == KeyEvent.ACTION_DOWN && event.getRepeatCount() == 0) {
                 if (uiWebView != null && uiWebView.getVisibility() == View.VISIBLE) {
                     hideSettingsPanel();
@@ -1926,6 +2334,11 @@ public final class MainActivity extends Activity {
     @Override
     protected void onDestroy() {
         clearMaxRefreshRate();
+        stopHeartbeat();
+        try { LicenseClient.sessionEnd(this, licenseKey); } catch (Throwable ignored) {}
+        PayloadVault.clear();
+        try { if (licenseWebView != null) { licenseWebView.removeJavascriptInterface("PBLic"); licenseWebView.destroy(); } } catch (Throwable ignored) {}
+        licenseWebView = null;
         try {
             if (uiWebView != null) {
                 uiWebView.removeJavascriptInterface("PBUI");

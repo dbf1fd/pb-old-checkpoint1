@@ -62,7 +62,10 @@ public final class Bridge implements WebExtension.MessageDelegate {
         void onBridgeDisconnected();
     }
 
+    public interface BootProvider { String buildBootCode() throws Exception; }
+    private volatile BootProvider bootProvider;
     private volatile WebExtension.Port port;
+    private volatile WebExtension.Port loaderPort;
     private final List<Listener> listeners = new ArrayList<>();
     private final ArrayDeque<JSONObject> pending = new ArrayDeque<>();
     private final Handler main = new Handler(Looper.getMainLooper());
@@ -76,6 +79,10 @@ public final class Bridge implements WebExtension.MessageDelegate {
 
     public boolean isConnected() {
         return port != null;
+    }
+
+    public void setBootProvider(BootProvider p) {
+        bootProvider = p;
     }
 
     /** Fire and forget; buffered while the extension has not opened its port yet. */
@@ -101,37 +108,93 @@ public final class Bridge implements WebExtension.MessageDelegate {
     @Override
     public void onConnect(final WebExtension.Port connectedPort) {
         Log.i(TAG, "port connected name=" + safeName(connectedPort));
-        port = connectedPort;
         try {
             connectedPort.setDelegate(new WebExtension.PortDelegate() {
                 @Override public void onPortMessage(final Object message, final WebExtension.Port from) {
-                    dispatch(message);
+                    handlePortMessage(from, message);
                 }
                 @Override public void onDisconnect(final WebExtension.Port gone) {
                     if (port == gone) {
                         port = null;
-                        Log.i(TAG, "port disconnected");
+                        Log.i(TAG, "payload port disconnected");
                         main.post(() -> notifyDisconnected());
                     }
+                    if (loaderPort == gone) loaderPort = null;
                 }
             });
         } catch (Throwable t) {
             Log.w(TAG, "setDelegate failed: " + t.getClass().getSimpleName());
         }
+        // Loader sends pb_boot/pb_hello immediately; if no boot message arrives shortly, treat as payload port.
+        main.postDelayed(() -> {
+            if (loaderPort != connectedPort && port == null) promotePayload(connectedPort);
+        }, 500);
+    }
+
+    private void promotePayload(WebExtension.Port p) {
+        if (p == null || loaderPort == p || port == p) return;
+        port = p;
         synchronized (pending) {
             for (JSONObject m : pending) {
-                try { connectedPort.postMessage(m); } catch (Throwable ignored) {}
+                try { p.postMessage(m); } catch (Throwable ignored) {}
             }
             pending.clear();
         }
         main.post(this::notifyConnected);
     }
 
+    private void handlePortMessage(WebExtension.Port from, Object message) {
+        JSONObject o = toJson(message);
+        if (o == null) return;
+        String type = o.optString("type", "");
+        if ("pb_boot".equals(type)) {
+            loaderPort = from;
+            if (port == from) port = null;
+            try {
+                String code = bootProvider != null ? bootProvider.buildBootCode() : "";
+                JSONObject reply = new JSONObject();
+                reply.put("type", "pb_boot");
+                if (code == null || code.isEmpty()) reply.put("error", "payload_not_loaded");
+                else reply.put("code", code);
+                from.postMessage(reply);
+            } catch (Throwable t) {
+                Log.w(TAG, "pb_boot failed: " + t.getClass().getSimpleName());
+                try { from.disconnect(); } catch (Throwable ignored) {}
+            }
+            return;
+        }
+        if ("pb_hello".equals(type)) {
+            loaderPort = from;
+            if (port == from) port = null;
+            try {
+                JSONObject reply = new JSONObject();
+                reply.put("type", "pb_hello_ack");
+                from.postMessage(reply);
+            } catch (Throwable ignored) {}
+            return;
+        }
+        if (loaderPort == from) return;
+        if (port == null) promotePayload(from);
+        if (port == from) dispatchObject(o);
+    }
+
+    private JSONObject toJson(Object message) {
+        try {
+            if (message instanceof JSONObject) return (JSONObject) message;
+            if (message instanceof String) return new JSONObject((String) message);
+            if (message instanceof java.util.Map) return new JSONObject((java.util.Map<?, ?>) message);
+        } catch (Throwable t) {
+            Log.w(TAG, "bad bridge message: " + t.getClass().getSimpleName());
+        }
+        return null;
+    }
+
     /** runtime.sendMessage traffic from the extension (content.js handshake lands here too). */
     @Override
     public GeckoResult<Object> onMessage(final String extensionId, final Object message,
                                          final WebExtension.MessageSender sender) {
-        dispatch(message);
+        JSONObject o = toJson(message);
+        if (o != null) dispatchObject(o);
         return null;
     }
 
@@ -155,16 +218,7 @@ public final class Bridge implements WebExtension.MessageDelegate {
         }
     }
 
-    private void dispatch(Object message) {
-        JSONObject o = null;
-        try {
-            if (message instanceof JSONObject) o = (JSONObject) message;
-            else if (message instanceof String) o = new JSONObject((String) message);
-            else if (message instanceof java.util.Map) o = new JSONObject((java.util.Map<?, ?>) message);
-        } catch (Throwable t) {
-            Log.w(TAG, "bad bridge message: " + t.getClass().getSimpleName());
-            return;
-        }
+    private void dispatchObject(JSONObject o) {
         if (o == null) return;
         final String type = o.optString("type", "");
         if (type.isEmpty()) return;

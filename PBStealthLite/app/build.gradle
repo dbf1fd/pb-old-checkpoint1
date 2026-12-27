@@ -19,8 +19,8 @@ android {
         applicationId 'com.yorur.pbstealthlite'
         minSdk 26
         targetSdk 35
-        versionCode universalTest ? 2 : 1
-        versionName universalTest ? '0.1.0-emu' : '0.1.0'
+        versionCode universalTest ? 4 : 3
+        versionName '1.1.1'
         ndk {
             abiFilters(*buildAbis)
         }
