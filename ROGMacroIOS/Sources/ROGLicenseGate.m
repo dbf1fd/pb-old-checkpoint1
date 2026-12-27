@@ -12,15 +12,10 @@ static NSString *const kPrefKey = @"rog_ios_lic_key";
 static NSString *const kPrefExp = @"rog_ios_lic_exp";
 static NSString *const kPrefUuid = @"rog_ios_lic_uuid";
 
-@interface ROGLicenseWindow : UIWindow
-@end
-@implementation ROGLicenseWindow
-@end
-
 @implementation ROGLicenseGate {
     NSTimer *_hbTimer;
     void (^_lostHandler)(NSString *);
-    ROGLicenseWindow *_modalWin;
+    UIView *_modalBackdrop;
     UITextField *_tfKey;
     UILabel *_lblStatus;
     void (^_onActivated)(void);
@@ -150,40 +145,44 @@ static NSString *const kPrefUuid = @"rog_ios_lic_uuid";
     }];
 }
 
+- (UIView *)activeHostView {
+    if (@available(iOS 13.0, *)) {
+        for (UIScene *s in UIApplication.sharedApplication.connectedScenes) {
+            if (![s isKindOfClass:UIWindowScene.class]) continue;
+            UIWindowScene *ws = (UIWindowScene *)s;
+            for (UIWindow *w in ws.windows) {
+                if (w.isKeyWindow && w.rootViewController.view) return w.rootViewController.view;
+            }
+            if (ws.windows.firstObject.rootViewController.view) return ws.windows.firstObject.rootViewController.view;
+        }
+    }
+    return nil;
+}
+
 - (void)showActivationPromptWithMessage:(NSString *)msg onActivated:(void (^)(void))onActivated {
     _onActivated = [onActivated copy];
-    if (_modalWin) {
+    if (_modalBackdrop) {
         _lblStatus.text = msg.length > 0 ? msg : @"กรุณาใส่คีย์เพื่อเปิดใช้งาน ROG Trigger & Macro";
-        _modalWin.hidden = NO;
+        _modalBackdrop.hidden = NO;
+        [_modalBackdrop.superview bringSubviewToFront:_modalBackdrop];
         return;
     }
 
-    UIWindowScene *scene = nil;
-    if (@available(iOS 13.0, *)) {
-        for (UIScene *s in UIApplication.sharedApplication.connectedScenes) {
-            if ([s isKindOfClass:UIWindowScene.class]) { scene = (UIWindowScene *)s; break; }
-        }
-    }
-    if (@available(iOS 13.0, *)) {
-        _modalWin = scene ? [[ROGLicenseWindow alloc] initWithWindowScene:scene] : [[ROGLicenseWindow alloc] initWithFrame:UIScreen.mainScreen.bounds];
-    } else {
-        _modalWin = [[ROGLicenseWindow alloc] initWithFrame:UIScreen.mainScreen.bounds];
-    }
-    _modalWin.windowLevel = UIWindowLevelAlert + 50;
-    _modalWin.backgroundColor = [UIColor colorWithWhite:0 alpha:0.68];
+    UIView *host = [self activeHostView];
+    if (!host) return;
 
-    UIViewController *vc = [[UIViewController alloc] init];
-    vc.view.backgroundColor = UIColor.clearColor;
-    _modalWin.rootViewController = vc;
+    _modalBackdrop = [[UIView alloc] initWithFrame:host.bounds];
+    _modalBackdrop.autoresizingMask = UIViewAutoresizingFlexibleWidth | UIViewAutoresizingFlexibleHeight;
+    _modalBackdrop.backgroundColor = [UIColor colorWithWhite:0 alpha:0.72];
 
     UIView *card = [[UIView alloc] initWithFrame:CGRectMake(0, 0, 340, 230)];
-    card.center = CGPointMake(CGRectGetMidX(vc.view.bounds), CGRectGetMidY(vc.view.bounds));
+    card.center = CGPointMake(CGRectGetMidX(_modalBackdrop.bounds), CGRectGetMidY(_modalBackdrop.bounds));
     card.autoresizingMask = UIViewAutoresizingFlexibleLeftMargin | UIViewAutoresizingFlexibleRightMargin | UIViewAutoresizingFlexibleTopMargin | UIViewAutoresizingFlexibleBottomMargin;
     card.backgroundColor = [ROGMacroStore colorFromHex:0x121020 alpha:0.97];
     card.layer.cornerRadius = 16;
     card.layer.borderWidth = 1.5;
     card.layer.borderColor = [ROGMacroStore colorFromHex:0xA855F7 alpha:0.85].CGColor;
-    [vc.view addSubview:card];
+    [_modalBackdrop addSubview:card];
 
     UILabel *title = [[UILabel alloc] initWithFrame:CGRectMake(16, 14, 308, 24)];
     title.text = @"YORUR5R5XHIGHTBLACK · iOS MACRO";
@@ -238,7 +237,7 @@ static NSString *const kPrefUuid = @"rog_ios_lic_uuid";
     foot.textAlignment = NSTextAlignmentCenter;
     [card addSubview:foot];
 
-    [_modalWin makeKeyAndVisible];
+    [host addSubview:_modalBackdrop];
 }
 
 - (void)onPasteTap {
@@ -251,8 +250,8 @@ static NSString *const kPrefUuid = @"rog_ios_lic_uuid";
     _lblStatus.text = @"กำลังตรวจสอบคีย์...";
     [self activateWithKey:_tfKey.text completion:^(BOOL ok, NSString *message) {
         if (ok) {
-            self->_modalWin.hidden = YES;
-            self->_modalWin = nil;
+            [self->_modalBackdrop removeFromSuperview];
+            self->_modalBackdrop = nil;
             if (self->_onActivated) self->_onActivated();
         } else {
             self->_lblStatus.text = message;

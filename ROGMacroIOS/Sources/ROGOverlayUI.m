@@ -2,18 +2,15 @@
 #import "ROGProfileModel.h"
 #import "ROGMacroEngine.h"
 
-// Pass-through overlay UIWindow: ONLY intercepts touches on our own interactive views,
-// leaving all game touches (left joystick, aiming, HUD) 100% untouched!
-@interface ROGPassthroughWindow : UIWindow
-@property (nonatomic, weak) UIView *overlayCanvas;
+// Pass-through overlay UIView: ONLY intercepts touches on our own interactive views,
+// leaving all game touches (left joystick, aiming, HUD) 100% untouched — with ZERO second UIWindow!
+@interface ROGPassthroughView : UIView
 @end
 
-@implementation ROGPassthroughWindow
+@implementation ROGPassthroughView
 - (UIView *)hitTest:(CGPoint)point withEvent:(UIEvent *)event {
     UIView *hit = [super hitTest:point withEvent:event];
-    if (!hit || hit == self || hit == self.rootViewController.view || hit == self.overlayCanvas) {
-        return nil;
-    }
+    if (!hit || hit == self) return nil;
     return hit;
 }
 @end
@@ -25,8 +22,8 @@ typedef NS_ENUM(NSInteger, ROGEdge) {
 };
 
 @implementation ROGOverlayUI {
-    ROGPassthroughWindow *_win;
-    UIView *_canvas;
+    __weak UIViewController *_hostVC;
+    ROGPassthroughView *_canvas;
     NSMutableArray<ROGTriggerProfile *> *_profiles;
     BOOL _visible;
     BOOL _editMode;
@@ -82,35 +79,32 @@ typedef NS_ENUM(NSInteger, ROGEdge) {
     return _profiles.firstObject;
 }
 
+- (UIViewController *)findHostVC {
+    if (@available(iOS 13.0, *)) {
+        for (UIScene *s in UIApplication.sharedApplication.connectedScenes) {
+            if (![s isKindOfClass:UIWindowScene.class]) continue;
+            UIWindowScene *ws = (UIWindowScene *)s;
+            for (UIWindow *w in ws.windows) {
+                if (w.isKeyWindow && w.rootViewController) return w.rootViewController;
+            }
+            if (ws.windows.firstObject.rootViewController) return ws.windows.firstObject.rootViewController;
+        }
+    }
+    return nil;
+}
+
 - (void)show {
     if (_visible) return;
+    UIViewController *hostVC = [self findHostVC];
+    if (!hostVC || !hostVC.view) return;
+    _hostVC = hostVC;
     _visible = YES;
     _profiles = [ROGMacroStore loadProfiles];
 
-    UIWindowScene *scene = nil;
-    if (@available(iOS 13.0, *)) {
-        for (UIScene *s in UIApplication.sharedApplication.connectedScenes) {
-            if ([s isKindOfClass:UIWindowScene.class]) { scene = (UIWindowScene *)s; break; }
-        }
-    }
-    if (@available(iOS 13.0, *)) {
-        _win = scene ? [[ROGPassthroughWindow alloc] initWithWindowScene:scene] : [[ROGPassthroughWindow alloc] initWithFrame:UIScreen.mainScreen.bounds];
-    } else {
-        _win = [[ROGPassthroughWindow alloc] initWithFrame:UIScreen.mainScreen.bounds];
-    }
-    _win.windowLevel = UIWindowLevelAlert + 10;
-    _win.backgroundColor = UIColor.clearColor;
-
-    UIViewController *vc = [[UIViewController alloc] init];
-    vc.view.backgroundColor = UIColor.clearColor;
-    _win.rootViewController = vc;
-
-    _canvas = [[UIView alloc] initWithFrame:vc.view.bounds];
+    _canvas = [[ROGPassthroughView alloc] initWithFrame:hostVC.view.bounds];
     _canvas.autoresizingMask = UIViewAutoresizingFlexibleWidth | UIViewAutoresizingFlexibleHeight;
     _canvas.backgroundColor = UIColor.clearColor;
-    [vc.view addSubview:_canvas];
-    _win.overlayCanvas = _canvas;
-    _win.hidden = NO;
+    [hostVC.view addSubview:_canvas];
 
     [self buildWolfIcon];
     [self rebuildTriggersAndReticles];
@@ -122,9 +116,9 @@ typedef NS_ENUM(NSInteger, ROGEdge) {
     _editMode = NO;
     _dockOpen = NO;
     _studioOpen = NO;
-    _win.hidden = YES;
-    _win = nil;
+    [_canvas removeFromSuperview];
     _canvas = nil;
+    _hostVC = nil;
     _wolfBtn = nil;
     _dockView = nil;
     _editPill = nil;
@@ -735,7 +729,7 @@ typedef NS_ENUM(NSInteger, ROGEdge) {
         }]];
     }
     [ac addAction:[UIAlertAction actionWithTitle:@"ยกเลิก" style:UIAlertActionStyleCancel handler:nil]];
-    [_win.rootViewController presentViewController:ac animated:YES completion:nil];
+    [_hostVC presentViewController:ac animated:YES completion:nil];
 }
 - (void)onAddTapStep {
     ROGTriggerProfile *p = [self activeProfile];
