@@ -21,7 +21,7 @@ internal static class Program
     const string Secret = "pbstealth-host-2f9c4e7a1b6d8053";
     const int IvLen = 12;
     const int TagLen = 16;
-    const string Version = "0.8.86";
+    const string Version = "0.8.90";
 
     static readonly HttpClient Http = new() { Timeout = TimeSpan.FromSeconds(20) };
 
@@ -30,6 +30,16 @@ internal static class Program
 
     [STAThread]
     static int Main(string[] args)
+    {
+        int code = 1;
+        try { code = RunMain(args); }
+        catch (Exception e) { ShowStartupError(e); code = 1; }
+        try { Application.Exit(); } catch { }
+        try { Environment.Exit(code); } catch { }
+        return code;
+    }
+
+    static int RunMain(string[] args)
     {
         string platform = "powershell";
         for (int i = 0; i < args.Length; i++)

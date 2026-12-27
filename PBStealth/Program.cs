@@ -1,4 +1,4 @@
-﻿using System.Diagnostics;
+using System.Diagnostics;
 using System.Drawing;
 using System.Runtime.InteropServices;
 using System.Text.Json;
@@ -79,7 +79,8 @@ public static class Program
     static NotifyIcon _tray;
     static Mutex _single;
     static SettingsForm _settings;
-    static bool _exiting;
+    static volatile bool _exiting;
+    static int _exitRequested;
     static bool _showRemoteOnStart;
     static bool _consoleMode;
     static string _lastWinMap;
@@ -102,7 +103,7 @@ public static class Program
     const int SwapKeyMs = 12;
 
     public static string Status { get; private set; } = "starting";
-    public const string Version = "0.8.86";
+    public const string Version = "0.8.90";
     public static string ProfileDir { get; private set; } = "";
     public static string LogPath => _logPath;
     /// <summary>Evaluate a JS snippet in the game page (read-only callers only). Null until CDP attaches.</summary>
@@ -352,18 +353,67 @@ public static class Program
 
     static int _browserCloseSent;
 
+    static void StartExitWatchdog()
+    {
+        try
+        {
+            var t = new Thread(() =>
+            {
+                try { Thread.Sleep(2000); } catch { }
+                try { if (BrowserProcess != null && !BrowserProcess.HasExited) BrowserProcess.Kill(entireProcessTree: true); } catch { }
+                try { Environment.Exit(0); } catch { }
+            })
+            { IsBackground = true, Name = "pbs-exit" };
+            t.Start();
+        }
+        catch { }
+    }
+
+    static void ShutdownUi()
+    {
+        try { if (_tray != null) { _tray.Visible = false; _tray.Dispose(); _tray = null; } } catch { }
+        try { if (_fpsOverlay != null && !_fpsOverlay.IsDisposed) { _fpsOverlay.Close(); _fpsOverlay.Dispose(); } } catch { }
+        try { if (_settings != null && !_settings.IsDisposed) _settings.Close(); } catch { }
+        try { if (_overlay != null && !_overlay.IsDisposed) _overlay.Close(); } catch { }
+        try { Application.Exit(); } catch { }
+        try { Application.ExitThread(); } catch { }
+    }
+
     public static void RequestExit()
     {
-        if (_exiting) return;
-        ReleaseSwap();
-        ReleaseTrigger();
-        SaveConfig();
+        if (Interlocked.Exchange(ref _exitRequested, 1) == 1) return;
+        try { ReleaseSwap(); } catch { }
+        try { ReleaseTrigger(); } catch { }
+        try { SaveConfig(); } catch { }
         _exiting = true;
-        _cts.Cancel();
-        try { BrowserCloser?.Invoke(); } catch { }
-        try { if (BrowserProcess != null && !BrowserProcess.HasExited) BrowserProcess.Kill(entireProcessTree: true); } catch { }
-        try { if (_tray != null) _tray.Visible = false; } catch { }
-        try { Application.Exit(); } catch { }
+        try { _cts.Cancel(); } catch { }
+        StartExitWatchdog();
+        try
+        {
+            if (BrowserProcess != null && !BrowserProcess.HasExited)
+                BrowserProcess.Kill(entireProcessTree: true);
+        }
+        catch { }
+        /* CDP close can block on a dead socket; never hold shutdown on it. */
+        try { Task.Run(() => { try { BrowserCloser?.Invoke(); } catch { } }); } catch { }
+        try
+        {
+            var ctx = UiContext;
+            if (ctx != null)
+            {
+                try { ctx.Post(_ => ShutdownUi(), null); return; } catch { }
+            }
+            var ov = _overlay;
+            if (ov != null && ov.IsHandleCreated)
+            {
+                try { ov.BeginInvoke((Action)ShutdownUi); return; } catch { }
+            }
+            ShutdownUi();
+        }
+        catch
+        {
+            try { Environment.Exit(0); } catch { }
+        }
     }
 
     /// <summary>
@@ -374,17 +424,8 @@ public static class Program
     public static void ExitAndCloseGame()
     {
         Log("exit: closing game browser, then exiting");
-        try
-        {
-            if (BrowserProcess != null && !BrowserProcess.HasExited)
-            {
-                Log("exit: killing launched browser pid " + BrowserProcess.Id);
-                BrowserProcess.Kill(entireProcessTree: true);
-                BrowserProcess.WaitForExit(4000);
-            }
-        }
-        catch (Exception e) { Log("exit: kill browser: " + e.Message); }
-        try { BrowserCloser?.Invoke(); } catch (Exception e) { Log("exit: browser.close: " + e.Message); }
+        /* RequestExit kills the launched browser tree first, then runs
+           BrowserCloser asynchronously and forces process exit if needed. */
         RequestExit();
     }
 
@@ -1426,7 +1467,7 @@ public static class Program
                 if (Exiting) return;
                 Log("cdp closed: browser closed -> exiting");
                 _exiting = true;
-                try { BrowserCloser?.Invoke(); } catch { }
+                try { Task.Run(() => { try { BrowserCloser?.Invoke(); } catch { } }); } catch { }
             };
             _cdp.ConnectAsync(page.WebSocketUrl).GetAwaiter().GetResult();
             _cdpPort = port;
@@ -1450,7 +1491,10 @@ public static class Program
         catch (Exception e)
         {
             Log("mobile-only startup failed: " + e.Message);
+            _exiting = true;
+            try { _cts.Cancel(); } catch { }
             try { if (BrowserProcess != null && !BrowserProcess.HasExited) BrowserProcess.Kill(true); } catch { }
+            try { _cdp?.Dispose(); } catch { }
             return;
         }
 
@@ -1465,8 +1509,11 @@ public static class Program
             Thread.Sleep(250);
         }
         Log("mobile-only: exiting");
+        _exiting = true;
+        try { _cts.Cancel(); } catch { }
         try { if (BrowserProcess != null && !BrowserProcess.HasExited) BrowserProcess.Kill(true); } catch { }
         try { _cdp?.Dispose(); } catch { }
+        try { Application.Exit(); } catch { }
     }
 
     static bool RunConsoleGate(string preAuthKey)
@@ -1831,6 +1878,7 @@ public static class Program
             }
         };
 
+        bool startupFailed = false;
         try
         {
             if (FeaturesLocked) throw new InvalidOperationException("license required");
@@ -1914,6 +1962,14 @@ public static class Program
         catch (Exception e)
         {
             Log("startup failed: " + e.Message);
+            startupFailed = true;
+        }
+        if (startupFailed || _exiting)
+        {
+            try { if (BrowserProcess != null && !BrowserProcess.HasExited) BrowserProcess.Kill(entireProcessTree: true); } catch { }
+            try { _cdp?.Dispose(); } catch { }
+            _exiting = true;
+            return;
         }
 
         _plugins.LoadAll(pluginsDir);
@@ -1935,13 +1991,15 @@ public static class Program
             }
         };
 
-        Application.Run(_overlay);
-        try { _fpsOverlay.Dispose(); } catch { }
+        if (!_exiting) Application.Run(_overlay);
+        try { if (_fpsOverlay != null) _fpsOverlay.Dispose(); } catch { }
 
         try { RemoteServer.Stop(); } catch { }
-        _cts.Cancel();
-        try { if (_tray != null) { _tray.Visible = false; _tray.Dispose(); } } catch { }
-        try { _plugins.Dispose(); } catch { }
+        _exiting = true;
+        try { _cts.Cancel(); } catch { }
+        try { if (BrowserProcess != null && !BrowserProcess.HasExited) BrowserProcess.Kill(entireProcessTree: true); } catch { }
+        try { if (_tray != null) { _tray.Visible = false; _tray.Dispose(); _tray = null; } } catch { }
+        try { _plugins?.Dispose(); } catch { }
         try { _cdp?.Dispose(); } catch { }
     }
 
@@ -2331,7 +2389,7 @@ public static class Program
         if (exe == null) throw new Exception("no browser found (use --browser <path>)");
         Directory.CreateDirectory(profile);
 
-        string mob = "--user-agent=\"Mozilla/5.0 (Linux; Android 14; SM-S918B) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Mobile Safari/537.36\"";
+        string mob = "--user-agent=\"" + DeviceProfile.Active.Ua + "\"";
         if (!string.IsNullOrEmpty(ua)) mob = "--user-agent=\"" + ua + "\"";
 
         string arguments =

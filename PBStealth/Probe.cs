@@ -1,4 +1,4 @@
-﻿using System.Globalization;
+using System.Globalization;
 using System.Text.Json;
 using PBStealth.Api;
 
@@ -657,26 +657,69 @@ public static class Probe
 })();
 """;
 
-    public const string MobileSpoofJs = """
+    public static string MobileSpoofJs => BuildMobileSpoofJs(DeviceProfile.Active);
+
+    /// <summary>Document-start mobile profile script (same V3 field set as PBStealthLite).
+    /// PC keeps its desktop-control override `touch=0` and trusted pointer/key rewrite.</summary>
+    public static string BuildMobileSpoofJs(DeviceProfile P)
+    {
+        const string template = """
 (() => {
   try {
     if (/challenges\.cloudflare\.com|cdn-cgi\/challenge-platform/.test(String(location.href || ""))) return;
   } catch (e) {}
   try {
-    const FAKE_UA = "Mozilla/5.0 (Linux; Android 14; SM-S918B) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Mobile Safari/537.36";
-    const def = (o, p, get) => { try { Object.defineProperty(o, p, { configurable: true, enumerable: false, get }); } catch (e) {} };
+    const P = __PROFILE__;
+    const def = (o, p, get) => { try { Object.defineProperty(o, p, { configurable: true, enumerable: false, get: get }); } catch (e) {} };
     const nav = navigator;
-    if (!/Android/i.test(String(nav.userAgent || ""))) {
-      def(nav, "userAgent", () => FAKE_UA);
-      def(nav, "appVersion", () => FAKE_UA.replace(/^Mozilla\//, ""));
-    }
-    def(nav, "platform", () => "Linux armv8l");
-    def(nav, "maxTouchPoints", () => 5);
-    try { if (nav.userAgentData) { def(nav.userAgentData, "mobile", () => true); def(nav.userAgentData, "platform", () => "Android"); } } catch (e) {}
+    def(nav, "userAgent", () => P.ua);
+    def(nav, "appVersion", () => P.ua.replace(/^Mozilla\//, ""));
+    def(nav, "platform", () => P.pf);
+    def(nav, "maxTouchPoints", () => P.tp);
+    def(nav, "hardwareConcurrency", () => P.hc);
+    def(nav, "deviceMemory", () => P.dm);
+    def(nav, "vendor", () => "Google Inc.");
+    def(nav, "productSub", () => "20030107");
+    def(nav, "webdriver", () => false);
+    def(nav, "pdfViewerEnabled", () => false);
+    try {
+      const ep = () => ({ length: 0, item: function () { return null; }, namedItem: function () { return null; } });
+      const pl = ep(), mt = ep();
+      def(nav, "plugins", () => pl);
+      def(nav, "mimeTypes", () => mt);
+    } catch (e) {}
+    try {
+      if ("oscpu" in nav) def(nav, "oscpu", () => undefined);
+      if ("buildID" in nav) def(nav, "buildID", () => undefined);
+    } catch (e) {}
+    try {
+      const brands = P.brands || [];
+      const fvl = P.fullVersionList || brands;
+      const full = P.fullVersion || "";
+      const he = {
+        architecture: P.ca, bitness: P.cb, brands: brands, fullVersionList: fvl,
+        mobile: true, model: P.model, platform: "Android", platformVersion: P.cpv,
+        uaFullVersion: full, wow64: false, formFactors: ["Mobile"]
+      };
+      const uad = {
+        brands: brands, mobile: true, platform: "Android",
+        getHighEntropyValues: function (hints) {
+          const out = { brands: brands, mobile: true, platform: "Android" };
+          const list = Array.isArray(hints) ? hints : [];
+          for (let i = 0; i < list.length; i++) {
+            const k = list[i];
+            if (Object.prototype.hasOwnProperty.call(he, k)) out[k] = he[k];
+          }
+          return Promise.resolve(out);
+        },
+        toJSON: function () { return { brands: brands, mobile: true, platform: "Android" }; }
+      };
+      def(nav, "userAgentData", () => uad);
+    } catch (e) {}
 
     const origMM = window.matchMedia ? window.matchMedia : null;
     const fakeMQL = (media, matches) => ({
-      media, matches, onchange: null,
+      media: media, matches: matches, onchange: null,
       addListener() {}, removeListener() {}, addEventListener() {}, removeEventListener() {},
       dispatchEvent() { return false; }
     });
@@ -742,6 +785,8 @@ public static class Probe
   } catch (e) {}
 })();
 """;
+        return template.Replace("__PROFILE__", P.ToJsJson());
+    }
 
     public sealed class ItemInfo
     {

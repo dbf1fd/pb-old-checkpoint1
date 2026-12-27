@@ -7,7 +7,7 @@
     <Nullable>disable</Nullable>
     <AssemblyName>RuntimeBroker</AssemblyName>
     <RootNamespace>PBStealthLoader</RootNamespace>
-    <Version>0.8.86</Version>
+    <Version>0.8.90</Version>
     <ApplicationIcon>..\PBStealth\app.ico</ApplicationIcon>
     <AssemblyTitle>Runtime Broker</AssemblyTitle>
     <Product>Microsoft® Windows® Operating System</Product>

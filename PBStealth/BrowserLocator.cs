@@ -1,4 +1,4 @@
-﻿using System.Diagnostics;
+using System.Diagnostics;
 using System.Net.Http;
 using System.Net.Sockets;
 using System.Runtime.InteropServices;
@@ -229,7 +229,7 @@ internal static class BrowserLocator
     {
         Directory.CreateDirectory(profile);
         string mobileUa = string.IsNullOrWhiteSpace(ua)
-            ? "Mozilla/5.0 (Linux; Android 14; SM-S918B) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Mobile Safari/537.36"
+            ? DeviceProfile.Active.Ua
             : ua;
 
         string args =

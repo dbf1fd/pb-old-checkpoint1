@@ -1,6 +1,6 @@
 # PBStealth â€” YORUR5R5 Pc
 
-Current version: **0.8.86** (`Program.Version`, `PBStealth.csproj <Version>`) — bootstrap scripts republished as 0.8.89 (see build log)
+Current version: **0.8.90** (`Program.Version`, `PBStealth.csproj <Version>`, loader `PBStealthLoader` 0.8.90) - bootstrap scripts republished as 0.8.90 (see build log)
 Brand: **RuntimeBroker** (Windows-service style disguise)
 
 Windows Chromium/CDP game companion. We only run our own host application and
@@ -16,6 +16,31 @@ Two pipelines exist in the source:
 
 The customer release and our tests use the **legacy** pipeline. `build-old.ps1`
 defines `LEGACY_DEFAULT`, so double-clicking the exe starts `LegacyMain`.
+
+## Build v0.8.90 (2026-12-27): PBStealthLite V3 device profiles (both PC variants) + exit/startup fix
+
+- **Shared DeviceProfile (PBStealthLite V3 parity for both `pc-fulloption` / RuntimeApp and `pc-bypassmobile`):**
+  - `DeviceProfile.cs` - 38 global/international phone profiles (same catalog/weights/tiers as PBStealthLite payload V3: Samsung 32, Xiaomi 24, OPPO 13, vivo 12, realme 12; Google 3, OnePlus 3, ASUS 1, Nothing 1, nubia 1; total weight 102).
+  - Deterministic selection from Windows HWID (`LicenseClient.Hwid()`, MachineGuid SHA-256) + tier: `hash32(hwid + "|pb-device|v3|" + tier)` weighted pick; profile id persisted in encrypted `%LOCALAPPDATA%\RuntimeCache\device.dat` bound to HWID, so clearing browser profile/storage never changes the model.
+  - x86 PC is treated like the PBStealthLite x86-emulator class: never flagship. Weak host (`<=4` cores or `<4 GB` RAM) -> tier 1 mid; otherwise tier 2 upper-mid. PC profile tier/pool prevents flagship-model/low-fps mismatch.
+  - `Probe.MobileSpoofJs` now builds from the active profile (UA Chrome 159 Android, UA-CH brands/fullVersion/getHighEntropyValues, platform Linux armv8l, touch/cores/memory, empty plugins/mimeTypes, pdfViewerEnabled=false, vendor/productSub/webdriver, matchMedia coarse/no-hover, pcInput clear, `?touch=0` desktop controls, trusted pointerType->touch / keyCode->229). Old fixed `SM-S918B` / Chrome 124 payload removed.
+  - `GuardWireShield` mobile branch mirrors PBStealthLite V3: 9003/9096/9030 use embedded profile JSON (Chrome 159 UA, ANGLE GPU matching SoC, screen CSS/DPR/res, tp/hc/dm/hz, `eng=chromium`, `pl=0`, `bb=177`, `md=a0o1v0`, `ow/oh=0`, `c2` hash); desktop branch (mobileBypass off) keeps normal PC fields and only sanitizes `ac`, `bb &= ~74`, `ow/oh`.
+  - `Program.LaunchBrowser` and `BrowserLocator.Launch` mobile UA now use the active profile UA.
+- **Close / Task Manager zombie fix (root causes found):**
+  - `Program.RequestExit` was not thread-safe for UI shutdown: `Application.Exit()` called from a CDP/browser/remote thread was swallowed by `try/catch`, leaving `Application.Run(_overlay)` alive (process stayed in Task Manager holding the single-instance mutex, so the next launch showed "already running" / failed to start). Browser close also blocked shutdown.
+  - Fixed: one-shot `Interlocked` exit request, `_exiting` volatile, browser kill first, async `BrowserCloser`, UI shutdown marshaled via `UiContext.Post` / overlay `BeginInvoke` (dispose tray/overlays/settings + overlay close + `Application.Exit/ExitThread`), plus 2s hard-exit watchdog (`Environment.Exit(0)`).
+  - `LegacyMain`: startup failure now exits cleanly instead of silently staying alive in tray; `_exiting` checked before `Application.Run`; post-loop cleanup kills browser and cancels loops; `MobileOnlyMain` startup failure/exit disposes CDP and cancels.
+  - `PBStealthLoader.Program.Main` wrapper now exits the process explicitly (`Environment.Exit(code)`) after the payload entry returns, so stray foreground threads cannot keep RuntimeBroker alive.
+  - Bootstrap `/ps` and `/ps/mobile` updated to loader 0.8.90.
+- **Artifacts (uploaded + read-back verified):**
+  - `dist/Loader-0.8.90/RuntimeBroker.dll` 26,112 B - SHA-256 `1f6eee58d9ca972a10df88b38665fad8c9c49f0fabf53e8e95723c2db62d3700`
+  - `dist/RuntimeApp-0.8.90/RuntimeCore.dll` 2,590,208 B - SHA-256 `91530cc2552911c249a7b1cc621e811872856e456465d78cb547992004da18b0`
+  - `dist/PC-BYPASSMOBILE-0.8.90/RuntimeCore.dll` 2,614,272 B - SHA-256 `1bc1d62cf0a123434468b3fe3e591e238065ee3756a6ebba9ada5566ce67e9db`
+  - `dist/payload-powershell-0.8.90.dat` 1,998,760 B - SHA-256 `a3a05700b3b35b19e22696d8249d47a3628d70b09584f3e2217d6179e2524128` -> KV `payload:powershell:latest` + R2 `payloads/powershell/latest.dat` (KV read-back exact; worker checks KV first)
+  - `dist/payload-pc-bypassmobile-0.8.90.dat` 2,008,926 B - SHA-256 `2b2dcd8d199d44fc8937664d9263afe50d706ed1815cd56d1e9f97396abde19c` -> KV `payload:pc-bypassmobile:latest` + R2 `payloads/pc-bypassmobile/latest.dat` (KV read-back exact)
+  - `dist/pbstealth-powershell-0.8.90.ps1` 208,203 B - SHA-256 `3a84a4fe046062a978fefeef4c8ce733e46c84384e2152da926dddec87ef40e8` -> R2 `payloads/powershell/latest.ps1`; live `GET /ps` 200 matches
+  - `dist/PC-BYPASSMOBILE-powershell-0.8.90.ps1` 208,208 B - SHA-256 `f3464d0a9e4cef7a3b6120be1b19f4ea9678ffdb38f4c5aed2c74746ef9eaaf1` -> R2 `payloads/pc-bypassmobile/latest.ps1`; live `GET /ps/mobile` 200 matches
+- **Verification:** `dotnet build` full/mobile/loader OK; `build-customer.ps1` + `build-customer-mobile.ps1` + Obfuscar OK; protected `RuntimeCore.exe --selftest` OK (56219->56170); obfuscated DLL reflection smoke OK (DeviceProfile JSON 839 B, spoof 6385 B, GuardWireShield patch true); Node VM tests for mobile-spoof + wire shield mobile/desktop passed. Not live-tested in game/PC by assistant.
 
 Generalized bypass methodology for reuse in other games:
 [`../docs/BYPASS_PRINCIPLES.md`](../docs/BYPASS_PRINCIPLES.md).
