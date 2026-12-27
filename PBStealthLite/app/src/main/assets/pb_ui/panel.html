@@ -902,7 +902,7 @@ textarea.ios-text-in { width: 100%; min-height: 110px; padding: 8px 10px; resize
 <script>
 (function () {
   "use strict";
-  var bridge = window.PBUI || { applyConfig: function () {}, clearBrowserData: function () {}, closePanel: function () {}, exitApp: function () {}, log: function () {}, copyText: function () {} };
+  var bridge = window.PBUI || { applyConfig: function () {}, clearBrowserData: function () {}, closePanel: function () {}, exitApp: function () {}, log: function () {}, copyText: function () {}, editButtons: function () {} };
   var DEFAULT_PREFS = {
     lang: "th",
     espOn: true, box: true, skeleton: true, hp: true, name: true, showAlly: true,
@@ -995,6 +995,7 @@ textarea.ios-text-in { width: 100%; min-height: 110px; padding: 8px 10px; resize
     macro: ["มาโคร", "MARCO"], macroOn: ["เปิดใช้งานปุ่มมาโคร", "Enable Marco buttons"], macroPick: ["เลือกปุ่มที่ต้องการปรับ", "Select button to edit"],
     macroBtnFireOn: ["ปุ่ม FIRE", "FIRE button"], macroBtnScopeOn: ["ปุ่ม Q-SCOPE", "Q-SCOPE button"], macroBtnNrOn: ["ปุ่ม NORECOIL", "NORECOIL button"], macroBtnTrigOn: ["ปุ่ม TRIG", "TRIG button"],
     macroPosX: ["ตำแหน่ง X", "Position X"], macroPosY: ["ตำแหน่ง Y", "Position Y"], macroSize: ["ขนาดปุ่ม", "Button size"], macroAlpha: ["ความใส", "Opacity"], macroColor: ["สีปุ่ม", "Button color"],
+    editButtons: ["แก้ไขปุ่ม HUD ในเกม", "Edit HUD buttons"],
     macroDelayTitle: ["ดีเลย์", "Delays"], macroFireDelay: ["ดีเลย์ FIRE", "FIRE delay"], macroNrDelay1: ["ดีเลย์ NORECOIL 1", "NORECOIL delay 1"], macroNrDelay2: ["ดีเลย์ NORECOIL 2", "NORECOIL delay 2"], macroNrDelay3: ["ดีเลย์ NORECOIL 3", "NORECOIL delay 3"],
     specialReloadPctLbl: ["รีโหลดไว", "Fast Reload"], specialSwapPctLbl: ["เปลี่ยนอาวุธเร็ว", "Fast Switch"], specialRecoilPctLbl: ["โนรีคอย", "No Recoil"], specialSpreadPctLbl: ["กระสุนตรง", "No Spread"],
     ok: ["ตกลง", "OK"], close: ["ปิด", "Close"], cancel: ["ยกเลิก", "Cancel"], save: ["บันทึก", "Save"],
@@ -1108,7 +1109,7 @@ textarea.ios-text-in { width: 100%; min-height: 110px; padding: 8px 10px; resize
       out[id] = {
         x: Math.round(clamp(it.x, 0, 100, d.x)),
         y: Math.round(clamp(it.y, 0, 100, d.y)),
-        s: Math.round(clamp(it.s, 36, 96, d.s)),
+        s: Math.round(clamp(it.s, 40, 100, d.s)),
         a: Math.round(clamp(it.a, 20, 100, d.a)),
         c: Number(it.c == null ? d.c : it.c) & 0xFFFFFF
       };
@@ -1724,7 +1725,7 @@ textarea.ios-text-in { width: 100%; min-height: 110px; padding: 8px 10px; resize
     }
 
     if (activeTab === 4) {
-      // ===== MARCO: floating buttons settings =====
+      // ===== MARCO: floating buttons, per-button settings =====
       var macroMaster = nextRow(
         '<div class="chk-row"><div class="chk-lbl">' + esc(t("macroOn")) + '</div><input type="checkbox" class="ios-sw" id="__mMarco"' + (P.marcoButtons ? " checked" : "") + ' /></div>');
       macroMaster.querySelector("#__mMarco").onchange = function (e) { P.marcoButtons = e.target.checked; save(); renderPanel(); };
@@ -1736,33 +1737,44 @@ textarea.ios-text-in { width: 100%; min-height: 110px; padding: 8px 10px; resize
           ["macroNoRecoilOn", t("macroBtnNrOn"), '<path d="M3 12h4l3-8 4 16 3-8h4"/>'],
           ["macroTrigOn", t("macroBtnTrigOn"), '<circle cx="12" cy="12" r="3"/><path d="M12 2v4M12 18v4M2 12h4M18 12h4"/>']
         ]);
-        if (typeof macroEditSel !== "string" || MACRO_IDS.indexOf(macroEditSel) < 0) macroEditSel = "fire";
-        var prof = P.macroProfiles[macroEditSel] || P.macroProfiles.fire;
-        var mEdit = nextRow("");
-        mEdit.appendChild(makeChipsEl(t("macroPick"), MACRO_IDS, ["FIRE", "Q-SCOPE", "NORECOIL", "TRIG"], macroEditSel, function (v) { macroEditSel = v; renderPanel(); }));
-        mEdit.appendChild(elHtml("div", "card-div"));
-        mEdit.appendChild(makeSliderEl(t("macroPosX"), 0, 100, prof.x, function (v) { return v + "%"; }, function (v) { P.macroProfiles[macroEditSel].x = v; save(); }));
-        mEdit.appendChild(elHtml("div", "card-div"));
-        mEdit.appendChild(makeSliderEl(t("macroPosY"), 0, 100, prof.y, function (v) { return v + "%"; }, function (v) { P.macroProfiles[macroEditSel].y = v; save(); }));
-        mEdit.appendChild(elHtml("div", "card-div"));
-        mEdit.appendChild(makeSliderEl(t("macroSize"), 36, 96, prof.s, function (v) { return v + " dp"; }, function (v) { P.macroProfiles[macroEditSel].s = v; save(); }));
-        mEdit.appendChild(elHtml("div", "card-div"));
-        mEdit.appendChild(makeSliderEl(t("macroAlpha"), 20, 100, prof.a, function (v) { return v + "%"; }, function (v) { P.macroProfiles[macroEditSel].a = v; save(); }));
-        mEdit.appendChild(elHtml("div", "card-div"));
-        var mColorRow = elHtml("div", "inline-bar", '<div class="chk-lbl" style="flex:1">' + esc(t("macroColor")) + '</div><button type="button" class="swatch-btn" id="__macroCol" style="width:36px;height:28px;flex:0 0 auto;background:' + hexColor(prof.c) + '"></button>');
-        mColorRow.querySelector("#__macroCol").onclick = function () {
-          openColorPicker("", t("macroColor"), function (rgb) { P.macroProfiles[macroEditSel].c = rgb; }, P.macroProfiles[macroEditSel].c);
-        };
-        mEdit.appendChild(mColorRow);
+        mToggle.addEventListener("click", function (e) {
+          if (e.target && e.target.closest && e.target.closest("[data-pk]")) renderPanel();
+        });
+        var editButtonsCard = nextRow("");
+        var editButtonsBtn = elHtml("button", "act-btn", esc(t("editButtons")));
+        editButtonsBtn.type = "button";
+        editButtonsBtn.onclick = function () { try { if (bridge && typeof bridge.editButtons === "function") bridge.editButtons(); } catch (e) {} };
+        editButtonsCard.appendChild(editButtonsBtn);
+        var MACRO_LABELS = { fire: "FIRE", scope: "Q-SCOPE", norecoil: "NORECOIL", trig: "TRIG" };
+        [["fire", "macroFireOn"], ["scope", "macroScopeOn"], ["norecoil", "macroNoRecoilOn"], ["trig", "macroTrigOn"]].forEach(function (pair) {
+          var id = pair[0], onKey = pair[1];
+          if (!P[onKey]) return;
+          var prof = P.macroProfiles[id];
+          var card = nextRow('<div class="chk-lbl" style="font-size:12px;font-weight:800">' + esc(MACRO_LABELS[id]) + "</div>");
+          card.appendChild(elHtml("div", "card-div"));
+          card.appendChild(makeSliderEl(t("macroPosX"), 0, 100, prof.x, function (v) { return v + "%"; }, function (v) { P.macroProfiles[id].x = v; save(); }));
+          card.appendChild(elHtml("div", "card-div"));
+          card.appendChild(makeSliderEl(t("macroPosY"), 0, 100, prof.y, function (v) { return v + "%"; }, function (v) { P.macroProfiles[id].y = v; save(); }));
+          card.appendChild(elHtml("div", "card-div"));
+          var colRow = elHtml("div", "inline-bar", '<div class="chk-lbl" style="flex:1">' + esc(t("macroColor")) + '</div><button type="button" class="swatch-btn" style="width:36px;height:28px;flex:0 0 auto;background:' + hexColor(prof.c) + '"></button>');
+          colRow.querySelector(".swatch-btn").onclick = function () {
+            openColorPicker("", t("macroColor"), function (rgb) { P.macroProfiles[id].c = rgb; }, P.macroProfiles[id].c);
+          };
+          card.appendChild(colRow);
+          if (id === "fire") {
+            card.appendChild(elHtml("div", "card-div"));
+            card.appendChild(makeSliderEl(t("macroFireDelay"), 0, 2000, P.macroFireDelayMs, function (v) { return v + " ms"; }, function (v) { P.macroFireDelayMs = v; save(); }));
+          }
+          if (id === "norecoil") {
+            card.appendChild(elHtml("div", "card-div"));
+            card.appendChild(makeSliderEl(t("macroNrDelay1"), 1, 500, P.macroNrMs1, function (v) { return v + " ms"; }, function (v) { P.macroNrMs1 = v; save(); }));
+            card.appendChild(elHtml("div", "card-div"));
+            card.appendChild(makeSliderEl(t("macroNrDelay2"), 1, 500, P.macroNrMs2, function (v) { return v + " ms"; }, function (v) { P.macroNrMs2 = v; save(); }));
+            card.appendChild(elHtml("div", "card-div"));
+            card.appendChild(makeSliderEl(t("macroNrDelay3"), 1, 2000, P.macroNrMs3, function (v) { return v + " ms"; }, function (v) { P.macroNrMs3 = v; save(); }));
+          }
+        });
       }
-      var mDelay = nextRow('<div class="chk-lbl" style="font-size:12px;font-weight:800">' + esc(t("macroDelayTitle")) + "</div>");
-      mDelay.appendChild(makeSliderEl(t("macroFireDelay"), 0, 2000, P.macroFireDelayMs, function (v) { return v + " ms"; }, function (v) { P.macroFireDelayMs = v; save(); }));
-      mDelay.appendChild(elHtml("div", "card-div"));
-      mDelay.appendChild(makeSliderEl(t("macroNrDelay1"), 1, 500, P.macroNrMs1, function (v) { return v + " ms"; }, function (v) { P.macroNrMs1 = v; save(); }));
-      mDelay.appendChild(elHtml("div", "card-div"));
-      mDelay.appendChild(makeSliderEl(t("macroNrDelay2"), 1, 500, P.macroNrMs2, function (v) { return v + " ms"; }, function (v) { P.macroNrMs2 = v; save(); }));
-      mDelay.appendChild(elHtml("div", "card-div"));
-      mDelay.appendChild(makeSliderEl(t("macroNrDelay3"), 1, 2000, P.macroNrMs3, function (v) { return v + " ms"; }, function (v) { P.macroNrMs3 = v; save(); }));
       return;
     }
 

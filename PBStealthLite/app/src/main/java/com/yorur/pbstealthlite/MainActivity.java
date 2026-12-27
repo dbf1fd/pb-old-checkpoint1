@@ -12,6 +12,7 @@ import android.webkit.WebViewClient;
 import android.graphics.drawable.GradientDrawable;
 import android.view.Gravity;
 import android.widget.LinearLayout;
+import android.widget.SeekBar;
 import android.widget.TextView;
 import android.widget.Toast;
 import org.json.JSONObject;
@@ -121,6 +122,14 @@ public final class MainActivity extends Activity {
     private boolean macroNoRecoilHeld = false, macroNoRecoilOne = false;
     private boolean macroTrigHeld = false, macroScopeSent = false;
     private FloatingMacroButton btnMacroFire, btnMacroScope, btnMacroNoRecoil, btnMacroTrig;
+    private LinearLayout macroEditBar;
+    private TextView editSizeLbl, editAlphaLbl, editDoneBtn;
+    private SeekBar editSizeSeek, editAlphaSeek;
+    private final TextView[] editChips = new TextView[4];
+    private static final String[] MACRO_IDS = { "fire", "scope", "norecoil", "trig" };
+    private String macroEditSel = "fire";
+    private boolean editMode = false;
+    private boolean syncingEditBar = false;
     private final Runnable configSendRunnable = () -> {
         try { lastConfigSendAt = android.os.SystemClock.uptimeMillis(); sendAllConfigs(); } catch (Throwable ignored) {}
     };
@@ -572,6 +581,7 @@ public final class MainActivity extends Activity {
             }
             if (shieldBadge != null) shieldBadge.setVisibility(showGuard ? View.VISIBLE : View.GONE);
             applyMacroButtons();
+            if (editMode) syncEditBar();
             try { Process.setThreadPriority(fpsBoost ? Process.THREAD_PRIORITY_DISPLAY : Process.THREAD_PRIORITY_DEFAULT); } catch (Throwable ignored) {}
         } catch (Throwable ignored) {}
     }
@@ -625,7 +635,7 @@ public final class MainActivity extends Activity {
                 JSONObject o = new JSONObject();
                 o.put("x", clampInt(src != null ? src.optInt("x", dx) : dx, 0, 100, dx));
                 o.put("y", clampInt(src != null ? src.optInt("y", dy) : dy, 0, 100, dy));
-                o.put("s", clampInt(src != null ? src.optInt("s", ds) : ds, 36, 96, ds));
+                o.put("s", clampInt(src != null ? src.optInt("s", ds) : ds, 40, 100, ds));
                 o.put("a", clampInt(src != null ? src.optInt("a", da) : da, 20, 100, da));
                 o.put("c", (src != null ? src.optInt("c", dc) : dc) & 0xFFFFFF);
                 all.put(id, o);
@@ -652,7 +662,7 @@ public final class MainActivity extends Activity {
         b.setVisibility(vis ? View.VISIBLE : View.GONE);
         JSONObject pr = ensureMacroProfiles().optJSONObject(id);
         if (pr == null) return;
-        int sizeDp = clampInt(pr.optInt("s", 58), 36, 96, 58);
+        int sizeDp = clampInt(pr.optInt("s", 58), 40, 100, 58);
         int alphaPct = clampInt(pr.optInt("a", 92), 20, 100, 92);
         int xPct = clampInt(pr.optInt("x", 88), 0, 100, 88);
         int yPct = clampInt(pr.optInt("y", 58), 0, 100, 58);
@@ -721,10 +731,204 @@ public final class MainActivity extends Activity {
             btnMacroScope = addMacroButton(root, "scope", "Q-SCOPE");
             btnMacroNoRecoil = addMacroButton(root, "norecoil", "NORECOIL");
             btnMacroTrig = addMacroButton(root, "trig", "TRIG");
+            buildEditBar(root);
             root.post(this::applyMacroButtons);
         } catch (Throwable t) {
             Log.w(TAG, "macro buttons setup failed", t);
         }
+    }
+
+    private void buildEditBar(FrameLayout root) {
+        LinearLayout bar = new LinearLayout(this);
+        bar.setOrientation(LinearLayout.VERTICAL);
+        bar.setPadding(dp(10), dp(8), dp(10), dp(8));
+        GradientDrawable bg = new GradientDrawable();
+        bg.setColor(0xF21A1C24);
+        bg.setCornerRadius(dp(14));
+        bg.setStroke(Math.max(1, dp(1)), 0x44FFFFFF);
+        bar.setBackground(bg);
+        bar.setElevation(dp(10));
+
+        LinearLayout top = new LinearLayout(this);
+        top.setOrientation(LinearLayout.HORIZONTAL);
+        top.setGravity(Gravity.CENTER_VERTICAL);
+        String[] labels = { "FIRE", "Q-SCOPE", "NORECOIL", "TRIG" };
+        for (int i = 0; i < 4; i++) {
+            final String id = MACRO_IDS[i];
+            TextView chip = new TextView(this);
+            chip.setText(labels[i]);
+            chip.setTextSize(10f);
+            chip.setTypeface(null, android.graphics.Typeface.BOLD);
+            chip.setGravity(Gravity.CENTER);
+            chip.setPadding(dp(7), dp(5), dp(7), dp(5));
+            chip.setSingleLine(true);
+            LinearLayout.LayoutParams clp = new LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+            clp.setMarginEnd(dp(4));
+            chip.setLayoutParams(clp);
+            chip.setClickable(true);
+            chip.setOnClickListener(v -> {
+                macroEditSel = id;
+                syncEditBar();
+            });
+            editChips[i] = chip;
+            top.addView(chip);
+        }
+        View spacer = new View(this);
+        top.addView(spacer, new LinearLayout.LayoutParams(0, 1, 1f));
+        editDoneBtn = new TextView(this);
+        editDoneBtn.setTextSize(10f);
+        editDoneBtn.setTypeface(null, android.graphics.Typeface.BOLD);
+        editDoneBtn.setGravity(Gravity.CENTER);
+        editDoneBtn.setPadding(dp(9), dp(5), dp(9), dp(5));
+        editDoneBtn.setSingleLine(true);
+        GradientDrawable doneBg = new GradientDrawable();
+        doneBg.setColor(0xFF30D158);
+        doneBg.setCornerRadius(dp(7));
+        editDoneBtn.setBackground(doneBg);
+        editDoneBtn.setTextColor(0xFF0A0C10);
+        editDoneBtn.setOnClickListener(v -> exitEditMode());
+        top.addView(editDoneBtn);
+        bar.addView(top);
+
+        LinearLayout sizeRow = new LinearLayout(this);
+        sizeRow.setOrientation(LinearLayout.HORIZONTAL);
+        sizeRow.setGravity(Gravity.CENTER_VERTICAL);
+        LinearLayout.LayoutParams srlp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        srlp.topMargin = dp(4);
+        sizeRow.setLayoutParams(srlp);
+        editSizeLbl = new TextView(this);
+        editSizeLbl.setTextSize(10f);
+        editSizeLbl.setTypeface(android.graphics.Typeface.MONOSPACE, android.graphics.Typeface.BOLD);
+        editSizeLbl.setTextColor(0xFF32D7FF);
+        editSizeLbl.setWidth(dp(94));
+        editSizeSeek = new SeekBar(this);
+        editSizeSeek.setMax(60);
+        try {
+            editSizeSeek.setProgressTintList(android.content.res.ColorStateList.valueOf(0xFF0A84FF));
+            editSizeSeek.setThumbTintList(android.content.res.ColorStateList.valueOf(0xFFEAF2FF));
+        } catch (Throwable ignored) {}
+        sizeRow.addView(editSizeLbl);
+        sizeRow.addView(editSizeSeek, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+        bar.addView(sizeRow);
+
+        LinearLayout alphaRow = new LinearLayout(this);
+        alphaRow.setOrientation(LinearLayout.HORIZONTAL);
+        alphaRow.setGravity(Gravity.CENTER_VERTICAL);
+        editAlphaLbl = new TextView(this);
+        editAlphaLbl.setTextSize(10f);
+        editAlphaLbl.setTypeface(android.graphics.Typeface.MONOSPACE, android.graphics.Typeface.BOLD);
+        editAlphaLbl.setTextColor(0xFF32D7FF);
+        editAlphaLbl.setWidth(dp(94));
+        editAlphaSeek = new SeekBar(this);
+        editAlphaSeek.setMax(80);
+        try {
+            editAlphaSeek.setProgressTintList(android.content.res.ColorStateList.valueOf(0xFF0A84FF));
+            editAlphaSeek.setThumbTintList(android.content.res.ColorStateList.valueOf(0xFFEAF2FF));
+        } catch (Throwable ignored) {}
+        alphaRow.addView(editAlphaLbl);
+        alphaRow.addView(editAlphaSeek, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+        bar.addView(alphaRow);
+
+        editSizeSeek.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
+            @Override public void onProgressChanged(SeekBar seekBar, int progress, boolean fromUser) {
+                if (syncingEditBar || !fromUser) return;
+                try {
+                    JSONObject pr = ensureMacroProfiles().optJSONObject(macroEditSel);
+                    if (pr == null) return;
+                    pr.put("s", clampInt(40 + progress, 40, 100, 58));
+                    applyMacroButtons();
+                    syncEditBarLabelsOnly();
+                } catch (Throwable ignored) {}
+            }
+            @Override public void onStartTrackingTouch(SeekBar seekBar) {}
+            @Override public void onStopTrackingTouch(SeekBar seekBar) { savePrefs(); }
+        });
+        editAlphaSeek.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
+            @Override public void onProgressChanged(SeekBar seekBar, int progress, boolean fromUser) {
+                if (syncingEditBar || !fromUser) return;
+                try {
+                    JSONObject pr = ensureMacroProfiles().optJSONObject(macroEditSel);
+                    if (pr == null) return;
+                    pr.put("a", clampInt(20 + progress, 20, 100, 92));
+                    applyMacroButtons();
+                    syncEditBarLabelsOnly();
+                } catch (Throwable ignored) {}
+            }
+            @Override public void onStartTrackingTouch(SeekBar seekBar) {}
+            @Override public void onStopTrackingTouch(SeekBar seekBar) { savePrefs(); }
+        });
+
+        FrameLayout.LayoutParams lp = new FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT,
+                Gravity.BOTTOM | Gravity.CENTER_HORIZONTAL);
+        lp.bottomMargin = dp(16);
+        bar.setLayoutParams(lp);
+        bar.setMinimumWidth(dp(330));
+        bar.setVisibility(View.GONE);
+        macroEditBar = bar;
+        root.addView(bar);
+    }
+
+    private void syncEditBarLabelsOnly() {
+        try {
+            boolean en = "en".equals(uiLang);
+            JSONObject pr = ensureMacroProfiles().optJSONObject(macroEditSel);
+            if (pr == null) return;
+            int sz = clampInt(pr.optInt("s", 58), 40, 100, 58);
+            int al = clampInt(pr.optInt("a", 92), 20, 100, 92);
+            if (editSizeLbl != null) editSizeLbl.setText((en ? "Size " : "ขนาด ") + sz + "pt");
+            if (editAlphaLbl != null) editAlphaLbl.setText((en ? "Opacity " : "ความใส ") + al + "%");
+            if (editDoneBtn != null) editDoneBtn.setText(en ? "Done ✓" : "เสร็จสิ้น ✓");
+        } catch (Throwable ignored) {}
+    }
+
+    private void syncEditBar() {
+        if (macroEditBar == null) return;
+        syncingEditBar = true;
+        try {
+            boolean en = "en".equals(uiLang);
+            String[] labels = { "FIRE", "Q-SCOPE", "NORECOIL", "TRIG" };
+            for (int i = 0; i < 4; i++) {
+                TextView chip = editChips[i];
+                if (chip == null) continue;
+                chip.setText(labels[i]);
+                boolean on = MACRO_IDS[i].equals(macroEditSel);
+                GradientDrawable cb = new GradientDrawable();
+                cb.setColor(on ? 0xFF0A84FF : 0x1AFFFFFF);
+                cb.setCornerRadius(dp(7));
+                chip.setBackground(cb);
+                chip.setTextColor(on ? 0xFFFFFFFF : 0xFFB4B4BC);
+            }
+            JSONObject pr = ensureMacroProfiles().optJSONObject(macroEditSel);
+            int sz = pr != null ? clampInt(pr.optInt("s", 58), 40, 100, 58) : 58;
+            int al = pr != null ? clampInt(pr.optInt("a", 92), 20, 100, 92) : 92;
+            if (editSizeSeek != null) editSizeSeek.setProgress(sz - 40);
+            if (editAlphaSeek != null) editAlphaSeek.setProgress(al - 20);
+            syncEditBarLabelsOnly();
+        } catch (Throwable ignored) {}
+        syncingEditBar = false;
+    }
+
+    private void enterEditMode() {
+        try {
+            if (!marcoButtons || macroEditBar == null) return;
+            editMode = true;
+            hideSettingsPanel();
+            syncEditBar();
+            macroEditBar.setVisibility(View.VISIBLE);
+            macroEditBar.bringToFront();
+        } catch (Throwable ignored) {}
+    }
+
+    private void exitEditMode() {
+        try {
+            editMode = false;
+            savePrefs();
+            if (macroEditBar != null) macroEditBar.setVisibility(View.GONE);
+            showSettingsPanel();
+        } catch (Throwable ignored) {}
     }
 
     private void setupUiWebView(FrameLayout root) {
@@ -1154,6 +1358,10 @@ public final class MainActivity extends Activity {
         @JavascriptInterface
         public void closePanel() {
             mainHandler.post(MainActivity.this::hideSettingsPanel);
+        }
+        @JavascriptInterface
+        public void editButtons() {
+            mainHandler.post(MainActivity.this::enterEditMode);
         }
         @JavascriptInterface
         public void copyText(final String text) {
