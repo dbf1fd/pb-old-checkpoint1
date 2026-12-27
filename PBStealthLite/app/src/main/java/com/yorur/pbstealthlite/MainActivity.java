@@ -147,6 +147,7 @@ public final class MainActivity extends Activity {
     private JSONObject updateManifest;
     private boolean gateVisible = false, licenseBusy = false, downloadBusy = false, licensed = false;
     private boolean guardBlocked = false, guardPassedNow = false, guardPolicyRefreshing = false, heartbeatRunning = false, exitingBlocked = false;
+    private boolean checkingUpdate = false, autoUpdate = true, autoUpdateTried = false, gameUiVisible = false;
     private String gateStatus = "", gateStatusKind = "info", licenseKey = "", licensePlan = "";
     private long licenseExpiresAt = 0L;
     private GuardPolicyClient.Info guardPolicy;
@@ -474,6 +475,7 @@ public final class MainActivity extends Activity {
         presetsJson = prefs.getString("presets", "[]");
         if (presetsJson == null || !presetsJson.trim().startsWith("[")) presetsJson = "[]";
         marcoButtons = prefs.getBoolean("marcoButtons", true);
+        autoUpdate = prefs.getBoolean("autoUpdate", true);
         macroFireOn = prefs.getBoolean("macroFireOn", true);
         macroScopeOn = prefs.getBoolean("macroScopeOn", true);
         macroNoRecoilOn = prefs.getBoolean("macroNoRecoilOn", true);
@@ -523,7 +525,7 @@ public final class MainActivity extends Activity {
                     .putInt("specialReloadPct", specialReloadPct).putInt("specialSwapPct", specialSwapPct)
                     .putInt("specialRecoilPct", specialRecoilPct).putInt("specialSpreadPct", specialSpreadPct)
                     .putString("presets", presetsJson)
-                    .putBoolean("marcoButtons", marcoButtons)
+                    .putBoolean("marcoButtons", marcoButtons).putBoolean("autoUpdate", autoUpdate)
                     .putBoolean("macroFireOn", macroFireOn).putBoolean("macroScopeOn", macroScopeOn)
                     .putBoolean("macroNoRecoilOn", macroNoRecoilOn).putBoolean("macroTrigOn", macroTrigOn)
                     .putBoolean("macroAimOn", macroAimOn).putBoolean("macroTrigLatch", macroTrigLatch)
@@ -687,7 +689,7 @@ public final class MainActivity extends Activity {
 
     private void applyMacroButton(String id, FloatingMacroButton b, boolean enabledOn) {
         if (b == null) return;
-        boolean vis = marcoButtons && enabledOn;
+        boolean vis = gameUiVisible && marcoButtons && enabledOn;
         b.setVisibility(vis ? View.VISIBLE : View.GONE);
         JSONObject pr = ensureMacroProfiles().optJSONObject(id);
         if (pr == null) return;
@@ -1169,8 +1171,19 @@ public final class MainActivity extends Activity {
         } catch (Throwable t) { Log.w(TAG, "license gate setup failed", t); }
     }
 
+    private void setGameUiVisible(boolean visible) {
+        gameUiVisible = visible;
+        try { if (geckoView != null) geckoView.setVisibility(visible ? View.VISIBLE : View.GONE); } catch (Throwable ignored) {}
+        try { if (overlay != null) overlay.setVisibility(visible ? View.VISIBLE : View.GONE); } catch (Throwable ignored) {}
+        try { if (shieldBadge != null) shieldBadge.setVisibility(visible && showGuard ? View.VISIBLE : View.GONE); } catch (Throwable ignored) {}
+        try { if (!visible && uiWebView != null) uiWebView.setVisibility(View.GONE); } catch (Throwable ignored) {}
+        try { if (!visible && macroEditBar != null) macroEditBar.setVisibility(View.GONE); } catch (Throwable ignored) {}
+        applyMacroButtons();
+    }
+
     private void showLicenseGate() {
         gateVisible = true;
+        setGameUiVisible(false);
         try { setRequestedOrientation(ActivityInfo.SCREEN_ORIENTATION_PORTRAIT); } catch (Throwable ignored) {}
         if (licenseWebView != null) {
             licenseWebView.setVisibility(View.VISIBLE);
@@ -1200,6 +1213,9 @@ public final class MainActivity extends Activity {
         try {
             JSONObject o = new JSONObject();
             o.put("version", VERSION_LABEL);
+            o.put("versionCode", currentVersionCode());
+            o.put("checking", checkingUpdate);
+            o.put("autoUpdate", autoUpdate);
             o.put("online", gateConfig != null ? gateConfig.optInt("online", 0) : 0);
             JSONObject ann = gateConfig != null ? gateConfig.optJSONObject("announcement") : null;
             o.put("announcement", ann != null ? ann : new JSONObject());
@@ -1235,8 +1251,25 @@ public final class MainActivity extends Activity {
                     else if (cu != null && cu.optInt("versionCode", 0) > 0) updateManifest = cu;
                     else updateManifest = null;
                 }
-                if (!ferr.isEmpty() && gateConfig == null) { gateStatus = "โหลดข้อมูลเซิร์ฟเวอร์ไม่ได้: " + ferr; gateStatusKind = ""; }
-                else if (initial) { gateStatus = ""; gateStatusKind = "info"; }
+                checkingUpdate = false;
+                boolean wasCheck = gateStatus.startsWith("กำลังตรวจสอบ");
+                if (fcfg != null) {
+                    boolean hasUpd = updateManifest != null && updateManifest.optInt("versionCode", 0) > currentVersionCode();
+                    if (hasUpd) {
+                        gateStatus = "พบอัปเดต v" + updateManifest.optString("versionName", String.valueOf(updateManifest.optInt("versionCode", 0)));
+                        gateStatusKind = "info";
+                    } else if (wasCheck || initial) {
+                        gateStatus = "อัปเดตล่าสุดแล้ว";
+                        gateStatusKind = "ok";
+                    }
+                    if (autoUpdate && !autoUpdateTried && hasUpd && !downloadBusy) {
+                        autoUpdateTried = true;
+                        startUpdateDownload();
+                    }
+                } else if (!ferr.isEmpty()) {
+                    gateStatus = "โหลดข้อมูลเซิร์ฟเวอร์ไม่ได้: " + ferr;
+                    gateStatusKind = "";
+                }
                 pushGateState();
             });
         });
@@ -1292,6 +1325,7 @@ public final class MainActivity extends Activity {
                 gateStatus = "เชื่อมต่อสำเร็จ";
                 gateStatusKind = "ok";
                 if (licenseWebView != null) licenseWebView.setVisibility(View.GONE);
+                setGameUiVisible(true);
                 startGameSession();
             });
         });
@@ -1516,13 +1550,39 @@ public final class MainActivity extends Activity {
         @JavascriptInterface public void connect(final String key) { mainHandler.post(() -> gateConnect(key)); }
         @JavascriptInterface public void checkUpdate() {
             mainHandler.post(() -> {
-                gateStatus = "กำลังตรวจสอบอัปเดต...";
+                if (checkingUpdate) return;
+                checkingUpdate = true;
+                gateStatus = "กำลังตรวจสอบการอัปเดต...";
                 gateStatusKind = "info";
                 pushGateState();
                 fetchAppConfigAsync(false);
             });
         }
         @JavascriptInterface public void downloadUpdate() { mainHandler.post(MainActivity.this::startUpdateDownload); }
+        @JavascriptInterface public void clearKey() {
+            mainHandler.post(() -> {
+                licenseKey = "";
+                LicenseClient.saveKey(MainActivity.this, "");
+                gateStatus = "ล้าง Key แล้ว";
+                gateStatusKind = "info";
+                pushGateState();
+            });
+        }
+        @JavascriptInterface public void setAutoUpdate(final boolean on) {
+            mainHandler.post(() -> {
+                autoUpdate = on;
+                prefs.edit().putBoolean("autoUpdate", autoUpdate).apply();
+                if (on && !autoUpdateTried) autoUpdateTried = false;
+                pushGateState();
+            });
+        }
+        @JavascriptInterface public void openDiscord() {
+            mainHandler.post(() -> {
+                try {
+                    startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse("https://discord.gg/")));
+                } catch (Throwable ignored) {}
+            });
+        }
         @JavascriptInterface public void exit() { mainHandler.post(() -> { try { finishAndRemoveTask(); } catch (Throwable ignored) { finish(); } }); }
     }
 

@@ -5,63 +5,77 @@
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no" />
 <title>PBMB THAILAND</title>
 <style>
-:root{--bg:#090b12;--card:#12151f;--line:rgba(255,255,255,.14);--text:#f5f5f7;--muted:#a0a4b0;--blue:#0a84ff;--green:#30d158;--red:#ff453a;--amber:#ffd60a}
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
-html,body{height:100%;margin:0;background:radial-gradient(1000px 600px at 20% -10%,#13203a 0%,#090b12 60%);color:var(--text);font-family:-apple-system,"Roboto","Noto Sans Thai",sans-serif;overflow:hidden}
-.wrap{height:100%;display:flex;align-items:center;justify-content:center;padding:18px}
-.card{width:min(430px,100%);background:linear-gradient(180deg,rgba(255,255,255,.06),rgba(255,255,255,.015)),var(--card);border:1px solid var(--line);border-radius:22px;padding:22px 20px 18px;box-shadow:0 30px 80px -18px rgba(0,0,0,.85)}
-.brand{display:flex;align-items:center;gap:12px;margin-bottom:14px}
-.logo{width:56px;height:56px;border-radius:15px;object-fit:cover;border:1px solid rgba(255,255,255,.25);box-shadow:0 8px 22px -6px rgba(10,132,255,.55);background:#111}
-.brand h1{margin:0;font-size:19px;letter-spacing:-.02em}
-.brand .ver{font-family:ui-monospace,monospace;color:#5ac8fa;font-size:11px;font-weight:700;margin-left:4px}
-.sub{font-size:11px;color:var(--muted);margin-top:2px}
-.box{background:rgba(255,255,255,.045);border:1px solid rgba(255,255,255,.1);border-radius:13px;padding:10px 12px;margin-bottom:10px;font-size:12px;line-height:1.5}
-.box .lbl{font-size:10px;font-weight:800;letter-spacing:.04em;text-transform:uppercase;color:var(--muted);margin-bottom:3px}
+html,body{height:100%;margin:0;overflow:hidden;background:#05070d;color:#f4f6fb;font-family:-apple-system,"Roboto","Noto Sans Thai",sans-serif}
+body::before{content:"";position:fixed;inset:0;background:
+ radial-gradient(600px 420px at 12% 0%,rgba(10,132,255,.32),transparent 65%),
+ radial-gradient(520px 420px at 88% 100%,rgba(94,92,230,.28),transparent 65%),
+ radial-gradient(380px 260px at 85% 8%,rgba(50,215,255,.12),transparent 70%),#05070d}
+.wrap{position:relative;height:100%;display:flex;align-items:center;justify-content:center;padding:16px}
+.card{width:min(430px,100%);max-height:96vh;overflow-y:auto;background:linear-gradient(180deg,rgba(255,255,255,.055),rgba(255,255,255,.015)),#12151f;border:1px solid rgba(255,255,255,.16);border-radius:26px;padding:22px 18px 16px;box-shadow:0 34px 90px -16px rgba(0,0,0,.9),inset 0 1px 0 rgba(255,255,255,.12);text-align:center}
+.logo{width:92px;height:92px;border-radius:22px;object-fit:cover;border:1px solid rgba(255,255,255,.25);box-shadow:0 12px 34px -8px rgba(10,132,255,.65);background:#0b0e16;display:block;margin:0 auto 10px}
+h1{margin:0;font-size:24px;font-weight:900;letter-spacing:-.02em;line-height:1.15}
+.sub{font-size:11px;color:#a3a9b8;margin-top:4px;letter-spacing:.02em}
+.verpill{display:inline-flex;align-items:center;gap:6px;margin-top:8px;padding:4px 11px;border-radius:99px;background:rgba(10,132,255,.14);border:1px solid rgba(10,132,255,.35);color:#8ecbff;font-size:11px;font-weight:800}
+.box{text-align:left;background:rgba(255,255,255,.045);border:1px solid rgba(255,255,255,.11);border-radius:14px;padding:10px 12px;margin-top:10px;font-size:12px;line-height:1.5}
+.box .lbl{font-size:10px;font-weight:800;letter-spacing:.05em;text-transform:uppercase;color:#9aa1b2;margin-bottom:3px}
 .announce{border-color:rgba(10,132,255,.45);background:rgba(10,132,255,.12)}
-.maint{border-color:rgba(255,69,58,.55);background:rgba(255,69,58,.14);color:#ffd7d4}
-.upd{border-color:rgba(255,214,10,.35);background:rgba(255,214,10,.09)}
+.maint{border-color:rgba(255,69,58,.55);background:rgba(255,69,58,.15);color:#ffd7d4}
+.upd{border-color:rgba(255,214,10,.38);background:rgba(255,214,10,.09)}
 .hidden{display:none!important}
-label{display:block;font-size:12px;font-weight:700;margin:12px 0 6px}
-input{width:100%;height:46px;border-radius:12px;border:1px solid rgba(255,255,255,.18);background:rgba(0,0,0,.35);color:#fff;padding:0 13px;font-size:14px;font-weight:700;letter-spacing:.02em;outline:none}
-input:focus{border-color:var(--blue);box-shadow:0 0 0 3px rgba(10,132,255,.25)}
-.btn{width:100%;height:46px;border:0;border-radius:12px;font-size:14px;font-weight:800;cursor:pointer;margin-top:10px}
-.btn.primary{background:linear-gradient(135deg,var(--blue),#5e5ce6);color:#fff}
-.btn.ghost{background:rgba(255,255,255,.07);color:var(--text);border:1px solid var(--line)}
-.btn.exit{background:rgba(255,69,58,.16);color:#ff8a84;border:1px solid rgba(255,69,58,.35)}
-.btn:disabled{opacity:.5}
-.row{display:flex;gap:8px}.row .btn{margin-top:10px}
-.status{min-height:18px;margin-top:10px;font-size:12px;font-weight:700;text-align:center;color:#ffd7d4}
+input[type=text]{width:100%;height:46px;margin-top:16px;border-radius:12px;border:1px solid rgba(255,255,255,.18);background:rgba(0,0,0,.35);color:#fff;text-align:center;font-family:ui-monospace,Consolas,monospace;font-size:14px;font-weight:800;letter-spacing:.06em;outline:none}
+input[type=text]:focus{border-color:#0a84ff;box-shadow:0 0 0 3px rgba(10,132,255,.25)}
+.btn{width:100%;height:48px;border:0;border-radius:13px;font-size:14px;font-weight:800;cursor:pointer;margin-top:10px;display:flex;align-items:center;justify-content:center;gap:7px}
+.btn:active{transform:scale(.985)}
+.btn.primary{background:linear-gradient(135deg,#0a84ff,#5e5ce6);color:#fff;box-shadow:0 10px 26px -8px rgba(10,132,255,.65)}
+.btn.dark{background:rgba(255,255,255,.08);border:1px solid rgba(255,255,255,.14);color:#f4f6fb}
+.btn.discord{background:rgba(94,92,230,.16);border:1px solid rgba(94,92,230,.45);color:#c9c8ff;font-size:13px}
+.btn:disabled{opacity:.5;cursor:default}
+.status{min-height:18px;margin-top:9px;font-size:12px;font-weight:700;text-align:center;color:#ffd7d4}
 .status.ok{color:#7cf29b}.status.info{color:#8ecbff}
-.meta{display:flex;justify-content:space-between;gap:8px;margin-top:12px;font-size:11px;color:var(--muted)}
-.pill{display:inline-flex;align-items:center;gap:5px;padding:3px 9px;border-radius:99px;background:rgba(255,255,255,.08);border:1px solid rgba(255,255,255,.14);font-weight:700}
-.dot{width:7px;height:7px;border-radius:50%;background:var(--green);box-shadow:0 0 8px var(--green)}
+.footer{margin-top:12px;border-top:1px solid rgba(255,255,255,.1);padding-top:10px;text-align:left}
+.frow{display:flex;align-items:center;gap:8px}
+.frow .dot{width:8px;height:8px;border-radius:50%;background:#30d158;box-shadow:0 0 9px #30d158;flex:0 0 auto}
+.vertext{font-size:12px;font-weight:800;color:#eef2ff;flex:1 1 auto;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.chkbtn{display:inline-flex;align-items:center;gap:5px;height:28px;padding:0 10px;border-radius:99px;border:1px solid rgba(255,255,255,.16);background:rgba(255,255,255,.07);color:#dfe5f2;font-size:11px;font-weight:800;cursor:pointer;flex:0 0 auto}
+.chkbtn svg{width:12px;height:12px;stroke:currentColor;fill:none;stroke-width:2.2;stroke-linecap:round;stroke-linejoin:round}
+.chkbtn.spin svg{animation:spin 1s linear infinite}
+@keyframes spin{to{transform:rotate(360deg)}}
+.arow{display:flex;align-items:center;justify-content:space-between;margin-top:9px;padding-top:9px;border-top:1px solid rgba(255,255,255,.08)}
+.arow .albl{font-size:12px;color:#b9c0cf;font-weight:700}
+.ios-sw{appearance:none;-webkit-appearance:none;width:46px;height:27px;border-radius:99px;background:rgba(255,255,255,.16);position:relative;transition:background .18s;cursor:pointer;outline:none;border:0;flex:0 0 auto}
+.ios-sw::after{content:"";position:absolute;top:3px;left:3px;width:21px;height:21px;border-radius:50%;background:#fff;box-shadow:0 2px 6px rgba(0,0,0,.45);transition:transform .18s}
+.ios-sw:checked{background:#30d158}
+.ios-sw:checked::after{transform:translateX(19px)}
+.livebadge{display:inline-flex;align-items:center;gap:5px;font-size:10.5px;font-weight:800;color:#9fe7b1}
 </style>
 </head>
 <body>
 <div class="wrap">
   <div class="card">
-    <div class="brand">
-      <img class="logo" src="https://www.image2url.com/r2/default/files/1798326312300-143ccd5e-5659-4e1a-8f59-220b1f552bb7.png" alt="PBMB" />
-      <div>
-        <h1>PBMB THAILAND <span class="ver" id="ver">v1.1.1</span></h1>
-        <div class="sub">ShootingPoint · Android Full Option</div>
+    <img class="logo" src="https://www.image2url.com/r2/default/files/1798326312300-143ccd5e-5659-4e1a-8f59-220b1f552bb7.png" alt="PBMB" />
+    <h1>PBMB THAILAND</h1>
+    <div class="sub">ShootingPoint · Android Full Option</div>
+    <div class="verpill"><span class="livebadge"><i class="dot" style="width:6px;height:6px;border-radius:50%;background:#30d158;display:inline-block"></i><span id="online">Live 0</span></span><span>·</span><span id="ver">v1.1.1</span></div>
+    <div class="box announce hidden" id="annBox"><div class="lbl">ประกาศจากแอดมิน</div><div id="annMsg"></div><div class="sub" id="annMeta" style="margin-top:4px"></div></div>
+    <div class="box maint hidden" id="maintBox"><div class="lbl">ปิดปรับปรุงชั่วคราว</div><div id="maintMsg"></div><div class="sub" id="maintMeta" style="margin-top:4px"></div></div>
+    <div class="box upd hidden" id="updBox"><div class="lbl">อัปเดตแอป</div><div id="updMsg"></div></div>
+    <input id="key" type="text" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="YORU-XXXX-XXXX-XXXX" />
+    <button class="btn primary" id="btnConnect" type="button">เข้าสู่เกม</button>
+    <button class="btn dark" id="btnClear" type="button">ล้าง Key</button>
+    <button class="btn discord" id="btnDiscord" type="button">Discord</button>
+    <div class="status" id="status"></div>
+    <div class="footer">
+      <div class="frow">
+        <span class="dot"></span>
+        <span class="vertext" id="verState">v1.1.1 · ล่าสุด</span>
+        <button class="chkbtn" id="btnCheck" type="button"><svg viewBox="0 0 24 24"><path d="M21 12a9 9 0 1 1-2.6-6.4"/><path d="M21 3v6h-6"/></svg><span id="chkTxt">เชื่อมต่อ</span></button>
+      </div>
+      <div class="arow">
+        <span class="albl">Auto-Update</span>
+        <input class="ios-sw" id="autoUpd" type="checkbox" />
       </div>
     </div>
-    <div class="meta">
-      <span class="pill"><span class="dot"></span><span id="online">Live 0</span></span>
-      <span class="pill" id="platPill">android-fulloption</span>
-    </div>
-    <div class="box announce hidden" id="annBox"><div class="lbl">ประกาศ</div><div id="annMsg"></div><div class="sub" id="annMeta" style="margin-top:4px"></div></div>
-    <div class="box maint hidden" id="maintBox"><div class="lbl">ปิดปรับปรุงชั่วคราว</div><div id="maintMsg"></div><div class="sub" id="maintMeta" style="margin-top:4px"></div></div>
-    <div class="box upd hidden" id="updBox"><div class="lbl">อัปเดตแอป</div><div id="updMsg"></div><button class="btn primary" id="btnDownload" type="button">ดาวน์โหลดและติดตั้งอัปเดต</button></div>
-    <label for="key">License Key</label>
-    <input id="key" type="text" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="YORU-XXXX-XXXX-XXXX" />
-    <button class="btn primary" id="btnConnect" type="button">เชื่อมต่อ</button>
-    <div class="row">
-      <button class="btn ghost" id="btnCheck" type="button">ตรวจสอบอัปเดต</button>
-      <button class="btn exit" id="btnExit" type="button">ออก</button>
-    </div>
-    <div class="status" id="status"></div>
   </div>
 </div>
 <script>
@@ -70,16 +84,12 @@ input:focus{border-color:var(--blue);box-shadow:0 0 0 3px rgba(10,132,255,.25)}
   var bridge = window.PBLic || {};
   var S = null;
   function $(id){ return document.getElementById(id); }
+  function esc(s){ return String(s==null?"":s).replace(/[&<>"']/g,function(m){return({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"})[m];});}
   function fmtTime(ts){
     if(!ts) return "";
-    try{
-      var d=new Date(ts*1000);
-      var bkk=new Date(d.getTime()+7*3600*1000);
-      var dd=String(bkk.getUTCDate()).padStart(2,"0");
-      var mm=String(bkk.getUTCMonth()+1).padStart(2,"0");
-      var yy=String((bkk.getUTCFullYear()+543)%100).padStart(2,"0");
-      var hh=String(bkk.getUTCHours()).padStart(2,"0");
-      var mi=String(bkk.getUTCMinutes()).padStart(2,"0");
+    try{ var d=new Date(ts*1000); var b=new Date(d.getTime()+7*3600*1000);
+      var dd=String(b.getUTCDate()).padStart(2,"0"), mm=String(b.getUTCMonth()+1).padStart(2,"0"), yy=String((b.getUTCFullYear()+543)%100).padStart(2,"0");
+      var hh=String(b.getUTCHours()).padStart(2,"0"), mi=String(b.getUTCMinutes()).padStart(2,"0");
       return dd+"/"+mm+"/"+yy+" "+hh+":"+mi;
     }catch(e){return "";}
   }
@@ -100,33 +110,38 @@ input:focus{border-color:var(--blue);box-shadow:0 0 0 3px rgba(10,132,255,.25)}
       $("maintMeta").textContent = m.updated_at ? ("อัปเดต " + fmtTime(m.updated_at) + (m.updated_by ? " โดย " + m.updated_by : "")) : "";
     } else $("maintBox").classList.add("hidden");
     var u = S.update || null;
-    if(u && u.versionCode){
+    var curCode = Number(S.versionCode || 0);
+    var hasUpdate = !!(u && u.versionCode && u.versionCode > curCode);
+    if(hasUpdate){
       $("updBox").classList.remove("hidden");
-      $("updMsg").textContent = "เวอร์ชัน " + (u.versionName || u.versionCode) + " (code " + u.versionCode + ")" + (u.force ? " · ต้องอัปเดต" : "") + (u.notes ? " — " + u.notes : "");
-      $("btnDownload").disabled = !!S.downloadBusy;
-      $("btnDownload").textContent = S.downloadBusy ? "กำลังดาวน์โหลด..." : "ดาวน์โหลดและติดตั้งอัปเดต";
-    } else $("updBox").classList.add("hidden");
-    if(S.key != null && $("key").value !== S.key){ $("key").value = S.key; }
-    $("btnConnect").disabled = !!(S.busy || (S.maintenance && S.maintenance.locked) || S.forcedUpdate);
-    $("btnConnect").textContent = S.busy ? "กำลังตรวจสอบ..." : (S.forcedUpdate ? "ต้องอัปเดตก่อนใช้งาน" : "เชื่อมต่อ");
-    var st = $("status");
-    st.className = "status" + (S.statusKind ? " " + S.statusKind : "");
-    st.textContent = S.status || "";
-  }
-  window.PBGate = {
-    setState: function(raw){
-      try{ S = (typeof raw === "string") ? JSON.parse(raw) : raw; }catch(e){ S = null; }
-      render();
+      $("updMsg").innerHTML = "<b>" + esc(u.versionName || ("v" + u.versionCode)) + "</b> (code " + esc(u.versionCode) + ")" + (u.force ? " · ต้องอัปเดต" : "") + (u.notes ? " — " + esc(u.notes) : "") + '<button class="btn primary" id="btnDownload" type="button" style="height:38px;font-size:12px;margin-top:8px">' + (S.downloadBusy ? "กำลังดาวน์โหลด..." : "ดาวน์โหลดและติดตั้งอัปเดต") + "</button>";
+      var dl = $("btnDownload");
+      if(dl){ dl.disabled = !!S.downloadBusy; dl.onclick = function(){ try{ bridge.downloadUpdate(); }catch(e){} }; }
+      $("verState").textContent = "v" + (S.version || "1.1.1") + " · มีอัปเดต v" + (u.versionName || u.versionCode);
+    } else {
+      $("updBox").classList.add("hidden");
+      $("verState").textContent = S.checking ? "กำลังตรวจสอบ..." : ("v" + (S.version || "1.1.1") + " · ล่าสุด");
     }
-  };
+    if(S.key != null && $("key").value !== S.key){ $("key").value = S.key; }
+    var busy = !!(S.busy || S.checking || (S.maintenance && S.maintenance.locked) || S.forcedUpdate);
+    $("btnConnect").disabled = busy;
+    $("btnConnect").textContent = S.busy ? "กำลังตรวจสอบ..." : (S.forcedUpdate ? "ต้องอัปเดตก่อนใช้งาน" : "เข้าสู่เกม");
+    $("btnCheck").disabled = !!S.checking;
+    $("btnCheck").classList.toggle("spin", !!S.checking);
+    $("chkTxt").textContent = S.checking ? "ตรวจสอบ..." : "เชื่อมต่อ";
+    $("autoUpd").checked = S.autoUpdate !== false;
+    var st = $("status"); st.className = "status" + (S.statusKind ? " " + S.statusKind : ""); st.textContent = (S.status === "อัปเดตล่าสุดแล้ว") ? "" : (S.status || "");
+  }
+  window.PBGate = { setState: function(raw){ try{ S = (typeof raw === "string") ? JSON.parse(raw) : raw; }catch(e){ S = null; } render(); } };
   $("btnConnect").onclick = function(){
     var k = $("key").value.trim();
     if(!k){ $("status").className="status"; $("status").textContent="กรุณาใส่ License Key"; return; }
     try{ bridge.connect(k); }catch(e){}
   };
-  $("btnCheck").onclick = function(){ try{ bridge.checkUpdate(); }catch(e){} };
-  $("btnDownload").onclick = function(){ try{ bridge.downloadUpdate(); }catch(e){} };
-  $("btnExit").onclick = function(){ try{ bridge.exit(); }catch(e){} };
+  $("btnClear").onclick = function(){ $("key").value=""; try{ bridge.clearKey(); }catch(e){} $("status").className="status"; $("status").textContent="ล้าง Key แล้ว"; };
+  $("btnDiscord").onclick = function(){ try{ bridge.openDiscord(); }catch(e){} };
+  $("btnCheck").onclick = function(){ if(S && S.checking) return; try{ bridge.checkUpdate(); }catch(e){} };
+  $("autoUpd").onchange = function(){ try{ bridge.setAutoUpdate(!!$("autoUpd").checked); }catch(e){} };
   $("key").addEventListener("keydown", function(e){ if(e.key==="Enter") $("btnConnect").click(); });
 })();
 </script>
