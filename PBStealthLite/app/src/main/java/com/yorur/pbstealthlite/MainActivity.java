@@ -114,22 +114,23 @@ public final class MainActivity extends Activity {
     private int panelScale = 100;
     private int panelOpacity = 100;
     private boolean marcoButtons = true;
-    private boolean macroFireOn = true, macroScopeOn = true, macroNoRecoilOn = true, macroTrigOn = true;
+    private boolean macroFireOn = true, macroScopeOn = true, macroNoRecoilOn = true, macroTrigOn = true, macroAimOn = true;
+    private boolean macroTrigLatch = false;
     private int macroFireDelayMs = 100, macroNrMs1 = 1, macroNrMs2 = 5, macroNrMs3 = 90;
     private JSONObject macroProfiles = null;
     private boolean macroFireHeld = false, macroFireOne = false;
     private boolean macroScopeHeld = false, macroScopeOne = false;
     private boolean macroNoRecoilHeld = false, macroNoRecoilOne = false;
-    private boolean macroTrigHeld = false, macroScopeSent = false;
-    private FloatingMacroButton btnMacroFire, btnMacroScope, btnMacroNoRecoil, btnMacroTrig;
+    private boolean macroTrigHeld = false, macroScopeSent = false, macroAimHeld = false;
+    private FloatingMacroButton btnMacroFire, btnMacroScope, btnMacroNoRecoil, btnMacroTrig, btnMacroAim;
     private LinearLayout macroEditBar;
     private TextView editSizeLbl, editAlphaLbl, editDoneBtn, editColorLbl;
     private View macroEditSwatch;
     private float editBarDownX = 0f, editBarDownY = 0f, editBarBaseTx = 0f, editBarBaseTy = 0f;
     private long gameTouchDownTime = 0L;
     private SeekBar editSizeSeek, editAlphaSeek;
-    private final TextView[] editChips = new TextView[4];
-    private static final String[] MACRO_IDS = { "fire", "scope", "norecoil", "trig" };
+    private final TextView[] editChips = new TextView[5];
+    private static final String[] MACRO_IDS = { "fire", "scope", "norecoil", "trig", "aim" };
     private String macroEditSel = "fire";
     private boolean editMode = false;
     private boolean syncingEditBar = false;
@@ -457,6 +458,8 @@ public final class MainActivity extends Activity {
         macroScopeOn = prefs.getBoolean("macroScopeOn", true);
         macroNoRecoilOn = prefs.getBoolean("macroNoRecoilOn", true);
         macroTrigOn = prefs.getBoolean("macroTrigOn", true);
+        macroAimOn = prefs.getBoolean("macroAimOn", true);
+        macroTrigLatch = prefs.getBoolean("macroTrigLatch", false);
         macroFireDelayMs = clampInt(prefs.getInt("macroFireDelayMs", 100), 0, 2000, 100);
         macroNrMs1 = clampInt(prefs.getInt("macroNrMs1", 1), 1, 500, 1);
         macroNrMs2 = clampInt(prefs.getInt("macroNrMs2", 5), 1, 500, 5);
@@ -503,6 +506,7 @@ public final class MainActivity extends Activity {
                     .putBoolean("marcoButtons", marcoButtons)
                     .putBoolean("macroFireOn", macroFireOn).putBoolean("macroScopeOn", macroScopeOn)
                     .putBoolean("macroNoRecoilOn", macroNoRecoilOn).putBoolean("macroTrigOn", macroTrigOn)
+                    .putBoolean("macroAimOn", macroAimOn).putBoolean("macroTrigLatch", macroTrigLatch)
                     .putInt("macroFireDelayMs", macroFireDelayMs)
                     .putInt("macroNrMs1", macroNrMs1).putInt("macroNrMs2", macroNrMs2).putInt("macroNrMs3", macroNrMs3)
                     .putString("macroProfiles", ensureMacroProfiles().toString())
@@ -593,7 +597,7 @@ public final class MainActivity extends Activity {
         macroFireHeld = false; macroFireOne = false;
         macroScopeHeld = false; macroScopeOne = false;
         macroNoRecoilHeld = false; macroNoRecoilOne = false;
-        macroTrigHeld = false; macroScopeSent = false;
+        macroTrigHeld = false; macroScopeSent = false; macroAimHeld = false;
     }
 
     private void macroSendConfig() {
@@ -615,6 +619,7 @@ public final class MainActivity extends Activity {
         putMacroDefault(all, "scope", 88, 42, 58, 92, 0x39C8E8);
         putMacroDefault(all, "norecoil", 88, 26, 58, 92, 0xB388FF);
         putMacroDefault(all, "trig", 88, 74, 58, 92, 0xFF5D6C);
+        putMacroDefault(all, "aim", 88, 90, 58, 92, 0x0A84FF);
         return all;
     }
 
@@ -625,7 +630,7 @@ public final class MainActivity extends Activity {
             try { parsed = new JSONObject(raw); } catch (Throwable ignored) {}
         }
         JSONObject all = new JSONObject();
-        String[] ids = { "fire", "scope", "norecoil", "trig" };
+        String[] ids = { "fire", "scope", "norecoil", "trig", "aim" };
         for (String id : ids) {
             JSONObject d = defs.optJSONObject(id);
             JSONObject src = parsed != null ? parsed.optJSONObject(id) : null;
@@ -657,6 +662,7 @@ public final class MainActivity extends Activity {
         applyMacroButton("scope", btnMacroScope, macroScopeOn);
         applyMacroButton("norecoil", btnMacroNoRecoil, macroNoRecoilOn);
         applyMacroButton("trig", btnMacroTrig, macroTrigOn);
+        applyMacroButton("aim", btnMacroAim, macroAimOn);
     }
 
     private void applyMacroButton(String id, FloatingMacroButton b, boolean enabledOn) {
@@ -718,6 +724,7 @@ public final class MainActivity extends Activity {
                 else if ("scope".equals(id)) macroScopeHeld = held;
                 else if ("norecoil".equals(id)) macroNoRecoilHeld = held;
                 else if ("trig".equals(id)) macroTrigHeld = held;
+                else if ("aim".equals(id)) macroAimHeld = held;
                 macroSendConfig();
             }
             @Override public void onTap() {
@@ -756,6 +763,7 @@ public final class MainActivity extends Activity {
             btnMacroScope = addMacroButton(root, "scope", "Q-SCOPE");
             btnMacroNoRecoil = addMacroButton(root, "norecoil", "NORECOIL");
             btnMacroTrig = addMacroButton(root, "trig", "TRIG");
+            btnMacroAim = addMacroButton(root, "aim", "AIM");
             buildEditBar(root);
             root.post(this::applyMacroButtons);
         } catch (Throwable t) {
@@ -816,8 +824,8 @@ public final class MainActivity extends Activity {
             return false;
         });
         top.addView(handle);
-        String[] labels = { "FIRE", "Q-SCOPE", "NORECOIL", "TRIG" };
-        for (int i = 0; i < 4; i++) {
+        String[] labels = { "FIRE", "Q-SCOPE", "NORECOIL", "TRIG", "AIM" };
+        for (int i = 0; i < 5; i++) {
             final String id = MACRO_IDS[i];
             TextView chip = new TextView(this);
             chip.setText(labels[i]);
@@ -944,7 +952,7 @@ public final class MainActivity extends Activity {
         });
 
         FrameLayout.LayoutParams lp = new FrameLayout.LayoutParams(
-                dp(320), ViewGroup.LayoutParams.WRAP_CONTENT,
+                dp(340), ViewGroup.LayoutParams.WRAP_CONTENT,
                 Gravity.BOTTOM | Gravity.CENTER_HORIZONTAL);
         lp.bottomMargin = dp(16);
         bar.setLayoutParams(lp);
@@ -1049,14 +1057,14 @@ public final class MainActivity extends Activity {
         syncingEditBar = true;
         try {
             boolean en = "en".equals(uiLang);
-            boolean[] enabled = { macroFireOn, macroScopeOn, macroNoRecoilOn, macroTrigOn };
+            boolean[] enabled = { macroFireOn, macroScopeOn, macroNoRecoilOn, macroTrigOn, macroAimOn };
             boolean selEnabled = false;
-            for (int i = 0; i < 4; i++) if (enabled[i] && MACRO_IDS[i].equals(macroEditSel)) selEnabled = true;
+            for (int i = 0; i < 5; i++) if (enabled[i] && MACRO_IDS[i].equals(macroEditSel)) selEnabled = true;
             if (!selEnabled) {
-                for (int i = 0; i < 4; i++) if (enabled[i]) { macroEditSel = MACRO_IDS[i]; break; }
+                for (int i = 0; i < 5; i++) if (enabled[i]) { macroEditSel = MACRO_IDS[i]; break; }
             }
-            String[] labels = { "FIRE", "Q-SCOPE", "NORECOIL", "TRIG" };
-            for (int i = 0; i < 4; i++) {
+            String[] labels = { "FIRE", "Q-SCOPE", "NORECOIL", "TRIG", "AIM" };
+            for (int i = 0; i < 5; i++) {
                 TextView chip = editChips[i];
                 if (chip == null) continue;
                 chip.setText(labels[i]);
@@ -1089,13 +1097,14 @@ public final class MainActivity extends Activity {
     private void enterEditMode() {
         try {
             if (!marcoButtons || macroEditBar == null) return;
-            if (!(macroFireOn || macroScopeOn || macroNoRecoilOn || macroTrigOn)) return;
+            if (!(macroFireOn || macroScopeOn || macroNoRecoilOn || macroTrigOn || macroAimOn)) return;
             editMode = true;
             hideSettingsPanel();
             if (btnMacroFire != null) btnMacroFire.setEditMode(true);
             if (btnMacroScope != null) btnMacroScope.setEditMode(true);
             if (btnMacroNoRecoil != null) btnMacroNoRecoil.setEditMode(true);
             if (btnMacroTrig != null) btnMacroTrig.setEditMode(true);
+            if (btnMacroAim != null) btnMacroAim.setEditMode(true);
             syncEditBar();
             macroEditBar.setVisibility(View.VISIBLE);
             macroEditBar.bringToFront();
@@ -1109,6 +1118,7 @@ public final class MainActivity extends Activity {
             if (btnMacroScope != null) btnMacroScope.setEditMode(false);
             if (btnMacroNoRecoil != null) btnMacroNoRecoil.setEditMode(false);
             if (btnMacroTrig != null) btnMacroTrig.setEditMode(false);
+            if (btnMacroAim != null) btnMacroAim.setEditMode(false);
             savePrefs();
             if (macroEditBar != null) macroEditBar.setVisibility(View.GONE);
             showSettingsPanel();
@@ -1234,6 +1244,8 @@ public final class MainActivity extends Activity {
             o.put("macroScopeOn", macroScopeOn);
             o.put("macroNoRecoilOn", macroNoRecoilOn);
             o.put("macroTrigOn", macroTrigOn);
+            o.put("macroAimOn", macroAimOn);
+            o.put("macroTrigLatch", macroTrigLatch);
             o.put("macroFireDelayMs", macroFireDelayMs);
             o.put("macroNrMs1", macroNrMs1);
             o.put("macroNrMs2", macroNrMs2);
@@ -1356,7 +1368,7 @@ public final class MainActivity extends Activity {
             boolean prevMarco = marcoButtons;
             marcoButtons = o.optBoolean("marcoButtons", marcoButtons);
             if (prevMarco != marcoButtons && !marcoButtons) clearMacroStates();
-            boolean prevFireOn = macroFireOn, prevScopeOn = macroScopeOn, prevNrOn = macroNoRecoilOn, prevTrigOn = macroTrigOn;
+            boolean prevFireOn = macroFireOn, prevScopeOn = macroScopeOn, prevNrOn = macroNoRecoilOn, prevTrigOn = macroTrigOn, prevAimOn = macroAimOn;
             macroFireOn = o.optBoolean("macroFireOn", macroFireOn);
             macroScopeOn = o.optBoolean("macroScopeOn", macroScopeOn);
             macroNoRecoilOn = o.optBoolean("macroNoRecoilOn", macroNoRecoilOn);
@@ -1365,6 +1377,9 @@ public final class MainActivity extends Activity {
             if (prevScopeOn && !macroScopeOn) { macroScopeHeld = false; macroScopeOne = false; }
             if (prevNrOn && !macroNoRecoilOn) { macroNoRecoilHeld = false; macroNoRecoilOne = false; }
             if (prevTrigOn && !macroTrigOn) { macroTrigHeld = false; }
+            macroAimOn = o.optBoolean("macroAimOn", macroAimOn);
+            if (prevAimOn && !macroAimOn) { macroAimHeld = false; }
+            macroTrigLatch = o.optBoolean("macroTrigLatch", macroTrigLatch);
             macroFireDelayMs = clampInt(o.optInt("macroFireDelayMs", macroFireDelayMs), 0, 2000, macroFireDelayMs);
             macroNrMs1 = clampInt(o.optInt("macroNrMs1", macroNrMs1), 1, 500, macroNrMs1);
             macroNrMs2 = clampInt(o.optInt("macroNrMs2", macroNrMs2), 1, 500, macroNrMs2);
@@ -1420,7 +1435,8 @@ public final class MainActivity extends Activity {
             JSONObject aim = new JSONObject();
             aim.put("type", "aim_config");
             aim.put("enabled", aimOn);
-            aim.put("active", aimOn && ("always".equals(aimHold) || touchHeld));
+            boolean aimBtnActive = marcoButtons && macroAimOn && macroAimHeld;
+            aim.put("active", aimOn && ("always".equals(aimHold) || touchHeld || aimBtnActive));
             aim.put("hold", aimHold);
             aim.put("smooth", aimSmooth);
             aim.put("fovDegMode", aimDegMode);
@@ -1448,7 +1464,7 @@ public final class MainActivity extends Activity {
             boolean fireActive = fireAllowed && (macroFireHeld || macroFireOne);
             boolean scopeActive = scopeAllowed && (macroScopeHeld || macroScopeOne);
             boolean nrActive = nrAllowed && (macroNoRecoilHeld || macroNoRecoilOne);
-            boolean trigActive = trigAllowed && macroTrigHeld;
+            boolean trigActive = trigAllowed && (macroTrigHeld || macroTrigLatch);
             boolean scopeOff = macroScopeSent && !scopeActive;
             macroScopeSent = scopeActive;
             JSONObject ctrl = new JSONObject();

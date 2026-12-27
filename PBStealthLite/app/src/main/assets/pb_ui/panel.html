@@ -918,7 +918,7 @@ textarea.ios-text-in { width: 100%; min-height: 110px; padding: 8px 10px; resize
     specialReloadPct: 80, specialSwapPct: 85, specialRecoilPct: 85, specialSpreadPct: 85,
     presets: [],
     marcoButtons: true,
-    macroFireOn: true, macroScopeOn: true, macroNoRecoilOn: true, macroTrigOn: true,
+    macroFireOn: true, macroScopeOn: true, macroNoRecoilOn: true, macroTrigOn: true, macroAimOn: true, macroTrigLatch: false,
     macroFireDelayMs: 100, macroNrMs1: 1, macroNrMs2: 5, macroNrMs3: 90,
     macroProfiles: null,
     showGuard: true,
@@ -993,7 +993,7 @@ textarea.ios-text-in { width: 100%; min-height: 110px; padding: 8px 10px; resize
     presetSelect: ["เลือกชุดค่า...", "Select preset..."], copyAll: ["คัดลอก", "Copy"], copied: ["คัดลอกแล้ว", "Copied"], copyFail: ["คัดลอกไม่สำเร็จ", "Copy failed"],
     marcoBtn: ["ปุ่มมาโครลอย", "Marco floating buttons"], marcoSub: ["ปุ่ม FIRE / Q-SCOPE / NORECOIL / TRIG ลากย้ายได้ กดค้าง/แตะยิงครั้งเดียว", "Draggable FIRE / Q-SCOPE / NORECOIL / TRIG buttons; hold or tap for one-shot"],
     macro: ["มาโคร", "MARCO"], macroOn: ["เปิดใช้งานปุ่มมาโคร", "Enable Marco buttons"], macroPick: ["เลือกปุ่มที่ต้องการปรับ", "Select button to edit"],
-    macroBtnFireOn: ["ปุ่ม FIRE", "FIRE button"], macroBtnScopeOn: ["ปุ่ม Q-SCOPE", "Q-SCOPE button"], macroBtnNrOn: ["ปุ่ม NORECOIL", "NORECOIL button"], macroBtnTrigOn: ["ปุ่ม TRIG", "TRIG button"],
+    macroBtnFireOn: ["ปุ่ม FIRE", "FIRE button"], macroBtnScopeOn: ["ปุ่ม Q-SCOPE", "Q-SCOPE button"], macroBtnNrOn: ["ปุ่ม NORECOIL", "NORECOIL button"], macroBtnTrigOn: ["ปุ่ม TRIG", "TRIG button"], macroBtnAimOn: ["ปุ่ม AIM", "AIM button"], macroTrigLatch: ["ค้างยิงอัตโนมัติ", "Latch auto fire"],
     macroPosX: ["ตำแหน่ง X", "Position X"], macroPosY: ["ตำแหน่ง Y", "Position Y"], macroSize: ["ขนาดปุ่ม", "Button size"], macroAlpha: ["ความใส", "Opacity"], macroColor: ["สีปุ่ม", "Button color"],
     editButtons: ["แก้ไขปุ่ม HUD ในเกม", "Edit HUD buttons"],
     macroDelayTitle: ["ดีเลย์", "Delays"], macroFireDelay: ["ดีเลย์ FIRE", "FIRE delay"], macroNrDelay1: ["ดีเลย์ NORECOIL 1", "NORECOIL delay 1"], macroNrDelay2: ["ดีเลย์ NORECOIL 2", "NORECOIL delay 2"], macroNrDelay3: ["ดีเลย์ NORECOIL 3", "NORECOIL delay 3"],
@@ -1079,6 +1079,8 @@ textarea.ios-text-in { width: 100%; min-height: 110px; padding: 8px 10px; resize
     q.macroScopeOn = o.macroScopeOn !== false;
     q.macroNoRecoilOn = o.macroNoRecoilOn !== false;
     q.macroTrigOn = o.macroTrigOn !== false;
+    q.macroAimOn = o.macroAimOn !== false;
+    q.macroTrigLatch = !!o.macroTrigLatch;
     q.macroFireDelayMs = Math.round(clamp(o.macroFireDelayMs, 0, 2000, 100));
     q.macroNrMs1 = Math.round(clamp(o.macroNrMs1, 1, 500, 1));
     q.macroNrMs2 = Math.round(clamp(o.macroNrMs2, 1, 500, 5));
@@ -1091,12 +1093,13 @@ textarea.ios-text-in { width: 100%; min-height: 110px; padding: 8px 10px; resize
     q.shield = typeof o.shield === "string" && o.shield ? o.shield : "checking";
     return q;
   }
-  var MACRO_IDS = ["fire", "scope", "norecoil", "trig"];
+  var MACRO_IDS = ["fire", "scope", "norecoil", "trig", "aim"];
   var MACRO_DEFAULTS = {
     fire: { x: 88, y: 58, s: 58, a: 92, c: 0xFF9F2B },
     scope: { x: 88, y: 42, s: 58, a: 92, c: 0x39C8E8 },
     norecoil: { x: 88, y: 26, s: 58, a: 92, c: 0xB388FF },
-    trig: { x: 88, y: 74, s: 58, a: 92, c: 0xFF5D6C }
+    trig: { x: 88, y: 74, s: 58, a: 92, c: 0xFF5D6C },
+    aim: { x: 88, y: 90, s: 58, a: 92, c: 0x0A84FF }
   };
   function normalizeMacroProfiles(raw) {
     var src = raw;
@@ -1735,12 +1738,13 @@ textarea.ios-text-in { width: 100%; min-height: 110px; padding: 8px 10px; resize
           ["macroFireOn", t("macroBtnFireOn"), '<path d="M13 2 4 14h6l-1 8 9-12h-6l1-8Z"/>'],
           ["macroScopeOn", t("macroBtnScopeOn"), '<circle cx="12" cy="12" r="7"/><path d="M12 5v3M12 16v3M5 12h3M16 12h3"/>'],
           ["macroNoRecoilOn", t("macroBtnNrOn"), '<path d="M3 12h4l3-8 4 16 3-8h4"/>'],
-          ["macroTrigOn", t("macroBtnTrigOn"), '<circle cx="12" cy="12" r="3"/><path d="M12 2v4M12 18v4M2 12h4M18 12h4"/>']
+          ["macroTrigOn", t("macroBtnTrigOn"), '<circle cx="12" cy="12" r="3"/><path d="M12 2v4M12 18v4M2 12h4M18 12h4"/>'],
+          ["macroAimOn", t("macroBtnAimOn"), '<circle cx="12" cy="12" r="8"/><path d="M12 2v4M12 18v4M2 12h4M18 12h4"/>']
         ]);
         mToggle.addEventListener("click", function (e) {
           if (e.target && e.target.closest && e.target.closest("[data-pk]")) renderPanel();
         });
-        if (P.macroFireOn || P.macroScopeOn || P.macroNoRecoilOn || P.macroTrigOn) {
+        if (P.macroFireOn || P.macroScopeOn || P.macroNoRecoilOn || P.macroTrigOn || P.macroAimOn) {
           var editButtonsCard = nextRow("");
           var editButtonsBtn = elHtml("button", "act-btn", esc(t("editButtons")));
           editButtonsBtn.type = "button";
@@ -1760,6 +1764,10 @@ textarea.ios-text-in { width: 100%; min-height: 110px; padding: 8px 10px; resize
           mNrCard.appendChild(makeSliderEl(t("macroNrDelay2"), 1, 500, P.macroNrMs2, function (v) { return v + " ms"; }, function (v) { P.macroNrMs2 = v; save(); }));
           mNrCard.appendChild(elHtml("div", "card-div"));
           mNrCard.appendChild(makeSliderEl(t("macroNrDelay3"), 1, 2000, P.macroNrMs3, function (v) { return v + " ms"; }, function (v) { P.macroNrMs3 = v; save(); }));
+        }
+        if (P.macroTrigOn) {
+          var mTrigCard = nextRow('<div class="chk-lbl" style="font-size:12px;font-weight:800">TRIG</div><div class="chk-row" style="margin-top:4px"><div class="chk-lbl">' + esc(t("macroTrigLatch")) + '</div><input type="checkbox" class="ios-sw" id="__mTrigLatch"' + (P.macroTrigLatch ? " checked" : "") + " /></div>");
+          mTrigCard.querySelector("#__mTrigLatch").onchange = function (e) { P.macroTrigLatch = e.target.checked; save(); };
         }
       }
       return;

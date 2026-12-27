@@ -39,8 +39,8 @@ async function fetchGuardPolicy(force) {
   }
 }
 const POLL_FAST_MS = 16;     // ESP cycle floor (~60 Hz) while probe is cheap
-const POLL_BUDGET_MUL = 4;   // cycle >= cost * 4 -> probe stays <= ~25% of main-thread time
-const POLL_SLOW_MS = 66;     // ESP cycle ceiling when probe got expensive
+const POLL_BUDGET_MUL = 5;   // cycle >= cost * 5 -> probe stays <= ~20% of main-thread time
+const POLL_SLOW_MS = 80;     // ESP cycle ceiling when probe got expensive (crowded rooms)
 const POLL_IDLE_MS = 40;     // no visible targets: light scan for new entries
 const POLL_HIDDEN_MS = 200;  // page occluded/hidden: back off so the browser gets the CPU back
 const POLL_ERROR_MS = 120;
@@ -752,7 +752,7 @@ function probeMain(opts) {
       try {
         let entry = null;
         try { entry = boneCache.get(r); } catch (e) { }
-        if (!entry || nowMs - entry.t > 5000) {
+        if (!entry || nowMs - entry.t > 30000) {
           const found = {};
           r.traverse(function (n) {
             if (!n || n.isBone !== true) return;
@@ -935,6 +935,7 @@ async function pollOnce() {
       if (typeof value.fov === "number" && value.fov > 1 && value.fov <= 140 && value.fov > aimBaseFov) {
         aimBaseFov = value.fov;
       }
+      if (aimBaseFov > 0) value.baseFov = aimBaseFov;
       report("frame", { data: value });
       // Adaptive pacing: spend the budget on visible work, coast when the page is hidden or empty.
       if (!pollEspOn) nextDelay = POLL_FPS_MS;

@@ -26,6 +26,8 @@ public final class FloatingMacroButton extends TextView {
     private final GradientDrawable bg;
     private final int touchSlop;
     private float baseAlpha = 0.92f;
+    private int colorRgb = 0xFFFFFF;
+    private boolean pressedVisual = false;
     private float downRawX, downRawY;
     private int startLeft, startTop;
     private boolean dragging, holdActive;
@@ -50,9 +52,10 @@ public final class FloatingMacroButton extends TextView {
         setSingleLine(false);
         setIncludeFontPadding(false);
         setPadding(0, 0, 0, 0);
+        colorRgb = color & 0xFFFFFF;
         bg = new GradientDrawable();
         bg.setShape(GradientDrawable.OVAL);
-        bg.setColor((color & 0xFFFFFF) | 0xD9000000);
+        bg.setColor(colorRgb | 0xD9000000);
         bg.setStroke(Math.max(1, dp(ctx, 1)), 0x66FFFFFF);
         setBackground(bg);
         setElevation(dp(ctx, 4));
@@ -62,7 +65,23 @@ public final class FloatingMacroButton extends TextView {
     }
 
     public void setButtonColor(int rgb) {
-        bg.setColor((rgb & 0xFFFFFF) | 0xD9000000);
+        colorRgb = rgb & 0xFFFFFF;
+        styleBg(pressedVisual);
+        invalidate();
+    }
+
+    private void styleBg(boolean pressed) {
+        int strokeUnit = Math.max(1, dp(getContext(), 1));
+        bg.setColor(colorRgb | (pressed ? 0xFF000000 : 0xD9000000));
+        bg.setStroke(pressed ? strokeUnit * 3 : strokeUnit, pressed ? 0xFFFFFFFF : 0x66FFFFFF);
+    }
+
+    private void setPressedVisual(boolean pressed) {
+        if (pressedVisual == pressed) return;
+        pressedVisual = pressed;
+        styleBg(pressed);
+        setScaleX(pressed ? 1.08f : 1f);
+        setScaleY(pressed ? 1.08f : 1f);
         invalidate();
     }
 
@@ -99,6 +118,7 @@ public final class FloatingMacroButton extends TextView {
                 downAt = SystemClock.uptimeMillis();
                 if (actionsEnabled) {
                     holdActive = true;
+                    setPressedVisual(true);
                     listener.onHoldChanged(true);
                 } else {
                     holdActive = false;
@@ -138,6 +158,7 @@ public final class FloatingMacroButton extends TextView {
                 return true;
             }
             case MotionEvent.ACTION_UP: {
+                setPressedVisual(false);
                 if (dragging) {
                     dragging = false;
                     int pw = getParent() instanceof android.view.View ? ((android.view.View) getParent()).getWidth() : 0;
@@ -157,6 +178,7 @@ public final class FloatingMacroButton extends TextView {
                 return true;
             }
             case MotionEvent.ACTION_CANCEL: {
+                setPressedVisual(false);
                 dragging = false;
                 if (forwarding) {
                     forwarding = false;

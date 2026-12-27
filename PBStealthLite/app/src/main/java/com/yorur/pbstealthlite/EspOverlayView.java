@@ -43,6 +43,7 @@ public final class EspOverlayView extends View {
     private final float[] boneX = new float[16];
     private final float[] boneY = new float[16];
     private final boolean[] boneHas = new boolean[16];
+    private final float[] boneSeg = new float[60];
     private volatile double lastGameFov = 70.0;
 
     public EspOverlayView(Context ctx) {
@@ -135,7 +136,11 @@ public final class EspOverlayView extends View {
                     }
                 }
                 double fov = f.optDouble("fov", 0);
-                if (fov > 10 && fov < 179) lastGameFov = fov;
+                double baseFov = f.optDouble("baseFov", 0);
+                // Hip/base FOV from the page (max seen). Scoped FOV must not shrink the base,
+                // otherwise the FOV ring balloons while aiming through a scope.
+                if (baseFov > 10 && baseFov < 179) lastGameFov = baseFov;
+                else if (fov > 10 && fov < 179 && fov >= lastGameFov) lastGameFov = fov;
                 w = (float) gw; h = (float) gh;
             } catch (Throwable ignored) {}
         }
@@ -366,12 +371,17 @@ public final class EspOverlayView extends View {
             float oldW = lp.getStrokeWidth();
             lp.setColor(0xFF000000 | (col & 0xFFFFFF));
             lp.setStrokeWidth(1f);
+            int segCount = 0;
             for (int li = 0; li < boneLinks.length; li++) {
                 int[] link = boneLinks[li];
                 if (boneHas[link[0]] && boneHas[link[1]]) {
-                    c.drawLine(boneX[link[0]], boneY[link[0]], boneX[link[1]], boneY[link[1]], lp);
+                    boneSeg[segCount++] = boneX[link[0]];
+                    boneSeg[segCount++] = boneY[link[0]];
+                    boneSeg[segCount++] = boneX[link[1]];
+                    boneSeg[segCount++] = boneY[link[1]];
                 }
             }
+            if (segCount > 0) c.drawLines(boneSeg, 0, segCount, lp);
             if (boneHas[0] && boneHas[1]) {
                 float dx = boneX[0] - boneX[1], dy = boneY[0] - boneY[1];
                 float rr = Math.max(2f, (float) Math.hypot(dx, dy) * 0.55f);
