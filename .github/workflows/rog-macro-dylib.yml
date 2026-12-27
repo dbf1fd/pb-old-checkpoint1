@@ -1,0 +1,32 @@
+name: ROG Macro Overlay dylib
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "ROGMacroOverlayIOS/**"
+      - ".github/workflows/rog-macro-dylib.yml"
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: macos-15
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Build ROGMacroOverlay.dylib (iOS arm64)
+        run: |
+          cd ROGMacroOverlayIOS
+          make clean
+          make
+
+      - name: Verify dylib
+        run: |
+          file ROGMacroOverlayIOS/build/ROGMacroOverlay.dylib
+          shasum -a 256 ROGMacroOverlayIOS/build/ROGMacroOverlay.dylib
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ROGMacroOverlay-dylib
+          path: ROGMacroOverlayIOS/build/ROGMacroOverlay.dylib
