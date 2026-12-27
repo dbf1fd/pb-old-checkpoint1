@@ -544,7 +544,9 @@ public final class MainActivity extends Activity {
             if (statusBtn != null) {
                 boolean active = "active".equals(shieldState);
                 boolean checking = "checking".equals(shieldState);
-                statusBtn.setText(active ? "Shield: ACTIVE" : (checking ? "Shield: checking..." : "Shield: " + shieldState));
+                boolean en = "en".equals(uiLang);
+                String stateTxt = active ? (en ? "ACTIVE" : "ทำงาน") : (checking ? (en ? "checking..." : "กำลังตรวจ...") : (en ? shieldState : "ผิดพลาด"));
+                statusBtn.setText((en ? "Shield: " : "โล่: ") + stateTxt);
                 statusBtn.setTextColor(active ? 0xFFBDE7FF : (checking ? 0xFFD8B4FE : 0xFFFF8A84));
                 if (statusDot != null) {
                     GradientDrawable d = new GradientDrawable();
@@ -1145,7 +1147,7 @@ public final class MainActivity extends Activity {
         public void clearBrowserData() {
             mainHandler.post(() -> {
                 hideSettingsPanel();
-                try { Toast.makeText(MainActivity.this, "Clearing ALL browser data...", Toast.LENGTH_SHORT).show(); } catch (Throwable ignored) {}
+                try { Toast.makeText(MainActivity.this, "en".equals(uiLang) ? "Clearing ALL browser data..." : "กำลังล้างข้อมูล Browser ทั้งหมด...", Toast.LENGTH_SHORT).show(); } catch (Throwable ignored) {}
                 clearAllBrowserDataThenLoad(true);
             });
         }
