@@ -1,27 +1,21 @@
-# ROGMacroOverlayIOS (`.dylib` สำหรับฉีดลง `.ipa` เกม Non-Jailbreak)
+# ROGMacroOverlayIOS — Standalone iOS `.ipa` (WKWebView + ROG Trigger & Macro)
 
-โปรเจกต์ iOS Native (Objective-C, ARC, ไม่มี dependency ภายนอก) คอมไพล์เป็น `ROGMacroOverlay.dylib` เพื่อฉีดลง `.ipa` ของเกมใดก็ได้ (Shooting Point, Free Fire, PUBG ฯลฯ) แล้วติดตั้งผ่าน ESign / KSign / Sideloadly / Scarlet / TrollStore
+แอป iOS เดี่ยว (บิลด์เป็นไฟล์ `.ipa` พร้อมลงได้เลย ไม่ต้องหา `.ipa` เกมมาฉีด `.dylib`) ใช้เอนจิ้น **WKWebView (WebKit)** ของ iOS เปิดเว็บเกม Shooting Point / SFGO / PBMobile / SDPLUS หรือ URL เกมอื่นแบบเต็มจอ 120Hz พร้อมระบบทริกเกอร์และมาโครฝังในตัว
 
 ## ฟีเจอร์
-- **In-Process Multi-Touch (`ROGTouchInjector`)**: ยิง `UITouch` + `IOHIDEvent` แยกนิ้วจำลอง (4 slots) ตรงเข้าหน้าต่างเกม — เดินนิ้วซ้าย + กดค้างนิ้วขวา + มาโครหลายจุดพร้อมกันได้ 100% ไม่ตัดนิ้ว
-- **Pass-Through Floating Window (`ROGOverlayUI`)**: ไอคอนหมาป่าเกาะขอบบน/ซ้าย/ขวา, 5 รูปแบบปุ่มกดยิง, โหมดย้ายปุ่มเฉพาะโปรไฟล์ที่เลือก, ไทม์ไลน์มาโคร, สไลเดอร์ขนาดปุ่ม / ความทึบปุ่ม / ความทึบหมาป่า
+- **WKWebView Fullscreen Gaming Engine**: เปิด `https://shootingpoint.xyz/` อัตโนมัติ เปลี่ยนเว็บเกมหรือกรอก URL เองได้จากเมนูหมาป่า (`เว็บเกม`)
+- **Multi-Touch DOM/Pointer Bridge (`ROGTouchInjector`)**: ยิง `TouchEvent` + `PointerEvent` แยก `pointerId` (100–103) เข้าเว็บเกมตรงๆ ด้วย Public WebKit API — **เดินนิ้วซ้าย + กดค้างนิ้วขวา + มาโครหลายจุดพร้อมกันได้ 100%** ไม่ตัดนิ้ว และไม่ใช้ Private API ที่เสี่ยงพังตาม iOS ใหม่
+- **Cyber Wolf Edge-Peeking Overlay (`ROGOverlayUI`)**: สไปรต์หมาป่าเกาะขอบ บน/ซ้าย/ขวา (`ic_wolf_top/left/right.png`), 5 รูปแบบปุ่มกดยิง, โหมดย้ายปุ่มเฉพาะโปรไฟล์ที่เลือก, ไทม์ไลน์มาโคร, สไลเดอร์ขนาดปุ่ม / ความทึบปุ่ม / ความทึบหมาป่า
 - **License Gate (`ROGLicenseGate`)**: เชื่อม `pb-license-server.l41nzxgen1c3.workers.dev` (`game: shootingpoint`, `platform: ios_macro`) พร้อม heartbeat ทุก 5 นาที
 
-## วิธีบิลด์ `.dylib`
-### 1. บน macOS (มี Xcode Command Line Tools)
+## วิธีบิลด์ `.ipa`
+### 1. บน macOS (มี Xcode)
 ```bash
 cd ROGMacroOverlayIOS
-make
-# ได้ไฟล์ build/ROGMacroOverlay.dylib
+chmod +x scripts/build-ipa.sh
+./scripts/build-ipa.sh
+# ได้ไฟล์ build/ROGMacroOverlayIOS-unsigned.ipa
 ```
 
 ### 2. บน Cloud (Codemagic)
-ใช้ไฟล์ `ROGMacroOverlayIOS/codemagic.yaml` รัน workflow `build-rog-macro-dylib` แล้วโหลด `ROGMacroOverlay.dylib` จาก Artifacts
-
-## วิธีฉีดลง `.ipa`
-- **ผ่าน ESign / KSign / Sideloadly (ง่ายสุด):** นำเข้า `.ipa` เกม -> เพิ่ม Library/Dylib เลือก `ROGMacroOverlay.dylib` -> กด Sign & Install (ถ้าอยากใช้รูปหมาป่า ใส่ `ic_wolf_top.png` ลงใน `.app` ด้วยได้)
-- **ผ่านสคริปต์บน macOS:**
-  ```bash
-  chmod +x scripts/inject-ipa.sh
-  ./scripts/inject-ipa.sh ShootingPoint.ipa ShootingPoint-ROGMacro.ipa
-  ```
+ใช้ `ROGMacroOverlayIOS/codemagic.yaml` (workflow `build-rog-macro-ipa`) -> โหลด `ROGMacroOverlayIOS-unsigned.ipa` จาก Artifacts แล้ว Sign ติดตั้งผ่าน ESign / KSign / Sideloadly / AltStore / TrollStore ได้เลย

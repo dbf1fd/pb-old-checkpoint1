@@ -1,0 +1,42 @@
+name: ROGMacroOverlayIOS
+options:
+  bundleIdPrefix: com.yorur
+  deploymentTarget:
+    iOS: "15.0"
+  createIntermediateGroups: true
+settings:
+  base:
+    MARKETING_VERSION: "1.2.0"
+    CURRENT_PROJECT_VERSION: "1"
+    CLANG_ENABLE_OBJC_ARC: YES
+    CLANG_ENABLE_MODULES: YES
+targets:
+  ROGMacroOverlayIOS:
+    type: application
+    platform: iOS
+    sources:
+      - path: Sources
+      - path: Resources
+        buildPhase: resources
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.yorur.rogmacroios
+        PRODUCT_NAME: ROGMacroOverlayIOS
+        INFOPLIST_FILE: Info.plist
+        TARGETED_DEVICE_FAMILY: "1,2"
+        CODE_SIGN_STYLE: Automatic
+        ENABLE_BITCODE: NO
+        GENERATE_INFOPLIST_FILE: NO
+    dependencies:
+      - sdk: UIKit.framework
+      - sdk: Foundation.framework
+      - sdk: WebKit.framework
+      - sdk: QuartzCore.framework
+      - sdk: CoreGraphics.framework
+schemes:
+  ROGMacroOverlayIOS:
+    build:
+      targets:
+        ROGMacroOverlayIOS: all
+    archive:
+      customArchiveName: ROGMacroOverlayIOS

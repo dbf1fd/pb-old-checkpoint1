@@ -1,6 +1,7 @@
 #import "ROGOverlayUI.h"
 #import "ROGProfileModel.h"
 #import "ROGMacroEngine.h"
+#import "ROGWebGameViewController.h"
 
 // Pass-through overlay UIWindow: ONLY intercepts touches on our own interactive views,
 // leaving all game touches (left joystick, aiming, HUD) 100% untouched!
@@ -198,22 +199,33 @@ typedef NS_ENUM(NSInteger, ROGEdge) {
             _wolfEdge = ROGEdgeTop;
             target = CGRectMake(MAX(16, MIN(sz.width - 84, _wolfBtn.frame.origin.x)), 0, 68, 42);
             _wolfBtn.layer.maskedCorners = kCALayerMinXMaxYCorner | kCALayerMaxXMaxYCorner;
+            [self updateWolfImageForEdge:ROGEdgeTop];
         } else if (dLeft <= dRight) {
             _wolfEdge = ROGEdgeLeft;
             target = CGRectMake(0, MAX(16, MIN(sz.height - 84, _wolfBtn.frame.origin.y)), 42, 68);
             _wolfBtn.layer.maskedCorners = kCALayerMaxXMinYCorner | kCALayerMaxXMaxYCorner;
+            [self updateWolfImageForEdge:ROGEdgeLeft];
         } else {
             _wolfEdge = ROGEdgeRight;
             target = CGRectMake(sz.width - 42, MAX(16, MIN(sz.height - 84, _wolfBtn.frame.origin.y)), 42, 68);
             _wolfBtn.layer.maskedCorners = kCALayerMinXMinYCorner | kCALayerMinXMaxYCorner;
+            [self updateWolfImageForEdge:ROGEdgeRight];
         }
         [UIView animateWithDuration:0.18 animations:^{ self->_wolfBtn.frame = target; }];
     }
 }
 
+- (void)updateWolfImageForEdge:(ROGEdge)edge {
+    NSString *name = (edge == ROGEdgeLeft) ? @"ic_wolf_left" : (edge == ROGEdgeRight ? @"ic_wolf_right" : @"ic_wolf_top");
+    NSString *path = [[NSBundle mainBundle] pathForResource:name ofType:@"png"];
+    if (!path) return;
+    UIImage *img = [UIImage imageWithContentsOfFile:path];
+    if (img) [_wolfBtn setImage:img forState:UIControlStateNormal];
+}
+
 - (void)showDock {
     [_dockView removeFromSuperview];
-    CGFloat w = 224, h = 40;
+    CGFloat w = 296, h = 40;
     CGSize sz = _canvas.bounds.size;
     CGFloat x = MAX(8, MIN(sz.width - w - 8, CGRectGetMidX(_wolfBtn.frame) - w * 0.5));
     CGFloat y = (_wolfEdge == ROGEdgeTop) ? (CGRectGetMaxY(_wolfBtn.frame) + 6) : MAX(8, MIN(sz.height - h - 8, CGRectGetMidY(_wolfBtn.frame) - h * 0.5));
@@ -226,19 +238,28 @@ typedef NS_ENUM(NSInteger, ROGEdge) {
     _dockView.layer.borderWidth = 1;
     _dockView.layer.borderColor = [ROGMacroStore colorFromHex:0xA855F7 alpha:0.75].CGColor;
 
-    UIButton *bMove = [self pillBtn:@"ย้ายปุ่ม" frame:CGRectMake(6, 5, 76, 30) bg:0x3A2A10 border:0xF59E0B];
+    UIButton *bMove = [self pillBtn:@"ย้ายปุ่ม" frame:CGRectMake(6, 5, 68, 30) bg:0x3A2A10 border:0xF59E0B];
     [bMove addTarget:self action:@selector(onDockMove) forControlEvents:UIControlEventTouchUpInside];
     [_dockView addSubview:bMove];
 
-    UIButton *bStudio = [self pillBtn:_studioOpen ? @"ปิดเมนู" : @"มาโคร" frame:CGRectMake(88, 5, 86, 30) bg:0x2B194C border:0xA855F7];
+    UIButton *bStudio = [self pillBtn:_studioOpen ? @"ปิดเมนู" : @"มาโคร" frame:CGRectMake(80, 5, 72, 30) bg:0x2B194C border:0xA855F7];
     [bStudio addTarget:self action:@selector(onDockStudio) forControlEvents:UIControlEventTouchUpInside];
     [_dockView addSubview:bStudio];
 
-    UIButton *bClose = [self pillBtn:@"×" frame:CGRectMake(180, 5, 38, 30) bg:0x45161B border:0xEF4444];
+    UIButton *bGame = [self pillBtn:@"เว็บเกม" frame:CGRectMake(158, 5, 86, 30) bg:0x12324A border:0x38BDF8];
+    [bGame addTarget:self action:@selector(onDockGameUrl) forControlEvents:UIControlEventTouchUpInside];
+    [_dockView addSubview:bGame];
+
+    UIButton *bClose = [self pillBtn:@"ซ่อน" frame:CGRectMake(250, 5, 40, 30) bg:0x45161B border:0xEF4444];
     [bClose addTarget:self action:@selector(onDockHideTriggers) forControlEvents:UIControlEventTouchUpInside];
     [_dockView addSubview:bClose];
 
     [_canvas addSubview:_dockView];
+}
+
+- (void)onDockGameUrl {
+    _dockOpen = NO; [_dockView removeFromSuperview]; _dockView = nil;
+    [[ROGWebGameViewController shared] presentGameUrlPicker];
 }
 
 - (void)onDockMove {
