@@ -1740,40 +1740,27 @@ textarea.ios-text-in { width: 100%; min-height: 110px; padding: 8px 10px; resize
         mToggle.addEventListener("click", function (e) {
           if (e.target && e.target.closest && e.target.closest("[data-pk]")) renderPanel();
         });
-        var editButtonsCard = nextRow("");
-        var editButtonsBtn = elHtml("button", "act-btn", esc(t("editButtons")));
-        editButtonsBtn.type = "button";
-        editButtonsBtn.onclick = function () { try { if (bridge && typeof bridge.editButtons === "function") bridge.editButtons(); } catch (e) {} };
-        editButtonsCard.appendChild(editButtonsBtn);
-        var MACRO_LABELS = { fire: "FIRE", scope: "Q-SCOPE", norecoil: "NORECOIL", trig: "TRIG" };
-        [["fire", "macroFireOn"], ["scope", "macroScopeOn"], ["norecoil", "macroNoRecoilOn"], ["trig", "macroTrigOn"]].forEach(function (pair) {
-          var id = pair[0], onKey = pair[1];
-          if (!P[onKey]) return;
-          var prof = P.macroProfiles[id];
-          var card = nextRow('<div class="chk-lbl" style="font-size:12px;font-weight:800">' + esc(MACRO_LABELS[id]) + "</div>");
-          card.appendChild(elHtml("div", "card-div"));
-          card.appendChild(makeSliderEl(t("macroPosX"), 0, 100, prof.x, function (v) { return v + "%"; }, function (v) { P.macroProfiles[id].x = v; save(); }));
-          card.appendChild(elHtml("div", "card-div"));
-          card.appendChild(makeSliderEl(t("macroPosY"), 0, 100, prof.y, function (v) { return v + "%"; }, function (v) { P.macroProfiles[id].y = v; save(); }));
-          card.appendChild(elHtml("div", "card-div"));
-          var colRow = elHtml("div", "inline-bar", '<div class="chk-lbl" style="flex:1">' + esc(t("macroColor")) + '</div><button type="button" class="swatch-btn" style="width:36px;height:28px;flex:0 0 auto;background:' + hexColor(prof.c) + '"></button>');
-          colRow.querySelector(".swatch-btn").onclick = function () {
-            openColorPicker("", t("macroColor"), function (rgb) { P.macroProfiles[id].c = rgb; }, P.macroProfiles[id].c);
-          };
-          card.appendChild(colRow);
-          if (id === "fire") {
-            card.appendChild(elHtml("div", "card-div"));
-            card.appendChild(makeSliderEl(t("macroFireDelay"), 0, 2000, P.macroFireDelayMs, function (v) { return v + " ms"; }, function (v) { P.macroFireDelayMs = v; save(); }));
-          }
-          if (id === "norecoil") {
-            card.appendChild(elHtml("div", "card-div"));
-            card.appendChild(makeSliderEl(t("macroNrDelay1"), 1, 500, P.macroNrMs1, function (v) { return v + " ms"; }, function (v) { P.macroNrMs1 = v; save(); }));
-            card.appendChild(elHtml("div", "card-div"));
-            card.appendChild(makeSliderEl(t("macroNrDelay2"), 1, 500, P.macroNrMs2, function (v) { return v + " ms"; }, function (v) { P.macroNrMs2 = v; save(); }));
-            card.appendChild(elHtml("div", "card-div"));
-            card.appendChild(makeSliderEl(t("macroNrDelay3"), 1, 2000, P.macroNrMs3, function (v) { return v + " ms"; }, function (v) { P.macroNrMs3 = v; save(); }));
-          }
-        });
+        if (P.macroFireOn || P.macroScopeOn || P.macroNoRecoilOn || P.macroTrigOn) {
+          var editButtonsCard = nextRow("");
+          var editButtonsBtn = elHtml("button", "act-btn", esc(t("editButtons")));
+          editButtonsBtn.type = "button";
+          editButtonsBtn.onclick = function () { try { if (bridge && typeof bridge.editButtons === "function") bridge.editButtons(); } catch (e) {} };
+          editButtonsCard.appendChild(editButtonsBtn);
+        }
+        if (P.macroFireOn) {
+          var mFireCard = nextRow('<div class="chk-lbl" style="font-size:12px;font-weight:800">FIRE</div>');
+          mFireCard.appendChild(elHtml("div", "card-div"));
+          mFireCard.appendChild(makeSliderEl(t("macroFireDelay"), 0, 2000, P.macroFireDelayMs, function (v) { return v + " ms"; }, function (v) { P.macroFireDelayMs = v; save(); }));
+        }
+        if (P.macroNoRecoilOn) {
+          var mNrCard = nextRow('<div class="chk-lbl" style="font-size:12px;font-weight:800">NORECOIL</div>');
+          mNrCard.appendChild(elHtml("div", "card-div"));
+          mNrCard.appendChild(makeSliderEl(t("macroNrDelay1"), 1, 500, P.macroNrMs1, function (v) { return v + " ms"; }, function (v) { P.macroNrMs1 = v; save(); }));
+          mNrCard.appendChild(elHtml("div", "card-div"));
+          mNrCard.appendChild(makeSliderEl(t("macroNrDelay2"), 1, 500, P.macroNrMs2, function (v) { return v + " ms"; }, function (v) { P.macroNrMs2 = v; save(); }));
+          mNrCard.appendChild(elHtml("div", "card-div"));
+          mNrCard.appendChild(makeSliderEl(t("macroNrDelay3"), 1, 2000, P.macroNrMs3, function (v) { return v + " ms"; }, function (v) { P.macroNrMs3 = v; save(); }));
+        }
       }
       return;
     }

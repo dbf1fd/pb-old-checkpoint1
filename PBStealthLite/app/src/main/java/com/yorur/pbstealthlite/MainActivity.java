@@ -123,7 +123,9 @@ public final class MainActivity extends Activity {
     private boolean macroTrigHeld = false, macroScopeSent = false;
     private FloatingMacroButton btnMacroFire, btnMacroScope, btnMacroNoRecoil, btnMacroTrig;
     private LinearLayout macroEditBar;
-    private TextView editSizeLbl, editAlphaLbl, editDoneBtn;
+    private TextView editSizeLbl, editAlphaLbl, editDoneBtn, editColorLbl;
+    private View macroEditSwatch;
+    private float editBarDownX = 0f, editBarDownY = 0f, editBarBaseTx = 0f, editBarBaseTy = 0f;
     private SeekBar editSizeSeek, editAlphaSeek;
     private final TextView[] editChips = new TextView[4];
     private static final String[] MACRO_IDS = { "fire", "scope", "norecoil", "trig" };
@@ -752,6 +754,31 @@ public final class MainActivity extends Activity {
         LinearLayout top = new LinearLayout(this);
         top.setOrientation(LinearLayout.HORIZONTAL);
         top.setGravity(Gravity.CENTER_VERTICAL);
+        TextView handle = new TextView(this);
+        handle.setText("≡");
+        handle.setTextSize(14f);
+        handle.setTextColor(0x99FFFFFF);
+        handle.setPadding(dp(4), dp(2), dp(5), dp(2));
+        handle.setOnTouchListener((v, ev) -> {
+            switch (ev.getActionMasked()) {
+                case MotionEvent.ACTION_DOWN:
+                    editBarDownX = ev.getRawX();
+                    editBarDownY = ev.getRawY();
+                    editBarBaseTx = macroEditBar.getTranslationX();
+                    editBarBaseTy = macroEditBar.getTranslationY();
+                    return true;
+                case MotionEvent.ACTION_MOVE:
+                    macroEditBar.setTranslationX(editBarBaseTx + (ev.getRawX() - editBarDownX));
+                    macroEditBar.setTranslationY(editBarBaseTy + (ev.getRawY() - editBarDownY));
+                    return true;
+                case MotionEvent.ACTION_UP:
+                case MotionEvent.ACTION_CANCEL:
+                    prefs.edit().putFloat("editBarX", macroEditBar.getTranslationX()).putFloat("editBarY", macroEditBar.getTranslationY()).apply();
+                    return true;
+            }
+            return false;
+        });
+        top.addView(handle);
         String[] labels = { "FIRE", "Q-SCOPE", "NORECOIL", "TRIG" };
         for (int i = 0; i < 4; i++) {
             final String id = MACRO_IDS[i];
@@ -760,11 +787,11 @@ public final class MainActivity extends Activity {
             chip.setTextSize(10f);
             chip.setTypeface(null, android.graphics.Typeface.BOLD);
             chip.setGravity(Gravity.CENTER);
-            chip.setPadding(dp(7), dp(5), dp(7), dp(5));
+            chip.setPadding(dp(6), dp(5), dp(6), dp(5));
             chip.setSingleLine(true);
             LinearLayout.LayoutParams clp = new LinearLayout.LayoutParams(
                     ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-            clp.setMarginEnd(dp(4));
+            clp.setMarginEnd(dp(3));
             chip.setLayoutParams(clp);
             chip.setClickable(true);
             chip.setOnClickListener(v -> {
@@ -831,6 +858,25 @@ public final class MainActivity extends Activity {
         alphaRow.addView(editAlphaSeek, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
         bar.addView(alphaRow);
 
+        LinearLayout colorRow = new LinearLayout(this);
+        colorRow.setOrientation(LinearLayout.HORIZONTAL);
+        colorRow.setGravity(Gravity.CENTER_VERTICAL);
+        editColorLbl = new TextView(this);
+        editColorLbl.setTextSize(10f);
+        editColorLbl.setTypeface(android.graphics.Typeface.MONOSPACE, android.graphics.Typeface.BOLD);
+        editColorLbl.setTextColor(0xFF32D7FF);
+        editColorLbl.setWidth(dp(94));
+        macroEditSwatch = new View(this);
+        macroEditSwatch.setClickable(true);
+        View.OnClickListener colorClick = v -> openMacroColorDialog();
+        macroEditSwatch.setOnClickListener(colorClick);
+        LinearLayout.LayoutParams swlp = new LinearLayout.LayoutParams(dp(44), dp(24));
+        colorRow.addView(editColorLbl);
+        colorRow.addView(macroEditSwatch, swlp);
+        View swSpacer = new View(this);
+        colorRow.addView(swSpacer, new LinearLayout.LayoutParams(0, 1, 1f));
+        bar.addView(colorRow);
+
         editSizeSeek.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
             @Override public void onProgressChanged(SeekBar seekBar, int progress, boolean fromUser) {
                 if (syncingEditBar || !fromUser) return;
@@ -861,14 +907,90 @@ public final class MainActivity extends Activity {
         });
 
         FrameLayout.LayoutParams lp = new FrameLayout.LayoutParams(
-                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT,
+                dp(320), ViewGroup.LayoutParams.WRAP_CONTENT,
                 Gravity.BOTTOM | Gravity.CENTER_HORIZONTAL);
         lp.bottomMargin = dp(16);
         bar.setLayoutParams(lp);
-        bar.setMinimumWidth(dp(330));
         bar.setVisibility(View.GONE);
+        bar.setTranslationX(prefs.getFloat("editBarX", 0f));
+        bar.setTranslationY(prefs.getFloat("editBarY", 0f));
         macroEditBar = bar;
         root.addView(bar);
+    }
+
+    private SeekBar makeColorSeek(LinearLayout parent, String label, int val) {
+        LinearLayout row = new LinearLayout(this);
+        row.setOrientation(LinearLayout.HORIZONTAL);
+        row.setGravity(Gravity.CENTER_VERTICAL);
+        TextView tv = new TextView(this);
+        tv.setText(label);
+        tv.setTextSize(11f);
+        tv.setTypeface(android.graphics.Typeface.DEFAULT_BOLD);
+        tv.setWidth(dp(24));
+        SeekBar sb = new SeekBar(this);
+        sb.setMax(255);
+        sb.setProgress(val);
+        try {
+            sb.setProgressTintList(android.content.res.ColorStateList.valueOf(0xFF0A84FF));
+            sb.setThumbTintList(android.content.res.ColorStateList.valueOf(0xFFEAF2FF));
+        } catch (Throwable ignored) {}
+        row.addView(tv);
+        row.addView(sb, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+        parent.addView(row);
+        return sb;
+    }
+
+    private void openMacroColorDialog() {
+        try {
+            JSONObject pr = ensureMacroProfiles().optJSONObject(macroEditSel);
+            if (pr == null) return;
+            int cur = pr.optInt("c", 0xFFFFFF) & 0xFFFFFF;
+            LinearLayout box = new LinearLayout(this);
+            box.setOrientation(LinearLayout.VERTICAL);
+            box.setPadding(dp(16), dp(8), dp(16), dp(4));
+            final SeekBar sr = makeColorSeek(box, "R", (cur >> 16) & 255);
+            final SeekBar sg = makeColorSeek(box, "G", (cur >> 8) & 255);
+            final SeekBar sb = makeColorSeek(box, "B", cur & 255);
+            final View preview = new View(this);
+            LinearLayout.LayoutParams plp = new LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, dp(24));
+            plp.topMargin = dp(6);
+            preview.setLayoutParams(plp);
+            box.addView(preview);
+            final Runnable upd = () -> {
+                try {
+                    int c = ((sr.getProgress() << 16) | (sg.getProgress() << 8) | sb.getProgress()) & 0xFFFFFF;
+                    GradientDrawable g = new GradientDrawable();
+                    g.setColor(0xFF000000 | c);
+                    g.setCornerRadius(dp(6));
+                    preview.setBackground(g);
+                } catch (Throwable ignored) {}
+            };
+            SeekBar.OnSeekBarChangeListener l = new SeekBar.OnSeekBarChangeListener() {
+                @Override public void onProgressChanged(SeekBar seekBar, int progress, boolean fromUser) { upd.run(); }
+                @Override public void onStartTrackingTouch(SeekBar seekBar) {}
+                @Override public void onStopTrackingTouch(SeekBar seekBar) {}
+            };
+            sr.setOnSeekBarChangeListener(l);
+            sg.setOnSeekBarChangeListener(l);
+            sb.setOnSeekBarChangeListener(l);
+            upd.run();
+            boolean th = !"en".equals(uiLang);
+            new AlertDialog.Builder(this)
+                    .setTitle(th ? "สีปุ่ม" : "Button color")
+                    .setView(box)
+                    .setPositiveButton(th ? "ตกลง" : "OK", (d, w) -> {
+                        try {
+                            int c = ((sr.getProgress() << 16) | (sg.getProgress() << 8) | sb.getProgress()) & 0xFFFFFF;
+                            pr.put("c", c);
+                            applyMacroButtons();
+                            syncEditBar();
+                            savePrefs();
+                        } catch (Throwable ignored) {}
+                    })
+                    .setNegativeButton(th ? "ยกเลิก" : "Cancel", null)
+                    .show();
+        } catch (Throwable ignored) {}
     }
 
     private void syncEditBarLabelsOnly() {
@@ -880,6 +1002,7 @@ public final class MainActivity extends Activity {
             int al = clampInt(pr.optInt("a", 92), 20, 100, 92);
             if (editSizeLbl != null) editSizeLbl.setText((en ? "Size " : "ขนาด ") + sz + "pt");
             if (editAlphaLbl != null) editAlphaLbl.setText((en ? "Opacity " : "ความใส ") + al + "%");
+            if (editColorLbl != null) editColorLbl.setText(en ? "Color" : "สีปุ่ม");
             if (editDoneBtn != null) editDoneBtn.setText(en ? "Done ✓" : "เสร็จสิ้น ✓");
         } catch (Throwable ignored) {}
     }
@@ -889,11 +1012,18 @@ public final class MainActivity extends Activity {
         syncingEditBar = true;
         try {
             boolean en = "en".equals(uiLang);
+            boolean[] enabled = { macroFireOn, macroScopeOn, macroNoRecoilOn, macroTrigOn };
+            boolean selEnabled = false;
+            for (int i = 0; i < 4; i++) if (enabled[i] && MACRO_IDS[i].equals(macroEditSel)) selEnabled = true;
+            if (!selEnabled) {
+                for (int i = 0; i < 4; i++) if (enabled[i]) { macroEditSel = MACRO_IDS[i]; break; }
+            }
             String[] labels = { "FIRE", "Q-SCOPE", "NORECOIL", "TRIG" };
             for (int i = 0; i < 4; i++) {
                 TextView chip = editChips[i];
                 if (chip == null) continue;
                 chip.setText(labels[i]);
+                chip.setVisibility(enabled[i] ? View.VISIBLE : View.GONE);
                 boolean on = MACRO_IDS[i].equals(macroEditSel);
                 GradientDrawable cb = new GradientDrawable();
                 cb.setColor(on ? 0xFF0A84FF : 0x1AFFFFFF);
@@ -904,8 +1034,16 @@ public final class MainActivity extends Activity {
             JSONObject pr = ensureMacroProfiles().optJSONObject(macroEditSel);
             int sz = pr != null ? clampInt(pr.optInt("s", 58), 40, 100, 58) : 58;
             int al = pr != null ? clampInt(pr.optInt("a", 92), 20, 100, 92) : 92;
+            int col = pr != null ? (pr.optInt("c", 0xFFFFFF) & 0xFFFFFF) : 0xFFFFFF;
             if (editSizeSeek != null) editSizeSeek.setProgress(sz - 40);
             if (editAlphaSeek != null) editAlphaSeek.setProgress(al - 20);
+            if (macroEditSwatch != null) {
+                GradientDrawable swb = new GradientDrawable();
+                swb.setColor(0xFF000000 | col);
+                swb.setCornerRadius(dp(7));
+                swb.setStroke(Math.max(1, dp(1)), 0x66FFFFFF);
+                macroEditSwatch.setBackground(swb);
+            }
             syncEditBarLabelsOnly();
         } catch (Throwable ignored) {}
         syncingEditBar = false;
@@ -914,8 +1052,13 @@ public final class MainActivity extends Activity {
     private void enterEditMode() {
         try {
             if (!marcoButtons || macroEditBar == null) return;
+            if (!(macroFireOn || macroScopeOn || macroNoRecoilOn || macroTrigOn)) return;
             editMode = true;
             hideSettingsPanel();
+            if (btnMacroFire != null) btnMacroFire.setEditMode(true);
+            if (btnMacroScope != null) btnMacroScope.setEditMode(true);
+            if (btnMacroNoRecoil != null) btnMacroNoRecoil.setEditMode(true);
+            if (btnMacroTrig != null) btnMacroTrig.setEditMode(true);
             syncEditBar();
             macroEditBar.setVisibility(View.VISIBLE);
             macroEditBar.bringToFront();
@@ -925,6 +1068,10 @@ public final class MainActivity extends Activity {
     private void exitEditMode() {
         try {
             editMode = false;
+            if (btnMacroFire != null) btnMacroFire.setEditMode(false);
+            if (btnMacroScope != null) btnMacroScope.setEditMode(false);
+            if (btnMacroNoRecoil != null) btnMacroNoRecoil.setEditMode(false);
+            if (btnMacroTrig != null) btnMacroTrig.setEditMode(false);
             savePrefs();
             if (macroEditBar != null) macroEditBar.setVisibility(View.GONE);
             showSettingsPanel();

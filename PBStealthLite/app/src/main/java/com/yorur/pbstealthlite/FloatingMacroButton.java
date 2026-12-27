@@ -28,6 +28,7 @@ public final class FloatingMacroButton extends TextView {
     private float downRawX, downRawY;
     private int startLeft, startTop;
     private boolean dragging, holdActive;
+    private boolean dragEnabled = false, actionsEnabled = true;
     private long downAt;
 
     private static int dp(Context c, int v) {
@@ -68,6 +69,16 @@ public final class FloatingMacroButton extends TextView {
         setAlpha(baseAlpha);
     }
 
+    /** HUD edit mode: drag moves the button; normal mode: touch only fires/holds. */
+    public void setEditMode(boolean edit) {
+        dragEnabled = edit;
+        actionsEnabled = !edit;
+        if (!edit) {
+            dragging = false;
+            holdActive = false;
+        }
+    }
+
     public void setButtonSizeDp(int sizeDp) {
         setTextSize(TypedValue.COMPLEX_UNIT_SP, Math.max(7f, Math.min(13f, 9f * sizeDp / 58f)));
     }
@@ -81,19 +92,19 @@ public final class FloatingMacroButton extends TextView {
                 startLeft = getLeft();
                 startTop = getTop();
                 dragging = false;
-                holdActive = true;
                 downAt = SystemClock.uptimeMillis();
-                listener.onHoldChanged(true);
+                if (actionsEnabled) {
+                    holdActive = true;
+                    listener.onHoldChanged(true);
+                } else {
+                    holdActive = false;
+                }
                 return true;
             case MotionEvent.ACTION_MOVE: {
                 float dx = e.getRawX() - downRawX;
                 float dy = e.getRawY() - downRawY;
-                if (!dragging && Math.hypot(dx, dy) > touchSlop) {
+                if (dragEnabled && !dragging && Math.hypot(dx, dy) > touchSlop) {
                     dragging = true;
-                    if (holdActive) {
-                        holdActive = false;
-                        listener.onHoldChanged(false);
-                    }
                 }
                 if (dragging && getLayoutParams() instanceof ViewGroup.MarginLayoutParams) {
                     ViewGroup.MarginLayoutParams lp = (ViewGroup.MarginLayoutParams) getLayoutParams();
@@ -118,7 +129,7 @@ public final class FloatingMacroButton extends TextView {
                     int pw = getParent() instanceof android.view.View ? ((android.view.View) getParent()).getWidth() : 0;
                     int ph = getParent() instanceof android.view.View ? ((android.view.View) getParent()).getHeight() : 0;
                     listener.onDragEnd(getLeft(), getTop(), pw, ph, getWidth());
-                } else {
+                } else if (actionsEnabled) {
                     long dur = SystemClock.uptimeMillis() - downAt;
                     if (holdActive) {
                         holdActive = false;
