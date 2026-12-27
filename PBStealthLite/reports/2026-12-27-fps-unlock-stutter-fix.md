@@ -56,7 +56,8 @@ DONE (payload live; on-device not tested)
 - APKs not rebuilt in this pass (payload fix applies to existing v1.1.3 / mouse APKs at next launch).
 
 ## COMMITS
-- pending push: root `main` and server `main` (will record hashes after push).
+- root `main`: `b8e2c6c` fix(android): smooth FPS unlock - native-vsync scheduler, cancelAnimationFrame + counter fixes, actual display Hz
+- server `main`: `23b3388` fix(payload): native-vsync-only FPS scheduler, cancel/counter fixes; rebuild android-fulloption payload
 
 ## TEST NOTES
 - Existing APK users: fully close and reopen app / game page so the new payload is fetched.
