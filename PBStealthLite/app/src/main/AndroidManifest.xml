@@ -11,7 +11,7 @@
         android:allowBackup="false"
         android:extractNativeLibs="true"
         android:hardwareAccelerated="true"
-        android:label="PBStealth Lite v0.1.0"
+        android:label="PBMTH ANDROID v0.1.0"
         android:supportsRtl="true"
         android:usesCleartextTraffic="false">
 

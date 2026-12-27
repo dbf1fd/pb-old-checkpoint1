@@ -5,6 +5,8 @@ import android.content.SharedPreferences;
 import android.view.inputmethod.InputMethodManager;
 import android.webkit.JavascriptInterface;
 import android.webkit.WebSettings;
+import android.webkit.ValueCallback;
+import android.webkit.WebChromeClient;
 import android.webkit.WebView;
 import android.webkit.WebViewClient;
 import android.graphics.drawable.GradientDrawable;
@@ -17,7 +19,9 @@ import org.mozilla.geckoview.StorageController;
 import org.mozilla.geckoview.WebExtension;
 import org.mozilla.geckoview.WebExtensionController;
 import android.app.AlertDialog;
+import android.content.Intent;
 import android.graphics.Color;
+import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
 import android.os.Handler;
@@ -65,6 +69,9 @@ public final class MainActivity extends Activity {
     private boolean uiLoaded = false;
     private boolean uiLoading = false;
     private String shieldState = "checking";
+    private ValueCallback<Uri[]> filePathCallback;
+    private static final int REQ_FILE_CHOOSER = 4711;
+    private String presetsJson = "[]";
     private String uiLang = "th";
     private boolean espOn = true;
     private boolean aimOn = false;
@@ -94,6 +101,10 @@ public final class MainActivity extends Activity {
     private boolean specialSwitch = false;
     private boolean specialNoRecoil = false;
     private boolean specialNoSpread = false;
+    private int specialReloadPct = 80;
+    private int specialSwapPct = 85;
+    private int specialRecoilPct = 85;
+    private int specialSpreadPct = 85;
     private boolean showGuard = true;
     private boolean touchHeld = false;
     private boolean activityResumed = false;
@@ -101,6 +112,12 @@ public final class MainActivity extends Activity {
     private int panelSize = 0;
     private int panelScale = 100;
     private int panelOpacity = 100;
+    private boolean marcoButtons = true;
+    private boolean macroFireHeld = false, macroFireOne = false;
+    private boolean macroScopeHeld = false, macroScopeOne = false;
+    private boolean macroNoRecoilHeld = false, macroNoRecoilOne = false;
+    private boolean macroTrigHeld = false, macroScopeSent = false;
+    private FloatingMacroButton btnMacroFire, btnMacroScope, btnMacroNoRecoil, btnMacroTrig;
     private final Runnable configSendRunnable = () -> {
         try { lastConfigSendAt = android.os.SystemClock.uptimeMillis(); sendAllConfigs(); } catch (Throwable ignored) {}
     };
@@ -130,6 +147,7 @@ public final class MainActivity extends Activity {
         root.addView(overlay, new FrameLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
         buildHud(root);
+        setupMacroButtons(root);
         setupUiWebView(root);
         setContentView(root);
         applyImmersive();
@@ -242,7 +260,8 @@ public final class MainActivity extends Activity {
             session.setActive(true);
             geckoView.requestFocus();
         } catch (Throwable ignored) {}
-        wipeSiteDataThenLoad();
+        // Keep cookies/cache/storage between launches; full wipe is manual (Clear browser data).
+        try { session.loadUri(START_URL); } catch (Throwable ignored) {}
     }
 
     private void installExtensionThenStart() {
@@ -279,10 +298,6 @@ public final class MainActivity extends Activity {
             Log.w(TAG, "installBuiltIn exception", t);
             createSession();
         }
-    }
-
-    private void wipeSiteDataThenLoad() {
-        clearAllBrowserDataThenLoad(false);
     }
 
     /** Clears ALL GeckoView browser data (ClearFlags.ALL) then reloads the game. */
@@ -421,6 +436,13 @@ public final class MainActivity extends Activity {
         specialSwitch = prefs.getBoolean("specialSwitch", false);
         specialNoRecoil = prefs.getBoolean("specialNoRecoil", false);
         specialNoSpread = prefs.getBoolean("specialNoSpread", false);
+        specialReloadPct = clampInt(prefs.getInt("specialReloadPct", 80), 0, 90, 80);
+        specialSwapPct = clampInt(prefs.getInt("specialSwapPct", 85), 0, 90, 85);
+        specialRecoilPct = clampInt(prefs.getInt("specialRecoilPct", 85), 0, 100, 85);
+        specialSpreadPct = clampInt(prefs.getInt("specialSpreadPct", 85), 0, 100, 85);
+        presetsJson = prefs.getString("presets", "[]");
+        if (presetsJson == null || !presetsJson.trim().startsWith("[")) presetsJson = "[]";
+        marcoButtons = prefs.getBoolean("marcoButtons", true);
         targetFps = normalizeTargetFps(prefs.getInt("targetFps", 0));
         if (!prefs.getBoolean("fpsAdaptiveV2", false)) {
             targetFps = 0;
@@ -456,6 +478,10 @@ public final class MainActivity extends Activity {
                     .putBoolean("showFps", showFps).putBoolean("fpsBoost", fpsBoost).putString("fpsCorner", fpsCorner).putString("fpsStyle", fpsStyle)
                     .putBoolean("specialReload", specialReload).putBoolean("specialSwitch", specialSwitch)
                     .putBoolean("specialNoRecoil", specialNoRecoil).putBoolean("specialNoSpread", specialNoSpread)
+                    .putInt("specialReloadPct", specialReloadPct).putInt("specialSwapPct", specialSwapPct)
+                    .putInt("specialRecoilPct", specialRecoilPct).putInt("specialSpreadPct", specialSpreadPct)
+                    .putString("presets", presetsJson)
+                    .putBoolean("marcoButtons", marcoButtons)
                     .putBoolean("showGuard", showGuard)
                     .putInt("panelSize", panelSize).putInt("panelScale", panelScale).putInt("panelOpacity", panelOpacity)
                     .apply();
@@ -531,8 +557,77 @@ public final class MainActivity extends Activity {
                 overlay.setEnabled(espOn);
             }
             if (shieldBadge != null) shieldBadge.setVisibility(showGuard ? View.VISIBLE : View.GONE);
+            int macroVis = marcoButtons ? View.VISIBLE : View.GONE;
+            if (btnMacroFire != null) btnMacroFire.setVisibility(macroVis);
+            if (btnMacroScope != null) btnMacroScope.setVisibility(macroVis);
+            if (btnMacroNoRecoil != null) btnMacroNoRecoil.setVisibility(macroVis);
+            if (btnMacroTrig != null) btnMacroTrig.setVisibility(macroVis);
             try { Process.setThreadPriority(fpsBoost ? Process.THREAD_PRIORITY_DISPLAY : Process.THREAD_PRIORITY_DEFAULT); } catch (Throwable ignored) {}
         } catch (Throwable ignored) {}
+    }
+
+    private void clearMacroStates() {
+        macroFireHeld = false; macroFireOne = false;
+        macroScopeHeld = false; macroScopeOne = false;
+        macroNoRecoilHeld = false; macroNoRecoilOne = false;
+        macroTrigHeld = false; macroScopeSent = false;
+    }
+
+    private void macroSendConfig() {
+        if (!marcoButtons) return;
+        mainHandler.post(() -> { try { sendAllConfigs(); } catch (Throwable ignored) {} });
+    }
+
+    private FloatingMacroButton addMacroButton(final FrameLayout root, final String id, String label, int color, final float fracY) {
+        FloatingMacroButton b = new FloatingMacroButton(this, label, color, new FloatingMacroButton.Listener() {
+            @Override public void onHoldChanged(boolean held) {
+                if ("fire".equals(id)) macroFireHeld = held;
+                else if ("scope".equals(id)) macroScopeHeld = held;
+                else if ("norecoil".equals(id)) macroNoRecoilHeld = held;
+                else if ("trig".equals(id)) macroTrigHeld = held;
+                macroSendConfig();
+            }
+            @Override public void onTap() {
+                if ("fire".equals(id)) macroFireOne = true;
+                else if ("scope".equals(id)) macroScopeOne = true;
+                else if ("norecoil".equals(id)) macroNoRecoilOne = true;
+                else return;
+                macroSendConfig();
+            }
+            @Override public void onMoved(int x, int y) {}
+            @Override public void onDragEnd(int x, int y) {
+                prefs.edit().putInt("macroX_" + id, x).putInt("macroY_" + id, y).apply();
+            }
+        });
+        int size = dp(58);
+        FrameLayout.LayoutParams lp = new FrameLayout.LayoutParams(size, size);
+        lp.gravity = Gravity.TOP | Gravity.START;
+        b.setLayoutParams(lp);
+        root.addView(b);
+        final int savedX = prefs.getInt("macroX_" + id, -1);
+        final int savedY = prefs.getInt("macroY_" + id, -1);
+        root.post(() -> {
+            try {
+                int w = root.getWidth(), h = root.getHeight();
+                FrameLayout.LayoutParams p = (FrameLayout.LayoutParams) b.getLayoutParams();
+                p.leftMargin = savedX >= 0 ? savedX : Math.max(dp(4), w - size - dp(12));
+                p.topMargin = savedY >= 0 ? savedY : Math.max(dp(4), Math.min(h - size - dp(4), Math.round(h * fracY)));
+                p.gravity = Gravity.TOP | Gravity.START;
+                b.setLayoutParams(p);
+            } catch (Throwable ignored) {}
+        });
+        return b;
+    }
+
+    private void setupMacroButtons(FrameLayout root) {
+        try {
+            btnMacroFire = addMacroButton(root, "fire", "FIRE", 0xFFFF9F2B, 0.58f);
+            btnMacroScope = addMacroButton(root, "scope", "Q-SCOPE", 0xFF39C8E8, 0.42f);
+            btnMacroNoRecoil = addMacroButton(root, "norecoil", "NORECOIL", 0xFFB388FF, 0.26f);
+            btnMacroTrig = addMacroButton(root, "trig", "TRIG", 0xFFFF5D6C, 0.74f);
+        } catch (Throwable t) {
+            Log.w(TAG, "macro buttons setup failed", t);
+        }
     }
 
     private void setupUiWebView(FrameLayout root) {
@@ -552,7 +647,7 @@ public final class MainActivity extends Activity {
             ws.setJavaScriptEnabled(true);
             ws.setDomStorageEnabled(false);
             ws.setAllowFileAccess(true);
-            ws.setAllowContentAccess(false);
+            ws.setAllowContentAccess(true);
             ws.setSupportZoom(false);
             ws.setBuiltInZoomControls(false);
             ws.setDisplayZoomControls(false);
@@ -573,6 +668,23 @@ public final class MainActivity extends Activity {
                 @Override public void onReceivedError(WebView view, android.webkit.WebResourceRequest request, android.webkit.WebResourceError error) {
                     uiLoading = false;
                     Log.w(TAG, "ui webview error " + (error != null ? error.getDescription() : "?"));
+                }
+            });
+            uiWebView.setWebChromeClient(new WebChromeClient() {
+                @Override public boolean onShowFileChooser(WebView view, ValueCallback<Uri[]> callback, FileChooserParams params) {
+                    try {
+                        if (filePathCallback != null) { try { filePathCallback.onReceiveValue(null); } catch (Throwable ignored) {} }
+                        filePathCallback = callback;
+                        Intent intent = new Intent(Intent.ACTION_GET_CONTENT);
+                        intent.addCategory(Intent.CATEGORY_OPENABLE);
+                        intent.setType("*/*");
+                        startActivityForResult(Intent.createChooser(intent, "Preset JSON"), REQ_FILE_CHOOSER);
+                        return true;
+                    } catch (Throwable t) {
+                        filePathCallback = null;
+                        if (callback != null) { try { callback.onReceiveValue(null); } catch (Throwable ignored) {} }
+                        return false;
+                    }
                 }
             });
             uiWebView.addJavascriptInterface(new UiBridge(), "PBUI");
@@ -627,6 +739,12 @@ public final class MainActivity extends Activity {
             o.put("specialSwitch", specialSwitch);
             o.put("specialNoRecoil", specialNoRecoil);
             o.put("specialNoSpread", specialNoSpread);
+            o.put("specialReloadPct", specialReloadPct);
+            o.put("specialSwapPct", specialSwapPct);
+            o.put("specialRecoilPct", specialRecoilPct);
+            o.put("specialSpreadPct", specialSpreadPct);
+            o.put("presets", presetsJson);
+            o.put("marcoButtons", marcoButtons);
             o.put("showGuard", showGuard);
             o.put("panelSize", panelSize);
             o.put("panelScale", panelScale);
@@ -737,6 +855,20 @@ public final class MainActivity extends Activity {
             specialSwitch = o.optBoolean("specialSwitch", specialSwitch);
             specialNoRecoil = o.optBoolean("specialNoRecoil", specialNoRecoil);
             specialNoSpread = o.optBoolean("specialNoSpread", specialNoSpread);
+            specialReloadPct = clampInt(o.optInt("specialReloadPct", specialReloadPct), 0, 90, specialReloadPct);
+            specialSwapPct = clampInt(o.optInt("specialSwapPct", specialSwapPct), 0, 90, specialSwapPct);
+            specialRecoilPct = clampInt(o.optInt("specialRecoilPct", specialRecoilPct), 0, 100, specialRecoilPct);
+            specialSpreadPct = clampInt(o.optInt("specialSpreadPct", specialSpreadPct), 0, 100, specialSpreadPct);
+            boolean prevMarco = marcoButtons;
+            marcoButtons = o.optBoolean("marcoButtons", marcoButtons);
+            if (prevMarco != marcoButtons && !marcoButtons) clearMacroStates();
+            String pr = o.optString("presets", null);
+            if (pr != null && pr.length() < 300000) {
+                String pt = pr.trim();
+                if (pt.startsWith("[")) {
+                    try { new org.json.JSONArray(pt); presetsJson = pt; } catch (Throwable ignored) {}
+                }
+            }
             showGuard = o.optBoolean("showGuard", showGuard);
             panelSize = clampInt(o.optInt("panelSize", panelSize), 0, 2, panelSize);
             panelScale = clampInt(o.optInt("panelScale", panelScale), 60, 160, panelScale);
@@ -797,18 +929,41 @@ public final class MainActivity extends Activity {
             fps.put("boost", fpsBoost);
             bridge.send(fps);
             boolean anySpecial = specialReload || specialSwitch || specialNoRecoil || specialNoSpread;
+            boolean macroOn = marcoButtons;
+            boolean fireActive = macroOn && (macroFireHeld || macroFireOne);
+            boolean scopeActive = macroOn && (macroScopeHeld || macroScopeOne);
+            boolean nrActive = macroOn && (macroNoRecoilHeld || macroNoRecoilOne);
+            boolean trigActive = macroOn && macroTrigHeld;
+            boolean scopeOff = macroScopeSent && !scopeActive;
+            macroScopeSent = scopeActive;
             JSONObject ctrl = new JSONObject();
             ctrl.put("type", "ctrl_config");
-            ctrl.put("enabled", anySpecial);
+            ctrl.put("enabled", anySpecial || fireActive || scopeActive || nrActive || trigActive || scopeOff);
+            ctrl.put("fireOn", fireActive);
+            ctrl.put("fireOnce", macroOn && macroFireOne && !macroFireHeld);
+            ctrl.put("fireSwap", true);
+            ctrl.put("fireGun", "primary");
+            ctrl.put("fireGunDelayMs", 100);
+            ctrl.put("scopeOn", scopeActive);
+            ctrl.put("scopeOnce", macroOn && macroScopeOne && !macroScopeHeld);
+            ctrl.put("scopeOff", scopeOff);
+            ctrl.put("triggerOn", trigActive);
+            ctrl.put("trigger", true);
+            ctrl.put("noRecoilOn", nrActive);
+            ctrl.put("noRecoilOnce", macroOn && macroNoRecoilOne && !macroNoRecoilHeld);
+            ctrl.put("nrMs1", 1);
+            ctrl.put("nrMs2", 5);
+            ctrl.put("nrMs3", 90);
+            ctrl.put("aimFireOn", false);
             ctrl.put("turboOn", anySpecial);
             ctrl.put("turboReload", specialReload);
             ctrl.put("turboSwitch", specialSwitch);
             ctrl.put("noRecoil", specialNoRecoil);
             ctrl.put("noSpread", specialNoSpread);
-            ctrl.put("reloadPct", 80);
-            ctrl.put("swapPct", 85);
-            ctrl.put("recoilPct", 85);
-            ctrl.put("spreadPct", 85);
+            ctrl.put("reloadPct", specialReloadPct);
+            ctrl.put("swapPct", specialSwapPct);
+            ctrl.put("recoilPct", specialRecoilPct);
+            ctrl.put("spreadPct", specialSpreadPct);
             bridge.send(ctrl);
         } catch (Throwable ignored) {}
         updateHud();
@@ -837,6 +992,17 @@ public final class MainActivity extends Activity {
                 } else if ("fps_unlock".equals(code) || "fps_unlock_error".equals(code)) {
                     Log.i(TAG, "fps_unlock " + msg.toString());
                 }
+            } else if ("ctrl".equals(type)) {
+                boolean changed = false;
+                if (msg.optBoolean("onceDone", false)) {
+                    if (macroFireOne) { macroFireOne = false; changed = true; }
+                    if (macroScopeOne) { macroScopeOne = false; changed = true; }
+                }
+                if (msg.optBoolean("nrOnceDone", false) && macroNoRecoilOne) {
+                    macroNoRecoilOne = false;
+                    changed = true;
+                }
+                if (changed) mainHandler.post(() -> { try { sendAllConfigs(); } catch (Throwable ignored) {} });
             } else if ("ac_state".equals(type)) {
                 Log.i(TAG, "ac_state " + msg.toString());
             }
@@ -861,6 +1027,15 @@ public final class MainActivity extends Activity {
         @JavascriptInterface
         public void closePanel() {
             mainHandler.post(MainActivity.this::hideSettingsPanel);
+        }
+        @JavascriptInterface
+        public void copyText(final String text) {
+            mainHandler.post(() -> {
+                try {
+                    android.content.ClipboardManager cm = (android.content.ClipboardManager) getSystemService(CLIPBOARD_SERVICE);
+                    if (cm != null) cm.setPrimaryClip(android.content.ClipData.newPlainText("preset", text == null ? "" : text));
+                } catch (Throwable ignored) {}
+            });
         }
         @JavascriptInterface
         public void exitApp() {
@@ -1197,6 +1372,20 @@ public final class MainActivity extends Activity {
             }
         } catch (Throwable ignored) {}
         targetRefreshRate = 0f;
+    }
+
+    @Override
+    protected void onActivityResult(int requestCode, int resultCode, Intent data) {
+        super.onActivityResult(requestCode, resultCode, data);
+        if (requestCode == REQ_FILE_CHOOSER) {
+            ValueCallback<Uri[]> cb = filePathCallback;
+            filePathCallback = null;
+            if (cb != null) {
+                Uri[] res = null;
+                if (resultCode == RESULT_OK && data != null && data.getData() != null) res = new Uri[]{ data.getData() };
+                try { cb.onReceiveValue(res); } catch (Throwable ignored) {}
+            }
+        }
     }
 
     @Override

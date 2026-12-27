@@ -1,0 +1,128 @@
+package com.yorur.pbstealthlite;
+
+import android.content.Context;
+import android.graphics.Color;
+import android.graphics.Typeface;
+import android.graphics.drawable.GradientDrawable;
+import android.os.SystemClock;
+import android.util.TypedValue;
+import android.view.Gravity;
+import android.view.MotionEvent;
+import android.view.ViewConfiguration;
+import android.view.ViewGroup;
+import android.widget.TextView;
+
+/** Draggable circular assist button (port of PBStealthGecko-marcroIOS FloatingControlView). */
+public final class FloatingMacroButton extends TextView {
+    public interface Listener {
+        void onHoldChanged(boolean held);
+        void onTap();
+        void onMoved(int x, int y);
+        void onDragEnd(int x, int y);
+    }
+
+    private final Listener listener;
+    private final int touchSlop;
+    private float downRawX, downRawY;
+    private int startLeft, startTop;
+    private boolean dragging, holdActive;
+    private long downAt;
+
+    private static int dp(Context c, int v) {
+        return Math.round(v * c.getResources().getDisplayMetrics().density);
+    }
+
+    public FloatingMacroButton(Context ctx, String label, int color, Listener l) {
+        super(ctx);
+        listener = l;
+        touchSlop = ViewConfiguration.get(ctx).getScaledTouchSlop() + dp(ctx, 4);
+        setText(label);
+        setTextColor(Color.WHITE);
+        setTextSize(TypedValue.COMPLEX_UNIT_SP, 9f);
+        setTypeface(Typeface.DEFAULT_BOLD);
+        setGravity(Gravity.CENTER);
+        setMaxLines(2);
+        setSingleLine(false);
+        setIncludeFontPadding(false);
+        setPadding(0, 0, 0, 0);
+        GradientDrawable bg = new GradientDrawable();
+        bg.setShape(GradientDrawable.OVAL);
+        bg.setColor((color & 0xFFFFFF) | 0xD9000000);
+        bg.setStroke(Math.max(1, dp(ctx, 1)), 0x66FFFFFF);
+        setBackground(bg);
+        setElevation(dp(ctx, 4));
+        setClickable(true);
+        setFocusable(false);
+        setAlpha(0.92f);
+    }
+
+    @Override
+    public boolean onTouchEvent(MotionEvent e) {
+        switch (e.getActionMasked()) {
+            case MotionEvent.ACTION_DOWN:
+                downRawX = e.getRawX();
+                downRawY = e.getRawY();
+                startLeft = getLeft();
+                startTop = getTop();
+                dragging = false;
+                holdActive = true;
+                downAt = SystemClock.uptimeMillis();
+                setAlpha(1f);
+                listener.onHoldChanged(true);
+                return true;
+            case MotionEvent.ACTION_MOVE: {
+                float dx = e.getRawX() - downRawX;
+                float dy = e.getRawY() - downRawY;
+                if (!dragging && Math.hypot(dx, dy) > touchSlop) {
+                    dragging = true;
+                    if (holdActive) {
+                        holdActive = false;
+                        listener.onHoldChanged(false);
+                    }
+                }
+                if (dragging && getLayoutParams() instanceof ViewGroup.MarginLayoutParams) {
+                    ViewGroup.MarginLayoutParams lp = (ViewGroup.MarginLayoutParams) getLayoutParams();
+                    int pw = getParent() instanceof android.view.View ? ((android.view.View) getParent()).getWidth() : 0;
+                    int ph = getParent() instanceof android.view.View ? ((android.view.View) getParent()).getHeight() : 0;
+                    int nx = startLeft + Math.round(dx);
+                    int ny = startTop + Math.round(dy);
+                    if (pw > 0) nx = Math.max(0, Math.min(Math.max(0, pw - getWidth()), nx));
+                    if (ph > 0) ny = Math.max(0, Math.min(Math.max(0, ph - getHeight()), ny));
+                    if (lp.leftMargin != nx || lp.topMargin != ny) {
+                        lp.leftMargin = nx;
+                        lp.topMargin = ny;
+                        setLayoutParams(lp);
+                        listener.onMoved(nx, ny);
+                    }
+                }
+                return true;
+            }
+            case MotionEvent.ACTION_UP: {
+                setAlpha(0.92f);
+                if (dragging) {
+                    dragging = false;
+                    listener.onDragEnd(getLeft(), getTop());
+                } else {
+                    long dur = SystemClock.uptimeMillis() - downAt;
+                    if (holdActive) {
+                        holdActive = false;
+                        listener.onHoldChanged(false);
+                    }
+                    if (dur < 260L) listener.onTap();
+                }
+                return true;
+            }
+            case MotionEvent.ACTION_CANCEL: {
+                setAlpha(0.92f);
+                dragging = false;
+                if (holdActive) {
+                    holdActive = false;
+                    listener.onHoldChanged(false);
+                }
+                return true;
+            }
+            default:
+                return super.onTouchEvent(e);
+        }
+    }
+}

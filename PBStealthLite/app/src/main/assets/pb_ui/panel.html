@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no" />
-<title>PBStealth Lite</title>
+<title>PBMTH ANDROID</title>
 <style>
 
     :root {
@@ -23,7 +23,7 @@
       --text-2: rgba(245, 245, 247, 0.84);
       --muted: #9898a0;
 
-      --glass-panel: linear-gradient(180deg, rgba(255, 255, 255, 0.085) 0%, rgba(255, 255, 255, 0.02) 120px, rgba(255, 255, 255, 0) 100%), rgba(24, 25, 31, 0.78);
+      --glass-panel: linear-gradient(180deg, rgba(255, 255, 255, 0.07) 0%, rgba(255, 255, 255, 0.015) 120px, rgba(255, 255, 255, 0) 100%), rgba(20, 22, 28, 0.92);
       --glass-rail: linear-gradient(180deg, rgba(255, 255, 255, 0.04), rgba(0, 0, 0, 0.14)), rgba(16, 17, 22, 0.62);
       --glass-row: linear-gradient(180deg, rgba(255, 255, 255, 0.072), rgba(255, 255, 255, 0.038));
       --glass-row-hover: linear-gradient(180deg, rgba(255, 255, 255, 0.105), rgba(255, 255, 255, 0.055));
@@ -823,13 +823,13 @@ html, body { width: 100%; height: 100%; margin: 0; padding: 0; background: trans
 #appWrap { position: fixed; inset: 0; width: 100%; height: 100%; overflow: hidden; background: transparent; }
 #app { position: absolute; left: 0; top: 0; transform-origin: 0 0; border-radius: 0 !important; background: transparent !important; box-shadow: none !important; overflow: hidden; }
 body { font-family: -apple-system, "SF Pro Display", "SF Pro Text", "Inter", "Roboto", "Noto Sans Thai", "Segoe UI", sans-serif; }
-.panel { left: 0; top: 0; width: var(--pw, 440px); height: var(--ph, 316px); max-width: none; max-height: none; transform-origin: 0 0; transform: translate3d(var(--px, 260px), var(--py, 112px), 0) scale(var(--panel-scale, 1)); opacity: var(--panel-alpha, 1); transition: opacity .22s var(--ease-out), transform .32s var(--spring); background: var(--glass-panel); backdrop-filter: blur(18px) saturate(160%); -webkit-backdrop-filter: blur(18px) saturate(160%); border: 0.8px solid var(--border-hi); box-shadow: 0 28px 76px -10px rgba(0, 0, 0, 0.72), 0 0 0 0.5px rgba(255, 255, 255, 0.08), var(--rim); }
+.panel { left: 0; top: 0; width: var(--pw, 440px); height: var(--ph, 316px); max-width: none; max-height: none; transform-origin: 0 0; transform: translate3d(var(--px, 260px), var(--py, 112px), 0) scale(var(--panel-scale, 1)); opacity: var(--panel-alpha, 1); transition: opacity .22s var(--ease-out), transform .32s var(--spring); background: var(--glass-panel); backdrop-filter: blur(22px) saturate(150%); -webkit-backdrop-filter: blur(22px) saturate(150%); border: 0.8px solid var(--border-hi); box-shadow: 0 28px 76px -10px rgba(0, 0, 0, 0.72), 0 0 0 0.5px rgba(255, 255, 255, 0.08), var(--rim); }
 .panel.closed { opacity: 0; transform: translate3d(var(--px, 260px), calc(var(--py, 112px) + 10px), 0) scale(calc(var(--panel-scale, 1) * .94)); pointer-events: none; }
 .panel.dragging { transition: none; }
 .panel-body { background: transparent; }
 .panel-hdr-bg { opacity: 1; }
 .panel-hdr::after { background: linear-gradient(90deg, rgba(10, 12, 18, 0.12) 0%, rgba(10, 12, 18, 0.04) 76%, rgba(10, 12, 18, 0.72) 100%); }
-.scrim { background: rgba(4, 6, 12, 0.34); }
+.scrim { background: rgba(4, 6, 12, 0.52); }
 .panel-hdr { justify-content: flex-end; padding: 0 13px; background: #0d0f17; touch-action: none; cursor: grab; }
 .panel-hdr:active { cursor: grabbing; }
 .rail-indicator { transition: transform 0.28s var(--spring); }
@@ -846,6 +846,33 @@ body { font-family: -apple-system, "SF Pro Display", "SF Pro Text", "Inter", "Ro
 .sys-brand-row { gap: 8px; }
 .sys-brand-row .chk-lbl { white-space: nowrap; }
 .toast { max-width: 86%; text-align: center; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.sys-brand-txt { flex: 1 1 auto; min-width: 0; display: flex; flex-direction: column; gap: 1px; }
+.sys-brand-name { font-size: 13px; font-weight: 800; letter-spacing: -0.01em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.sys-brand-ver { font-family: var(--mono); font-size: 9.5px; font-weight: 700; color: #5ac8fa; margin-left: 4px; }
+.sys-brand-logo-img { display: block; background: #0d0f17; object-fit: cover; }
+.sys-meta-pills { display: flex; flex: 0 0 auto; align-items: center; gap: 4px; }
+.sys-brand-row .chk-sub { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.preset-actions { display: flex; flex-wrap: wrap; gap: 5px; }
+.preset-btn { flex: 1 1 auto; height: 28px; padding: 0 9px; border-radius: 8px; border: 0.6px solid rgba(255,255,255,0.16); background: rgba(255,255,255,0.07); color: var(--text); font-size: 11px; font-weight: 700; cursor: pointer; white-space: nowrap; }
+.preset-btn.primary { background: rgba(10,132,255,0.22); border-color: rgba(10,132,255,0.45); color: #8ecbff; }
+.preset-btn:active { transform: scale(0.96); }
+.preset-list { display: flex; flex-direction: column; gap: 4px; margin-top: 2px; }
+.preset-item { display: flex; align-items: center; gap: 5px; }
+.preset-load { flex: 1 1 auto; text-align: left; height: 28px; padding: 0 9px; border-radius: 8px; border: 0.6px solid rgba(255,255,255,0.14); background: rgba(255,255,255,0.055); color: var(--text); font-size: 11.5px; font-weight: 700; cursor: pointer; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.preset-del { flex: 0 0 auto; height: 28px; width: 28px; border-radius: 8px; border: 0.6px solid rgba(255,69,58,0.35); background: rgba(255,69,58,0.16); color: #ff8a84; font-size: 12px; font-weight: 800; cursor: pointer; }
+.preset-empty { font-size: 10.5px; color: var(--muted); padding: 2px 0; }
+textarea.ios-text-in { width: 100%; min-height: 110px; padding: 8px 10px; resize: vertical; font-family: var(--mono); font-size: 11px; line-height: 1.45; }
+.preset-dd-wrap { position: relative; }
+.preset-dd { width: 100%; display: flex; align-items: center; justify-content: space-between; gap: 8px; height: 32px; padding: 0 10px; border-radius: 9px; border: 0.6px solid rgba(255,255,255,0.16); background: rgba(255,255,255,0.07); color: var(--text); font-size: 12px; font-weight: 700; cursor: pointer; }
+.preset-dd span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.preset-dd svg { width: 14px; height: 14px; stroke: currentColor; fill: none; stroke-width: 2.2; flex: 0 0 auto; opacity: .8; }
+.preset-dd:active { transform: scale(0.98); }
+.preset-menu { position: absolute; left: 0; right: 0; top: calc(100% + 4px); z-index: 35; display: flex; flex-direction: column; gap: 3px; padding: 4px; border-radius: 10px; background: #12151e; border: 0.8px solid rgba(255,255,255,0.18); box-shadow: 0 16px 36px -8px rgba(0,0,0,0.8); max-height: 170px; overflow-y: auto; }
+.preset-menu.hidden { display: none; }
+.preset-actions { display: grid; grid-template-columns: 1fr 1fr; gap: 5px; }
+.swatch-btn.rgb-on { background: linear-gradient(90deg, #ff3b30 0%, #ff9500 16%, #ffd60a 33%, #30d158 50%, #32d7ff 66%, #0a84ff 82%, #bf5af2 100%, #ff3b30 116%) !important; background-size: 300% 100% !important; animation: fovRgbSlide 2.4s linear infinite; }
+@keyframes fovRgbSlide { 0% { background-position: 0% 50%; } 100% { background-position: 300% 50%; } }
+.pill-toggle.on[data-pk="fovRgb"] { background: linear-gradient(90deg, rgba(255,59,48,0.20), rgba(255,214,10,0.18), rgba(48,209,88,0.18), rgba(50,215,255,0.2), rgba(10,132,255,0.2), rgba(191,90,242,0.22)); background-size: 300% 100%; animation: fovRgbSlide 3s linear infinite; }
 </style>
 </head>
 <body>
@@ -875,7 +902,7 @@ body { font-family: -apple-system, "SF Pro Display", "SF Pro Text", "Inter", "Ro
 <script>
 (function () {
   "use strict";
-  var bridge = window.PBUI || { applyConfig: function () {}, clearBrowserData: function () {}, closePanel: function () {}, exitApp: function () {}, log: function () {} };
+  var bridge = window.PBUI || { applyConfig: function () {}, clearBrowserData: function () {}, closePanel: function () {}, exitApp: function () {}, log: function () {}, copyText: function () {} };
   var DEFAULT_PREFS = {
     lang: "th",
     espOn: true, box: true, skeleton: true, hp: true, name: true, showAlly: true,
@@ -888,12 +915,17 @@ body { font-family: -apple-system, "SF Pro Display", "SF Pro Text", "Inter", "Ro
     crosshairOn: true, crosshairStyle: "cross", crosshairSize: 8, colorCrosshair: 0x30D158,
     unlockFps: true, targetFps: 0, showFps: true, fpsBoost: true, fpsCorner: "tr", fpsStyle: "pill",
     specialReload: false, specialSwitch: false, specialNoRecoil: false, specialNoSpread: false,
+    specialReloadPct: 80, specialSwapPct: 85, specialRecoilPct: 85, specialSpreadPct: 85,
+    presets: [],
+    marcoButtons: true,
     showGuard: true,
     panelSize: 0, panelScale: 100, panelOpacity: 100,
     shield: "checking"
   };
   var P = {};
   var activeTab = 0;
+  var activePresetName = "";
+  var presetDropdownOpen = false;
   var panelOpen = false;
   var dragMoved = false;
   var pushTimer = 0;
@@ -929,7 +961,7 @@ body { font-family: -apple-system, "SF Pro Display", "SF Pro Text", "Inter", "Ro
     smooth: ["ความ smoother", "Smooth"], fov: ["FOV", "FOV"], lead: ["นำเป้า", "Lead"], track: ["ตามเป้า", "Track"],
     system: ["ระบบ", "SYSTEM"], clearData: ["ล้างข้อมูล Browser ทั้งหมด", "Clear ALL browser data"],
     clearTitle: ["ล้างข้อมูล Browser", "Clear browser data"],
-    clearMsg: ["ล้าง cookies / localStorage / cache / service worker ทั้งหมด แล้วโหลดเกมใหม่?", "Clear cookies, localStorage, cache, service workers and reload the game?"],
+    clearMsg: ["ล้าง cookies / cache / localStorage / service worker ทั้งหมด และโหลดเกมใหม่? ใช้เมื่อโดนแบนเท่านั้น", "Wipe ALL cookies / cache / localStorage / service workers and reload? Use only when banned."],
     reset: ["คืนค่า ESP / AIM เริ่มต้น", "Reset ESP / AIM defaults"],
     resetTitle: ["คืนค่าเริ่มต้น", "Reset defaults"],
     resetMsg: ["คืนค่า ESP และ AIM ทั้งหมดเป็นค่าเริ่มต้น?", "Reset all ESP and AIM settings to defaults?"],
@@ -947,10 +979,18 @@ body { font-family: -apple-system, "SF Pro Display", "SF Pro Text", "Inter", "Ro
     specialNoRecoil: ["โนรีคอย", "No Recoil"], specialNoSpread: ["กระสุนตรง", "No Spread"],
     specialSub: ["ทำงานทันทีในเกมเมื่อเปิด", "Applies live in-game when enabled"],
     shieldLbl: ["Shield", "Shield"],
-    resetData: ["ล้างข้อมูล", "Reset Data"], resetDataTitle: ["ล้างข้อมูล", "Reset Data"],
-    resetDataMsg: ["ล้างแคชและรีเซ็ตข้อมูลทั้งหมด?", "Clear cache and reset all data?"],
+    resetData: ["คืนค่าการตั้งค่า", "Reset settings"], resetDataTitle: ["คืนค่าการตั้งค่า", "Reset settings"],
+    resetDataMsg: ["คืนค่า ESP / AIM / หน้าจอ / พิเศษ เป็นค่าเริ่มต้น? (ข้อมูล browser ไม่ถูกล้าง)", "Restore ESP / AIM / display / special settings? Browser data is kept."],
+    presetTitle: ["Preset การตั้งค่า", "Settings Presets"],
+    presetSave: ["บันทึก preset", "Save preset"], presetUpload: ["อัปโหลด", "Upload"], presetPaste: ["วาง JSON", "Paste JSON"], presetExport: ["ส่งออก", "Export"],
+    presetNamePrompt: ["ชื่อ preset", "Preset name"], presetSaved: ["บันทึก preset แล้ว", "Preset saved"], presetLoaded: ["โหลด preset: ", "Loaded preset: "],
+    presetImported: ["เพิ่ม preset แล้ว: ", "Imported presets: "], presetInvalid: ["JSON ไม่ถูกต้อง", "Invalid JSON"], presetNone: ["ไม่พบ preset ที่ใช้ได้", "No valid preset found"],
+    presetEmpty: ["ยังไม่มี preset", "No presets yet"], presetPasteTitle: ["วาง JSON preset", "Paste preset JSON"], presetExportTitle: ["ส่งออก preset (คัดลอกข้อความ)", "Export presets (copy text)"],
+    presetSelect: ["เลือก preset...", "Select preset..."], copyAll: ["คัดลอก", "Copy"], copied: ["คัดลอกแล้ว", "Copied"], copyFail: ["คัดลอกไม่สำเร็จ", "Copy failed"],
+    marcoBtn: ["ปุ่ม Marco (ลอย)", "Marco floating buttons"], marcoSub: ["ปุ่ม FIRE / Q-SCOPE / NORECOIL / TRIG ลากย้ายได้ กดค้าง/แตะยิงครั้งเดียว", "Draggable FIRE / Q-SCOPE / NORECOIL / TRIG buttons; hold or tap for one-shot"],
+    specialReloadPctLbl: ["รีโหลดไว", "Fast Reload"], specialSwapPctLbl: ["เปลี่ยนอาวุธเร็ว", "Fast Switch"], specialRecoilPctLbl: ["โนรีคอย", "No Recoil"], specialSpreadPctLbl: ["กระสุนตรง", "No Spread"],
     ok: ["ตกลง", "OK"], close: ["ปิด", "Close"], cancel: ["ยกเลิก", "Cancel"], save: ["บันทึก", "Save"],
-    exit: ["ออก", "Exit"], exitTitle: ["ออกจากแอป", "Exit app"], exitMsg: ["ปิด PBStealth Lite?", "Close PBStealth Lite?"],
+    exit: ["ออก", "Exit"], exitTitle: ["ออกจากแอป", "Exit app"], exitMsg: ["ปิด PBMTH ANDROID?", "Close PBMTH ANDROID?"],
     noLimit: ["ไม่จำกัด", "No limit"], active: ["ใช้งาน", "ACTIVE"], checking: ["กำลังตรวจ", "CHECKING"], err: ["ผิดพลาด", "ERROR"],
     red: ["แดง", "Red"], green: ["เขียว", "Green"], blue: ["น้ำเงิน", "Blue"]
   };
@@ -1007,6 +1047,25 @@ body { font-family: -apple-system, "SF Pro Display", "SF Pro Text", "Inter", "Ro
     q.specialSwitch = !!o.specialSwitch;
     q.specialNoRecoil = !!o.specialNoRecoil;
     q.specialNoSpread = !!o.specialNoSpread;
+    q.specialReloadPct = Math.round(clamp(o.specialReloadPct, 0, 90, 80));
+    q.specialSwapPct = Math.round(clamp(o.specialSwapPct, 0, 90, 85));
+    q.specialRecoilPct = Math.round(clamp(o.specialRecoilPct, 0, 100, 85));
+    q.specialSpreadPct = Math.round(clamp(o.specialSpreadPct, 0, 100, 85));
+    var rawPresets = o.presets;
+    if (typeof rawPresets === "string") { try { rawPresets = JSON.parse(rawPresets); } catch (ePr) { rawPresets = []; } }
+    var cleanPresets = [];
+    if (Array.isArray(rawPresets)) {
+      for (var pi = 0; pi < rawPresets.length && cleanPresets.length < 40; pi++) {
+        var it = rawPresets[pi];
+        if (!it || typeof it !== "object") continue;
+        var pnm = String(it.n != null ? it.n : (it.name != null ? it.name : "")).slice(0, 32);
+        var pdd = it.d && typeof it.d === "object" ? it.d : (it.data && typeof it.data === "object" ? it.data : null);
+        if (!pnm || !pdd) continue;
+        cleanPresets.push({ n: pnm, d: pdd });
+      }
+    }
+    q.presets = cleanPresets;
+    q.marcoButtons = o.marcoButtons !== false;
     q.showGuard = o.showGuard !== false;
     q.panelSize = Math.round(clamp(o.panelSize, 0, 2, 0));
     q.panelScale = Math.round(clamp(o.panelScale, 60, 160, 100));
@@ -1290,6 +1349,96 @@ body { font-family: -apple-system, "SF Pro Display", "SF Pro Text", "Inter", "Ro
     return wrap;
   }
 
+  function snapshotSettings() {
+    var d = {};
+    for (var k in DEFAULT_PREFS) {
+      if (k === "presets" || k === "lang" || k === "shield") continue;
+      if (P[k] !== undefined) d[k] = P[k];
+    }
+    return JSON.parse(JSON.stringify(d));
+  }
+  function loadPresetAt(idx) {
+    var pr = P.presets && P.presets[idx];
+    if (!pr) return;
+    var base = {};
+    for (var k in DEFAULT_PREFS) base[k] = P[k] !== undefined ? P[k] : DEFAULT_PREFS[k];
+    var dd = pr.d || {};
+    for (var dk in dd) {
+      if (Object.prototype.hasOwnProperty.call(dd, dk) && dk !== "presets" && dk !== "lang" && dk !== "shield" && Object.prototype.hasOwnProperty.call(DEFAULT_PREFS, dk)) base[dk] = dd[dk];
+    }
+    var keepPresets = P.presets, keepLang = P.lang, keepShield = P.shield;
+    base.lang = keepLang; base.presets = keepPresets; base.shield = keepShield;
+    P = normState(base);
+    activePresetName = pr.n;
+    presetDropdownOpen = false;
+    applyPanelDims();
+    dragMoved = false;
+    fit();
+    pushNow();
+    renderPanel();
+    showToast(t("presetLoaded") + pr.n);
+  }
+  function importPresetsText(raw) {
+    var parsed;
+    try { parsed = JSON.parse(String(raw || "")); } catch (e) { showToast(t("presetInvalid")); return; }
+    var arr = Array.isArray(parsed) ? parsed : [parsed];
+    var added = 0;
+    for (var i = 0; i < arr.length; i++) {
+      var it = arr[i];
+      if (!it || typeof it !== "object" || Array.isArray(it)) continue;
+      var nm = String(it.n != null ? it.n : (it.name != null ? it.name : ("Preset " + (P.presets.length + 1)))).slice(0, 32);
+      var dd = (it.d && typeof it.d === "object" && !Array.isArray(it.d)) ? it.d : ((it.data && typeof it.data === "object" && !Array.isArray(it.data)) ? it.data : null);
+      if (!dd) {
+        var hasKey = false;
+        for (var kk in it) if (Object.prototype.hasOwnProperty.call(DEFAULT_PREFS, kk) && kk !== "presets") { hasKey = true; break; }
+        if (hasKey) dd = it;
+      }
+      if (!dd || !nm) continue;
+      var found = -1;
+      for (var j = 0; j < P.presets.length; j++) if (P.presets[j].n === nm) { found = j; break; }
+      if (found >= 0) P.presets[found] = { n: nm, d: dd };
+      else { if (P.presets.length >= 40) break; P.presets.push({ n: nm, d: dd }); }
+      added++;
+    }
+    if (!added) { showToast(t("presetNone")); return; }
+    pushNow();
+    renderPanel();
+    showToast(t("presetImported") + added);
+  }
+  function openPresetPasteModal() {
+    openModal(
+      "<h4>" + esc(t("presetPasteTitle")) + '</h4><textarea class="ios-text-in" id="__prPaste" placeholder=\'{"name":"MyPreset","data":{...}}\'></textarea>' +
+      '<div class="ios-dialog-row"><button class="act-btn" id="__prPasteOk">' + esc(t("save")) + '</button><button class="act-btn subtle" id="__prPasteNo">' + esc(t("cancel")) + "</button></div>",
+      function (dlg, close) {
+        dlg.querySelector("#__prPasteNo").onclick = close;
+        dlg.querySelector("#__prPasteOk").onclick = function () {
+          var v = dlg.querySelector("#__prPaste").value || "";
+          close();
+          importPresetsText(v);
+        };
+      }
+    );
+  }
+  function openPresetExportModal() {
+    var txt = JSON.stringify(P.presets || [], null, 2);
+    openModal(
+      "<h4>" + esc(t("presetExportTitle")) + '</h4><textarea class="ios-text-in" id="__prExport" readonly>' + esc(txt) + '</textarea>' +
+      '<div class="ios-dialog-row"><button class="act-btn" id="__prCopy">' + esc(t("copyAll")) + '</button><button class="act-btn subtle" id="__prExpNo">' + esc(t("close")) + "</button></div>",
+      function (dlg, close) {
+        dlg.querySelector("#__prExpNo").onclick = close;
+        dlg.querySelector("#__prCopy").onclick = function () {
+          var ta = dlg.querySelector("#__prExport");
+          var text = (ta && typeof ta.value === "string") ? ta.value : txt;
+          var copied = false;
+          try { if (bridge && typeof bridge.copyText === "function") { bridge.copyText(text); copied = true; } } catch (e0) {}
+          if (!copied) { try { if (navigator.clipboard && navigator.clipboard.writeText) { navigator.clipboard.writeText(text); copied = true; } } catch (e1) {} }
+          if (!copied) { try { ta.focus(); ta.select(); copied = !!(document.execCommand && document.execCommand("copy")); } catch (e2) {} }
+          showToast(copied ? t("copied") : t("copyFail"));
+        };
+      }
+    );
+  }
+
   function renderPanel() {
     var box = $("panelContent");
     box.innerHTML = "";
@@ -1354,9 +1503,15 @@ body { font-family: -apple-system, "SF Pro Display", "SF Pro Text", "Inter", "Ro
         if (b) openColorPicker(b.dataset.ck, b.dataset.cl);
       };
       styleCard.appendChild(sw);
-      var fovCard = nextRow('<div class="inline-bar"><div class="chk-lbl" style="flex:1">' + esc(t("fovColor")) + '</div><button type="button" class="swatch-btn" id="__fovCol" style="width:36px;height:28px;flex:0 0 auto;background:' + hexColor(P.colorFov) + '"></button></div>');
+      var fovCard = nextRow('<div class="inline-bar"><div class="chk-lbl" style="flex:1">' + esc(t("fovColor")) + '</div><button type="button" class="swatch-btn' + (P.fovRgb ? " rgb-on" : "") + '" id="__fovCol" style="width:36px;height:28px;flex:0 0 auto;background:' + hexColor(P.colorFov) + '"></button></div>');
       fovCard.querySelector("#__fovCol").onclick = function () { openColorPicker("colorFov", t("fovColor")); };
       addPillGrid(fovCard, [["fovRgb", t("fovRgb"), '<circle cx="12" cy="12" r="8"/><path d="M12 4a8 8 0 0 1 0 16Z"/><circle cx="12" cy="12" r="3"/>']]);
+      fovCard.addEventListener("click", function (e) {
+        if (e.target && e.target.closest && e.target.closest('[data-pk="fovRgb"]')) {
+          var sw = fovCard.querySelector("#__fovCol");
+          if (sw) sw.classList.toggle("rgb-on", !!P.fovRgb);
+        }
+      });
       return;
     }
 
@@ -1483,8 +1638,6 @@ body { font-family: -apple-system, "SF Pro Display", "SF Pro Text", "Inter", "Ro
         fpsOpts.appendChild(elHtml("div", "card-div"));
         fpsOpts.appendChild(makeChipsEl(t("fpsStyle"), ["pill", "glass", "plain"], ["Pill", "Glass", "Plain"], P.fpsStyle, function (v) { P.fpsStyle = v; }));
       }
-      var boostCard = nextRow('<div class="chk-row"><div class="chk-lbl">' + esc(t("fpsBoost")) + '</div><input type="checkbox" class="ios-sw" id="__mBoost"' + (P.fpsBoost ? " checked" : "") + ' /></div><div class="chk-sub">' + esc(t("fpsBoostSub")) + "</div>");
-      boostCard.querySelector("#__mBoost").onchange = function (e) { P.fpsBoost = e.target.checked; save(); };
       return;
     }
 
@@ -1497,6 +1650,24 @@ body { font-family: -apple-system, "SF Pro Display", "SF Pro Text", "Inter", "Ro
         ["specialNoRecoil", t("specialNoRecoil"), '<path d="M3 12h4l3-8 4 16 3-8h4"/>'],
         ["specialNoSpread", t("specialNoSpread"), '<circle cx="12" cy="12" r="3"/><path d="M12 2v4M12 18v4M2 12h4M18 12h4"/>']
       ]);
+      spCard.addEventListener("click", function (e) {
+        if (e.target && e.target.closest && e.target.closest("[data-pk]")) renderPanel();
+      });
+      if (P.specialReload || P.specialSwitch || P.specialNoRecoil || P.specialNoSpread) {
+        var spTune = nextRow("");
+        var firstTune = true;
+        function addSpTune(label, max, cur, setter) {
+          if (!firstTune) spTune.appendChild(elHtml("div", "card-div"));
+          firstTune = false;
+          spTune.appendChild(makeSliderEl(label, 0, max, cur, function (v) { return v + "%"; }, setter));
+        }
+        if (P.specialReload) addSpTune(t("specialReloadPctLbl"), 90, P.specialReloadPct, function (v) { P.specialReloadPct = v; save(); });
+        if (P.specialSwitch) addSpTune(t("specialSwapPctLbl"), 90, P.specialSwapPct, function (v) { P.specialSwapPct = v; save(); });
+        if (P.specialNoRecoil) addSpTune(t("specialRecoilPctLbl"), 100, P.specialRecoilPct, function (v) { P.specialRecoilPct = v; save(); });
+        if (P.specialNoSpread) addSpTune(t("specialSpreadPctLbl"), 100, P.specialSpreadPct, function (v) { P.specialSpreadPct = v; save(); });
+      }
+      var marcoCard = nextRow('<div class="chk-row"><div class="chk-lbl">' + esc(t("marcoBtn")) + '</div><input type="checkbox" class="ios-sw" id="__mMarco"' + (P.marcoButtons ? " checked" : "") + ' /></div><div class="chk-sub">' + esc(t("marcoSub")) + "</div>");
+      marcoCard.querySelector("#__mMarco").onchange = function (e) { P.marcoButtons = e.target.checked; save(); };
       return;
     }
 
@@ -1563,6 +1734,9 @@ body { font-family: -apple-system, "SF Pro Display", "SF Pro Text", "Inter", "Ro
       }
       fpsCard.querySelector("#__mFps").onchange = function (e) { P.unlockFps = e.target.checked; save(); renderPanel(); };
 
+      var boostCard = nextRow('<div class="chk-row"><div class="chk-lbl">' + esc(t("fpsBoost")) + '</div><input type="checkbox" class="ios-sw" id="__mBoost"' + (P.fpsBoost ? " checked" : "") + ' /></div><div class="chk-sub">' + esc(t("fpsBoostSub")) + "</div>");
+      boostCard.querySelector("#__mBoost").onchange = function (e) { P.fpsBoost = e.target.checked; save(); };
+
       var gCard = nextRow(
         '<div class="chk-row"><div class="chk-lbl">' + esc(t("shieldLbl")) + '</div><input type="checkbox" class="ios-sw" id="__mGuard"' + (P.showGuard ? " checked" : "") + " /></div>");
       gCard.querySelector("#__mGuard").onchange = function (e) { P.showGuard = e.target.checked; save(); };
@@ -1571,15 +1745,18 @@ body { font-family: -apple-system, "SF Pro Display", "SF Pro Text", "Inter", "Ro
       var toolsResetBtn = elHtml("button", "act-btn subtle", esc(t("resetData")));
       toolsResetBtn.type = "button";
       toolsResetBtn.onclick = function () {
-        openConfirm(t("resetDataTitle"), t("resetDataMsg"), tr("ล้างข้อมูล", "Reset"), true, function () {
-          var lang = P.lang;
+        openConfirm(t("resetDataTitle"), t("resetDataMsg"), tr("คืนค่า", "Reset"), false, function () {
+          var lang = P.lang, keepPresets = P.presets, keepShield = P.shield;
           P = defaults();
           P.lang = lang;
+          P.presets = keepPresets;
+          P.shield = keepShield;
           applyPanelDims();
           dragMoved = false;
           fit();
           pushNow();
-          try { bridge.clearBrowserData(); } catch (e) {}
+          renderPanel();
+          showToast(t("resetDone"));
         });
       };
       toolsResetCard.appendChild(toolsResetBtn);
@@ -1587,17 +1764,102 @@ body { font-family: -apple-system, "SF Pro Display", "SF Pro Text", "Inter", "Ro
     }
 
     var sysCard = nextRow(
-      '<div class="sys-brand-row"><div class="sys-brand-logo">PB</div><div class="chk-txt"><div class="chk-lbl" style="font-size:13.5px;font-weight:800">PBStealth Lite</div><div class="chk-sub" style="font-family:var(--mono);font-size:9.5px">com.yorur.pbstealthlite</div></div><div class="sys-meta-pills"><span class="ver-badge">v0.1.0</span><span class="plat-badge"><svg viewBox="0 0 24 24"><rect x="7" y="2" width="10" height="20" rx="2"/><path d="M11 18h2"/></svg>Android</span><span class="info-badge" style="padding:3.5px 9px;border-radius:99px;font-size:10.5px;font-weight:800;white-space:nowrap;color:#6ef094;background:rgba(48,209,88,0.14);border:0.8px solid rgba(48,209,88,0.42)">' + esc(shieldLabel()) + "</span></div></div>");
+      '<div class="sys-brand-row"><img class="sys-brand-logo sys-brand-logo-img" src="https://www.image2url.com/r2/default/files/1798326312300-143ccd5e-5659-4e1a-8f59-220b1f552bb7.png" alt="PBMTH" /><div class="sys-brand-txt"><div class="sys-brand-name">PBMTH ANDROID <span class="sys-brand-ver">v0.1.0</span></div></div><div class="sys-meta-pills"><span class="info-badge" style="padding:3.5px 9px;border-radius:99px;font-size:10.5px;font-weight:800;white-space:nowrap;color:#6ef094;background:rgba(48,209,88,0.14);border:0.8px solid rgba(48,209,88,0.42)">' + esc(shieldLabel()) + "</span></div></div>");
     var prefCard = nextRow("");
     prefCard.appendChild(makeChipsEl(t("panelSize"), ["0", "1", "2"], ["S", "M", "L"], String(P.panelSize), function (v) {
       P.panelSize = Number(v); save(); applyPanelDims(); dragMoved = false; fit();
     }));
+    prefCard.appendChild(elHtml("div", "card-div"));
     prefCard.appendChild(makeSliderEl(t("scale"), 60, 160, P.panelScale, function (v) { return v + "%"; }, function (v) {
       P.panelScale = v; applyPanelDims(); save();
     }));
+    prefCard.appendChild(elHtml("div", "card-div"));
     prefCard.appendChild(makeSliderEl(t("opacity"), 50, 100, P.panelOpacity, function (v) { return v + "%"; }, function (v) {
       P.panelOpacity = v; applyPanelDims(); save();
     }));
+    var presetCard = nextRow('<div class="chk-lbl" style="font-size:12px;font-weight:800">' + esc(t("presetTitle")) + "</div>");
+    var prActions = elHtml("div", "preset-actions", "");
+    var prSaveBtn = elHtml("button", "preset-btn primary", esc(t("presetSave")));
+    prSaveBtn.type = "button";
+    prSaveBtn.onclick = function () {
+      openTextPrompt(t("presetSave"), "", t("presetNamePrompt"), function (name) {
+        if (!name) return;
+        name = name.slice(0, 32);
+        var d = snapshotSettings();
+        var found = -1;
+        for (var i = 0; i < P.presets.length; i++) if (P.presets[i].n === name) { found = i; break; }
+        if (found >= 0) P.presets[found] = { n: name, d: d };
+        else { if (P.presets.length >= 40) P.presets.shift(); P.presets.push({ n: name, d: d }); }
+        activePresetName = name;
+        presetDropdownOpen = false;
+        pushNow();
+        renderPanel();
+        showToast(t("presetSaved"));
+      });
+    };
+    var prFileIn = document.createElement("input");
+    prFileIn.type = "file";
+    prFileIn.accept = ".json,application/json,text/plain";
+    prFileIn.style.display = "none";
+    prFileIn.onchange = function () {
+      var f = prFileIn.files && prFileIn.files[0];
+      if (!f) return;
+      var rd = new FileReader();
+      rd.onload = function () { importPresetsText(String(rd.result || "")); };
+      rd.onerror = function () { showToast(t("presetInvalid")); };
+      rd.readAsText(f);
+      prFileIn.value = "";
+    };
+    var prUploadBtn = elHtml("button", "preset-btn", esc(t("presetUpload")));
+    prUploadBtn.type = "button";
+    prUploadBtn.onclick = function () { try { prFileIn.click(); } catch (e) {} };
+    var prPasteBtn = elHtml("button", "preset-btn", esc(t("presetPaste")));
+    prPasteBtn.type = "button";
+    prPasteBtn.onclick = openPresetPasteModal;
+    var prExportBtn = elHtml("button", "preset-btn", esc(t("presetExport")));
+    prExportBtn.type = "button";
+    prExportBtn.onclick = openPresetExportModal;
+    prActions.appendChild(prSaveBtn);
+    prActions.appendChild(prUploadBtn);
+    prActions.appendChild(prPasteBtn);
+    prActions.appendChild(prExportBtn);
+    presetCard.appendChild(prActions);
+    presetCard.appendChild(prFileIn);
+    if (activePresetName && !(P.presets || []).some(function (pp) { return pp.n === activePresetName; })) activePresetName = "";
+    var prDdWrap = elHtml("div", "preset-dd-wrap", "");
+    var prDdLabel = activePresetName || ((P.presets && P.presets.length) ? t("presetSelect") : t("presetEmpty"));
+    var prDdBtn = elHtml("button", "preset-dd", "<span>" + esc(prDdLabel) + '</span><svg viewBox="0 0 24 24"><path d="M6 9l6 6 6-6"/></svg>');
+    prDdBtn.type = "button";
+    var prMenu = elHtml("div", "preset-menu" + (presetDropdownOpen ? "" : " hidden"), "");
+    if (!P.presets || !P.presets.length) {
+      prMenu.appendChild(elHtml("div", "preset-empty", esc(t("presetEmpty"))));
+    } else {
+      P.presets.forEach(function (pr, idx) {
+        var item = elHtml("div", "preset-item", "");
+        var loadBtn = elHtml("button", "preset-load", esc(pr.n));
+        loadBtn.type = "button";
+        loadBtn.onclick = function () { loadPresetAt(idx); };
+        var delBtn = elHtml("button", "preset-del", "✕");
+        delBtn.type = "button";
+        delBtn.onclick = function () {
+          P.presets.splice(idx, 1);
+          if (activePresetName === pr.n) activePresetName = "";
+          pushNow();
+          renderPanel();
+        };
+        item.appendChild(loadBtn);
+        item.appendChild(delBtn);
+        prMenu.appendChild(item);
+      });
+    }
+    prDdBtn.onclick = function () {
+      if (!P.presets || !P.presets.length) return;
+      presetDropdownOpen = !presetDropdownOpen;
+      prMenu.classList.toggle("hidden", !presetDropdownOpen);
+    };
+    prDdWrap.appendChild(prDdBtn);
+    prDdWrap.appendChild(prMenu);
+    presetCard.appendChild(prDdWrap);
     var actCard = nextRow("");
     var clearSub = elHtml("div", "chk-sub", "cookies · localStorage · cache · service worker");
     var clearBtn = elHtml("button", "act-btn red", esc(t("clearData")));
@@ -1615,9 +1877,11 @@ body { font-family: -apple-system, "SF Pro Display", "SF Pro Text", "Inter", "Ro
     resetBtn.type = "button";
     resetBtn.onclick = function () {
       openConfirm(t("resetTitle"), t("resetMsg"), tr("คืนค่า", "Reset"), false, function () {
-        var lang = P.lang;
+        var lang = P.lang, keepPresets = P.presets, keepShield = P.shield;
         P = defaults();
         P.lang = lang;
+        P.presets = keepPresets;
+        P.shield = keepShield;
         applyPanelDims();
         dragMoved = false;
         fit();
