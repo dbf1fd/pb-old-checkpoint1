@@ -86,6 +86,15 @@ Copy-Item app\build\outputs\apk\release\app-release.apk dist\PBMB-THAILAND-v1.1.
 - Rebuilt both APKs (emu/universalTest and android customer); payload/KV unchanged (V3
   `9aca970e...`).
 
+## Separate mouse/keyboard variant (2026-12-27)
+
+- `PBStealthLiteMouse/` is a separate Android project/applicationId (`com.yorur.pbstealthlite.mouse`, label `PBMB THAILAND MOUSE v1.1.3`, versionCode 999 so the shared OTA manifest never updates it over the touch APK).
+- Native boot identity adds `mouseMode:true`; the shared payload checks it and sets `?touch=0` (desktop controls like PC-BYPASSMOBILE) instead of `?touch=1`. Touch APKs (no flag) keep the old behavior.
+- Mouse variant page runtime exposes the game's own `window.webkit.messageHandlers.pbPointer` bridge so `physicalInput` installs its virtual pointer lock (`__pbIosIn`, `requestPointerLock` overrides). No custom pointer-lock/JS hook is added by our code.
+- `content.js` (all frames) relays `__pbptr_out:` / `__pbptr_in:` page messages to a `pb-pointer` runtime port; payload background forwards `pointer` lock/unlock ops and `pointer_cmd` batches to/from native Bridge.
+- `PBStealthLiteMouse/MainActivity.java` uses `GeckoView.requestPointerCapture()` + `setOnCapturedPointerListener`, `PointerIcon.TYPE_NULL` to hide the system cursor, Choreographer-batched `m,dx,dy`, `b,index,state`, `w,dir` commands, ESC/focus-loss/pause release, and `l,1`/`l,0` lock acknowledgements.
+- Mouse APK assets include the updated `pbgecko_ext/content.js` (4,002 B) and `manifest.json` (`all_frames:true`); the touch APK keeps its original extension assets and is unaffected by the branch.
+
 ## Unlock FPS scheduler (hybrid vsync, 2026-12-27)
 
 - Fixed targets (`60/90/120/144/240/360`) cap fps at `min(target, maxHz display, render cost)`.
@@ -98,7 +107,7 @@ Copy-Item app\build\outputs\apk\release\app-release.apk dist\PBMB-THAILAND-v1.1.
   - If native rAF is capped below display (e.g. 60 on a 120Hz panel), falls back to the existing
     `setTimeout` adaptive/target scheduler.
   - `tickFps` counts delivered frames in every mode; HUD FPS remains accurate.
-- Live KV updated: `payload:android-fulloption:latest` 154,618 B sha256 `e1b25e1d...cdac7e03`
+- Live KV updated: `payload:android-fulloption:latest` 157,037 B sha256 `f59103e7...c1cf3c8` (adds `mouseMode` branch for the separate `PBStealthLiteMouse` APK; touch path unchanged)
   (read-back matches). Payload is fetched at app launch, so no APK rebuild is needed for existing
   v1.1.3 builds; restart the app / reopen game page to load it.
 - Simulated 120Hz harness: AUTO and 120 -> 8.33ms exact; 60 -> 16.67ms exact; 30 -> 33.33ms exact;
@@ -106,9 +115,9 @@ Copy-Item app\build\outputs\apk\release\app-release.apk dist\PBMB-THAILAND-v1.1.
 
 ## Remote payload V3 (KV live)
 
-- `dist/bg.js`: 154,618 B, SHA-256 `e1b25e1d3107acee6430ab744e27c33d7a9dbb1fc532a15f9591d218cdac7e03`.
+- `dist/bg.js`: 157,037 B, SHA-256 `f59103e72496cf723740335d04321147297f332a72c8eaaea8735283161cf3c8`.
 - KV binding `EMERGENCY_KV`, key `payload:android-fulloption:latest` (uploaded and read-back hash verified).
-- `dist/content.js`: 1,823 B, SHA-256 `9c7c05de53c05fcabeba607aaffa37962279ce994aeb375639bad786bbaa4584`.
+- `dist/content.js`: 3,132 B, SHA-256 `46ba002d48ba79193e6477cb2419af0f0afa32dfcbf4ecc228ddddc81ced3aa9` (pointer relay for the mouse variant; packaged source in `PBStealthLiteMouse/app/src/main/assets/pbgecko_ext/content.js`, 4,002 B).
 
 ```powershell
 cd C:\Users\YoruDekD\Documents\PB-old-checkpoint1\serverlicens+discoard\payload-android-fulloption
@@ -167,7 +176,7 @@ One profile is selected once per HWID / installation and drives every layer
 - Source + obfuscated-dist VM tests: 38 unique/coherent profiles, brand/tier weight distribution, same-HWID deterministic after cleared storage, native `profileId` priority, legacy fallback, 12 tier-mapping cases, bypass/wire/acStep runtime: PASS.
 - `gradle assembleRelease -PuniversalTest` and `gradle assembleRelease`: BUILD SUCCESSFUL.
 - `apksigner verify`: v2 + v3 signed on both APKs; `aapt2 dump badging`: package/label/version/ABIs confirmed.
-- KV read-back: 154,618 B, SHA-256 `e1b25e1d3107acee6430ab744e27c33d7a9dbb1fc532a15f9591d218cdac7e03` matches uploaded `dist/bg.js`.
+- KV read-back: 157,037 B, SHA-256 `f59103e72496cf723740335d04321147297f332a72c8eaaea8735283161cf3c8` matches uploaded `dist/bg.js`.
 - Not runtime-tested on emulator/device in this round (operator tests on device).
 
 ## Known limitations / risks

@@ -110,3 +110,15 @@ PBStealthLite/dist/
 PBStealthLite-*.apk
 PBStealthLite-*.idsig
 PBStealthLite/*.apk
+
+# PBStealthLiteMouse local build outputs and signing secrets
+PBStealthLiteMouse/.gradle/
+PBStealthLiteMouse/build/
+PBStealthLiteMouse/app/build/
+PBStealthLiteMouse/local.properties
+PBStealthLiteMouse/keystore.properties
+PBStealthLiteMouse/release.keystore
+PBStealthLiteMouse/dist/
+PBStealthLiteMouse-*.apk
+PBStealthLiteMouse-*.idsig
+PBStealthLiteMouse/*.apk

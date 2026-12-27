@@ -1,0 +1,380 @@
+<!doctype html>
+<html lang="th">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no" />
+<title>PBMB THAILAND</title>
+<style>
+:root {
+      --blue: #0a84ff;
+      --blue-glow: rgba(10, 132, 255, 0.42);
+      --indigo: #5e5ce6;
+      --green: #30d158;
+      --green-glow: rgba(48, 209, 88, 0.36);
+      --red: #ff453a;
+      --orange: #ff9f0a;
+      --cyan: #32d7ff;
+      --purple: #bf5af2;
+      --pink: #ff375f;
+      --yellow: #ffd60a;
+
+      --text: #f5f5f7;
+      --text-2: rgba(245, 245, 247, 0.84);
+      --muted: #9898a0;
+
+      --glass-panel: linear-gradient(180deg, rgba(255, 255, 255, 0.085) 0%, rgba(255, 255, 255, 0.02) 120px, rgba(255, 255, 255, 0) 100%), rgba(24, 25, 31, 0.78);
+      --glass-rail: linear-gradient(180deg, rgba(255, 255, 255, 0.04), rgba(0, 0, 0, 0.14)), rgba(16, 17, 22, 0.62);
+      --glass-row: linear-gradient(180deg, rgba(255, 255, 255, 0.072), rgba(255, 255, 255, 0.038));
+      --glass-row-hover: linear-gradient(180deg, rgba(255, 255, 255, 0.105), rgba(255, 255, 255, 0.055));
+      --border: rgba(255, 255, 255, 0.12);
+      --border-hi: rgba(255, 255, 255, 0.22);
+      --rim: inset 0 1px 0 rgba(255, 255, 255, 0.16);
+      --spring: cubic-bezier(0.22, 1.08, 0.36, 1);
+      --ease-out: cubic-bezier(0.16, 1, 0.3, 1);
+      --font: -apple-system, BlinkMacSystemFont, "SF Pro Display", "SF Pro Text", "Inter", "Segoe UI", "Noto Sans Thai", sans-serif;
+      --mono: ui-monospace, "SF Mono", "JetBrains Mono", Menlo, Consolas, monospace;
+    }
+@keyframes modalPop {
+      from { opacity: 0; transform: translate3d(0, 16px, 0) scale(0.92); }
+      to { opacity: 1; transform: translate3d(0, 0, 0) scale(1); }
+    }
+@keyframes pulseRing {
+      0% { transform: scale(1); opacity: 0.78; }
+      75% { transform: scale(2.5); opacity: 0; }
+      100% { transform: scale(2.5); opacity: 0; }
+    }
+@keyframes spinSlow { to { transform: rotate(360deg); } }
+@keyframes floatAmbient {
+      0%, 100% { transform: translate3d(0, 0, 0) scale(1); }
+      50% { transform: translate3d(14px, -10px, 0) scale(1.06); }
+    }
+@keyframes shimmerSweep {
+      0% { transform: translate3d(-120%, 0, 0); }
+      100% { transform: translate3d(220%, 0, 0); }
+    }
+/* ========== 1. LOGIN GATE (macOS Sequoia Frosted Window) ========== */
+    .login-bg {
+      position: absolute; inset: 0; overflow: hidden;
+      background: #0a0d16;
+      display: flex; align-items: center; justify-content: center; padding: 20px;
+    }
+    .login-orb {
+      position: absolute; border-radius: 50%; pointer-events: none; will-change: transform;
+      animation: floatAmbient 7s ease-in-out infinite;
+    }
+    .login-orb.a { width: 320px; height: 320px; top: -90px; left: -60px; background: radial-gradient(circle, rgba(10, 132, 255, 0.34), transparent 70%); }
+    .login-orb.b { width: 300px; height: 300px; bottom: -90px; right: -60px; background: radial-gradient(circle, rgba(191, 90, 242, 0.28), transparent 70%); animation-delay: -3.5s; }
+
+    .login-card {
+      position: relative; z-index: 2; width: min(368px, 100%);
+      background: var(--glass-panel);
+      backdrop-filter: blur(28px) saturate(180%);
+      -webkit-backdrop-filter: blur(28px) saturate(180%);
+      border-radius: 22px; border: 0.8px solid var(--border-hi);
+      box-shadow: 0 30px 70px rgba(0, 0, 0, 0.68), var(--rim);
+      overflow: hidden;
+      animation: modalPop 360ms var(--spring) both;
+    }
+    .mac-bar {
+      height: 38px; background: rgba(255, 255, 255, 0.04); border-bottom: 0.5px solid rgba(255, 255, 255, 0.08);
+      display: flex; align-items: center; justify-content: space-between; padding: 0 14px;
+    }
+    .mac-dots { display: flex; gap: 7.5px; }
+    .mac-dots button {
+      width: 12px; height: 12px; border-radius: 50%; border: 0; padding: 0; cursor: pointer;
+      display: grid; place-items: center; font-size: 8.5px; font-weight: 900; color: transparent;
+      transition: color .12s, transform .14s var(--spring);
+    }
+    .mac-dots:hover button { color: rgba(0, 0, 0, 0.65); }
+    .mac-dots button:active { transform: scale(0.86); }
+    .mac-bar span { font-size: 11px; font-weight: 600; color: var(--muted); letter-spacing: .01em; }
+    .login-stack { padding: 22px 22px 20px; display: flex; flex-direction: column; gap: 11px; }
+    .login-logo-wrap { display: flex; justify-content: center; }
+    .login-logo {
+      width: 78px; height: 78px; border-radius: 20px; object-fit: cover;
+      border: 1.5px solid rgba(255, 255, 255, 0.25);
+      box-shadow: 0 14px 32px -6px var(--blue-glow), 0 0 0 4px rgba(10, 132, 255, 0.12);
+      transition: transform .3s var(--spring);
+    }
+    .login-logo:hover { transform: scale(1.06) rotate(-2deg); }
+    .login-brand { font-size: 21px; font-weight: 800; letter-spacing: -.03em; text-align: center; }
+    .login-pill {
+      align-self: center; display: inline-flex; align-items: center; gap: 6px;
+      padding: 4px 11px; border-radius: 99px; font-size: 11px; font-weight: 700;
+      color: var(--green); background: rgba(48, 209, 88, 0.15); border: 1px solid rgba(48, 209, 88, 0.3);
+    }
+    .login-pill i { position: relative; width: 6px; height: 6px; border-radius: 50%; background: var(--green); }
+    .login-pill i::after { content: ''; position: absolute; inset: 0; border-radius: 50%; background: var(--green); animation: pulseRing 2s var(--ease-out) infinite; }
+    .login-status { font-size: 12.5px; color: var(--muted); text-align: center; min-height: 18px; }
+    .login-input {
+      height: 45px; border-radius: 12px; border: 1px solid rgba(255, 255, 255, 0.15);
+      background: rgba(0, 0, 0, 0.32); color: #fff; text-align: center;
+      font-family: var(--mono); font-size: 15px; font-weight: 700; letter-spacing: .06em;
+      text-transform: uppercase; outline: none; user-select: text;
+      transition: border-color .16s, box-shadow .16s, background .16s;
+    }
+    .login-input:focus { border-color: var(--blue); box-shadow: 0 0 0 3.5px rgba(10, 132, 255, 0.25); background: rgba(0, 0, 0, 0.45); }
+    .ios-btn {
+      position: relative; overflow: hidden; border: 0; border-radius: 12px; font-weight: 700; cursor: pointer;
+      display: inline-flex; align-items: center; justify-content: center; gap: 6px;
+      transition: transform .16s var(--spring), filter .16s, box-shadow .2s;
+    }
+    .ios-btn:hover { transform: translate3d(0, -1px, 0); filter: brightness(1.08); }
+    .ios-btn:active { transform: scale(0.965); }
+    .ios-btn.primary {
+      height: 45px; font-size: 15px; color: #fff;
+      background: linear-gradient(135deg, #0a84ff 0%, #5e5ce6 100%);
+      box-shadow: 0 10px 26px -6px var(--blue-glow), inset 0 1px 0 rgba(255, 255, 255, 0.32);
+    }
+    .ios-btn.primary::after {
+      content: ''; position: absolute; inset: 0; width: 45%;
+      background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.22), transparent);
+      animation: shimmerSweep 3.2s ease-in-out infinite;
+    }
+    .ios-btn.secondary {
+      height: 39px; font-size: 12px; font-weight: 600; color: var(--text-2);
+      background: rgba(255, 255, 255, 0.075); border: 0.6px solid var(--border);
+    }
+    .ios-btn.discord {
+      height: 36px; border-radius: 12px; font-size: 12.5px; gap: 8px;
+      color: #c7ceff; background: rgba(88, 101, 242, 0.22); border: 0.8px solid rgba(88, 101, 242, 0.52);
+    }
+    .ios-btn.discord i { font-size: 15px; color: #7984ff; }
+    .dc-mini-stack { display: inline-flex; align-items: center; margin-left: 2px; }
+    .dc-mini-stack img {
+      width: 18px; height: 18px; border-radius: 50%; object-fit: cover;
+      border: 1.5px solid #181a24; margin-left: -5px; background: #2b2d31;
+    }
+    .dc-mini-stack img:first-child { margin-left: 0; }
+
+    /* Login Update + Auto-Update Strip */
+    .upd-box {
+      display: flex; flex-direction: column; gap: 7px; padding: 9px 11px; border-radius: 12px;
+      background: rgba(255, 255, 255, 0.048); border: 0.6px solid rgba(255, 255, 255, 0.11);
+    }
+    .upd-top { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+    .upd-meta { display: flex; align-items: center; gap: 6px; min-width: 0; font-size: 11px; font-weight: 700; color: var(--text-2); }
+    .upd-dot { width: 6.5px; height: 6.5px; border-radius: 50%; background: var(--green); flex: 0 0 auto; }
+    .upd-dot.checking { background: var(--blue); animation: pulseRing 1s infinite; }
+    .upd-dot.avail { background: var(--orange); box-shadow: 0 0 8px var(--orange); }
+    .upd-actions { display: flex; align-items: center; gap: 6px; }
+    .upd-chk-btn {
+      border: 0.6px solid rgba(255, 255, 255, 0.14); background: rgba(255, 255, 255, 0.08);
+      color: var(--text); font-size: 10.5px; font-weight: 700; padding: 4px 8px; border-radius: 8px;
+      cursor: pointer; display: inline-flex; align-items: center; gap: 5px;
+      transition: background .14s, transform .14s var(--spring);
+    }
+    .upd-chk-btn:hover { background: rgba(255, 255, 255, 0.14); }
+    .upd-chk-btn:active { transform: scale(0.95); }
+    .upd-chk-btn.spin i { animation: spinSlow .8s linear infinite; }
+    .upd-auto-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding-top: 6px; border-top: 0.5px solid rgba(255, 255, 255, 0.08); }
+    .upd-auto-row span { font-size: 11px; font-weight: 600; color: var(--muted); }
+    .ios-sw.sm { width: 36px; height: 21px; }
+    .ios-sw.sm::after { width: 17px; height: 17px; }
+    .ios-sw.sm:checked::after { transform: translate3d(15px, 0, 0); }
+    .ios-sw.sm:active::after { width: 21px; }
+    .ios-sw.sm:checked:active::after { transform: translate3d(11px, 0, 0); width: 21px; }
+    .upd-prog-wrap { display: flex; flex-direction: column; gap: 5px; }
+    .upd-track { height: 5px; width: 100%; border-radius: 99px; background: rgba(255, 255, 255, 0.12); overflow: hidden; }
+    .upd-fill { height: 100%; width: 100%; border-radius: 99px; background: linear-gradient(90deg, var(--blue), var(--cyan)); transform-origin: left center; transform: scaleX(0); transition: transform .18s var(--ease-out); }
+    .upd-prog-txt { display: flex; justify-content: space-between; font-size: 10.5px; font-weight: 700; color: #5ac8fa; font-family: var(--mono); }
+
+    /* Discord Server Picker Cards inside Modal */
+    .dc-list { display: flex; flex-direction: column; gap: 8px; }
+    .dc-srv {
+      display: flex; align-items: center; gap: 11px; padding: 10px 12px; border-radius: 13px;
+      background: rgba(255, 255, 255, 0.065); border: 0.8px solid rgba(255, 255, 255, 0.12);
+      color: var(--text); text-decoration: none;
+      transition: transform .18s var(--spring), background .15s, border-color .15s;
+    }
+    .dc-srv:hover { transform: translate3d(0, -2px, 0); background: rgba(88, 101, 242, 0.20); border-color: rgba(88, 101, 242, 0.55); }
+    .dc-srv:active { transform: scale(0.97); }
+    .dc-av {
+      width: 42px; height: 42px; border-radius: 12px; object-fit: cover; flex: 0 0 auto;
+      border: 1px solid rgba(255, 255, 255, 0.22); background: #2b2d31;
+      box-shadow: 0 6px 14px rgba(0, 0, 0, 0.4);
+    }
+    .dc-info { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+    .dc-name { font-size: 13.5px; font-weight: 800; color: #fff; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .dc-sub { font-size: 11px; color: var(--muted); display: flex; align-items: center; gap: 8px; }
+    .dc-sub i { width: 6px; height: 6px; border-radius: 50%; background: var(--green); display: inline-block; margin-right: 4px; }
+    .dc-go {
+      padding: 5px 10px; border-radius: 8px; font-size: 11px; font-weight: 800;
+      background: #5865f2; color: #fff; flex: 0 0 auto;
+    }
+
+    
+
+    * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+    html, body { height: 100%; margin: 0; background: #0a0d16; color: var(--text); font-family: var(--font); overflow: hidden; -webkit-font-smoothing: antialiased; user-select: none; }
+    .hidden { display: none !important; }
+    .login-bg { position: fixed; inset: 0; }
+    .login-card { max-height: 96vh; overflow-y: auto; }
+    .login-card::-webkit-scrollbar { width: 0; }
+    .ann-box { padding: 9px 11px; border-radius: 12px; background: rgba(10, 132, 255, 0.14); border: 0.8px solid rgba(10, 132, 255, 0.45); font-size: 12px; line-height: 1.45; color: var(--text); text-align: left; white-space: pre-wrap; word-break: break-word; }
+    .ann-box .ann-lbl { font-size: 10px; font-weight: 800; letter-spacing: .05em; text-transform: uppercase; color: #8ecbff; margin-bottom: 3px; }
+    .ann-box .ann-meta { font-size: 10px; color: var(--muted); margin-top: 4px; }
+    .maint-box { padding: 9px 11px; border-radius: 12px; background: rgba(255, 69, 58, 0.15); border: 0.8px solid rgba(255, 69, 58, 0.55); font-size: 12px; line-height: 1.45; color: #ffd7d4; text-align: left; white-space: pre-wrap; }
+    .maint-box .ann-lbl { color: #ff8a84; }
+    .login-status.ok { color: #30d158; } .login-status.info { color: #5ac8fa; } .login-status.err { color: #ff8a84; }
+    .dc-modal-bg { position: fixed; inset: 0; z-index: 99; background: rgba(4, 6, 12, 0.66); backdrop-filter: blur(8px); display: flex; align-items: center; justify-content: center; padding: 18px; }
+    .dc-modal { width: min(360px, 100%); background: #141722; border: 1px solid var(--border-hi); border-radius: 18px; padding: 14px; box-shadow: 0 24px 60px rgba(0, 0, 0, 0.7); }
+    .dc-modal h4 { margin: 0 0 10px; font-size: 14px; display: flex; align-items: center; gap: 8px; }
+    .dc-modal .close-x { margin-left: auto; border: 0; background: rgba(255,255,255,.1); color: #fff; border-radius: 8px; width: 26px; height: 26px; font-weight: 800; cursor: pointer; }
+
+</style>
+</head>
+<body>
+<div class="login-bg" id="loginScene">
+  <div class="login-orb a"></div>
+  <div class="login-orb b"></div>
+  <div class="login-card">
+    <div class="mac-bar">
+      <div class="mac-dots"><button style="background:#ff5f57"></button><button style="background:#febc2e"></button><button style="background:#28c840"></button></div>
+      <span>PBMB THAILAND</span>
+    </div>
+    <div class="login-stack">
+      <div class="login-logo-wrap">
+        <img class="login-logo" id="loginLogoImg" src="https://www.image2url.com/r2/default/files/1798326312300-143ccd5e-5659-4e1a-8f59-220b1f552bb7.png" alt="PB" />
+      </div>
+      <div class="login-brand">PBMB THAILAND</div>
+      <div class="login-pill"><i></i><span id="onlineTxt">Live 0</span><span style="opacity:.5">·</span><span id="verTxt">v1.1.1</span></div>
+      <div class="ann-box hidden" id="annBox"><div class="ann-lbl">ประกาศจากแอดมิน</div><div id="annMsg"></div><div class="ann-meta" id="annMeta"></div></div>
+      <div class="maint-box hidden" id="maintBox"><div class="ann-lbl">ปิดปรับปรุงชั่วคราว</div><div id="maintMsg"></div><div class="ann-meta" id="maintMeta"></div></div>
+      <div class="login-status hidden" id="loginStatus"></div>
+      <input class="login-input" id="loginKey" placeholder="YORU-XXXX-XXXX-XXXX" autocomplete="off" autocapitalize="characters" spellcheck="false" />
+      <button class="ios-btn primary" id="btnLoginGo" type="button">เข้าสู่เกม</button>
+      <button class="ios-btn secondary" id="btnLoginWipe" type="button">ล้าง Key</button>
+      <button class="ios-btn discord" id="btnLoginDiscord" type="button">
+        <span style="color:#7984ff;font-size:13px">◉</span>
+        <span>Discord</span>
+        <span class="dc-mini-stack" id="dcMiniAvatars"></span>
+      </button>
+      <div class="upd-box" id="updBox">
+        <div class="upd-top">
+          <div class="upd-meta">
+            <i class="upd-dot" id="updDot"></i>
+            <span id="updText">v1.1.1 · ล่าสุด</span>
+          </div>
+          <div class="upd-actions">
+            <button type="button" class="upd-chk-btn" id="btnCheckUpd"><span id="chkIco">⟳</span><span>เช็คอัปเดต</span></button>
+          </div>
+        </div>
+        <button type="button" class="act-btn hidden" id="btnRunUpd" style="padding:7px 10px;font-size:12px"></button>
+        <div class="upd-auto-row">
+          <span>Auto-Update</span>
+          <input type="checkbox" class="ios-sw sm" id="swAutoUpd" checked />
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+<div class="dc-modal-bg hidden" id="dcModal">
+  <div class="dc-modal">
+    <h4><span style="color:#7984ff">◉</span><span>เลือก Discord</span><button class="close-x" id="dcClose" type="button">✕</button></h4>
+    <div class="dc-list" id="dcList"></div>
+  </div>
+</div>
+<script>
+(function(){
+  "use strict";
+  var bridge = window.PBLic || {};
+  var S = null;
+  function $(id){ return document.getElementById(id); }
+  function esc(s){ return String(s==null?"":s).replace(/[&<>"']/g,function(m){return({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"})[m];});}
+  var DISCORD_SERVERS = [
+    { code:'depwCt5eW', url:'https://discord.gg/depwCt5eW', name:'HIGHTBLACKSHOP',
+      icon:'https://cdn.discordapp.com/icons/1582070012615856200/a_4e0492223e2099a76d7865a2a72a3b66.gif?size=128',
+      iconFallback:'https://cdn.discordapp.com/icons/1582070012615856200/a_4e0492223e2099a76d7865a2a72a3b66.png?size=128', online:30, members:311 },
+    { code:'3cHB393Gj4', url:'https://discord.gg/3cHB393Gj4', name:'YURUR5R5',
+      icon:'https://cdn.discordapp.com/icons/1577283604252200990/d3306669559abf4507e2fb77f0e65bba.png?size=128',
+      iconFallback:'https://cdn.discordapp.com/icons/1577283604252200990/d3306669559abf4507e2fb77f0e65bba.png?size=128', online:12, members:93 }
+  ];
+  function renderDiscordMini(){
+    var el=$('dcMiniAvatars'); if(!el) return;
+    el.innerHTML = DISCORD_SERVERS.map(function(s){ return '<img src="'+esc(s.icon)+'" alt="'+esc(s.name)+'" onerror="this.src=\''+esc(s.iconFallback)+'\'" />'; }).join('');
+  }
+  function openDiscordModal(){
+    $('dcList').innerHTML = DISCORD_SERVERS.map(function(s){
+      return '<a class="dc-srv" href="#" data-dc="'+esc(s.url)+'"><img class="dc-av" src="'+esc(s.icon)+'" alt="" onerror="this.src=\''+esc(s.iconFallback)+'\'" /><div class="dc-info"><div class="dc-name">'+esc(s.name)+'</div><div class="dc-sub"><span><i></i>ออนไลน์ '+esc(s.online)+'</span><span>'+esc(s.members)+' สมาชิก</span></div></div><span class="dc-go">เข้าร่วม</span></a>';
+    }).join('');
+    $('dcModal').classList.remove('hidden');
+  }
+  $('dcClose').onclick=function(){ $('dcModal').classList.add('hidden'); };
+  $('dcModal').onclick=function(e){ if(e.target===$('dcModal')) $('dcModal').classList.add('hidden'); };
+  $('dcList').onclick=function(e){
+    var a=e.target.closest('[data-dc]'); if(!a) return;
+    e.preventDefault();
+    $('dcModal').classList.add('hidden');
+    try{ bridge.openDiscord(a.dataset.dc); }catch(err){}
+  };
+  function fmtTime(ts){
+    if(!ts) return "";
+    try{ var d=new Date(ts*1000); var b=new Date(d.getTime()+7*3600*1000);
+      var dd=String(b.getUTCDate()).padStart(2,"0"), mm=String(b.getUTCMonth()+1).padStart(2,"0"), yy=String((b.getUTCFullYear()+543)%100).padStart(2,"0");
+      var hh=String(b.getUTCHours()).padStart(2,"0"), mi=String(b.getUTCMinutes()).padStart(2,"0");
+      return dd+"/"+mm+"/"+yy+" "+hh+":"+mi;
+    }catch(e){return "";}
+  }
+  function render(){
+    if(!S) return;
+    $('verTxt').textContent = "v" + (S.version || "1.1.1");
+    $('onlineTxt').textContent = "Live " + (S.online || 0);
+    var a = S.announcement || {};
+    if(a.enabled && a.message){
+      $('annBox').classList.remove('hidden');
+      $('annMsg').textContent = a.message;
+      $('annMeta').textContent = a.updated_at ? ("อัปเดต " + fmtTime(a.updated_at) + (a.updated_by ? " โดย " + a.updated_by : "")) : "";
+    } else $('annBox').classList.add('hidden');
+    var m = S.maintenance || {};
+    if(m.locked){
+      $('maintBox').classList.remove('hidden');
+      $('maintMsg').textContent = m.message || "ระบบปิดปรับปรุงชั่วคราว กรุณารอสักครู่";
+      $('maintMeta').textContent = m.updated_at ? ("อัปเดต " + fmtTime(m.updated_at) + (m.updated_by ? " โดย " + m.updated_by : "")) : "";
+    } else $('maintBox').classList.add('hidden');
+    var u = S.update || null;
+    var curCode = Number(S.versionCode || 0);
+    var hasUpdate = !!(u && u.versionCode && u.versionCode > curCode);
+    var dot = $('updDot');
+    dot.className = 'upd-dot' + (S.checking ? ' checking' : (hasUpdate ? ' avail' : ''));
+    $('updText').textContent = S.checking ? 'กำลังตรวจสอบ...' : (hasUpdate ? ('มีอัปเดต v' + (u.versionName || u.versionCode)) : ('v' + (S.version || '1.1.1') + ' · ล่าสุด'));
+    $('btnCheckUpd').classList.toggle('spin', !!S.checking);
+    $('btnRunUpd').classList.toggle('hidden', !hasUpdate);
+    if(hasUpdate){
+      $('btnRunUpd').textContent = S.downloadBusy ? 'กำลังดาวน์โหลด...' : ('อัปเดตเป็น v' + (u.versionName || u.versionCode));
+      $('btnRunUpd').disabled = !!S.downloadBusy;
+      $('btnRunUpd').onclick = function(){ try{ bridge.downloadUpdate(); }catch(e){} };
+    }
+    $('swAutoUpd').checked = S.autoUpdate !== false;
+    if(S.key != null && !$('loginKey').dataset.touched){ $('loginKey').value = S.key; }
+    var busy = !!(S.busy || (S.maintenance && S.maintenance.locked) || S.forcedUpdate);
+    $('btnLoginGo').disabled = busy;
+    $('btnLoginGo').textContent = S.busy ? 'กำลังตรวจสอบ...' : (S.forcedUpdate ? 'ต้องอัปเดตก่อนใช้งาน' : 'เข้าสู่เกม');
+    var st = $('loginStatus');
+    var txt = S.status || '';
+    if(txt === 'อัปเดตล่าสุดแล้ว') txt = '';
+    st.className = 'login-status' + (txt ? ' ' + (S.statusKind || '') : ' hidden');
+    st.textContent = txt;
+    $('loginKey').disabled = !!S.busy;
+  }
+  window.PBGate = { setState: function(raw){ try{ S=(typeof raw==='string')?JSON.parse(raw):raw; }catch(e){ S=null; } render(); } };
+  $('loginKey').addEventListener('input', function(){ this.dataset.touched = '1'; });
+  $('btnLoginGo').onclick = function(){
+    var k = $('loginKey').value.trim();
+    if(!k){ var st=$('loginStatus'); st.className='login-status err'; st.textContent='กรุณาใส่ License Key'; return; }
+    try{ bridge.connect(k); }catch(e){}
+  };
+  $('btnLoginWipe').onclick = function(){
+    $('loginKey').value = ''; $('loginKey').dataset.touched = '1';
+    try{ bridge.clearKey(); }catch(e){}
+    var st=$('loginStatus'); st.className='login-status info'; st.textContent='ล้าง Key แล้ว';
+  };
+  $('btnLoginDiscord').onclick = openDiscordModal;
+  $('btnCheckUpd').onclick = function(){ if(S && S.checking) return; try{ bridge.checkUpdate(); }catch(e){} };
+  $('swAutoUpd').onchange = function(){ try{ bridge.setAutoUpdate(!!this.checked); }catch(e){} };
+  $('loginKey').addEventListener('keydown', function(e){ if(e.key==='Enter') $('btnLoginGo').click(); });
+  renderDiscordMini();
+})();
+</script>
+</body>
+</html>
