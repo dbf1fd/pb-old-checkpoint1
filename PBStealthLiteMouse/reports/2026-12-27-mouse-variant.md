@@ -38,8 +38,8 @@ DONE (built both APKs; on-device not tested)
 - APK assets verified: content.js 4,002 B sha `275cefc3...ad0a55f5`, manifest 751 B sha
   `8b5d5fab...e8571b90`; classes2.dex contains pointer_cmd/requestPointerCapture/
   OnCapturedPointerListener/pointerLocked/mouseMode.
-- Payload KV `payload:android-fulloption:latest`: 157,037 B SHA-256
-  `f59103e72496cf723740335d04321147297f332a72c8eaaea8735283161cf3c8` read-back matches dist/bg.js.
+- Payload KV `payload:android-fulloption:latest`: 157,790 B SHA-256
+  `09ac4a2abef3db429bb7f0ed7a05e8ca45c4201e427e782709529275881ad22a` read-back matches dist/bg.js (rebuilt 2026-12-27 with FPS smoothness fix).
 - Node vm test: mouseMode false -> `?touch=1`, no webkit handler; mouseMode true -> `?touch=0`,
   non-enumerable `webkit.messageHandlers.pbPointer`, lock message emitted, `__pbptr_in` calls `__pbIosIn`.
 - No on-device test run.

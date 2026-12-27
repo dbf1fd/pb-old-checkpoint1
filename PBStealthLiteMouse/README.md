@@ -55,7 +55,7 @@ Copy-Item app\build\outputs\apk\release\app-release.apk dist\PBMB-THAILAND-MOUSE
 
 - Package `com.yorur.pbstealthlite.mouse`, versionName `1.1.3`, label `PBMB THAILAND MOUSE v1.1.3`, signed v2+v3 (same PB release keystore).
 - APK extension assets verified: `content.js` 4,002 B SHA-256 `275cefc347f47d52919fe33dba18d3f8c706fdd112351c69898f4d24ad0a55f5`, `manifest.json` 751 B SHA-256 `8b5d5fab02d517a7b4d7a593d57028c555766136bad1575e5f1d1d0368571b90` (`all_frames:true`).
-- Shared payload live: `payload:android-fulloption:latest` 157,037 B SHA-256 `f59103e72496cf723740335d04321147297f332a72c8eaaea8735283161cf3c8` (KV read-back match). Touch APK path unchanged (`mouseMode` absent -> `touch=1`, no pointer bridge).
+- Shared payload live: `payload:android-fulloption:latest` 157,790 B SHA-256 `09ac4a2abef3db429bb7f0ed7a05e8ca45c4201e427e782709529275881ad22a` (KV read-back match). Touch APK path unchanged (`mouseMode` absent -> `touch=1`, no pointer bridge).
 - `PBStealthLiteMouse\dist` holds the two client APKs only; the executable payload is the shared KV object above (downloaded and decrypted at app launch, not bundled in the APK).
 
 ## Notes / limits

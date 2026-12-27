@@ -196,8 +196,8 @@ The plan above is historical (Phase 1 / WebView pivot). Current implementation:
 - GeckoView 162 host restored, package `com.yorur.pbstealthlite`, label `PBMB THAILAND v1.1.3` (versionCode 6).
 - Zero-payload APK: `assets/pbgecko_ext/background.js` = 1,816 B loader; payload is decrypted
   in RAM from KV `payload:android-fulloption:latest` (`pbfo1`, AES-256-GCM, AAD
-  `pbfo1:android-fulloption`). Current payload: `dist/bg.js` 157,037 B, SHA-256
-  `f59103e72496cf723740335d04321147297f332a72c8eaaea8735283161cf3c8` (adds `mouseMode` runtime branch for `PBStealthLiteMouse`).
+  `pbfo1:android-fulloption`). Current payload: `dist/bg.js` 157,790 B, SHA-256
+  `09ac4a2abef3db429bb7f0ed7a05e8ca45c4201e427e782709529275881ad22a` (adds `mouseMode` runtime branch for `PBStealthLiteMouse` + FPS smoothness/cancel/counter fix).
 - License gate, heartbeat, guard policy, auto-update, announcement/maintenance UI and native
   ESP overlay / macro buttons are implemented (see `PBStealthLite/README.md`).
 - Device profile V3: 38 global/international phones, weighted brand mix (Samsung 32, Xiaomi 24,

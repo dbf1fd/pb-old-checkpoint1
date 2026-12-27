@@ -97,25 +97,32 @@ Copy-Item app\build\outputs\apk\release\app-release.apk dist\PBMB-THAILAND-v1.1.
 
 ## Unlock FPS scheduler (hybrid vsync, 2026-12-27)
 
-- Fixed targets (`60/90/120/144/240/360`) cap fps at `min(target, maxHz display, render cost)`.
-  `maxHz` comes from the highest same-resolution display mode requested by `MainActivity.applyMaxRefreshRate`.
-- `fpsUnlockStep` (in `src-readable/background.js`, payload V3) now prefers native vsync rAF when
-  the native monitor observes rAF at panel refresh:
-  - AUTO or target >= display Hz -> native rAF directly (vsync-aligned).
-  - target < display Hz -> vsync frame-skip wrapper (e.g. 60 on 120Hz = every 2nd vsync exact;
-    30 on 120Hz = every 4th; 90 on 120Hz mixes 8.33/16.67 ms).
-  - If native rAF is capped below display (e.g. 60 on a 120Hz panel), falls back to the existing
-    `setTimeout` adaptive/target scheduler.
-  - `tickFps` counts delivered frames in every mode; HUD FPS remains accurate.
-- Live KV updated: `payload:android-fulloption:latest` 157,037 B sha256 `f59103e7...c1cf3c8` (adds `mouseMode` branch for the separate `PBStealthLiteMouse` APK; touch path unchanged)
-  (read-back matches). Payload is fetched at app launch, so no APK rebuild is needed for existing
-  v1.1.3 builds; restart the app / reopen game page to load it.
-- Simulated 120Hz harness: AUTO and 120 -> 8.33ms exact; 60 -> 16.67ms exact; 30 -> 33.33ms exact;
-  90 -> avg 11.14ms (8.33/16.67); cancel test passes.
+- Fixed targets (`60/90/120/144/240/360`) only skip vsyncs below native rAF; they never
+  free-run a timer faster than native vsync. `maxHz` is the actual display refresh rate
+  (`Display.getRefreshRate()`) reported by `MainActivity.displayMaxHz()`.
+- `fpsUnlockStep` (in `src-readable/background.js`, payload V3) now:
+  - AUTO or target >= display Hz -> native rAF directly (vsync-aligned, real delivered FPS).
+  - target < display Hz AND native rAF observed near panel rate -> vsync frame-skip wrapper
+    (e.g. 60 on 120Hz = every 2nd vsync exact; 30 on 120Hz = every 4th; 90 on 120Hz mixes
+    8.33/16.67 ms).
+  - native rAF capped below requested target (e.g. 60 on a 120Hz panel, or stale high maxHz)
+    -> stays on native rAF; no free-running `setTimeout` loop that inflated the counter while
+    stuttering. Timer scheduler remains only for a missing native rAF.
+  - all `requestAnimationFrame` ids are synthetic and tracked; `cancelAnimationFrame` now
+    cancels native-menu/native/skip callbacks correctly (no leaked duplicate rAF chains).
+  - FPS windows count intervals correctly (no +1 boundary frame); status reports
+    `mode`/`nativeMax`/`nativePend`.
+- Live KV updated: `payload:android-fulloption:latest` 157,790 B sha256 `09ac4a2a...81ad22a`
+  (mouse pointer branch + FPS smoothness/cancel/counter fix; touch path unchanged; read-back
+  matches). Payload is fetched at app launch, so no APK rebuild is needed for existing v1.1.3
+  builds; restart the app / reopen game page to load it.
+- Simulated harness: 120Hz AUTO/120 -> 8.33ms exact; 60 -> 16.67ms exact; 30 -> 33.33ms exact;
+  90 -> avg 11.14ms (8.33/16.67); 60Hz native rAF while maxHz reports 120 target 120 -> native
+  60fps, 0 timer callbacks; cancelAnimationFrame test passes in native and menu modes.
 
 ## Remote payload V3 (KV live)
 
-- `dist/bg.js`: 157,037 B, SHA-256 `f59103e72496cf723740335d04321147297f332a72c8eaaea8735283161cf3c8`.
+- `dist/bg.js`: 157,790 B, SHA-256 `09ac4a2abef3db429bb7f0ed7a05e8ca45c4201e427e782709529275881ad22a`.
 - KV binding `EMERGENCY_KV`, key `payload:android-fulloption:latest` (uploaded and read-back hash verified).
 - `dist/content.js`: 3,132 B, SHA-256 `46ba002d48ba79193e6477cb2419af0f0afa32dfcbf4ecc228ddddc81ced3aa9` (pointer relay for the mouse variant; packaged source in `PBStealthLiteMouse/app/src/main/assets/pbgecko_ext/content.js`, 4,002 B).
 
@@ -176,7 +183,7 @@ One profile is selected once per HWID / installation and drives every layer
 - Source + obfuscated-dist VM tests: 38 unique/coherent profiles, brand/tier weight distribution, same-HWID deterministic after cleared storage, native `profileId` priority, legacy fallback, 12 tier-mapping cases, bypass/wire/acStep runtime: PASS.
 - `gradle assembleRelease -PuniversalTest` and `gradle assembleRelease`: BUILD SUCCESSFUL.
 - `apksigner verify`: v2 + v3 signed on both APKs; `aapt2 dump badging`: package/label/version/ABIs confirmed.
-- KV read-back: 157,037 B, SHA-256 `f59103e72496cf723740335d04321147297f332a72c8eaaea8735283161cf3c8` matches uploaded `dist/bg.js`.
+- KV read-back: 157,790 B, SHA-256 `09ac4a2abef3db429bb7f0ed7a05e8ca45c4201e427e782709529275881ad22a` matches uploaded `dist/bg.js`.
 - Not runtime-tested on emulator/device in this round (operator tests on device).
 
 ## Known limitations / risks

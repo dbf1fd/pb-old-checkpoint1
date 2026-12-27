@@ -2719,16 +2719,20 @@ public final class MainActivity extends Activity {
      *  never outrun the compositor (above-display frames back up the GPU and freeze the image). */
     private int displayMaxHz() {
         try {
-            if (targetRefreshRate > 0f) return Math.max(30, Math.min(240, Math.round(targetRefreshRate)));
             Display d = null;
             if (Build.VERSION.SDK_INT >= 30) {
                 try { d = getDisplay(); } catch (Throwable ignored) {}
             }
             if (d == null && getWindowManager() != null) d = getWindowManager().getDefaultDisplay();
             if (d != null) {
-                Display.Mode md = d.getMode();
-                if (md != null) return Math.max(30, Math.min(240, Math.round(md.getRefreshRate())));
+                float rr = d.getRefreshRate();
+                if (!(rr > 0f)) {
+                    Display.Mode md = d.getMode();
+                    if (md != null) rr = md.getRefreshRate();
+                }
+                if (rr > 0f) return Math.max(30, Math.min(240, Math.round(rr)));
             }
+            if (targetRefreshRate > 0f) return Math.max(30, Math.min(240, Math.round(targetRefreshRate)));
         } catch (Throwable ignored) {}
         return 60;
     }
@@ -2787,6 +2791,7 @@ public final class MainActivity extends Activity {
             if (geckoView != null) {
                 try { geckoView.setRequestedFrameRate(bestRate); } catch (Throwable ignored) {}
             }
+            try { mainHandler.postDelayed(configSendRunnable, 500); } catch (Throwable ignored) {}
             Log.i("PBS_FPS", "unlock target=" + bestRate + " current=" + (current != null ? current.getRefreshRate() : 0f));
         } catch (Throwable t) {
             Log.i("PBS_FPS", "unlock failed: " + t);
