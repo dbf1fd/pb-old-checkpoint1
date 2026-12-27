@@ -1,5 +1,14 @@
 # GeckoView base APK vs boot-C40Qgx-1 — will it be caught + bypass plan
 
+> **Update 2026-12-27 — PBStealthLite current behavior:** This file is the historical
+> base-GeckoView analysis ("honest Gecko values / do not spoof"). PBStealthLite v1.1.1
+> now intentionally ships randomized coherent mobile device profiles V3 (38 global
+> phones, weighted for the Thai market, deterministic per native HWID, tier matched to
+> real hardware) and rewrites the 9003/9096/9030 wire fields to match the selected
+> profile. See `PBStealthLite/README.md` for the current implementation, builds and
+> hashes; sections below remain reference for the base GeckoView/boot checks.
+
+
 Snapshot analysed: `dump-shootingpoint/` (2026-12-25) · target app: `PBStealthLite` (GeckoView 162)
 
 ## 1. What boot-C40Qgx-1.js actually checks at login

@@ -1,3 +1,5 @@
+> Historical snapshot (03:13-04:16, 2026-12-27). Current PBStealthLite v1.1.1 state, builds, device-profile V3 and hashes: see `PBStealthLite/README.md`.
+
 # PBStealthLite — ตรวจสถาปัตยกรรม + triage เหตุแบน 03:13 — 2026-12-27
 
 ## Target

@@ -52,6 +52,11 @@ Customer release ใช้ **legacy** เป็นหลัก
 - **patches only `resourceType=="Script"`**; guard fetch/XHR จึงเห็น original bytes (9094/9095)
 
 ### 2.3 GuardWireShield (`pb-base-*.js` top-level)
+
+> **Update 2026-12-27:** The hardcoded `Adreno (TM) 740 / SM-S918B / Chrome 124` values
+> below describe the 2026-12-25 PC snapshot. PBStealthLite Android payload V3 now drives
+> 9003/9096/9030 from a per-HWID weighted device profile (38 global phones, tiers 3/2/1)
+> and normalizes `eng=chromium`, `pl=0`, `bb=177`. See `PBStealthLite/README.md`.
 - หา chat singleton regex 3 แบบ:
   - `x=fn("chat")??new C`
   - `x=fn("chat")`

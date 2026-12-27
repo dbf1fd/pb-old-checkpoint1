@@ -187,3 +187,29 @@ Built on that base:
 - Not device/emulator tested (adb emulator offline). Open risk: GeckoView
   `webRequest.filterResponseData` support must be confirmed via logcat
   `mobile_bypass_injected` / `guard_patched`; if unavailable fallback is pb-base/iOS importmap route.
+
+
+## 10. Current state (2026-12-27) - PBStealthLite v1.1.1 shipped
+
+The plan above is historical (Phase 1 / WebView pivot). Current implementation:
+
+- GeckoView 162 host restored, package `com.yorur.pbstealthlite`, label `PBMB THAILAND v1.1.1`.
+- Zero-payload APK: `assets/pbgecko_ext/background.js` = 1,816 B loader; payload is decrypted
+  in RAM from KV `payload:android-fulloption:latest` (`pbfo1`, AES-256-GCM, AAD
+  `pbfo1:android-fulloption`). Current payload: `dist/bg.js` 151,242 B, SHA-256
+  `9aca970e89bc87c3c485b8fa65101a72df2bc9215001e70317f6781da5130e75`.
+- License gate, heartbeat, guard policy, auto-update, announcement/maintenance UI and native
+  ESP overlay / macro buttons are implemented (see `PBStealthLite/README.md`).
+- Device profile V3: 38 global/international phones, weighted brand mix (Samsung 32, Xiaomi 24,
+  OPPO 13, vivo 12, realme 12; Google 3, OnePlus 3, ASUS 1, Nothing 1, nubia 1; total 102).
+  Deterministic selection from native HWID + real hardware tier; `MainActivity` injects
+  `globalThis.__pbBootIdentity` (hwid/emulator/abi/soc/cores/memMb/profileId) before payload
+  eval and persists `profileId` in `SharedPreferences("pb_boot_identity")` bound to HWID.
+  x86 emulators never get a flagship tier (tier 2 default, tier 1 when weak).
+- Builds:
+  - `PBStealthLite/dist/PBMB-THAILAND-v1.1.1-emu.apk` - ABIs arm64-v8a/armeabi-v7a/x86_64,
+    versionCode 4, 255,720,471 B, SHA-256 `3c4c97b7c312055c864f2510068a00bd5bb825f12c68ccf6cac59aea5012e0be`.
+  - `PBStealthLite/dist/PBMB-THAILAND-v1.1.1-android.apk` - ABIs arm64-v8a/armeabi-v7a,
+    versionCode 3, 173,126,160 B, SHA-256 `59e8985957cf7cadd3e7c9e4c0a2fda09c88d062a5671c74c39440c8051d1fb5`.
+  - Both signed v2+v3; `apksigner verify` / `aapt2 dump badging` pass.
+- Full design, field coherence, tier rules, verification and known limits: `PBStealthLite/README.md`.

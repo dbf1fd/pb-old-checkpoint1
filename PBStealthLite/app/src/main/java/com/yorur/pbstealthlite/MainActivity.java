@@ -1,6 +1,8 @@
 package com.yorur.pbstealthlite;
 
 import android.app.Activity;
+import android.app.ActivityManager;
+import android.content.Context;
 import android.content.SharedPreferences;
 import android.view.inputmethod.InputMethodManager;
 import android.webkit.JavascriptInterface;
@@ -187,7 +189,7 @@ public final class MainActivity extends Activity {
         buildHud(root);
         setupMacroButtons(root);
         setupUiWebView(root);
-        bridge.setBootProvider(() -> PayloadVault.source());
+        bridge.setBootProvider(this::buildBootCodeWithIdentity);
         guardPolicy = GuardPolicyClient.loadCached(this);
         setupLicenseGate(root);
         setContentView(root);
@@ -1965,6 +1967,69 @@ public final class MainActivity extends Activity {
         updateHud();
     }
 
+    private String buildBootCodeWithIdentity() throws Exception {
+        String src = PayloadVault.source();
+        JSONObject id = new JSONObject();
+        try {
+            String hwid = LicenseClient.hwid(this);
+            id.put("hwid", hwid);
+            int pid = storedDeviceProfileId(hwid);
+            if (pid > 0) id.put("profileId", pid);
+            id.put("emulator", isX86Abi());
+            String abi = "";
+            try {
+                String[] abis = Build.SUPPORTED_ABIS;
+                if (abis != null && abis.length > 0 && abis[0] != null) abi = abis[0];
+            } catch (Throwable ignored) {}
+            id.put("abi", abi);
+            String soc = "";
+            if (Build.VERSION.SDK_INT >= 31) {
+                try { soc = Build.SOC_MODEL; } catch (Throwable ignored) {}
+            }
+            id.put("soc", soc == null ? "" : soc);
+            id.put("hardware", Build.HARDWARE == null ? "" : Build.HARDWARE);
+            id.put("board", Build.BOARD == null ? "" : Build.BOARD);
+            id.put("manufacturer", Build.MANUFACTURER == null ? "" : Build.MANUFACTURER);
+            id.put("model", Build.MODEL == null ? "" : Build.MODEL);
+            id.put("sdk", Build.VERSION.SDK_INT);
+            id.put("cores", Runtime.getRuntime().availableProcessors());
+            long memMb = 0;
+            try {
+                ActivityManager am = (ActivityManager) getSystemService(Context.ACTIVITY_SERVICE);
+                if (am != null) {
+                    ActivityManager.MemoryInfo mi = new ActivityManager.MemoryInfo();
+                    am.getMemoryInfo(mi);
+                    memMb = mi.totalMem / (1024L * 1024L);
+                }
+            } catch (Throwable ignored) {}
+            id.put("memMb", memMb);
+        } catch (Throwable ignored) {}
+        String strict = "\"use strict\";";
+        String injected = strict + "globalThis.__pbBootIdentity=" + id.toString() + ";";
+        if (src.startsWith(strict)) return injected + src.substring(strict.length());
+        return injected + "\n" + src;
+    }
+
+    private int storedDeviceProfileId(String hwid) {
+        try {
+            SharedPreferences sp = getSharedPreferences("pb_boot_identity", MODE_PRIVATE);
+            String bound = sp.getString("hwid", "");
+            if (hwid == null || hwid.isEmpty() || !hwid.equals(bound)) return 0;
+            return sp.getInt("profile_id", 0);
+        } catch (Throwable ignored) { return 0; }
+    }
+
+    private void rememberDeviceProfile(int id) {
+        if (id <= 0) return;
+        try {
+            String hwid = LicenseClient.hwid(this);
+            getSharedPreferences("pb_boot_identity", MODE_PRIVATE).edit()
+                .putInt("profile_id", id)
+                .putString("hwid", hwid == null ? "" : hwid)
+                .apply();
+        } catch (Throwable ignored) {}
+    }
+
     private void handleBridge(String type, JSONObject msg) {
         try {
             if ("frame".equals(type)) {
@@ -1993,6 +2058,9 @@ public final class MainActivity extends Activity {
                     sendAllConfigs();
                 } else if ("fps_unlock".equals(code) || "fps_unlock_error".equals(code)) {
                     Log.i(TAG, "fps_unlock " + msg.toString());
+                } else if ("mobile_bypass_injected".equals(code)) {
+                    int pid = msg.optInt("profileId", 0);
+                    if (pid > 0) rememberDeviceProfile(pid);
                 }
             } else if ("ctrl".equals(type)) {
                 boolean changed = false;
