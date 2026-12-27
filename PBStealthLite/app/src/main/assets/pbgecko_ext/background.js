@@ -237,7 +237,7 @@ function appendWireShield(src) {
   };
 }
 
-let fpsCfg = { unlock: true, targetFps: 0, maxHz: 0 };
+let fpsCfg = { unlock: true, targetFps: 0, maxHz: 0, boost: true };
 
 function fpsUnlockStep(opts) {
   "use strict";
@@ -249,7 +249,29 @@ function fpsUnlockStep(opts) {
         active: false, queue: new Map(), nextId: 1, timer: null,
         nativeRaf: window.requestAnimationFrame, nativeCaf: window.cancelAnimationFrame,
         targetMs: 0, displayHz: 60, adaptMs: 0, nextAt: 0, lastCost: 0,
-        fps: 0, fpsCount: 0, fpsStart: 0
+        fps: 0, fpsCount: 0, fpsStart: 0,
+        nativeFps: 0, nativeCount: 0, nativeStart: 0, nativeLoop: false, boost: true
+      };
+      st.isGameFrame = function () {
+        try { return !!window.__pb; } catch (eGF) { return false; }
+      };
+      st.startNativeMonitor = function () {
+        if (st.nativeLoop || typeof st.nativeRaf !== "function") return;
+        st.nativeLoop = true;
+        var loop = function (ts) {
+          try {
+            if (st.nativeCount === 0) st.nativeStart = ts;
+            st.nativeCount++;
+            var span = ts - st.nativeStart;
+            if (span >= 500) {
+              st.nativeFps = Math.round(st.nativeCount * 1000 / span);
+              st.nativeCount = 0;
+              st.nativeStart = ts;
+            }
+          } catch (eNM) {}
+          try { st.nativeRaf.call(window, loop); } catch (eNM2) { st.nativeLoop = false; }
+        };
+        try { st.nativeRaf.call(window, loop); } catch (eNM3) { st.nativeLoop = false; }
       };
       st.schedule = function () {
         if (!st.active || st.timer !== null || st.queue.size === 0) return;
@@ -281,14 +303,15 @@ function fpsUnlockStep(opts) {
           var paced = st.targetMs > 0 ? st.targetMs : floorMs;
           if (paced < floorMs) paced = floorMs;
           if (st.targetMs <= 0) {
-            // Adaptive (AUTO): keep ~35% headroom for compositor/GC; back off when callbacks get heavy.
-            var need = cost * 1.35;
+            // Adaptive (AUTO): keep compositor headroom; Boost trims it to squeeze more FPS.
+            var need = cost * (st.boost ? 1.12 : 1.35);
             if (need > paced) paced = need;
             if (paced > 33) paced = 33;
             st.adaptMs = st.adaptMs > 0 ? (st.adaptMs * 0.7 + paced * 0.3) : paced;
             paced = st.adaptMs;
-          } else if (cost * 1.15 > paced) {
-            paced = cost * 1.15;
+          } else {
+            var guardF = st.boost ? 1.03 : 1.15;
+            if (cost * guardF > paced) paced = cost * guardF;
           }
           st.nextAt = start + paced;
           st.fpsCount++;
@@ -306,6 +329,11 @@ function fpsUnlockStep(opts) {
       };
       st.raf = function (cb) {
         if (typeof cb !== "function") return 0;
+        // Menu/lobby frames stay on native vsync rAF (no timer jitter); only the match
+        // frame (has __pb) is paced by the unlock scheduler.
+        if (!st.isGameFrame()) {
+          try { return st.nativeRaf.call(window, cb); } catch (eGF1) { return 0; }
+        }
         var id = st.nextId++;
         st.queue.set(id, cb);
         st.schedule();
@@ -324,6 +352,8 @@ function fpsUnlockStep(opts) {
     st.targetMs = tf > 0 ? (1000 / tf) : 0;
     var mh = Number(opts && opts.maxHz);
     if (isFinite(mh) && mh >= 30) st.displayHz = Math.max(30, Math.min(240, Math.round(mh)));
+    st.boost = !(opts && opts.boost === false);
+    try { st.startNativeMonitor(); } catch (eMon) {}
     if (on) {
       if (!st.active) {
         st.active = true;
@@ -359,7 +389,7 @@ function fpsUnlockStep(opts) {
         }
       }
     }
-    return JSON.stringify({ ok: true, active: st.active, adaptive: st.targetMs === 0, targetMs: st.targetMs, displayHz: st.displayHz, costMs: Math.round(st.lastCost * 100) / 100, fps: st.fps, queued: st.queue.size });
+    return JSON.stringify({ ok: true, active: st.active, adaptive: st.targetMs === 0, targetMs: st.targetMs, displayHz: st.displayHz, boost: st.boost, costMs: Math.round(st.lastCost * 100) / 100, fps: (st.fps > 0 ? st.fps : st.nativeFps), gameFps: st.fps, nativeFps: st.nativeFps, queued: st.queue.size });
   } catch (e) {
     return JSON.stringify({ ok: false, why: String((e && e.message) || e) });
   }
@@ -367,14 +397,14 @@ function fpsUnlockStep(opts) {
 
 function fpsBootSource() {
   try {
-    return "(function(){try{(" + fpsUnlockStep.toString() + ")(" + JSON.stringify({ on: !!fpsCfg.unlock, targetFps: fpsCfg.targetFps, maxHz: fpsCfg.maxHz }) + ");}catch(e){}})();";
+    return "(function(){try{(" + fpsUnlockStep.toString() + ")(" + JSON.stringify({ on: !!fpsCfg.unlock, targetFps: fpsCfg.targetFps, maxHz: fpsCfg.maxHz, boost: !!fpsCfg.boost }) + ");}catch(e){}})();";
   } catch (e) { return ""; }
 }
 
 function pushFpsToPage() {
   if (tabId === null) return;
   try {
-    const args = [{ on: !!fpsCfg.unlock, targetFps: fpsCfg.targetFps, maxHz: fpsCfg.maxHz }];
+    const args = [{ on: !!fpsCfg.unlock, targetFps: fpsCfg.targetFps, maxHz: fpsCfg.maxHz, boost: !!fpsCfg.boost }];
     const p = browser.scripting.executeScript({
       target: { tabId: tabId, allFrames: true },
       world: "MAIN",
@@ -408,6 +438,7 @@ function applyFpsConfig(cfg) {
   if (isFinite(tf)) fpsCfg.targetFps = tf <= 0 ? 0 : Math.max(30, Math.min(1000, Math.round(tf)));
   const mh = Number(cfg.maxHz);
   if (isFinite(mh) && mh >= 30) fpsCfg.maxHz = Math.max(30, Math.min(240, Math.round(mh)));
+  fpsCfg.boost = cfg.boost !== false;
   pushFpsToPage();
 }
 
@@ -594,12 +625,24 @@ function probeMain(opts) {
       return null;
     }
 
+    function readHookFps(win) {
+      try {
+        const s = win.__pbFpsUnlock;
+        if (!s) return { g: 0, n: 0 };
+        return { g: (s.fps > 0 ? Math.round(s.fps) : 0), n: (s.nativeFps > 0 ? Math.round(s.nativeFps) : 0) };
+      } catch (e) { return { g: 0, n: 0 }; }
+    }
+    const topFps = readHookFps(window);
+    let hookFps = topFps.g > 0 ? topFps.g : topFps.n;
     const host = findPb(window, 0);
-    if (!host || !host.__pb) return { ok: false, why: "no-pb" };
+    if (!host || !host.__pb) {
+      const tw = window.innerWidth || 0, th = window.innerHeight || 0;
+      return { ok: false, why: "no-pb", fps: hookFps, hidden: false, w: tw, h: th, rx: 0, ry: 0, rw: tw, rh: th, fov: 0, me: null, players: [] };
+    }
     const pb = host.__pb;
     const w = host.innerWidth || 0;
     const h = host.innerHeight || 0;
-    if (!w || !h) return { ok: false, why: "no-viewport" };
+    if (!w || !h) return { ok: false, why: "no-viewport", fps: hookFps };
 
     let perf = null;
     try { perf = host.__pbgPerf || null; } catch (e) { }
@@ -632,11 +675,11 @@ function probeMain(opts) {
     }
     const rx = cr.x, ry = cr.y, rw = cr.w, rh = cr.h;
 
-    // FPS counter: value maintained by the MAIN-world rAF scheduler (fpsUnlockStep).
-    let hookFps = 0;
+    // FPS counter: game-frame scheduler fps if available, otherwise the native rAF monitor fps.
     try {
-      const stFps = host.__pbFpsUnlock || window.__pbFpsUnlock || null;
-      if (stFps && typeof stFps.fps === "number" && isFinite(stFps.fps)) hookFps = Math.max(0, Math.round(stFps.fps));
+      const hostFps = readHookFps(host);
+      if (hostFps.g > 0) hookFps = hostFps.g;
+      else if (hookFps === 0 && hostFps.n > 0) hookFps = hostFps.n;
     } catch (eFps) { }
 
     // Hidden/occluded page: skip the whole actor + bone scan (nothing on screen to draw).
@@ -893,8 +936,8 @@ async function pollOnce() {
       report("frame", { data: value });
       // Adaptive pacing: spend the budget on visible work, coast when the page is hidden or empty.
       if (!pollEspOn) nextDelay = POLL_FPS_MS;
+      else if (!value.ok) nextDelay = value.why === "no-pb" ? 200 : POLL_ERROR_MS;
       else if (value.hidden) nextDelay = POLL_HIDDEN_MS;
-      else if (!value.ok) nextDelay = POLL_ERROR_MS;
       else if (!Array.isArray(value.players) || value.players.length === 0) nextDelay = POLL_IDLE_MS;
       else nextDelay = Math.max(0, POLL_PACE_MS - cost);
     } else {

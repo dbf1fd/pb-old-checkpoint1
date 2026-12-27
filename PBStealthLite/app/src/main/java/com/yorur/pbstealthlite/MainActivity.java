@@ -22,6 +22,7 @@ import android.os.Build;
 import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
+import android.os.Process;
 import android.util.Log;
 import android.view.KeyEvent;
 import android.view.Display;
@@ -86,6 +87,7 @@ public final class MainActivity extends Activity {
     private boolean unlockFps = true;
     private int targetFps = 0;
     private boolean showFps = true;
+    private boolean fpsBoost = true;
     private String fpsCorner = "tr";
     private String fpsStyle = "pill";
     private boolean specialReload = false;
@@ -97,10 +99,12 @@ public final class MainActivity extends Activity {
     private boolean activityResumed = false;
     private float targetRefreshRate = 0f;
     private int panelSize = 0;
+    private int panelScale = 100;
     private int panelOpacity = 100;
     private final Runnable configSendRunnable = () -> {
-        try { sendAllConfigs(); } catch (Throwable ignored) {}
+        try { lastConfigSendAt = android.os.SystemClock.uptimeMillis(); sendAllConfigs(); } catch (Throwable ignored) {}
     };
+    private long lastConfigSendAt = 0;
     private boolean g3Track = false;
     private int g3Peak = 0;
     private long g3StartAt = 0;
@@ -183,6 +187,8 @@ public final class MainActivity extends Activity {
             if (isX86Abi()) {
                 yaml.append("  gfx.webrender.software: true\n");
                 yaml.append("  gfx.webrender.software.dmabuf-fallback: true\n");
+            } else {
+                yaml.append("  gfx.webrender.all: true\n");
             }
             java.io.File cfg = new java.io.File(getFilesDir(), "geckoview-runtime-prefs.yaml");
             try (java.io.FileOutputStream fos = new java.io.FileOutputStream(cfg)) {
@@ -408,6 +414,7 @@ public final class MainActivity extends Activity {
         colorCrosshair = 0xFF000000 | (prefs.getInt("colorCrosshair", 0x30D158) & 0xFFFFFF);
         unlockFps = prefs.getBoolean("unlockFps", true);
         showFps = prefs.getBoolean("showFps", true);
+        fpsBoost = prefs.getBoolean("fpsBoost", true);
         fpsCorner = normalizeFpsCorner(prefs.getString("fpsCorner", "tr"));
         fpsStyle = normalizeFpsStyle(prefs.getString("fpsStyle", "pill"));
         specialReload = prefs.getBoolean("specialReload", false);
@@ -421,6 +428,7 @@ public final class MainActivity extends Activity {
         }
         showGuard = prefs.getBoolean("showGuard", true);
         panelSize = clampInt(prefs.getInt("panelSize", 0), 0, 2, 0);
+        panelScale = clampInt(prefs.getInt("panelScale", 100), 60, 160, 100);
         panelOpacity = clampInt(prefs.getInt("panelOpacity", 100), 50, 100, 100);
     }
 
@@ -445,11 +453,11 @@ public final class MainActivity extends Activity {
                     .putBoolean("crosshairOn", crosshairOn).putString("crosshairStyle", crosshairStyle)
                     .putInt("crosshairSize", crosshairSize).putInt("colorCrosshair", colorCrosshair & 0xFFFFFF)
                     .putBoolean("unlockFps", unlockFps).putInt("targetFps", targetFps)
-                    .putBoolean("showFps", showFps).putString("fpsCorner", fpsCorner).putString("fpsStyle", fpsStyle)
+                    .putBoolean("showFps", showFps).putBoolean("fpsBoost", fpsBoost).putString("fpsCorner", fpsCorner).putString("fpsStyle", fpsStyle)
                     .putBoolean("specialReload", specialReload).putBoolean("specialSwitch", specialSwitch)
                     .putBoolean("specialNoRecoil", specialNoRecoil).putBoolean("specialNoSpread", specialNoSpread)
                     .putBoolean("showGuard", showGuard)
-                    .putInt("panelSize", panelSize).putInt("panelOpacity", panelOpacity)
+                    .putInt("panelSize", panelSize).putInt("panelScale", panelScale).putInt("panelOpacity", panelOpacity)
                     .apply();
         } catch (Throwable ignored) {}
     }
@@ -523,6 +531,7 @@ public final class MainActivity extends Activity {
                 overlay.setEnabled(espOn);
             }
             if (shieldBadge != null) shieldBadge.setVisibility(showGuard ? View.VISIBLE : View.GONE);
+            try { Process.setThreadPriority(fpsBoost ? Process.THREAD_PRIORITY_DISPLAY : Process.THREAD_PRIORITY_DEFAULT); } catch (Throwable ignored) {}
         } catch (Throwable ignored) {}
     }
 
@@ -611,6 +620,7 @@ public final class MainActivity extends Activity {
             o.put("unlockFps", unlockFps);
             o.put("targetFps", targetFps);
             o.put("showFps", showFps);
+            o.put("fpsBoost", fpsBoost);
             o.put("fpsCorner", fpsCorner);
             o.put("fpsStyle", fpsStyle);
             o.put("specialReload", specialReload);
@@ -619,6 +629,7 @@ public final class MainActivity extends Activity {
             o.put("specialNoSpread", specialNoSpread);
             o.put("showGuard", showGuard);
             o.put("panelSize", panelSize);
+            o.put("panelScale", panelScale);
             o.put("panelOpacity", panelOpacity);
             o.put("shield", shieldState);
             return o.toString();
@@ -635,7 +646,7 @@ public final class MainActivity extends Activity {
                 + (open ? "window.PB&&window.PB.open();" : "");
         try {
             uiWebView.evaluateJavascript(js, value -> {
-                if (open && uiWebView != null) uiWebView.setVisibility(View.VISIBLE);
+                if (open && uiWebView != null) { try { uiWebView.onResume(); } catch (Throwable ignored) {} uiWebView.setVisibility(View.VISIBLE); }
             });
         } catch (Throwable t) {
             Log.w(TAG, "ui state push failed", t);
@@ -662,6 +673,7 @@ public final class MainActivity extends Activity {
                 Log.w(TAG, "ui load failed", t);
             }
         } else {
+            try { uiWebView.onResume(); } catch (Throwable ignored) {}
             uiWebView.setVisibility(View.VISIBLE);
             propagateStateToWeb(true);
         }
@@ -673,6 +685,7 @@ public final class MainActivity extends Activity {
                 uiWebView.evaluateJavascript("window.PB&&window.PB.onClosed&&window.PB.onClosed()", null);
             } catch (Throwable ignored) {}
             uiWebView.setVisibility(View.GONE);
+            if (fpsBoost) { try { uiWebView.onPause(); } catch (Throwable ignored) {} }
         }
         try {
             InputMethodManager imm = (InputMethodManager) getSystemService(INPUT_METHOD_SERVICE);
@@ -717,6 +730,7 @@ public final class MainActivity extends Activity {
             unlockFps = o.optBoolean("unlockFps", unlockFps);
             targetFps = normalizeTargetFps(o.optInt("targetFps", targetFps));
             showFps = o.optBoolean("showFps", showFps);
+            fpsBoost = o.optBoolean("fpsBoost", fpsBoost);
             fpsCorner = normalizeFpsCorner(o.optString("fpsCorner", fpsCorner));
             fpsStyle = normalizeFpsStyle(o.optString("fpsStyle", fpsStyle));
             specialReload = o.optBoolean("specialReload", specialReload);
@@ -725,6 +739,7 @@ public final class MainActivity extends Activity {
             specialNoSpread = o.optBoolean("specialNoSpread", specialNoSpread);
             showGuard = o.optBoolean("showGuard", showGuard);
             panelSize = clampInt(o.optInt("panelSize", panelSize), 0, 2, panelSize);
+            panelScale = clampInt(o.optInt("panelScale", panelScale), 60, 160, panelScale);
             panelOpacity = clampInt(o.optInt("panelOpacity", panelOpacity), 50, 100, panelOpacity);
             updateHud();
             savePrefs();
@@ -735,9 +750,12 @@ public final class MainActivity extends Activity {
         }
     }
 
+    /** Throttle (not debounce): config flows while dragging sliders, final value lands <=40 ms later. */
     private void scheduleConfigSend() {
+        long now = android.os.SystemClock.uptimeMillis();
+        long wait = Math.max(0L, 40L - (now - lastConfigSendAt));
         mainHandler.removeCallbacks(configSendRunnable);
-        mainHandler.postDelayed(configSendRunnable, 40);
+        mainHandler.postDelayed(configSendRunnable, wait);
     }
 
     private void sendAllConfigs() {
@@ -776,6 +794,7 @@ public final class MainActivity extends Activity {
             fps.put("unlock", unlockFps);
             fps.put("targetFps", targetFps);
             fps.put("maxHz", displayMaxHz());
+            fps.put("boost", fpsBoost);
             bridge.send(fps);
             boolean anySpecial = specialReload || specialSwitch || specialNoRecoil || specialNoSpread;
             JSONObject ctrl = new JSONObject();

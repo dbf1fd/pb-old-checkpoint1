@@ -823,8 +823,8 @@ html, body { width: 100%; height: 100%; margin: 0; padding: 0; background: trans
 #appWrap { position: fixed; inset: 0; width: 100%; height: 100%; overflow: hidden; background: transparent; }
 #app { position: absolute; left: 0; top: 0; transform-origin: 0 0; border-radius: 0 !important; background: transparent !important; box-shadow: none !important; overflow: hidden; }
 body { font-family: -apple-system, "SF Pro Display", "SF Pro Text", "Inter", "Roboto", "Noto Sans Thai", "Segoe UI", sans-serif; }
-.panel { left: 0; top: 0; width: var(--pw, 440px); height: var(--ph, 316px); max-width: none; max-height: none; transform-origin: 0 0; transform: translate3d(var(--px, 260px), var(--py, 112px), 0) scale(1); opacity: var(--panel-alpha, 1); transition: opacity .22s var(--ease-out), transform .32s var(--spring); background: var(--glass-panel); backdrop-filter: blur(18px) saturate(160%); -webkit-backdrop-filter: blur(18px) saturate(160%); border: 0.8px solid var(--border-hi); box-shadow: 0 28px 76px -10px rgba(0, 0, 0, 0.72), 0 0 0 0.5px rgba(255, 255, 255, 0.08), var(--rim); }
-.panel.closed { opacity: 0; transform: translate3d(var(--px, 260px), calc(var(--py, 112px) + 10px), 0) scale(.94); pointer-events: none; }
+.panel { left: 0; top: 0; width: var(--pw, 440px); height: var(--ph, 316px); max-width: none; max-height: none; transform-origin: 0 0; transform: translate3d(var(--px, 260px), var(--py, 112px), 0) scale(var(--panel-scale, 1)); opacity: var(--panel-alpha, 1); transition: opacity .22s var(--ease-out), transform .32s var(--spring); background: var(--glass-panel); backdrop-filter: blur(18px) saturate(160%); -webkit-backdrop-filter: blur(18px) saturate(160%); border: 0.8px solid var(--border-hi); box-shadow: 0 28px 76px -10px rgba(0, 0, 0, 0.72), 0 0 0 0.5px rgba(255, 255, 255, 0.08), var(--rim); }
+.panel.closed { opacity: 0; transform: translate3d(var(--px, 260px), calc(var(--py, 112px) + 10px), 0) scale(calc(var(--panel-scale, 1) * .94)); pointer-events: none; }
 .panel.dragging { transition: none; }
 .panel-body { background: transparent; }
 .panel-hdr-bg { opacity: 1; }
@@ -886,10 +886,10 @@ body { font-family: -apple-system, "SF Pro Display", "SF Pro Text", "Inter", "Ro
     aimFovDegMode: true, aimFovDeg: 8, aimFovPx: 220, aimPredictMs: 30, aimTrack: 100,
     aimBlock: "",
     crosshairOn: true, crosshairStyle: "cross", crosshairSize: 8, colorCrosshair: 0x30D158,
-    unlockFps: true, targetFps: 0, showFps: true, fpsCorner: "tr", fpsStyle: "pill",
+    unlockFps: true, targetFps: 0, showFps: true, fpsBoost: true, fpsCorner: "tr", fpsStyle: "pill",
     specialReload: false, specialSwitch: false, specialNoRecoil: false, specialNoSpread: false,
     showGuard: true,
-    panelSize: 0, panelOpacity: 100,
+    panelSize: 0, panelScale: 100, panelOpacity: 100,
     shield: "checking"
   };
   var P = {};
@@ -902,7 +902,7 @@ body { font-family: -apple-system, "SF Pro Display", "SF Pro Text", "Inter", "Ro
   var panelX = 210, panelY = 81;
   var openOnce = false;
   var PANEL_PRESETS = [[440, 316], [520, 372], [600, 404]];
-  var panelW = 440, panelH = 316;
+  var panelW = 440, panelH = 316, panelScale = 1;
   var AIM_PARTS = ["head", "neck", "chest", "pelvis", "upperarm", "forearm", "hand", "thigh", "shin", "foot"];
   var HITBOX_ZONES = [
     { key: "head", lbl: "head", parts: ["head"], nx: 73, ny: 26 },
@@ -939,6 +939,8 @@ body { font-family: -apple-system, "SF Pro Display", "SF Pro Text", "Inter", "Ro
     crosshair: ["ครอสแฮร์", "Crosshair"], crosshairColor: ["สีครอสแฮร์", "Crosshair Color"], size: ["ขนาด", "Size"], color: ["สี", "Color"],
     unlockFps: ["ปลดล็อก FPS", "Unlock FPS"], showFps: ["ตัวนับ FPS", "FPS Counter"],
     fpsCorner: ["ตำแหน่งตัวนับ", "Counter Position"], fpsStyle: ["รูปแบบตัวนับ", "Counter Style"],
+    fpsBoost: ["Boost FPS", "Boost FPS"], fpsBoostSub: ["เร่ง CPU/GPU และลด headroom เฟรมเพื่อรีด FPS สูงสุด", "Maximizes CPU/GPU and trims frame headroom for max FPS"],
+    scale: ["สเกล UI", "UI Scale"],
     cornerTL: ["บนซ้าย", "Top L"], cornerTR: ["บนขวา", "Top R"], cornerBL: ["ล่างซ้าย", "Bottom L"], cornerBR: ["ล่างขวา", "Bottom R"],
     display: ["หน้าจอ", "DISPLAY"], special: ["พิเศษ", "SPECIAL"],
     specialReload: ["รีโหลดไว", "Fast Reload"], specialSwitch: ["เปลี่ยนอาวุธเร็ว", "Fast Switch"],
@@ -1000,38 +1002,45 @@ body { font-family: -apple-system, "SF Pro Display", "SF Pro Text", "Inter", "Ro
     q.showFps = o.showFps !== false;
     q.fpsCorner = (o.fpsCorner === "tl" || o.fpsCorner === "bl" || o.fpsCorner === "br") ? o.fpsCorner : "tr";
     q.fpsStyle = (o.fpsStyle === "glass" || o.fpsStyle === "plain") ? o.fpsStyle : "pill";
+    q.fpsBoost = o.fpsBoost !== false;
     q.specialReload = !!o.specialReload;
     q.specialSwitch = !!o.specialSwitch;
     q.specialNoRecoil = !!o.specialNoRecoil;
     q.specialNoSpread = !!o.specialNoSpread;
     q.showGuard = o.showGuard !== false;
     q.panelSize = Math.round(clamp(o.panelSize, 0, 2, 0));
+    q.panelScale = Math.round(clamp(o.panelScale, 60, 160, 100));
     q.panelOpacity = Math.round(clamp(o.panelOpacity, 50, 100, 100));
     q.shield = typeof o.shield === "string" && o.shield ? o.shield : "checking";
     return q;
   }
   function defaults() { var q = {}; for (var k in DEFAULT_PREFS) q[k] = DEFAULT_PREFS[k]; q.lang = P.lang || "th"; return q; }
+  var lastPushAt = 0;
+  function pushConfigNow() { try { bridge.applyConfig(JSON.stringify(P)); } catch (e) {} }
   function save() {
-    clearTimeout(pushTimer);
-    pushTimer = setTimeout(function () {
-      pushTimer = 0;
-      try { bridge.applyConfig(JSON.stringify(P)); } catch (e) {}
-    }, 35);
+    var now = Date.now();
+    if (pushTimer === 0 && now - lastPushAt >= 20) { lastPushAt = now; pushConfigNow(); return; }
+    if (pushTimer !== 0) return;
+    var wait = Math.max(0, 20 - (now - lastPushAt));
+    pushTimer = setTimeout(function () { pushTimer = 0; lastPushAt = Date.now(); pushConfigNow(); }, wait);
   }
-  function pushNow() { clearTimeout(pushTimer); pushTimer = 0; try { bridge.applyConfig(JSON.stringify(P)); } catch (e) {} }
+  function pushNow() { clearTimeout(pushTimer); pushTimer = 0; lastPushAt = Date.now(); pushConfigNow(); }
 
   function applyPanelDims() {
     var idx = Math.max(0, Math.min(2, Math.round(Number(P.panelSize) || 0)));
     panelW = PANEL_PRESETS[idx][0];
     panelH = PANEL_PRESETS[idx][1];
+    panelScale = Math.max(0.6, Math.min(1.6, (Number(P.panelScale) || 100) / 100));
     var p = $("panelView");
     if (!p) return;
     p.style.width = panelW + "px";
     p.style.height = panelH + "px";
     p.style.setProperty("--pw", panelW + "px");
     p.style.setProperty("--ph", panelH + "px");
+    p.style.setProperty("--panel-scale", String(panelScale));
     var alpha = Math.max(0.5, Math.min(1, (Number(P.panelOpacity) || 100) / 100));
     p.style.setProperty("--panel-alpha", String(alpha));
+    if (!dragMoved) centerPanel(); else clampPanel();
   }
   function fit() {
     var vw = window.innerWidth || 1920, vh = window.innerHeight || 1080;
@@ -1045,13 +1054,13 @@ body { font-family: -apple-system, "SF Pro Display", "SF Pro Text", "Inter", "Ro
     if (!dragMoved) centerPanel(); else clampPanel();
   }
   function centerPanel() {
-    panelX = Math.max(6, (logicalW - panelW) / 2);
-    panelY = Math.max(6, (logicalH - panelH) / 2);
+    panelX = Math.max(6, (logicalW - panelW * panelScale) / 2);
+    panelY = Math.max(6, (logicalH - panelH * panelScale) / 2);
     applyPos();
   }
   function clampPanel() {
-    panelX = Math.max(6, Math.min(logicalW - panelW - 6, panelX));
-    panelY = Math.max(6, Math.min(logicalH - panelH - 6, panelY));
+    panelX = Math.max(6, Math.min(logicalW - panelW * panelScale - 6, panelX));
+    panelY = Math.max(6, Math.min(logicalH - panelH * panelScale - 6, panelY));
     applyPos();
   }
   function applyPos() {
@@ -1474,6 +1483,8 @@ body { font-family: -apple-system, "SF Pro Display", "SF Pro Text", "Inter", "Ro
         fpsOpts.appendChild(elHtml("div", "card-div"));
         fpsOpts.appendChild(makeChipsEl(t("fpsStyle"), ["pill", "glass", "plain"], ["Pill", "Glass", "Plain"], P.fpsStyle, function (v) { P.fpsStyle = v; }));
       }
+      var boostCard = nextRow('<div class="chk-row"><div class="chk-lbl">' + esc(t("fpsBoost")) + '</div><input type="checkbox" class="ios-sw" id="__mBoost"' + (P.fpsBoost ? " checked" : "") + ' /></div><div class="chk-sub">' + esc(t("fpsBoostSub")) + "</div>");
+      boostCard.querySelector("#__mBoost").onchange = function (e) { P.fpsBoost = e.target.checked; save(); };
       return;
     }
 
@@ -1580,6 +1591,9 @@ body { font-family: -apple-system, "SF Pro Display", "SF Pro Text", "Inter", "Ro
     var prefCard = nextRow("");
     prefCard.appendChild(makeChipsEl(t("panelSize"), ["0", "1", "2"], ["S", "M", "L"], String(P.panelSize), function (v) {
       P.panelSize = Number(v); save(); applyPanelDims(); dragMoved = false; fit();
+    }));
+    prefCard.appendChild(makeSliderEl(t("scale"), 60, 160, P.panelScale, function (v) { return v + "%"; }, function (v) {
+      P.panelScale = v; applyPanelDims(); save();
     }));
     prefCard.appendChild(makeSliderEl(t("opacity"), 50, 100, P.panelOpacity, function (v) { return v + "%"; }, function (v) {
       P.panelOpacity = v; applyPanelDims(); save();
