@@ -767,10 +767,24 @@ public final class MainActivity extends Activity {
                     editBarBaseTx = macroEditBar.getTranslationX();
                     editBarBaseTy = macroEditBar.getTranslationY();
                     return true;
-                case MotionEvent.ACTION_MOVE:
-                    macroEditBar.setTranslationX(editBarBaseTx + (ev.getRawX() - editBarDownX));
-                    macroEditBar.setTranslationY(editBarBaseTy + (ev.getRawY() - editBarDownY));
+                case MotionEvent.ACTION_MOVE: {
+                    float tx = editBarBaseTx + (ev.getRawX() - editBarDownX);
+                    float ty = editBarBaseTy + (ev.getRawY() - editBarDownY);
+                    if (macroEditBar.getParent() instanceof View) {
+                        View par = (View) macroEditBar.getParent();
+                        int pw = par.getWidth(), ph = par.getHeight();
+                        float bw = macroEditBar.getWidth(), bh = macroEditBar.getHeight();
+                        float baseLeft = (pw - bw) / 2f;
+                        float baseTop = ph - bh - dp(16);
+                        float minTx = -baseLeft + dp(4), maxTx = pw - baseLeft - bw - dp(4);
+                        float minTy = -baseTop + dp(4), maxTy = ph - baseTop - bh - dp(4);
+                        if (maxTx >= minTx) tx = Math.max(minTx, Math.min(maxTx, tx));
+                        if (maxTy >= minTy) ty = Math.max(minTy, Math.min(maxTy, ty));
+                    }
+                    macroEditBar.setTranslationX(tx);
+                    macroEditBar.setTranslationY(ty);
                     return true;
+                }
                 case MotionEvent.ACTION_UP:
                 case MotionEvent.ACTION_CANCEL:
                     prefs.edit().putFloat("editBarX", macroEditBar.getTranslationX()).putFloat("editBarY", macroEditBar.getTranslationY()).apply();
