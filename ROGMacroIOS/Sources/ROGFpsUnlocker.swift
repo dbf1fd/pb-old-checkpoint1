@@ -4,8 +4,10 @@ import QuartzCore
 import ObjectiveC
 
 /// Live iOS Unlock FPS + Boost FPS engine for ROGMacroIOS WKWebView.
-/// Strictly vsync-locked (NO free-running setTimeout/MessageChannel rAF) so frames
-/// never pile up in the Metal/WebGL queue or cause fake-FPS micro-stutter.
+/// - Disables WebKit's PreferPageRenderingUpdatesNear60FPSEnabled feature flag.
+/// - Drives a max-Hz CADisplayLink (ProMotion 120Hz) and nudges _updateVisibleContentRects.
+/// - Supports both Vsync-locked (AUTO / <= maxHz) AND Over-Hz / Uncapped MessageChannel rAF
+///   (120 / 144 / 240 / UNCAP) with frame-cost guard + compositor yield.
 @objcMembers
 final class ROGFpsUnlocker: NSObject {
     static let shared = ROGFpsUnlocker()
@@ -64,7 +66,6 @@ final class ROGFpsUnlocker: NSObject {
         let maxFps = maxDisplayHz
         let l = CADisplayLink(target: self, selector: #selector(tick))
         if #available(iOS 15.0, *) {
-            // Pin minimum == maximum so ProMotion stays locked at 120Hz instead of downclocking mid-match.
             let hi = Float(maxFps)
             l.preferredFrameRateRange = CAFrameRateRange(minimum: hi, maximum: hi, preferred: hi)
         } else {
@@ -131,10 +132,11 @@ final class ROGFpsUnlocker: NSObject {
               nativeRaf: window.requestAnimationFrame.bind(window),
               nativeCaf: window.cancelAnimationFrame.bind(window),
               nativeDpr: window.devicePixelRatio || 1,
-              nextId: 1, nativeMap: new Map(), vsyncMap: new Map(),
-              vsyncNextAt: 0, fps: 0, fpsCnt: 0, fpsT0: 0,
-              nativeFps: 0, nativeMax: 0, monRunning: false
+              nextId: 1, queue: new Map(), nativeMap: new Map(), vsyncMap: new Map(),
+              timer: null, mc: null, nextAt: 0, vsyncNextAt: 0, burstCnt: 0, lastCost: 0,
+              fps: 0, fpsCnt: 0, fpsT0: 0, nativeFps: 0, nativeMax: 0, monRunning: false
             };
+            try { st.mc = new MessageChannel(); } catch(_) {}
             st.tickFps = function(now){
               if (!st.fpsT0) { st.fpsT0 = now; st.fpsCnt = 0; return; }
               st.fpsCnt++;
@@ -163,11 +165,13 @@ final class ROGFpsUnlocker: NSObject {
               };
               try { st.nativeRaf(loop); } catch(_) { st.monRunning = false; }
             };
-            // Strictly vsync-locked: NEVER use free-running setTimeout/MessageChannel timers.
-            // - 'native': deliver every hardware vsync (60Hz or 120Hz ProMotion) with zero jitter.
-            // - 'skip': only when targetFps < real display Hz (e.g. 60 on 120Hz) to save heat/battery.
+            // Mode selection:
+            // - 'uncapped': targetFps > maxHz (e.g. 90/120/144/240 on 60Hz, or 144/240/UNCAP on 120Hz)
+            // - 'skip': targetFps < maxHz (e.g. 60 on 120Hz) using exact vsync skip
+            // - 'native': AUTO (0) or targetFps == maxHz using hardware vsync
             st.mode = function(){
               var hz = st.maxHz || 60;
+              if (st.targetFps >= 999 || (st.targetFps > 0 && st.targetFps > hz + 2)) return 'uncapped';
               var floorMs = 1000 / hz;
               if (st.targetMs > floorMs * 1.05 && st.nativeMax >= Math.max(45, hz * 0.85)) return 'skip';
               return 'native';
@@ -199,22 +203,62 @@ final class ROGFpsUnlocker: NSObject {
                 }
               });
             };
+            st.flush = function(){
+              st.timer = null;
+              if (!st.active) return;
+              var batch = Array.from(st.queue.values());
+              st.queue.clear();
+              var t0 = performance.now();
+              for (var i = 0; i < batch.length; i++) {
+                try { batch[i](t0); } catch(_) {}
+              }
+              var t1 = performance.now();
+              if (batch.length > 0) {
+                var cost = Math.max(0, t1 - t0);
+                st.lastCost = cost;
+                var paced = (st.targetFps >= 999) ? 0 : (st.targetMs > 0 ? st.targetMs : 0);
+                var guard = st.boost ? 1.03 : 1.12;
+                if (cost * guard > paced) paced = cost * guard;
+                st.nextAt = t0 + paced;
+                st.tickFps(t1);
+              }
+              if (st.active && st.queue.size > 0) st.scheduleUncapped();
+            };
+            if (st.mc) st.mc.port1.onmessage = st.flush;
+            st.scheduleUncapped = function(){
+              if (!st.active || st.timer !== null || st.queue.size === 0) return;
+              var wait = st.nextAt > 0 ? (st.nextAt - performance.now()) : 0;
+              st.burstCnt = (st.burstCnt + 1) & 3;
+              // Yield to touch/compositor every 4th frame or when wait > 1.5ms to prevent UI lockups
+              if (wait <= 1.5 && st.mc && st.burstCnt !== 0) {
+                st.timer = -1;
+                st.mc.port2.postMessage(0);
+              } else {
+                st.timer = setTimeout(st.flush, Math.max(0, wait));
+              }
+            };
             st.raf = function(cb){
               if (typeof cb !== 'function') return 0;
-              if (st.mode() === 'skip') {
+              var m = st.mode();
+              if (m === 'native') return st.scheduleNative(cb);
+              if (m === 'skip') {
                 var vid = st.nextId++;
                 var rec = { cb: cb, on: true };
                 st.vsyncMap.set(vid, rec);
                 st.skipPoll(rec, vid);
                 return vid;
               }
-              return st.scheduleNative(cb);
+              var id = st.nextId++;
+              st.queue.set(id, cb);
+              st.scheduleUncapped();
+              return id;
             };
             st.caf = function(id){
               var nid = st.nativeMap.get(id);
               if (nid !== undefined) { st.nativeMap.delete(id); try { st.nativeCaf(nid); } catch(_) {} return; }
               var rec = st.vsyncMap.get(id);
               if (rec) { rec.on = false; st.vsyncMap.delete(id); return; }
+              st.queue.delete(id);
             };
             st.applyBoost = function(on){
               st.boost = !!on;
@@ -227,8 +271,6 @@ final class ROGFpsUnlocker: NSObject {
                   el.textContent = '*{backdrop-filter:none !important;-webkit-backdrop-filter:none !important;box-shadow:none !important;}canvas{image-rendering:optimizeSpeed !important;}';
                   document.head.appendChild(el);
                 }
-                // Cap Retina DPR (3x -> 1.5x, 2x -> 1.35x) and let the game's own resize handler
-                // update its WebGL framebuffer + gl.viewport cleanly without stretching or stutter.
                 var targetDpr = st.nativeDpr > 2.2 ? 1.5 : (st.nativeDpr > 1.5 ? 1.35 : st.nativeDpr);
                 try { Object.defineProperty(window, 'devicePixelRatio', { configurable: true, get: function(){ return targetDpr; } }); } catch(_) {}
                 try { window.dispatchEvent(new Event('resize')); } catch(_) {}
@@ -243,14 +285,14 @@ final class ROGFpsUnlocker: NSObject {
               cfg = cfg || {};
               st.maxHz = Math.max(60, Number(cfg.maxHz) || st.maxHz || 60);
               var tf = Number(cfg.targetFps || 0);
-              st.targetFps = (isFinite(tf) && tf > 0) ? Math.max(30, Math.min(st.maxHz, Math.round(tf))) : 0;
-              st.targetMs = st.targetFps > 0 ? (1000 / st.targetFps) : 0;
+              st.targetFps = (isFinite(tf) && tf > 0) ? (tf >= 999 ? 999 : Math.max(30, Math.min(360, Math.round(tf)))) : 0;
+              st.targetMs = (st.targetFps > 0 && st.targetFps < 999) ? (1000 / st.targetFps) : 0;
               st.startMonitor();
               st.applyBoost(!!cfg.boost);
               if (cfg.unlock) {
                 if (!st.active) {
                   st.active = true;
-                  st.vsyncNextAt = 0; st.fps = 0; st.fpsCnt = 0; st.fpsT0 = 0;
+                  st.nextAt = 0; st.vsyncNextAt = 0; st.fps = 0; st.fpsCnt = 0; st.fpsT0 = 0;
                   try {
                     Object.defineProperty(window, 'requestAnimationFrame', { configurable: true, writable: true, value: st.raf });
                     Object.defineProperty(window, 'cancelAnimationFrame', { configurable: true, writable: true, value: st.caf });
@@ -259,12 +301,17 @@ final class ROGFpsUnlocker: NSObject {
                     window.cancelAnimationFrame = st.caf;
                   }
                 }
+                if (st.queue.size > 0) st.scheduleUncapped();
               } else if (st.active) {
                 st.active = false;
+                if (st.timer && st.timer !== -1) { clearTimeout(st.timer); }
+                st.timer = null;
                 try {
                   window.requestAnimationFrame = st.nativeRaf;
                   window.cancelAnimationFrame = st.nativeCaf;
                 } catch(_) {}
+                st.queue.forEach(function(cb){ try { st.nativeRaf(cb); } catch(_) {} });
+                st.queue.clear();
                 st.vsyncMap.forEach(function(rec){ rec.on = false; try { st.nativeRaf(rec.cb); } catch(_) {} });
                 st.vsyncMap.clear();
               }

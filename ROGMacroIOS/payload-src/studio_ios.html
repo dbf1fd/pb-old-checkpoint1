@@ -802,25 +802,26 @@
     const wPct = Math.round(((state.wolfAlpha - 0.05) / 0.95) * 100);
     const fps = state.fps || { unlock: false, boost: false, targetFps: 0 };
     const maxHz = Number(state.maxHz || 60);
-    const fpsTargets = maxHz >= 100 ? [0, 60, 90, 120] : [0, 60];
+    const fpsTargets = [0, 60, 90, 120, 144, 240, 999];
+    const fpsLabel = !fps.unlock ? 'ปกติ' : (fps.targetFps >= 999 ? 'UNCAP' : (fps.targetFps > 0 ? fps.targetFps + ' FPS' : 'AUTO (' + maxHz + 'Hz)'));
     stage.innerHTML = `
       <div class="card">
         <div class="card-hdr">
           <span class="card-title">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/></svg>
-            ปลดล็อก & บูสต์ FPS (Vsync แท้ ไม่กระตุก)
+            ปลดล็อก & บูสต์ FPS (มีผลทันที)
           </span>
-          <span class="card-badge">จอ ${maxHz}Hz · ${fps.unlock ? (fps.targetFps > 0 ? fps.targetFps + ' FPS' : 'เต็มจอ ' + maxHz) : 'ปกติ'}</span>
+          <span class="card-badge">จอ ${maxHz}Hz · ${fpsLabel}</span>
         </div>
         <div class="sw-row">
           <div>
-            <div class="sw-t">Unlock FPS (ปลดล็อก ProMotion เต็มจอ)</div>
-            <div class="sw-s">ปลดเพดาน WebKit 60FPS + ล็อก Vsync แท้ตาม Hz จอ (ไม่ปั่นเฟรมหลอกให้กระตุก)</div>
+            <div class="sw-t">Unlock FPS (ปลดล็อกเกิน Hz จอได้)</div>
+            <div class="sw-s">เลือก AUTO ตาม Hz จอ หรือเลือก 90–240 / UNCAP เพื่อปลดล็อกรันเกิน Hz จอเหมือน PC</div>
           </div>
           <div class="ios-sw ${fps.unlock ? 'on' : ''}" onclick="updateFps({unlock:!((state.fps||{}).unlock)})"></div>
         </div>
-        <div class="style-row" style="grid-template-columns:repeat(${fpsTargets.length},1fr);margin:6px 0 8px">
-          ${fpsTargets.map(t => `<button class="st-btn ${(fps.targetFps || 0) === t ? 'active' : ''}" onclick="updateFps({targetFps:${t},unlock:true})">${t === 0 ? 'AUTO (' + maxHz + 'Hz)' : t + ' FPS'}</button>`).join('')}
+        <div class="style-row" style="grid-template-columns:repeat(7,1fr);margin:6px 0 8px">
+          ${fpsTargets.map(t => `<button class="st-btn ${(fps.targetFps || 0) === t ? 'active' : ''}" onclick="updateFps({targetFps:${t},unlock:true})">${t === 0 ? 'AUTO' : (t >= 999 ? 'UNCAP' : t)}</button>`).join('')}
         </div>
         <div class="sw-row">
           <div>

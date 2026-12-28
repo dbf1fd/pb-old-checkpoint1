@@ -463,7 +463,7 @@ static NSString *const kKeyFpsConfig = @"rog_ios_fps_v1";
     if (cfg[@"boost"] != nil) m[@"boost"] = @([cfg[@"boost"] boolValue]);
     if (cfg[@"targetFps"] != nil) {
         NSInteger tf = [cfg[@"targetFps"] integerValue];
-        m[@"targetFps"] = @(tf <= 0 ? 0 : MAX(30, MIN(360, tf)));
+        m[@"targetFps"] = @(tf <= 0 ? 0 : (tf >= 999 ? 999 : MAX(30, MIN(360, tf))));
     }
     [[NSUserDefaults standardUserDefaults] setObject:m forKey:kKeyFpsConfig];
 }
