@@ -802,33 +802,21 @@
     const wPct = Math.round(((state.wolfAlpha - 0.05) / 0.95) * 100);
     const fps = state.fps || { unlock: false, boost: false, targetFps: 0 };
     const maxHz = Number(state.maxHz || 60);
-    const fpsTargets = [0, 60, 90, 120, 144, 240, 999];
-    const fpsLabel = !fps.unlock ? 'ปกติ' : (fps.targetFps >= 999 ? 'UNCAP' : (fps.targetFps > 0 ? fps.targetFps + ' FPS' : 'AUTO (' + maxHz + 'Hz)'));
     stage.innerHTML = `
       <div class="card">
         <div class="card-hdr">
           <span class="card-title">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/></svg>
-            ปลดล็อก & บูสต์ FPS (มีผลทันที)
+            ปลดล็อก FPS (Native iOS · ไม่ฉีด JS)
           </span>
-          <span class="card-badge">จอ ${maxHz}Hz · ${fpsLabel}</span>
+          <span class="card-badge">จอ ${maxHz}Hz · ${fps.unlock ? 'เต็มจอ ' + maxHz + ' FPS' : 'ปกติ'}</span>
         </div>
         <div class="sw-row">
           <div>
-            <div class="sw-t">Unlock FPS (ปลดล็อกเกิน Hz จอได้)</div>
-            <div class="sw-s">เลือก AUTO ตาม Hz จอ หรือเลือก 90–240 / UNCAP เพื่อปลดล็อกรันเกิน Hz จอเหมือน PC</div>
+            <div class="sw-t">Unlock ProMotion ${maxHz}Hz (Native ล้วน)</div>
+            <div class="sw-s">ปลดเพดาน WebKit 60FPS + ขับ CADisplayLink เต็มจอโดยไม่แตะโค้ดเกม (ปลอดภัย 100%)</div>
           </div>
-          <div class="ios-sw ${fps.unlock ? 'on' : ''}" onclick="updateFps({unlock:!((state.fps||{}).unlock)})"></div>
-        </div>
-        <div class="style-row" style="grid-template-columns:repeat(7,1fr);margin:6px 0 8px">
-          ${fpsTargets.map(t => `<button class="st-btn ${(fps.targetFps || 0) === t ? 'active' : ''}" onclick="updateFps({targetFps:${t},unlock:true})">${t === 0 ? 'AUTO' : (t >= 999 ? 'UNCAP' : t)}</button>`).join('')}
-        </div>
-        <div class="sw-row">
-          <div>
-            <div class="sw-t">Boost FPS (ลดโหลด GPU / Retina 3x)</div>
-            <div class="sw-s">ลดสเกลเรนเดอร์ส่วนเกิน + ปิดเอฟเฟกต์ UI หนักๆ เฟรมนิ่งขึ้นทันที</div>
-          </div>
-          <div class="ios-sw ${fps.boost ? 'on' : ''}" onclick="updateFps({boost:!((state.fps||{}).boost)})"></div>
+          <div class="ios-sw ${fps.unlock ? 'on' : ''}" onclick="updateFps({unlock:!((state.fps||{}).unlock),boost:false,targetFps:0})"></div>
         </div>
       </div>
       <div class="card">

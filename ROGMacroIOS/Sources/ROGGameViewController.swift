@@ -1,67 +1,21 @@
 import UIKit
 import WebKit
 
-/// WKWebView host for web games (shootingpoint.xyz). Attaches LicenseGate & ROGOverlayUI
-/// directly as pass-through subviews (no second UIWindow, no dyld constructor crash).
+/// Pure Safari-clean WKWebView host for shootingpoint.xyz.
+/// ZERO JavaScript injection into the game page (no WKUserScript, no evaluateJavaScript on game DOM).
+/// All touches are delivered natively via IOHIDEvent (isTrusted === true) and FPS unlock is 100% Native WebKit/CADisplayLink.
 final class ROGGameViewController: UIViewController, WKNavigationDelegate, WKUIDelegate {
     private var webView: WKWebView!
     private var overlayStarted = false
-    private static let kFpSeedKey = "rog_ios_fp_seed"
     private static let kUaBuildKey = "rog_ios_ua_build"
     private static let uaBuilds = ["15E148", "15E149", "16A366", "17B84", "18A373", "18B92", "18C66"]
 
-    private static func currentFpSeed() -> UInt32 {
+    private static func rotateBrowserUA() {
         let ud = UserDefaults.standard
-        let v = ud.integer(forKey: kFpSeedKey)
-        if v > 0 { return UInt32(v) }
-        let fresh = UInt32.random(in: 10000...99999999)
-        ud.set(Int(fresh), forKey: kFpSeedKey)
-        return fresh
-    }
-
-    private static func rotateBrowserIdentity() {
-        let ud = UserDefaults.standard
-        ud.set(Int(UInt32.random(in: 10000...99999999)), forKey: kFpSeedKey)
         let prev = ud.string(forKey: kUaBuildKey) ?? ""
         let pool = uaBuilds.filter { $0 != prev }
         ud.set(pool.randomElement() ?? "18A373", forKey: kUaBuildKey)
     }
-
-    private static func fingerprintJS(seed: UInt32) -> String {
-        return """
-        (function(){
-          if (window.__rogFpApplied) return;
-          window.__rogFpApplied = true;
-          const seed = \(seed);
-          const d1 = (seed % 3) + 1;
-          const d2 = ((seed >> 3) % 3) + 1;
-          try {
-            const origToDataURL = HTMLCanvasElement.prototype.toDataURL;
-            HTMLCanvasElement.prototype.toDataURL = function() {
-              try {
-                const ctx = this.getContext('2d');
-                if (ctx && this.width > 0 && this.height > 0 && this.width <= 600) {
-                  const img = ctx.getImageData(0, 0, Math.min(4, this.width), Math.min(4, this.height));
-                  if (img.data.length >= 4) { img.data[0] = (img.data[0] ^ d1) & 255; img.data[2] = (img.data[2] ^ d2) & 255; ctx.putImageData(img, 0, 0); }
-                }
-              } catch(_) {}
-              return origToDataURL.apply(this, arguments);
-            };
-          } catch(_) {}
-          try {
-            const origGetChannelData = AudioBuffer.prototype.getChannelData;
-            AudioBuffer.prototype.getChannelData = function() {
-              const out = origGetChannelData.apply(this, arguments);
-              if (out && out.length > 0) { out[0] = out[0] + ((seed % 97) * 1e-7); }
-              return out;
-            };
-          } catch(_) {}
-        })();
-        """
-    }
-
-    // Zero-Payload: touchBridgeJS is NEVER embedded in the IPA binary;
-    // it is delivered into RAM only after server license activation.
 
     override var prefersStatusBarHidden: Bool { true }
     override var prefersHomeIndicatorAutoHidden: Bool { true }
@@ -93,9 +47,7 @@ final class ROGGameViewController: UIViewController, WKNavigationDelegate, WKUID
     private func applyStoredFpsConfig() {
         let cfg = ROGMacroStore.fpsConfig()
         let unlock = (cfg["unlock"] as? NSNumber)?.boolValue ?? false
-        let boost = (cfg["boost"] as? NSNumber)?.boolValue ?? false
-        let targetFps = (cfg["targetFps"] as? NSNumber)?.intValue ?? 0
-        ROGFpsUnlocker.shared.apply(webView: webView, unlockFps: unlock, boostFps: boost, targetFps: targetFps)
+        ROGFpsUnlocker.shared.apply(webView: webView, unlockFps: unlock)
     }
 
     @objc private func handleApplyFpsConfig() {
@@ -109,30 +61,10 @@ final class ROGGameViewController: UIViewController, WKNavigationDelegate, WKUID
         cfg.mediaTypesRequiringUserActionForPlayback = []
         cfg.preferences.javaScriptCanOpenWindowsAutomatically = false
         cfg.defaultWebpagePreferences.preferredContentMode = .mobile
+
         let fpsCfg = ROGMacroStore.fpsConfig()
         let fpsUnlock = (fpsCfg["unlock"] as? NSNumber)?.boolValue ?? false
-        let fpsBoost = (fpsCfg["boost"] as? NSNumber)?.boolValue ?? false
-        let fpsTarget = (fpsCfg["targetFps"] as? NSNumber)?.intValue ?? 0
         ROGFpsUnlocker.shared.configure(cfg, unlockFps: fpsUnlock)
-        cfg.userContentController.addUserScript(
-            WKUserScript(source: Self.fingerprintJS(seed: Self.currentFpSeed()), injectionTime: .atDocumentStart, forMainFrameOnly: false)
-        )
-        if fpsUnlock || fpsBoost {
-            let fpsJs = ROGFpsUnlocker.bootScript(
-                unlockFps: fpsUnlock,
-                boostFps: fpsBoost,
-                targetFps: fpsTarget,
-                maxHz: ROGFpsUnlocker.shared.maxDisplayHz
-            )
-            cfg.userContentController.addUserScript(
-                WKUserScript(source: fpsJs, injectionTime: .atDocumentStart, forMainFrameOnly: true)
-            )
-        }
-        if let liveJs = ROGLicenseGate.shared().liveTouchBridgeJs, !liveJs.isEmpty {
-            cfg.userContentController.addUserScript(
-                WKUserScript(source: liveJs, injectionTime: .atDocumentStart, forMainFrameOnly: false)
-            )
-        }
 
         let wv = WKWebView(frame: view.bounds, configuration: cfg)
         wv.autoresizingMask = [.flexibleWidth, .flexibleHeight]
@@ -164,19 +96,15 @@ final class ROGGameViewController: UIViewController, WKNavigationDelegate, WKUID
     }
 
     @objc private func handleDeepCleanBrowser() {
-        let jsWipe = """
-        try{localStorage.clear();}catch(e){}
-        try{sessionStorage.clear();}catch(e){}
-        try{document.cookie.split(';').forEach(function(c){document.cookie=c.replace(/^ +/,'').replace(/=.*/,'=;expires='+new Date(0).toUTCString()+';path=/');});}catch(e){}
-        try{if(indexedDB&&indexedDB.databases){indexedDB.databases().then(function(dbs){dbs.forEach(function(d){if(d.name)indexedDB.deleteDatabase(d.name);});});}}catch(e){}
-        """
-        webView?.evaluateJavaScript(jsWipe, completionHandler: nil)
+        // Pure native wipe (no JS injection): stop page first, wipe all WebKit storage/cookies/cache, rotate UA, mount fresh WKProcessPool.
+        webView?.stopLoading()
+        webView?.load(URLRequest(url: URL(string: "about:blank")!))
 
         if let cookies = HTTPCookieStorage.shared.cookies {
             for c in cookies { HTTPCookieStorage.shared.deleteCookie(c) }
         }
         URLCache.shared.removeAllCachedResponses()
-        Self.rotateBrowserIdentity()
+        Self.rotateBrowserUA()
 
         let allTypes = WKWebsiteDataStore.allWebsiteDataTypes()
         WKWebsiteDataStore.default().removeData(ofTypes: allTypes, modifiedSince: .distantPast) { [weak self] in
@@ -185,7 +113,7 @@ final class ROGGameViewController: UIViewController, WKNavigationDelegate, WKUID
                 self.mountFreshWebView()
                 let ac = UIAlertController(
                     title: "ล้าง Browser สะอาดแล้ว",
-                    message: "ลบแคช คุกกี้ LocalStorage IndexedDB และสุ่ม Browser Fingerprint + User-Agent ใหม่เรียบร้อย กำลังโหลดเกมใหม่",
+                    message: "ลบแคช คุกกี้ LocalStorage IndexedDB และรีเซ็ตโปรไฟล์เบราว์เซอร์เรียบร้อย กำลังโหลดเกมใหม่",
                     preferredStyle: .alert
                 )
                 ac.addAction(UIAlertAction(title: "ตกลง", style: .default))
@@ -203,23 +131,13 @@ final class ROGGameViewController: UIViewController, WKNavigationDelegate, WKUID
         }
     }
 
-    private func injectLiveTouchBridge() {
-        guard let liveJs = ROGLicenseGate.shared().liveTouchBridgeJs, !liveJs.isEmpty else { return }
-        webView?.configuration.userContentController.addUserScript(
-            WKUserScript(source: liveJs, injectionTime: .atDocumentStart, forMainFrameOnly: false)
-        )
-        webView?.evaluateJavaScript(liveJs, completionHandler: nil)
-    }
-
     private func startLicenseAndOverlay() {
         let gate = ROGLicenseGate.shared()
         gate.showActivationPrompt(withMessage: nil) {
-            self.injectLiveTouchBridge()
             ROGOverlayUI.shared().show()
             gate.startHeartbeat { reason in
                 ROGOverlayUI.shared().hideAll()
                 gate.showActivationPrompt(withMessage: reason) {
-                    self.injectLiveTouchBridge()
                     ROGOverlayUI.shared().show()
                 }
             }
@@ -253,10 +171,6 @@ final class ROGGameViewController: UIViewController, WKNavigationDelegate, WKUID
             return
         }
         decisionHandler(isAllowedHost(url.host) ? .allow : .cancel)
-    }
-
-    func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
-        ROGFpsUnlocker.shared.reapplyToLoadedPage(webView)
     }
 
     func webView(_ webView: WKWebView, didFail navigation: WKNavigation!, withError error: Error) { }
