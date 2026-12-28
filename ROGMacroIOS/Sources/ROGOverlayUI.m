@@ -123,6 +123,8 @@ typedef NS_ENUM(NSInteger, ROGEdge) {
     _canvas = [[ROGPassthroughView alloc] initWithFrame:hostVC.view.bounds];
     _canvas.autoresizingMask = UIViewAutoresizingFlexibleWidth | UIViewAutoresizingFlexibleHeight;
     _canvas.backgroundColor = UIColor.clearColor;
+    _canvas.multipleTouchEnabled = YES;
+    _canvas.exclusiveTouch = NO;
     [hostVC.view addSubview:_canvas];
 
     [self buildWolfIcon];
@@ -377,6 +379,8 @@ typedef NS_ENUM(NSInteger, ROGEdge) {
         CGFloat h = (p.buttonStyle == ROGButtonStylePill) ? (p.sizePt * 0.66) : p.sizePt;
         UIButton *btn = [UIButton buttonWithType:UIButtonTypeCustom];
         btn.frame = CGRectMake(p.triggerX * sz.width - w * 0.5, p.triggerY * sz.height - h * 0.5, w, h);
+        btn.multipleTouchEnabled = YES;
+        btn.exclusiveTouch = NO;
         btn.titleLabel.numberOfLines = 2;
         btn.titleLabel.textAlignment = NSTextAlignmentCenter;
         btn.accessibilityIdentifier = p.pid;

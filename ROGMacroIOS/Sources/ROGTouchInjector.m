@@ -56,6 +56,7 @@ static void ROGLoadIOKitOnce(void) {
 
 @interface UIEvent (ROGPrivateEvent)
 - (void)_addTouch:(UITouch *)touch forDelayedDelivery:(BOOL)delayed;
+- (void)_removeTouch:(UITouch *)touch;
 - (void)_clearTouches;
 - (void)_setHIDEvent:(IOHIDEventRef)event;
 - (void)_setTimestamp:(NSTimeInterval)timestamp;
@@ -173,11 +174,12 @@ static void ROGLoadIOKitOnce(void) {
             [touch _setHidEvent:hid];
         }
 
-        if ([ev respondsToSelector:@selector(_clearTouches)]) [ev _clearTouches];
+        // CRITICAL: NEVER call [ev _clearTouches] — that wipes out the user's real physical
+        // fingers (left walking joystick / right aim finger) from UIKit's shared _touchesEvent!
+        // Instead, keep all existing real touches intact and only add/update our own macro touches.
         if ([ev respondsToSelector:@selector(_setTimestamp:)]) [ev _setTimestamp:now];
-        if (hid && [ev respondsToSelector:@selector(_setHIDEvent:)]) [ev _setHIDEvent:hid];
 
-        // Include all currently active macro touches (stationary) + the changed slot
+        NSSet<UITouch *> *existing = ev.allTouches;
         for (int i = 0; i < 4; i++) {
             UITouch *t = self->_slots[i];
             if (!t) continue;
@@ -185,7 +187,7 @@ static void ROGLoadIOKitOnce(void) {
                 [t setPhase:UITouchPhaseStationary];
                 if ([t respondsToSelector:@selector(setTimestamp:)]) [t setTimestamp:now];
             }
-            if ([ev respondsToSelector:@selector(_addTouch:forDelayedDelivery:)]) {
+            if (![existing containsObject:t] && [ev respondsToSelector:@selector(_addTouch:forDelayedDelivery:)]) {
                 [ev _addTouch:t forDelayedDelivery:NO];
             }
         }
@@ -193,6 +195,9 @@ static void ROGLoadIOKitOnce(void) {
         [app sendEvent:ev];
 
         if (phase == UITouchPhaseEnded || phase == UITouchPhaseCancelled) {
+            if ([ev respondsToSelector:@selector(_removeTouch:)]) {
+                [ev _removeTouch:touch];
+            }
             self->_slots[s] = nil;
         }
         if (hid) CFRelease(hid);
