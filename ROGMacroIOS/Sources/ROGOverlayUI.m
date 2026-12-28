@@ -2,7 +2,67 @@
 #import "ROGProfileModel.h"
 #import "ROGMacroEngine.h"
 #import "ROGLicenseGate.h"
+#import "ROGTouchInjector.h"
 #import <WebKit/WebKit.h>
+
+// Trigger button that supports Aim-Drag: holding the button fires the macro AND forwards
+// finger movement to the game WKWebView (slot 4) so the player can pan/aim smoothly while shooting.
+@interface ROGTriggerPadButton : UIButton
+@property (nonatomic, weak) UIView *coordCanvas;
+@property (nonatomic, copy) void (^onPadDown)(ROGTriggerPadButton *btn);
+@property (nonatomic, copy) void (^onPadUp)(ROGTriggerPadButton *btn);
+@end
+
+@implementation ROGTriggerPadButton {
+    BOOL _trackingAim;
+}
+
+- (CGPoint)normPointForTouch:(UITouch *)t {
+    UIView *cv = self.coordCanvas ?: self.superview;
+    if (!cv) return CGPointMake(0.5, 0.5);
+    CGPoint p = [t locationInView:cv];
+    CGSize sz = cv.bounds.size;
+    return CGPointMake(
+        MAX(0.01, MIN(0.99, p.x / MAX(1.0, sz.width))),
+        MAX(0.01, MIN(0.99, p.y / MAX(1.0, sz.height)))
+    );
+}
+
+- (void)touchesBegan:(NSSet<UITouch *> *)touches withEvent:(UIEvent *)event {
+    UITouch *t = touches.anyObject;
+    if (t) {
+        _trackingAim = YES;
+        CGPoint np = [self normPointForTouch:t];
+        [[ROGTouchInjector shared] touchDownAtSlot:4 normalizedPoint:np];
+    }
+    if (self.onPadDown) self.onPadDown(self);
+}
+
+- (void)touchesMoved:(NSSet<UITouch *> *)touches withEvent:(UIEvent *)event {
+    UITouch *t = touches.anyObject;
+    if (t && _trackingAim) {
+        CGPoint np = [self normPointForTouch:t];
+        [[ROGTouchInjector shared] touchMoveAtSlot:4 normalizedPoint:np];
+    }
+}
+
+- (void)touchesEnded:(NSSet<UITouch *> *)touches withEvent:(UIEvent *)event {
+    if (_trackingAim) {
+        _trackingAim = NO;
+        [[ROGTouchInjector shared] touchUpAtSlot:4];
+    }
+    if (self.onPadUp) self.onPadUp(self);
+}
+
+- (void)touchesCancelled:(NSSet<UITouch *> *)touches withEvent:(UIEvent *)event {
+    if (_trackingAim) {
+        _trackingAim = NO;
+        [[ROGTouchInjector shared] touchUpAtSlot:4];
+    }
+    if (self.onPadUp) self.onPadUp(self);
+}
+
+@end
 
 // Pass-through overlay UIView: ONLY intercepts touches on our own interactive views,
 // leaving all game touches (left joystick, aiming, HUD) 100% untouched — with ZERO second UIWindow!
@@ -377,21 +437,26 @@ typedef NS_ENUM(NSInteger, ROGEdge) {
 
         CGFloat w = (p.buttonStyle == ROGButtonStylePill) ? (p.sizePt * 1.38) : p.sizePt;
         CGFloat h = (p.buttonStyle == ROGButtonStylePill) ? (p.sizePt * 0.66) : p.sizePt;
-        UIButton *btn = [UIButton buttonWithType:UIButtonTypeCustom];
-        btn.frame = CGRectMake(p.triggerX * sz.width - w * 0.5, p.triggerY * sz.height - h * 0.5, w, h);
+        UIButton *btn = nil;
+        if (_editMode) {
+            btn = [UIButton buttonWithType:UIButtonTypeCustom];
+            btn.frame = CGRectMake(p.triggerX * sz.width - w * 0.5, p.triggerY * sz.height - h * 0.5, w, h);
+            UIPanGestureRecognizer *bp = [[UIPanGestureRecognizer alloc] initWithTarget:self action:@selector(onTriggerPan:)];
+            [btn addGestureRecognizer:bp];
+        } else {
+            ROGTriggerPadButton *pad = [ROGTriggerPadButton buttonWithType:UIButtonTypeCustom];
+            pad.frame = CGRectMake(p.triggerX * sz.width - w * 0.5, p.triggerY * sz.height - h * 0.5, w, h);
+            pad.coordCanvas = _canvas;
+            __weak typeof(self) weakSelf = self;
+            pad.onPadDown = ^(ROGTriggerPadButton *b) { [weakSelf onTriggerDown:b]; };
+            pad.onPadUp = ^(ROGTriggerPadButton *b) { [weakSelf onTriggerUp:b]; };
+            btn = pad;
+        }
         btn.multipleTouchEnabled = YES;
         btn.exclusiveTouch = NO;
         btn.titleLabel.numberOfLines = 2;
         btn.titleLabel.textAlignment = NSTextAlignmentCenter;
         btn.accessibilityIdentifier = p.pid;
-
-        if (_editMode) {
-            UIPanGestureRecognizer *bp = [[UIPanGestureRecognizer alloc] initWithTarget:self action:@selector(onTriggerPan:)];
-            [btn addGestureRecognizer:bp];
-        } else {
-            [btn addTarget:self action:@selector(onTriggerDown:) forControlEvents:UIControlEventTouchDown];
-            [btn addTarget:self action:@selector(onTriggerUp:) forControlEvents:UIControlEventTouchUpInside | UIControlEventTouchUpOutside | UIControlEventTouchCancel];
-        }
 
         _triggerBtns[p.pid] = btn;
         [_canvas addSubview:btn];

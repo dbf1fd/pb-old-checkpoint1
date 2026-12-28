@@ -67,8 +67,8 @@ static void ROGLoadIOKitOnce(void) {
 @end
 
 @implementation ROGTouchInjector {
-    UITouch *_slots[4];
-    CGPoint _lastWinPt[4];
+    UITouch *_slots[5];
+    CGPoint _lastWinPt[5];
 }
 
 + (instancetype)shared {
@@ -81,7 +81,7 @@ static void ROGLoadIOKitOnce(void) {
 - (instancetype)init {
     self = [super init];
     if (self) {
-        for (int i = 0; i < 4; i++) {
+        for (int i = 0; i < 5; i++) {
             _slots[i] = nil;
             _lastWinPt[i] = CGPointZero;
         }
@@ -106,7 +106,7 @@ static void ROGLoadIOKitOnce(void) {
     if (!sCreateFinger) return NULL;
     BOOL isTouch = (phase == UITouchPhaseBegan || phase == UITouchPhaseMoved || phase == UITouchPhaseStationary);
     uint32_t mask = (phase == UITouchPhaseMoved) ? kROGMaskPosition : (kROGMaskRange | kROGMaskTouch | kROGMaskPosition);
-    uint32_t fid = (uint32_t)(10 + (slot % 4));
+    uint32_t fid = (uint32_t)(10 + (slot % 5));
     return sCreateFinger(
         kCFAllocatorDefault,
         mach_absolute_time(),
@@ -120,7 +120,7 @@ static void ROGLoadIOKitOnce(void) {
 }
 
 - (void)dispatchSlot:(NSInteger)slot phase:(UITouchPhase)phase normPt:(CGPoint)normPt {
-    NSInteger s = slot % 4;
+    NSInteger s = slot % 5;
     if (s < 0) s = 0;
 
     dispatch_async(dispatch_get_main_queue(), ^{
@@ -180,7 +180,7 @@ static void ROGLoadIOKitOnce(void) {
         if ([ev respondsToSelector:@selector(_setTimestamp:)]) [ev _setTimestamp:now];
 
         NSSet<UITouch *> *existing = ev.allTouches;
-        for (int i = 0; i < 4; i++) {
+        for (int i = 0; i < 5; i++) {
             UITouch *t = self->_slots[i];
             if (!t) continue;
             if (i != (int)s && [t respondsToSelector:@selector(setPhase:)]) {
@@ -217,7 +217,7 @@ static void ROGLoadIOKitOnce(void) {
 }
 
 - (void)flushAllSlots {
-    for (int i = 0; i < 4; i++) {
+    for (int i = 0; i < 5; i++) {
         [self dispatchSlot:i phase:UITouchPhaseCancelled normPt:CGPointMake(0.5, 0.5)];
     }
 }
