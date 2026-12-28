@@ -145,8 +145,36 @@
   .p-on.off { border-color: rgba(100, 116, 139, 0.45); background: rgba(24, 21, 41, 0.9); color: #94a3b8; }
 
   .rail-foot {
-    display: grid; grid-template-columns: repeat(4, 1fr); gap: 4px;
-    padding: 6px; border-top: 1px solid rgba(168, 85, 247, 0.14);
+    display: grid; grid-template-columns: repeat(5, 1fr); gap: 3px;
+    padding: 5px 5px 4px; border-top: 1px solid rgba(168, 85, 247, 0.14);
+  }
+  .rail-restore {
+    margin: 0 5px 5px; height: 23px; border-radius: 6px;
+    border: 1px dashed rgba(245, 158, 11, 0.45);
+    background: rgba(69, 42, 8, 0.52); color: #fde68a;
+    font-size: 9px; font-weight: 700; cursor: pointer;
+    display: flex; align-items: center; justify-content: center; gap: 4px;
+  }
+  .rail-restore:active { transform: scale(0.96); }
+  .lang-pill {
+    height: 25px; padding: 0 7px; border-radius: 7px;
+    border: 1px solid rgba(56, 189, 248, 0.45);
+    background: rgba(14, 116, 144, 0.28); color: #bae6fd;
+    font-size: 9.5px; font-weight: 800; cursor: pointer; letter-spacing: 0.4px;
+  }
+  .lang-pill:active { transform: scale(0.94); }
+  .guide-body {
+    max-height: 195px; overflow-y: auto; display: flex; flex-direction: column; gap: 7px;
+    font-size: 10.5px; line-height: 1.48; color: #e2e8f0; padding-right: 2px;
+  }
+  .guide-sec {
+    background: rgba(8, 6, 17, 0.85); border: 1px solid rgba(168, 85, 247, 0.25);
+    border-radius: 9px; padding: 7px 9px;
+  }
+  .guide-sec b { color: #c4b5fd; }
+  .guide-sec code {
+    font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 9.5px;
+    background: rgba(139, 92, 246, 0.2); padding: 1px 4px; border-radius: 4px; color: #fde68a;
   }
   .rf-btn {
     height: 27px; border-radius: 7px; border: 1px solid rgba(168, 85, 247, 0.28);
@@ -359,20 +387,21 @@
     <div class="hdr-right">
       <button class="tab-btn t0 active" id="tab0" onclick="setTab(0)">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/></svg>
-        มาโคร
+        <span id="lblTab0">มาโคร</span>
       </button>
       <button class="tab-btn t1" id="tab1" onclick="setTab(1)">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="3"/></svg>
-        ปุ่มกด
+        <span id="lblTab1">ปุ่มกด</span>
       </button>
       <button class="tab-btn t2" id="tab2" onclick="setTab(2)">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><circle cx="12" cy="12" r="8"/><line x1="12" y1="2" x2="12" y2="6"/><line x1="12" y1="18" x2="12" y2="22"/><line x1="2" y1="12" x2="6" y2="12"/><line x1="18" y1="12" x2="22" y2="12"/></svg>
-        เป้าเล็ง
+        <span id="lblTab2">เป้าเล็ง</span>
       </button>
       <button class="tab-btn t3" id="tab3" onclick="setTab(3)">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><line x1="4" y1="21" x2="4" y2="14"/><line x1="4" y1="10" x2="4" y2="3"/><line x1="12" y1="21" x2="12" y2="12"/><line x1="12" y1="8" x2="12" y2="3"/><line x1="20" y1="21" x2="20" y2="16"/><line x1="20" y1="12" x2="20" y2="3"/><line x1="1" y1="14" x2="7" y2="14"/><line x1="9" y1="8" x2="15" y2="8"/><line x1="17" y1="16" x2="23" y2="16"/></svg>
-        ระบบ
+        <span id="lblTab3">ระบบ</span>
       </button>
+      <button class="lang-pill" id="langBtn" title="Language / ภาษา / Bahasa" onclick="cycleLang()">TH</button>
       <button class="ico-btn close" title="ปิด" onclick="send('close')">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
       </button>
@@ -399,7 +428,11 @@
         <button class="rf-btn" title="นำเข้าโปรไฟล์ (รองรับโค้ด ROG1: / JSON จาก APK)" onclick="openImportModal()">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
         </button>
+        <button class="rf-btn del" id="btnDelProf" title="ลบโปรไฟล์ที่เลือก" onclick="confirmDeleteProfile()">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><polyline points="3 6 5 6 21 6"/><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/><path d="M10 11v6"/><path d="M14 11v6"/></svg>
+        </button>
       </div>
+      <button class="rail-restore" id="btnRailRestore" onclick="confirmRestoreDefaults()">↺ กู้คืนเริ่มต้น</button>
     </aside>
 
     <main class="stage" id="stage"></main>
@@ -415,18 +448,229 @@
   </div>
 </div>
 
+<div class="io-modal" id="guideModal" onclick="if(event.target===this)closeGuideModal()">
+  <div class="io-box" style="max-width:440px">
+    <div class="io-title"><span id="guideTitle">คู่มือตั้งค่าดีเลย์มาโคร (Logitech G HUB Style)</span><button class="ico-btn close" style="width:22px;height:22px" onclick="closeGuideModal()">×</button></div>
+    <div class="guide-body" id="guideBody"></div>
+    <div class="chip-row" style="justify-content:flex-end">
+      <button class="chip green" id="guideCloseBtn" onclick="closeGuideModal()">เข้าใจแล้ว</button>
+    </div>
+  </div>
+</div>
+
+<div class="io-modal" id="cfmModal" onclick="if(event.target===this)closeCfmModal()">
+  <div class="io-box" style="max-width:340px">
+    <div class="io-title"><span id="cfmTitle">ยืนยัน</span><button class="ico-btn close" style="width:22px;height:22px" onclick="closeCfmModal()">×</button></div>
+    <div id="cfmMsg" style="font-size:11px;color:#cbd5e1;line-height:1.5"></div>
+    <div class="chip-row" style="justify-content:flex-end;margin-top:4px">
+      <button class="chip" id="cfmCancel" onclick="closeCfmModal()">ยกเลิก</button>
+      <button class="chip red" id="cfmOk">ยืนยัน</button>
+    </div>
+  </div>
+</div>
+
 <script>
   const PALETTE = [0xA855F7, 0xEC4899, 0x38BDF8, 0xF59E0B, 0x22C55E];
   const CH_PALETTE = [0x30D158, 0xEF4444, 0x38BDF8, 0xFACC15, 0xA855F7, 0xFFFFFF];
   const CH_STYLES = [
-    { lb: '+', svg: '<path d="M12 4v5M12 15v5M4 12h5M15 12h5"/>' },
-    { lb: 'จุด', svg: '<circle cx="12" cy="12" r="2.6" fill="currentColor" stroke="none"/>' },
-    { lb: 'วง', svg: '<circle cx="12" cy="12" r="6.5"/><circle cx="12" cy="12" r="1.5" fill="currentColor" stroke="none"/>' },
-    { lb: 'T', svg: '<path d="M4 12h5M15 12h5M12 15v5"/>' },
-    { lb: 'X', svg: '<path d="M6 6l3.5 3.5M14.5 14.5L18 18M18 6l-3.5 3.5M9.5 14.5L6 18"/>' }
+    { lb: '+', k: 'chPlus', svg: '<path d="M12 4v5M12 15v5M4 12h5M15 12h5"/>' },
+    { lb: 'จุด', k: 'chDot', svg: '<circle cx="12" cy="12" r="2.6" fill="currentColor" stroke="none"/>' },
+    { lb: 'วง', k: 'chRing', svg: '<circle cx="12" cy="12" r="6.5"/><circle cx="12" cy="12" r="1.5" fill="currentColor" stroke="none"/>' },
+    { lb: 'T', k: 'chT', svg: '<path d="M4 12h5M15 12h5M12 15v5"/>' },
+    { lb: 'X', k: 'chX', svg: '<path d="M6 6l3.5 3.5M14.5 14.5L18 18M18 6l-3.5 3.5M9.5 14.5L6 18"/>' }
   ];
-  const STYLES = ['วงแหวน', 'กระจก', 'Hex', 'แคปซูล', 'โปร่งใส'];
-  const MODES = ['กดค้าง', '1 ครั้ง', 'แตะเริ่ม/หยุด'];
+  const I18N = {
+    th: {
+      code: 'TH', tabs: ['มาโคร', 'ปุ่มกด', 'เป้าเล็ง', 'ระบบ'],
+      modes: ['กดค้าง', '1 ครั้ง', 'แตะเริ่ม/หยุด'],
+      styles: ['วงแหวน', 'กระจก', 'Hex', 'แคปซูล', 'โปร่งใส'],
+      chDot: 'จุด', chRing: 'วง',
+      restoreBtn: '↺ กู้คืนเริ่มต้น',
+      tlTitle: 'ไทม์ไลน์มาโคร (LOGITECH G HUB)',
+      totalMs: 'รวม', guideBtn: '? คู่มือดีเลย์',
+      tlHint: '· แตะตัวเลขพิมพ์ดีเลย์ · ลากสลับลำดับได้',
+      delSel: 'ลบชิ้นที่เลือก', addTap: '+ คลิก', addSleep: '+ พัก', sleepUnit: 'ms พัก',
+      targetsTitle: 'จุดคลิกบนจอ (TARGETS', addTgt: '+ เพิ่มจุดคลิก', delTgt: '− ลบจุดท้าย', movePos: 'ย้ายตำแหน่ง',
+      btnSizeTitle: 'ขนาด & ความโปร่งใส · ปุ่ม', btnSize: 'ขนาดปุ่มกด', btnAlpha: 'ความทึบปุ่มกด',
+      btnStyleTitle: 'รูปแบบ & สีปุ่ม (STYLE & COLOR)', rename: 'เปลี่ยนชื่อ', moveBtn: 'ย้ายปุ่ม', delBtn: 'ลบโปรไฟล์',
+      chTitle: 'เป้าเล็งกลางจอ (CROSSHAIR)', chSize: 'ขนาดเป้าเล็ง', chThick: 'ความหนาเส้น', chGap: 'ช่องว่างตรงกลาง', chAlpha: 'ความทึบเป้าเล็ง',
+      langTitle: 'ภาษา (LANGUAGE / BAHASA)',
+      fpsTitle: 'ปลดล็อก FPS (Native iOS · ไม่ฉีด JS)', fpsScreen: 'จอ', fpsFull: 'เต็มจอ', fpsNormal: 'ปกติ',
+      fpsUnlockT: 'Unlock ProMotion (Native ล้วน)', fpsUnlockS: 'ปลดเพดาน WebKit 60FPS + ขับ CADisplayLink เต็มจอโดยไม่แตะโค้ดเกม (ปลอดภัย 100%)',
+      hudTitle: 'การแสดงผล HUD', wolfAlpha: 'ความทึบไอคอนหมาป่า',
+      hideRetT: 'ซ่อนเป้าจุดคลิกตอนเล่นจริง', hideRetS: 'แสดงเป้าเฉพาะตอนเปิดโหมดย้ายตำแหน่ง',
+      sysTitle: 'เบราว์เซอร์ & กู้คืนโปรไฟล์', sysDesc: 'ล้างแคช คุกกี้ LocalStorage IndexedDB แล้วรีโหลดเกมสะอาด หรือกู้คืนโปรไฟล์เริ่มต้น (กล / สไน / ซอง)',
+      cleanBrowser: 'ล้าง Browser สะอาดหมดจด', restoreDef: 'กู้คืนโปรไฟล์เริ่มต้น',
+      cancel: 'ยกเลิก', confirm: 'ยืนยัน', gotIt: 'เข้าใจแล้ว',
+      delProfTitle: 'ลบโปรไฟล์', delProfMsg: 'ต้องการลบโปรไฟล์ "{name}" หรือไม่? (กู้คืนโปรไฟล์เริ่มต้นได้ตลอดเวลา)',
+      delProfLast: 'ต้องเหลืออย่างน้อย 1 โปรไฟล์ (หากต้องการเริ่มใหม่กด "กู้คืนเริ่มต้น")',
+      restoreTitle: 'กู้คืนโปรไฟล์เริ่มต้น', restoreMsg: 'กู้คืนโปรไฟล์เริ่มต้น (กล / สไน / ซอง) กลับมาทั้งหมดหรือไม่?',
+      expTitle: 'ส่งออกโปรไฟล์ (ROG1: ใช้ร่วมกับ APK ได้)', expHint: 'กดปุ่มด้านล่างเพื่อสร้างและคัดลอกโค้ด',
+      expOne: 'ส่งออกโปรไฟล์นี้', expAll: 'ส่งออกทั้งหมด', expCopy: 'คัดลอกโค้ด',
+      impTitle: 'นำเข้าโปรไฟล์ (รองรับ ROG1: / JSON จาก APK)', impHint: 'วางโค้ด ROG1:... หรือ JSON ที่ส่งออกจาก APK ได้เลย',
+      impPaste: 'วางจากคลิปบอร์ด', impGo: 'นำเข้าโปรไฟล์', impEmpty: 'กรุณาวางโค้ด ROG1: หรือ JSON ก่อน',
+      copied: 'คัดลอกโค้ดลงคลิปบอร์ดแล้ว ✓', impOk: 'นำเข้าสำเร็จ',
+      guideTitle: 'คู่มือตั้งค่าดีเลย์มาโคร (Logitech G HUB Style)',
+      guideHtml: `
+        <div class="guide-sec"><b>1. ความหมายของบล็อกในไทม์ไลน์</b><br/>
+        • <b>ไอคอนเมาส์กดลง → ms → ปล่อย (Tap)</b>: แตะค้างที่จุดนั้นกี่ <code>ms</code> แล้วปล่อย (1 วินาที = 1000 ms)<br/>
+        • <b>กรอบเส้นประ (ms พัก / Delay)</b>: หน่วงเวลาก่อนทำคำสั่งถัดไป<br/>
+        • <b>ป้ายสีเขียว (↻ ms)</b>: ระยะพักก่อนวนรอบใหม่ในโหมดกดค้าง / แตะเริ่ม-หยุด</div>
+        <div class="guide-sec"><b>2. วิธีปรับแต่งเร็ว</b><br/>
+        • <b>แตะตัวเลข</b> เพื่อพิมพ์ค่าดีเลย์ (ms) ตรงๆ<br/>
+        • <b>กดค้างแล้วลากบล็อก</b> เพื่อสลับลำดับก่อน-หลัง (Drag & Drop)<br/>
+        • แตะบล็อกแล้วกด <code>×</code> มุมขวาบน หรือปุ่ม <b>ลบชิ้นที่เลือก</b> เพื่อลบ</div>
+        <div class="guide-sec"><b>3. สูตรดีเลย์แนะนำ (ShootingPoint)</b><br/>
+        • <b>กล (AR/SMG)</b>: คลิกยิง <code>1ms</code> → พัก <code>5ms</code> → คลิกยิง <code>35ms</code> (วน <code>5ms</code>)<br/>
+        • <b>สไน (Sniper 3-1)</b>: คลิกยิง <code>39ms</code> → พัก <code>7ms</code> → สลับปืน <code>1ms</code> → พัก <code>700ms</code><br/>
+        • <b>ซอง (Shotgun 3-1)</b>: คลิกยิง <code>39ms</code> → พัก <code>7ms</code> → สลับปืน <code>1ms</code> → พัก <code>430ms</code></div>`
+    },
+    en: {
+      code: 'EN', tabs: ['Macro', 'Button', 'Crosshair', 'System'],
+      modes: ['Hold', 'Once', 'Toggle Loop'],
+      styles: ['Ring', 'Glass', 'Hex', 'Pill', 'Ghost'],
+      chDot: 'Dot', chRing: 'Ring',
+      restoreBtn: '↺ Restore Default',
+      tlTitle: 'MACRO TIMELINE (LOGITECH G HUB)',
+      totalMs: 'Total', guideBtn: '? Delay Guide',
+      tlHint: '· Tap number to edit ms · Drag blocks to reorder',
+      delSel: 'Delete Selected', addTap: '+ Tap', addSleep: '+ Delay', sleepUnit: 'ms wait',
+      targetsTitle: 'SCREEN TARGETS (', addTgt: '+ Add Target', delTgt: '− Remove Last', movePos: 'Move Positions',
+      btnSizeTitle: 'SIZE & OPACITY · BUTTON', btnSize: 'Button Size', btnAlpha: 'Button Opacity',
+      btnStyleTitle: 'STYLE & COLOR', rename: 'Rename', moveBtn: 'Move Button', delBtn: 'Delete Profile',
+      chTitle: 'CENTER CROSSHAIR', chSize: 'Crosshair Size', chThick: 'Line Thickness', chGap: 'Center Gap', chAlpha: 'Crosshair Opacity',
+      langTitle: 'LANGUAGE / ภาษา / BAHASA',
+      fpsTitle: 'UNLOCK FPS (Native iOS · Zero JS)', fpsScreen: 'Screen', fpsFull: 'Full', fpsNormal: 'Normal',
+      fpsUnlockT: 'Unlock ProMotion (Pure Native)', fpsUnlockS: 'Disables WebKit 60FPS cap + drives full-Hz CADisplayLink without touching game code (100% Safe)',
+      hudTitle: 'HUD DISPLAY', wolfAlpha: 'Wolf Icon Opacity',
+      hideRetT: 'Hide Target Reticles in Play', hideRetS: 'Show target markers only while repositioning',
+      sysTitle: 'BROWSER & RESTORE PROFILES', sysDesc: 'Wipe cache, cookies, LocalStorage & IndexedDB cleanly, or restore default presets (AR / Sniper / Shotgun)',
+      cleanBrowser: 'Deep Clean Browser', restoreDef: 'Restore Default Profiles',
+      cancel: 'Cancel', confirm: 'Confirm', gotIt: 'Got it',
+      delProfTitle: 'Delete Profile', delProfMsg: 'Delete profile "{name}"? (You can restore default profiles anytime)',
+      delProfLast: 'At least 1 profile must remain (tap "Restore Default" to reset presets)',
+      restoreTitle: 'Restore Default Profiles', restoreMsg: 'Restore default presets (AR / Sniper / Shotgun)?',
+      expTitle: 'Export Profile (ROG1: Android APK compatible)', expHint: 'Tap below to generate & copy code',
+      expOne: 'Export Current', expAll: 'Export All', expCopy: 'Copy Code',
+      impTitle: 'Import Profile (ROG1: / Android JSON)', impHint: 'Paste ROG1:... or JSON exported from Android APK',
+      impPaste: 'Paste Clipboard', impGo: 'Import Profile', impEmpty: 'Please paste ROG1: or JSON code first',
+      copied: 'Copied to clipboard ✓', impOk: 'Imported',
+      guideTitle: 'Macro Delay Setup Guide (Logitech G HUB Style)',
+      guideHtml: `
+        <div class="guide-sec"><b>1. Timeline Block Types</b><br/>
+        • <b>Mouse Down → ms → Up (Tap)</b>: Holds touch on that target for <code>ms</code> then releases (1000 ms = 1 sec)<br/>
+        • <b>Dashed Box (ms wait / Delay)</b>: Pauses before running the next step<br/>
+        • <b>Green Loop Badge (↻ ms)</b>: Wait gap before repeating in Hold / Toggle Loop mode</div>
+        <div class="guide-sec"><b>2. Quick Editing</b><br/>
+        • <b>Tap any number</b> to type exact delay (ms)<br/>
+        • <b>Drag & drop blocks</b> to reorder steps<br/>
+        • Tap a block then press <code>×</code> or <b>Delete Selected</b> to remove it</div>
+        <div class="guide-sec"><b>3. Recommended ShootingPoint Presets</b><br/>
+        • <b>AR / SMG</b>: Fire <code>1ms</code> → Wait <code>5ms</code> → Fire <code>35ms</code> (Loop <code>5ms</code>)<br/>
+        • <b>Sniper 3-1</b>: Fire <code>39ms</code> → Wait <code>7ms</code> → Swap <code>1ms</code> → Wait <code>700ms</code><br/>
+        • <b>Shotgun 3-1</b>: Fire <code>39ms</code> → Wait <code>7ms</code> → Swap <code>1ms</code> → Wait <code>430ms</code></div>`
+    },
+    id: {
+      code: 'ID', tabs: ['Makro', 'Tombol', 'Crosshair', 'Sistem'],
+      modes: ['Tahan', '1 Kali', 'Loop On/Off'],
+      styles: ['Cincin', 'Kaca', 'Hex', 'Kapsul', 'Transparan'],
+      chDot: 'Titik', chRing: 'Cincin',
+      restoreBtn: '↺ Pulihkan Default',
+      tlTitle: 'TIMELINE MAKRO (LOGITECH G HUB)',
+      totalMs: 'Total', guideBtn: '? Panduan Delay',
+      tlHint: '· Ketuk angka untuk ubah ms · Seret blok untuk urutkan',
+      delSel: 'Hapus Pilihan', addTap: '+ Klik', addSleep: '+ Jeda', sleepUnit: 'ms jeda',
+      targetsTitle: 'TITIK KLIK LAYAR (', addTgt: '+ Tambah Titik', delTgt: '− Hapus Terakhir', movePos: 'Atur Posisi',
+      btnSizeTitle: 'UKURAN & TRANSPARANSI · TOMBOL', btnSize: 'Ukuran Tombol', btnAlpha: 'Transparansi Tombol',
+      btnStyleTitle: 'GAYA & WARNA TOMBOL', rename: 'Ubah Nama', moveBtn: 'Pindah Tombol', delBtn: 'Hapus Profil',
+      chTitle: 'CROSSHAIR TENGAH LAYAR', chSize: 'Ukuran Crosshair', chThick: 'Ketebalan Garis', chGap: 'Jarak Tengah', chAlpha: 'Transparansi',
+      langTitle: 'BAHASA / LANGUAGE / ภาษา',
+      fpsTitle: 'UNLOCK FPS (Native iOS · Tanpa JS)', fpsScreen: 'Layar', fpsFull: 'Penuh', fpsNormal: 'Normal',
+      fpsUnlockT: 'Unlock ProMotion (Pure Native)', fpsUnlockS: 'Buka batas 60FPS WebKit + jalankan CADisplayLink penuh tanpa sentuh kode game (100% Aman)',
+      hudTitle: 'TAMPILAN HUD', wolfAlpha: 'Transparansi Ikon Serigala',
+      hideRetT: 'Sembunyikan Titik Klik Saat Main', hideRetS: 'Hanya tampil saat mode atur posisi',
+      sysTitle: 'BROWSER & PULIHKAN PROFIL', sysDesc: 'Bersihkan cache, cookie, LocalStorage & IndexedDB, atau pulihkan profil bawaan (AR / Sniper / Shotgun)',
+      cleanBrowser: 'Bersihkan Browser Total', restoreDef: 'Pulihkan Profil Default',
+      cancel: 'Batal', confirm: 'Konfirmasi', gotIt: 'Mengerti',
+      delProfTitle: 'Hapus Profil', delProfMsg: 'Hapus profil "{name}"? (Profil bawaan bisa dipulihkan kapan saja)',
+      delProfLast: 'Minimal 1 profil harus tersisa (tekan "Pulihkan Default" untuk reset)',
+      restoreTitle: 'Pulihkan Profil Default', restoreMsg: 'Pulihkan semua profil bawaan (AR / Sniper / Shotgun)?',
+      expTitle: 'Ekspor Profil (ROG1: Kompatibel APK Android)', expHint: 'Tekan tombol di bawah untuk buat & salin kode',
+      expOne: 'Ekspor Profil Ini', expAll: 'Ekspor Semua', expCopy: 'Salin Kode',
+      impTitle: 'Impor Profil (ROG1: / JSON dari APK)', impHint: 'Tempel kode ROG1:... atau JSON dari APK Android',
+      impPaste: 'Tempel Clipboard', impGo: 'Impor Profil', impEmpty: 'Tempel kode ROG1: atau JSON terlebih dahulu',
+      copied: 'Berhasil disalin ke clipboard ✓', impOk: 'Berhasil impor',
+      guideTitle: 'Panduan Atur Delay Makro (Gaya Logitech G HUB)',
+      guideHtml: `
+        <div class="guide-sec"><b>1. Arti Blok di Timeline</b><br/>
+        • <b>Ikon Mouse Tekan → ms → Lepas (Klik)</b>: Menahan sentuhan selama <code>ms</code> lalu lepas (1000 ms = 1 detik)<br/>
+        • <b>Kotak Garis Putus (ms jeda / Delay)</b>: Jeda sebelum langkah berikutnya<br/>
+        • <b>Badge Hijau (↻ ms)</b>: Jeda antar putaran pada mode Tahan / Loop</div>
+        <div class="guide-sec"><b>2. Cara Edit Cepat</b><br/>
+        • <b>Ketuk angka</b> untuk ketik nilai delay (ms) langsung<br/>
+        • <b>Seret & lepas blok</b> untuk mengubah urutan (Drag & Drop)<br/>
+        • Ketuk blok lalu tekan <code>×</code> atau <b>Hapus Pilihan</b> untuk menghapus</div>
+        <div class="guide-sec"><b>3. Rekomendasi Delay (ShootingPoint)</b><br/>
+        • <b>AR / SMG</b>: Tembak <code>1ms</code> → Jeda <code>5ms</code> → Tembak <code>35ms</code> (Loop <code>5ms</code>)<br/>
+        • <b>Sniper 3-1</b>: Tembak <code>39ms</code> → Jeda <code>7ms</code> → Ganti <code>1ms</code> → Jeda <code>700ms</code><br/>
+        • <b>Shotgun 3-1</b>: Tembak <code>39ms</code> → Jeda <code>7ms</code> → Ganti <code>1ms</code> → Jeda <code>430ms</code></div>`
+    }
+  };
+  let lang = 'th';
+  try { const sv = localStorage.getItem('rog_ios_lang'); if (sv && I18N[sv]) lang = sv; } catch (e) {}
+  function L() { return I18N[lang] || I18N.th; }
+  function setLang(code) {
+    if (!I18N[code]) return;
+    lang = code;
+    try { localStorage.setItem('rog_ios_lang', code); } catch (e) {}
+    applyLangChrome();
+    renderAll();
+  }
+  function cycleLang() {
+    const order = ['th', 'en', 'id'];
+    setLang(order[(order.indexOf(lang) + 1) % order.length]);
+  }
+  function applyLangChrome() {
+    const tr = L();
+    [0, 1, 2, 3].forEach(i => { const el = document.getElementById('lblTab' + i); if (el) el.textContent = tr.tabs[i]; });
+    const lb = document.getElementById('langBtn'); if (lb) lb.textContent = tr.code;
+    const rb = document.getElementById('btnRailRestore'); if (rb) rb.textContent = tr.restoreBtn;
+  }
+  let cfmAction = null;
+  function openCfm(title, msg, onOk, hideOk) {
+    const tr = L();
+    document.getElementById('cfmTitle').textContent = title;
+    document.getElementById('cfmMsg').textContent = msg;
+    document.getElementById('cfmCancel').textContent = tr.cancel;
+    const okBtn = document.getElementById('cfmOk');
+    okBtn.textContent = tr.confirm;
+    okBtn.style.display = hideOk ? 'none' : '';
+    cfmAction = onOk || null;
+    okBtn.onclick = () => { const fn = cfmAction; closeCfmModal(); if (fn) fn(); };
+    document.getElementById('cfmModal').classList.add('show');
+  }
+  function closeCfmModal() { document.getElementById('cfmModal').classList.remove('show'); cfmAction = null; }
+  function confirmDeleteProfile() {
+    const tr = L();
+    const p = curProfile(); if (!p) return;
+    if (state.profiles.length <= 1) {
+      openCfm(tr.delProfTitle, tr.delProfLast, null, true);
+      return;
+    }
+    openCfm(tr.delProfTitle, tr.delProfMsg.replace('{name}', p.name || p.badge || ''), () => send('deleteProfile'), false);
+  }
+  function confirmRestoreDefaults() {
+    const tr = L();
+    openCfm(tr.restoreTitle, tr.restoreMsg, () => send('resetDefaults'), false);
+  }
+  function openGuideModal() {
+    const tr = L();
+    document.getElementById('guideTitle').textContent = tr.guideTitle;
+    document.getElementById('guideBody').innerHTML = tr.guideHtml;
+    document.getElementById('guideCloseBtn').textContent = tr.gotIt;
+    document.getElementById('guideModal').classList.add('show');
+  }
+  function closeGuideModal() { document.getElementById('guideModal').classList.remove('show'); }
 
   const DEFAULT_STATE = {
     activeId: 'prof_ar',
@@ -567,9 +811,10 @@
     renderStage();
   }
 
-  function renderAll() { renderRail(); renderStage(); }
+  function renderAll() { applyLangChrome(); renderRail(); renderStage(); }
 
   function renderRail() {
+    const tr = L();
     const onCnt = state.profiles.filter(p => p.enabled).length;
     const cntEl = document.getElementById('railCnt');
     cntEl.textContent = onCnt + ' ON';
@@ -577,7 +822,7 @@
 
     document.getElementById('railList').innerHTML = state.profiles.map(p => {
       const sel = p.pid === state.activeId;
-      const mStr = MODES[p.mode] || 'กดค้าง';
+      const mStr = tr.modes[p.mode] || tr.modes[0];
       return `<div class="p-row ${sel ? 'sel' : ''}" onclick="pickProfile('${esc(p.pid)}')">
         <span class="p-dot" style="background:${hexCss(p.colorHex)};box-shadow:0 0 8px ${hexCss(p.colorHex)}"></span>
         <div class="p-info">
@@ -626,6 +871,7 @@
   }
 
   function renderStage() {
+    const tr = L();
     const stage = document.getElementById('stage');
     const p = curProfile();
     if (!p) { stage.innerHTML = ''; return; }
@@ -637,7 +883,7 @@
       const tlHtml = steps.map((s, idx) => {
         const isSel = idx === selStepIdx;
         const lbl = targetLabel(p, s.targetId);
-        const delX = steps.length > 1 ? `<button class="tl-x" title="ลบชิ้นนี้" onclick="event.stopPropagation();deleteStepAt(${idx})">×</button>` : '';
+        const delX = steps.length > 1 ? `<button class="tl-x" onclick="event.stopPropagation();deleteStepAt(${idx})">×</button>` : '';
         const dnd = `draggable="true" ondragstart="onDragStart(event,${idx})" ondragover="onDragOver(event)" ondragleave="onDragLeave(event)" ondrop="onDrop(event,${idx})" ondragend="onDragEnd(event)"`;
         if (s.type === 3) {
           return `<div class="tl-node sleep ${isSel ? 'sel' : ''}" ${dnd} onclick="selStep(${idx})">
@@ -645,7 +891,7 @@
             <div class="ms-box">
               <input class="ms-input" type="number" min="1" max="10000" value="${s.durationMs}"
                 onclick="event.stopPropagation();selStep(${idx})" onchange="editStepMs(${idx}, this.value)" />
-              <span class="ms-unit">ms พัก</span>
+              <span class="ms-unit">${tr.sleepUnit}</span>
             </div>
           </div>`;
         }
@@ -676,23 +922,26 @@
           <div class="card-hdr">
             <span class="card-title">
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/></svg>
-              ไทม์ไลน์มาโคร (LOGITECH G HUB)
+              ${tr.tlTitle}
             </span>
-            <span class="card-badge">รวม ${totalMs(p)} ms</span>
+            <div style="display:flex;align-items:center;gap:5px">
+              <button class="chip" style="height:22px;padding:0 7px;font-size:9px;border-color:rgba(56,189,248,.5);color:#7dd3fc" onclick="openGuideModal()">${tr.guideBtn}</button>
+              <span class="card-badge">${tr.totalMs} ${totalMs(p)} ms</span>
+            </div>
           </div>
           <div class="seg-row">
-            ${MODES.map((m, i) => `<button class="seg-btn ${p.mode === i ? 'active' : ''}" onclick="pickMode(${i})">${m}</button>`).join('')}
+            ${tr.modes.map((m, i) => `<button class="seg-btn ${p.mode === i ? 'active' : ''}" onclick="pickMode(${i})">${m}</button>`).join('')}
           </div>
           <div class="tl-box">
             <div class="tl-top">
-              <div class="tl-mode-tag">${modeTag} <span>· แตะตัวเลขพิมพ์ดีเลย์ · ลากสลับลำดับได้</span></div>
-              <button class="tl-del-btn" ${steps.length <= 1 ? 'disabled' : ''} onclick="deleteStepAt(selStepIdx)">ลบชิ้นที่เลือก</button>
+              <div class="tl-mode-tag">${modeTag} <span>${tr.tlHint}</span></div>
+              <button class="tl-del-btn" ${steps.length <= 1 ? 'disabled' : ''} onclick="deleteStepAt(selStepIdx)">${tr.delSel}</button>
             </div>
             <div class="tl-track">
               ${tlHtml}
-              <button class="tl-add" onclick="addStep(0)">+ คลิก</button>
-              <button class="tl-add" onclick="addStep(3)">+ พัก</button>
-              ${p.mode !== 1 ? `<span class="tl-loop" title="ระยะพักก่อนวนรอบถัดไป">↻ <input type="number" min="1" max="5000" value="${p.repeatGapMs || 5}" onchange="editRepeatGap(this.value)" />ms</span>` : ''}
+              <button class="tl-add" onclick="addStep(0)">${tr.addTap}</button>
+              <button class="tl-add" onclick="addStep(3)">${tr.addSleep}</button>
+              ${p.mode !== 1 ? `<span class="tl-loop">↻ <input type="number" min="1" max="5000" value="${p.repeatGapMs || 5}" onchange="editRepeatGap(this.value)" />ms</span>` : ''}
             </div>
           </div>
         </div>
@@ -700,16 +949,16 @@
           <div class="card-hdr">
             <span class="card-title">
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><circle cx="12" cy="12" r="10"/><circle cx="12" cy="12" r="3"/></svg>
-              จุดคลิกบนจอ (TARGETS · ${(p.targets || []).length}/4)
+              ${tr.targetsTitle} · ${(p.targets || []).length}/4)
             </span>
           </div>
           <div class="chip-row">
             ${tgtsHtml}
-            ${(p.targets || []).length < 4 ? `<button class="chip green" onclick="send('addTarget')">+ เพิ่มจุดคลิก</button>` : ''}
-            ${(p.targets || []).length > 1 ? `<button class="chip red" onclick="send('removeLastTarget')">− ลบจุดท้าย</button>` : ''}
+            ${(p.targets || []).length < 4 ? `<button class="chip green" onclick="send('addTarget')">${tr.addTgt}</button>` : ''}
+            ${(p.targets || []).length > 1 ? `<button class="chip red" onclick="send('removeLastTarget')">${tr.delTgt}</button>` : ''}
             <button class="chip amber" style="margin-left:auto" onclick="send('enterMoveMode')">
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><polyline points="5 9 2 12 5 15"/><polyline points="9 5 12 2 15 5"/><polyline points="15 19 12 22 9 19"/><polyline points="19 9 22 12 19 15"/><line x1="2" y1="12" x2="22" y2="12"/><line x1="12" y1="2" x2="12" y2="22"/></svg>
-              ย้ายตำแหน่ง
+              ${tr.movePos}
             </button>
           </div>
         </div>`;
@@ -722,32 +971,32 @@
       stage.innerHTML = `
         <div class="card">
           <div class="card-hdr">
-            <span class="card-title">ขนาด & ความโปร่งใส · ปุ่ม [${esc(p.badge)}]</span>
+            <span class="card-title">${tr.btnSizeTitle} [${esc(p.badge)}]</span>
           </div>
           <div class="sl-row">
-            <div class="sl-hdr"><span class="sl-lbl">ขนาดปุ่มกด</span><span class="sl-val" id="valSz">${Math.round(p.sizePt)} pt</span></div>
+            <div class="sl-hdr"><span class="sl-lbl">${tr.btnSize}</span><span class="sl-val" id="valSz">${Math.round(p.sizePt)} pt</span></div>
             <input class="cyber-range" type="range" min="44" max="130" value="${Math.round(p.sizePt)}" style="--pct:${szPct}%"
               oninput="onSlider(this,'valSz',v=>v+' pt',44,130,'setSize',Number(this.value))" />
           </div>
           <div class="sl-row">
-            <div class="sl-hdr"><span class="sl-lbl">ความทึบปุ่มกด</span><span class="sl-val" id="valAl">${Math.round(p.alpha * 100)}%</span></div>
+            <div class="sl-hdr"><span class="sl-lbl">${tr.btnAlpha}</span><span class="sl-val" id="valAl">${Math.round(p.alpha * 100)}%</span></div>
             <input class="cyber-range" type="range" min="5" max="100" value="${Math.round(p.alpha * 100)}" style="--pct:${alPct}%"
               oninput="onSlider(this,'valAl',v=>v+'%',5,100,'setAlpha',Number(this.value)/100)" />
           </div>
         </div>
         <div class="card">
-          <div class="card-hdr"><span class="card-title">รูปแบบ & สีปุ่ม (STYLE & COLOR)</span></div>
+          <div class="card-hdr"><span class="card-title">${tr.btnStyleTitle}</span></div>
           <div class="style-row">
-            ${STYLES.map((st, i) => `<button class="st-btn ${p.buttonStyle === i ? 'active' : ''}" onclick="pickStyle(${i})">${st}</button>`).join('')}
+            ${tr.styles.map((st, i) => `<button class="st-btn ${p.buttonStyle === i ? 'active' : ''}" onclick="pickStyle(${i})">${st}</button>`).join('')}
           </div>
           <div class="swatch-bar">
             <div class="swatches">
               ${PALETTE.map(hex => `<span class="swatch ${p.colorHex === hex ? 'active' : ''}" style="background:${hexCss(hex)};color:${hexCss(hex)}" onclick="pickColor(${hex})"></span>`).join('')}
             </div>
             <div class="chip-row">
-              <button class="chip" onclick="send('renameProfile')">เปลี่ยนชื่อ</button>
-              <button class="chip amber" onclick="send('enterMoveMode')">ย้ายปุ่ม</button>
-              ${state.profiles.length > 1 ? `<button class="chip red" onclick="send('deleteProfile')">ลบ</button>` : ''}
+              <button class="chip" onclick="send('renameProfile')">${tr.rename}</button>
+              <button class="chip amber" onclick="send('enterMoveMode')">${tr.moveBtn}</button>
+              <button class="chip red" onclick="confirmDeleteProfile()">${tr.delBtn}</button>
             </div>
           </div>
         </div>`;
@@ -755,7 +1004,7 @@
     }
 
     if (activeTab === 2) {
-      const ch = state.crosshair || { enabled: false, style: 0, size: 18, thickness: 2, gap: 4, color: 0x22C55E, alpha: 0.92 };
+      const ch = state.crosshair || { enabled: false, style: 0, size: 18, thickness: 2, gap: 4, color: 0x30D158, alpha: 0.92 };
       const chSzPct = Math.round(((ch.size - 8) / (48 - 8)) * 100);
       const chThPct = Math.round(((ch.thickness - 1) / (5 - 1)) * 100);
       const chGapPct = Math.round((ch.gap / 14) * 100);
@@ -765,33 +1014,33 @@
           <div class="card-hdr">
             <span class="card-title">
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><circle cx="12" cy="12" r="9"/><line x1="12" y1="2" x2="12" y2="6"/><line x1="12" y1="18" x2="12" y2="22"/><line x1="2" y1="12" x2="6" y2="12"/><line x1="18" y1="12" x2="22" y2="12"/></svg>
-              เป้าเล็งกลางจอ (CROSSHAIR)
+              ${tr.chTitle}
             </span>
             <div class="ios-sw ${ch.enabled ? 'on' : ''}" onclick="updateCrosshair({enabled:!state.crosshair.enabled})"></div>
           </div>
           <div class="style-row">
-            ${CH_STYLES.map((st, i) => `<button class="xh-btn ${ch.style === i ? 'active' : ''}" onclick="updateCrosshair({style:${i},enabled:true})"><svg viewBox="0 0 24 24">${st.svg}</svg><span>${st.lb}</span></button>`).join('')}
+            ${CH_STYLES.map((st, i) => `<button class="xh-btn ${ch.style === i ? 'active' : ''}" onclick="updateCrosshair({style:${i},enabled:true})"><svg viewBox="0 0 24 24">${st.svg}</svg><span>${tr[st.k] || st.lb}</span></button>`).join('')}
           </div>
           <div class="swatches" style="margin-bottom:9px">
             ${CH_PALETTE.map(hex => `<span class="swatch ${ch.color === hex ? 'active' : ''}" style="background:${hexCss(hex)};color:${hexCss(hex)}" onclick="updateCrosshair({color:${hex},enabled:true})"></span>`).join('')}
           </div>
           <div class="sl-row">
-            <div class="sl-hdr"><span class="sl-lbl">ขนาดเป้าเล็ง</span><span class="sl-val" id="valChSz">${ch.size} pt</span></div>
+            <div class="sl-hdr"><span class="sl-lbl">${tr.chSize}</span><span class="sl-val" id="valChSz">${ch.size} pt</span></div>
             <input class="cyber-range" type="range" min="8" max="48" value="${ch.size}" style="--pct:${chSzPct}%"
               oninput="onChSlider(this,'valChSz',v=>v+' pt',8,48,'size',Number(this.value))" />
           </div>
           <div class="sl-row">
-            <div class="sl-hdr"><span class="sl-lbl">ความหนาเส้น</span><span class="sl-val" id="valChTh">${ch.thickness} px</span></div>
+            <div class="sl-hdr"><span class="sl-lbl">${tr.chThick}</span><span class="sl-val" id="valChTh">${ch.thickness} px</span></div>
             <input class="cyber-range" type="range" min="1" max="5" value="${ch.thickness}" style="--pct:${chThPct}%"
               oninput="onChSlider(this,'valChTh',v=>v+' px',1,5,'thickness',Number(this.value))" />
           </div>
           <div class="sl-row">
-            <div class="sl-hdr"><span class="sl-lbl">ช่องว่างตรงกลาง</span><span class="sl-val" id="valChGap">${ch.gap} px</span></div>
+            <div class="sl-hdr"><span class="sl-lbl">${tr.chGap}</span><span class="sl-val" id="valChGap">${ch.gap} px</span></div>
             <input class="cyber-range" type="range" min="0" max="14" value="${ch.gap}" style="--pct:${chGapPct}%"
               oninput="onChSlider(this,'valChGap',v=>v+' px',0,14,'gap',Number(this.value))" />
           </div>
           <div class="sl-row">
-            <div class="sl-hdr"><span class="sl-lbl">ความทึบเป้าเล็ง</span><span class="sl-val" id="valChAl">${Math.round(ch.alpha * 100)}%</span></div>
+            <div class="sl-hdr"><span class="sl-lbl">${tr.chAlpha}</span><span class="sl-val" id="valChAl">${Math.round(ch.alpha * 100)}%</span></div>
             <input class="cyber-range" type="range" min="20" max="100" value="${Math.round(ch.alpha * 100)}" style="--pct:${chAlPct}%"
               oninput="onChSlider(this,'valChAl',v=>v+'%',20,100,'alpha',Number(this.value)/100)" />
           </div>
@@ -805,41 +1054,52 @@
     stage.innerHTML = `
       <div class="card">
         <div class="card-hdr">
+          <span class="card-title">${tr.langTitle}</span>
+          <button class="chip" style="height:22px;padding:0 7px;font-size:9px;border-color:rgba(56,189,248,.5);color:#7dd3fc" onclick="openGuideModal()">${tr.guideBtn}</button>
+        </div>
+        <div class="seg-row" style="margin-bottom:0">
+          <button class="seg-btn ${lang === 'th' ? 'active' : ''}" onclick="setLang('th')">ไทย (TH)</button>
+          <button class="seg-btn ${lang === 'en' ? 'active' : ''}" onclick="setLang('en')">English (EN)</button>
+          <button class="seg-btn ${lang === 'id' ? 'active' : ''}" onclick="setLang('id')">Indonesia (ID)</button>
+        </div>
+      </div>
+      <div class="card">
+        <div class="card-hdr">
           <span class="card-title">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/></svg>
-            ปลดล็อก FPS (Native iOS · ไม่ฉีด JS)
+            ${tr.fpsTitle}
           </span>
-          <span class="card-badge">จอ ${maxHz}Hz · ${fps.unlock ? 'เต็มจอ ' + maxHz + ' FPS' : 'ปกติ'}</span>
+          <span class="card-badge">${tr.fpsScreen} ${maxHz}Hz · ${fps.unlock ? tr.fpsFull + ' ' + maxHz + ' FPS' : tr.fpsNormal}</span>
         </div>
         <div class="sw-row">
           <div>
-            <div class="sw-t">Unlock ProMotion ${maxHz}Hz (Native ล้วน)</div>
-            <div class="sw-s">ปลดเพดาน WebKit 60FPS + ขับ CADisplayLink เต็มจอโดยไม่แตะโค้ดเกม (ปลอดภัย 100%)</div>
+            <div class="sw-t">${tr.fpsUnlockT} (${maxHz}Hz)</div>
+            <div class="sw-s">${tr.fpsUnlockS}</div>
           </div>
           <div class="ios-sw ${fps.unlock ? 'on' : ''}" onclick="updateFps({unlock:!((state.fps||{}).unlock),boost:false,targetFps:0})"></div>
         </div>
       </div>
       <div class="card">
-        <div class="card-hdr"><span class="card-title">การแสดงผล HUD</span></div>
+        <div class="card-hdr"><span class="card-title">${tr.hudTitle}</span></div>
         <div class="sl-row">
-          <div class="sl-hdr"><span class="sl-lbl">ความทึบไอคอนหมาป่า</span><span class="sl-val" id="valWolf">${Math.round(state.wolfAlpha * 100)}%</span></div>
+          <div class="sl-hdr"><span class="sl-lbl">${tr.wolfAlpha}</span><span class="sl-val" id="valWolf">${Math.round(state.wolfAlpha * 100)}%</span></div>
           <input class="cyber-range" type="range" min="5" max="100" value="${Math.round(state.wolfAlpha * 100)}" style="--pct:${wPct}%"
             oninput="onSlider(this,'valWolf',v=>v+'%',5,100,'setWolfAlpha',Number(this.value)/100)" />
         </div>
         <div class="sw-row">
           <div>
-            <div class="sw-t">ซ่อนเป้าจุดคลิกตอนเล่นจริง</div>
-            <div class="sw-s">แสดงเป้าเฉพาะตอนเปิดโหมดย้ายตำแหน่ง</div>
+            <div class="sw-t">${tr.hideRetT}</div>
+            <div class="sw-s">${tr.hideRetS}</div>
           </div>
           <div class="ios-sw ${state.hideReticles ? 'on' : ''}" onclick="toggleHideRet()"></div>
         </div>
       </div>
       <div class="card">
-        <div class="card-hdr"><span class="card-title">เบราว์เซอร์ & รีเซ็ตระบบ</span></div>
-        <div class="sw-s" style="margin-bottom:8px">ล้างแคช คุกกี้ LocalStorage IndexedDB + สุ่ม Browser Fingerprint & User-Agent ใหม่ แล้วรีโหลดเกมสะอาด</div>
+        <div class="card-hdr"><span class="card-title">${tr.sysTitle}</span></div>
+        <div class="sw-s" style="margin-bottom:8px">${tr.sysDesc}</div>
         <div class="chip-row">
-          <button class="chip amber" style="flex:1;justify-content:center;height:30px" onclick="send('cleanBrowser')">ล้าง Browser สะอาดหมดจด</button>
-          <button class="chip red" style="height:30px" onclick="send('resetDefaults')">คืนค่าเริ่มต้น</button>
+          <button class="chip amber" style="flex:1;justify-content:center;height:30px" onclick="send('cleanBrowser')">${tr.cleanBrowser}</button>
+          <button class="chip red" style="height:30px" onclick="confirmRestoreDefaults()">${tr.restoreDef}</button>
         </div>
       </div>`;
   }
@@ -911,38 +1171,41 @@
 
   function closeIoModal() { document.getElementById('ioModal').classList.remove('show'); }
   function openExportModal() {
-    document.getElementById('ioTitle').textContent = 'ส่งออกโปรไฟล์ (รูปแบบ ROG1: ใช้ร่วมกับ Android APK ได้)';
+    const tr = L();
+    document.getElementById('ioTitle').textContent = tr.expTitle;
     document.getElementById('ioTa').value = '';
     document.getElementById('ioMsg').className = 'io-msg';
-    document.getElementById('ioMsg').textContent = 'กดปุ่มด้านล่างเพื่อสร้างและคัดลอกโค้ด';
+    document.getElementById('ioMsg').textContent = tr.expHint;
     document.getElementById('ioBtns').innerHTML = `
-      <button class="chip green" onclick="doExport(false)">ส่งออกโปรไฟล์นี้</button>
-      <button class="chip" onclick="doExport(true)">ส่งออกทั้งหมด (${state.profiles.length})</button>
-      <button class="chip amber" style="margin-left:auto" onclick="copyIoTa()">คัดลอกโค้ด</button>`;
+      <button class="chip green" onclick="doExport(false)">${tr.expOne}</button>
+      <button class="chip" onclick="doExport(true)">${tr.expAll} (${state.profiles.length})</button>
+      <button class="chip amber" style="margin-left:auto" onclick="copyIoTa()">${tr.expCopy}</button>`;
     document.getElementById('ioModal').classList.add('show');
     doExport(false);
   }
   function openImportModal() {
-    document.getElementById('ioTitle').textContent = 'นำเข้าโปรไฟล์ (รองรับ ROG1: และ JSON จาก APK Android)';
+    const tr = L();
+    document.getElementById('ioTitle').textContent = tr.impTitle;
     document.getElementById('ioTa').value = '';
     document.getElementById('ioMsg').className = 'io-msg';
-    document.getElementById('ioMsg').textContent = 'วางโค้ด ROG1:... หรือ JSON ที่ส่งออกจาก APK ได้เลย';
+    document.getElementById('ioMsg').textContent = tr.impHint;
     document.getElementById('ioBtns').innerHTML = `
-      <button class="chip" onclick="send('readClipboard')">วางจากคลิปบอร์ด</button>
-      <button class="chip green" style="margin-left:auto" onclick="doImport()">นำเข้าโปรไฟล์</button>`;
+      <button class="chip" onclick="send('readClipboard')">${tr.impPaste}</button>
+      <button class="chip green" style="margin-left:auto" onclick="doImport()">${tr.impGo}</button>`;
     document.getElementById('ioModal').classList.add('show');
   }
   function doExport(all) { send('exportProfile', { all: !!all }); }
   function doImport() {
+    const tr = L();
     const text = document.getElementById('ioTa').value.trim();
-    if (!text) { document.getElementById('ioMsg').className = 'io-msg err'; document.getElementById('ioMsg').textContent = 'กรุณาวางโค้ด ROG1: หรือ JSON ก่อน'; return; }
+    if (!text) { document.getElementById('ioMsg').className = 'io-msg err'; document.getElementById('ioMsg').textContent = tr.impEmpty; return; }
     send('importProfile', { text });
   }
   function copyIoTa() {
     const v = document.getElementById('ioTa').value;
     if (v && navigator.clipboard) navigator.clipboard.writeText(v).catch(() => {});
     document.getElementById('ioMsg').className = 'io-msg';
-    document.getElementById('ioMsg').textContent = 'คัดลอกโค้ดลงคลิปบอร์ดแล้ว ✓';
+    document.getElementById('ioMsg').textContent = L().copied;
   }
   window.__studioExportResult = function(res) {
     if (!res || !res.code) return;
