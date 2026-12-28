@@ -4,7 +4,7 @@
 #import <WebKit/WebKit.h>
 
 static NSString *const kLicServer = @"https://pb-license-server.l41nzxgen1c3.workers.dev";
-static NSString *const kLicGame = @"shootingpoint";
+static NSString *const kLicGame = @"";
 static NSString *const kLicPlatform = @"ios_macro_ext";
 static NSString *const kLicClient = @"ROGMacroOverlayIOS";
 static NSString *const kLicVersion = @"1.2.0";
@@ -36,16 +36,30 @@ static NSString *const kPrefUuid = @"rog_ios_lic_uuid";
     NSString *_liveStudioHtml;
     NSString *_liveTouchBridgeJs;
     NSArray<NSDictionary *> *_liveDefaultProfiles;
+    NSString *_activeGameKey;
+    NSString *_activeGameUrl;
+    NSArray<NSDictionary *> *_availableGames;
 }
 
 - (NSString *)liveStudioHtml { return _liveStudioHtml; }
 - (NSString *)liveTouchBridgeJs { return _liveTouchBridgeJs; }
 - (NSArray<NSDictionary *> *)liveDefaultProfiles { return _liveDefaultProfiles; }
+- (NSString *)activeGameKey { return _activeGameKey.length > 0 ? _activeGameKey : @"shootingpoint"; }
+- (NSString *)activeGameUrl { return _activeGameUrl.length > 0 ? _activeGameUrl : @"https://shootingpoint.xyz/"; }
+- (NSArray<NSDictionary *> *)availableGames { return _availableGames ?: @[]; }
+
+- (void)selectGameWithKey:(NSString *)gameKey url:(NSString *)gameUrl {
+    if (gameKey.length > 0) _activeGameKey = [gameKey copy];
+    if (gameUrl.length > 0) _activeGameUrl = [gameUrl copy];
+}
 
 - (void)clearLivePayload {
     _liveStudioHtml = nil;
     _liveTouchBridgeJs = nil;
     _liveDefaultProfiles = nil;
+    _activeGameKey = nil;
+    _activeGameUrl = nil;
+    _availableGames = nil;
 }
 
 + (instancetype)shared {
@@ -163,11 +177,17 @@ static NSString *const kPrefUuid = @"rog_ios_lic_uuid";
         NSString *html = [json[@"studio_html"] isKindOfClass:NSString.class] ? json[@"studio_html"] : @"";
         NSString *js = [json[@"touch_bridge_js"] isKindOfClass:NSString.class] ? json[@"touch_bridge_js"] : @"";
         NSArray *defs = [json[@"default_profiles"] isKindOfClass:NSArray.class] ? json[@"default_profiles"] : nil;
+        NSString *gKey = [json[@"game"] isKindOfClass:NSString.class] ? json[@"game"] : @"shootingpoint";
+        NSString *gUrl = [json[@"game_url"] isKindOfClass:NSString.class] ? json[@"game_url"] : @"https://shootingpoint.xyz/";
+        NSArray *avail = [json[@"available_games"] isKindOfClass:NSArray.class] ? json[@"available_games"] : @[];
         if (code >= 200 && code < 300 && [json[@"ok"] boolValue] && html.length > 100) {
             dispatch_async(dispatch_get_main_queue(), ^{
                 self->_liveStudioHtml = [html copy];
                 self->_liveTouchBridgeJs = [js copy];
                 self->_liveDefaultProfiles = defs;
+                self->_activeGameKey = [gKey copy];
+                self->_activeGameUrl = [gUrl copy];
+                self->_availableGames = avail;
                 completion(YES, @"");
             });
             return;
