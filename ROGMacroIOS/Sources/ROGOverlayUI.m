@@ -49,6 +49,7 @@ typedef NS_ENUM(NSInteger, ROGEdge) {
     UIButton *_wolfBtn;
     UIView *_dockView;
     UIView *_editPill;
+    UIView *_studioBackdrop;
     UIView *_studioPanel;
     WKWebView *_studioWebView;
     UIView *_crosshairView;
@@ -195,6 +196,10 @@ typedef NS_ENUM(NSInteger, ROGEdge) {
 - (void)onWolfTap {
     if (_editMode) {
         [self setEditMode:NO];
+        return;
+    }
+    if (_studioOpen) {
+        [self teardownStudioPanel];
         return;
     }
     _dockOpen = !_dockOpen;
@@ -481,14 +486,14 @@ typedef NS_ENUM(NSInteger, ROGEdge) {
     NSDictionary *cfg = [ROGMacroStore crosshairConfig];
     if (![cfg[@"enabled"] boolValue]) return;
 
-    NSInteger style = [cfg[@"style"] integerValue]; // 0=Cross, 1=Dot, 2=Circle+Dot, 3=Gap, 4=T-Shape
+    NSInteger style = [cfg[@"style"] integerValue]; // 0=Cross(+), 1=Dot, 2=Ring+Dot, 3=T-Shape, 4=X-Diagonal
     CGFloat sz = [cfg[@"size"] doubleValue];
     CGFloat th = [cfg[@"thickness"] doubleValue];
     CGFloat gap = [cfg[@"gap"] doubleValue];
     uint32_t colHex = (uint32_t)[cfg[@"color"] unsignedLongValue];
     CGFloat alpha = [cfg[@"alpha"] doubleValue];
 
-    CGFloat box = MAX(64.0, sz * 2.5 + 16.0);
+    CGFloat box = MAX(72.0, (sz + gap) * 2.4 + 16.0);
     _crosshairView = [[UIView alloc] initWithFrame:CGRectMake((_canvas.bounds.size.width - box) * 0.5, (_canvas.bounds.size.height - box) * 0.5, box, box)];
     _crosshairView.autoresizingMask = UIViewAutoresizingFlexibleLeftMargin | UIViewAutoresizingFlexibleRightMargin | UIViewAutoresizingFlexibleTopMargin | UIViewAutoresizingFlexibleBottomMargin;
     _crosshairView.userInteractionEnabled = NO;
@@ -496,45 +501,68 @@ typedef NS_ENUM(NSInteger, ROGEdge) {
     _crosshairView.alpha = alpha;
 
     CGFloat c = box * 0.5;
-    UIBezierPath *path = [UIBezierPath bezierPath];
+    UIBezierPath *strokePath = [UIBezierPath bezierPath];
+    UIBezierPath *fillPath = nil;
     CGFloat arm = sz * 0.5;
+    CGFloat g = MAX(0.0, gap);
     if (style == 0) {
-        [path moveToPoint:CGPointMake(c - arm, c)]; [path addLineToPoint:CGPointMake(c + arm, c)];
-        [path moveToPoint:CGPointMake(c, c - arm)]; [path addLineToPoint:CGPointMake(c, c + arm)];
+        // Cross (+) with configurable gap
+        [strokePath moveToPoint:CGPointMake(c - g - arm, c)]; [strokePath addLineToPoint:CGPointMake(c - g, c)];
+        [strokePath moveToPoint:CGPointMake(c + g, c)]; [strokePath addLineToPoint:CGPointMake(c + g + arm, c)];
+        [strokePath moveToPoint:CGPointMake(c, c - g - arm)]; [strokePath addLineToPoint:CGPointMake(c, c - g)];
+        [strokePath moveToPoint:CGPointMake(c, c + g)]; [strokePath addLineToPoint:CGPointMake(c, c + g + arm)];
     } else if (style == 1) {
-        CGFloat r = MAX(2.0, th * 1.4);
-        path = [UIBezierPath bezierPathWithOvalInRect:CGRectMake(c - r, c - r, r * 2, r * 2)];
+        // Dot
+        CGFloat r = MAX(2.0, sz * 0.24);
+        fillPath = [UIBezierPath bezierPathWithOvalInRect:CGRectMake(c - r, c - r, r * 2, r * 2)];
     } else if (style == 2) {
+        // Ring + center Dot (Android PBStealthLite style)
         CGFloat r = MAX(5.0, arm);
-        [path appendPath:[UIBezierPath bezierPathWithOvalInRect:CGRectMake(c - r, c - r, r * 2, r * 2)]];
+        [strokePath appendPath:[UIBezierPath bezierPathWithOvalInRect:CGRectMake(c - r, c - r, r * 2, r * 2)]];
         CGFloat dr = MAX(1.5, th * 0.85);
-        [path appendPath:[UIBezierPath bezierPathWithOvalInRect:CGRectMake(c - dr, c - dr, dr * 2, dr * 2)]];
-    } else if (style == 3 || style == 4) {
-        CGFloat g = MAX(2.0, gap);
-        [path moveToPoint:CGPointMake(c - g - arm, c)]; [path addLineToPoint:CGPointMake(c - g, c)];
-        [path moveToPoint:CGPointMake(c + g, c)]; [path addLineToPoint:CGPointMake(c + g + arm, c)];
-        [path moveToPoint:CGPointMake(c, c + g)]; [path addLineToPoint:CGPointMake(c, c + g + arm)];
-        if (style == 3) {
-            [path moveToPoint:CGPointMake(c, c - g - arm)]; [path addLineToPoint:CGPointMake(c, c - g)];
-        }
+        fillPath = [UIBezierPath bezierPathWithOvalInRect:CGRectMake(c - dr, c - dr, dr * 2, dr * 2)];
+    } else if (style == 3) {
+        // T-Shape
+        CGFloat tg = MAX(2.0, g);
+        [strokePath moveToPoint:CGPointMake(c - tg - arm, c)]; [strokePath addLineToPoint:CGPointMake(c - tg, c)];
+        [strokePath moveToPoint:CGPointMake(c + tg, c)]; [strokePath addLineToPoint:CGPointMake(c + tg + arm, c)];
+        [strokePath moveToPoint:CGPointMake(c, c + tg)]; [strokePath addLineToPoint:CGPointMake(c, c + tg + arm)];
+    } else if (style == 4) {
+        // Diagonal X (Android PBStealthLite style)
+        CGFloat d1 = MAX(2.0, g * 0.75);
+        CGFloat d2 = d1 + arm * 0.82;
+        [strokePath moveToPoint:CGPointMake(c - d2, c - d2)]; [strokePath addLineToPoint:CGPointMake(c - d1, c - d1)];
+        [strokePath moveToPoint:CGPointMake(c + d1, c + d1)]; [strokePath addLineToPoint:CGPointMake(c + d2, c + d2)];
+        [strokePath moveToPoint:CGPointMake(c + d2, c - d2)]; [strokePath addLineToPoint:CGPointMake(c + d1, c - d1)];
+        [strokePath moveToPoint:CGPointMake(c - d1, c + d1)]; [strokePath addLineToPoint:CGPointMake(c - d2, c + d2)];
     }
 
-    CAShapeLayer *outline = [CAShapeLayer layer];
-    outline.path = path.CGPath;
-    outline.strokeColor = [UIColor colorWithWhite:0 alpha:0.75].CGColor;
-    outline.fillColor = (style == 1) ? [UIColor colorWithWhite:0 alpha:0.75].CGColor : UIColor.clearColor.CGColor;
-    outline.lineWidth = th + 2.0;
-    outline.lineCap = kCALineCapRound;
-    [_crosshairView.layer addSublayer:outline];
-
-    CAShapeLayer *main = [CAShapeLayer layer];
-    main.path = path.CGPath;
     UIColor *col = [ROGMacroStore colorFromHex:colHex alpha:1.0];
-    main.strokeColor = col.CGColor;
-    main.fillColor = (style == 1) ? col.CGColor : UIColor.clearColor.CGColor;
-    main.lineWidth = th;
-    main.lineCap = kCALineCapRound;
-    [_crosshairView.layer addSublayer:main];
+    if (!strokePath.empty) {
+        CAShapeLayer *outline = [CAShapeLayer layer];
+        outline.path = strokePath.CGPath;
+        outline.strokeColor = [UIColor colorWithWhite:0 alpha:0.78].CGColor;
+        outline.fillColor = UIColor.clearColor.CGColor;
+        outline.lineWidth = th + 2.0;
+        outline.lineCap = kCALineCapRound;
+        [_crosshairView.layer addSublayer:outline];
+
+        CAShapeLayer *main = [CAShapeLayer layer];
+        main.path = strokePath.CGPath;
+        main.strokeColor = col.CGColor;
+        main.fillColor = UIColor.clearColor.CGColor;
+        main.lineWidth = th;
+        main.lineCap = kCALineCapRound;
+        [_crosshairView.layer addSublayer:main];
+    }
+    if (fillPath) {
+        CAShapeLayer *dotOut = [CAShapeLayer layer];
+        dotOut.path = fillPath.CGPath;
+        dotOut.strokeColor = [UIColor colorWithWhite:0 alpha:0.78].CGColor;
+        dotOut.fillColor = col.CGColor;
+        dotOut.lineWidth = 1.6;
+        [_crosshairView.layer addSublayer:dotOut];
+    }
 
     [_canvas addSubview:_crosshairView];
     if (_wolfBtn) [_canvas bringSubviewToFront:_wolfBtn];
@@ -545,15 +573,32 @@ typedef NS_ENUM(NSInteger, ROGEdge) {
 
 - (void)openStudioPanel {
     if (_studioPanel) {
+        [self clampStudioPanelToSafeBounds];
         [self pushStudioState];
         return;
     }
     _studioOpen = YES;
     CGSize sz = _canvas.bounds.size;
-    CGFloat w = MIN(610, sz.width - 20);
-    CGFloat h = MIN(344, sz.height - 22);
+    UIEdgeInsets safe = UIEdgeInsetsZero;
+    if (@available(iOS 11.0, *)) {
+        safe = _canvas.safeAreaInsets;
+    }
+    CGFloat availW = MAX(280.0, sz.width - safe.left - safe.right - 20.0);
+    CGFloat availH = MAX(220.0, sz.height - safe.top - safe.bottom - 20.0);
+    CGFloat w = MIN(508.0, MAX(310.0, availW * 0.84));
+    CGFloat h = MIN(292.0, MAX(224.0, availH * 0.80));
+    CGFloat cx = safe.left + (sz.width - safe.left - safe.right) * 0.5;
+    CGFloat cy = safe.top + (sz.height - safe.top - safe.bottom) * 0.5;
 
-    _studioPanel = [[UIView alloc] initWithFrame:CGRectMake((sz.width - w) * 0.5, (sz.height - h) * 0.5, w, h)];
+    // Dimmed tap-outside backdrop: tapping anywhere outside the panel closes it immediately
+    _studioBackdrop = [[UIView alloc] initWithFrame:_canvas.bounds];
+    _studioBackdrop.autoresizingMask = UIViewAutoresizingFlexibleWidth | UIViewAutoresizingFlexibleHeight;
+    _studioBackdrop.backgroundColor = [UIColor colorWithWhite:0 alpha:0.28];
+    UITapGestureRecognizer *bgTap = [[UITapGestureRecognizer alloc] initWithTarget:self action:@selector(teardownStudioPanel)];
+    [_studioBackdrop addGestureRecognizer:bgTap];
+    [_canvas addSubview:_studioBackdrop];
+
+    _studioPanel = [[UIView alloc] initWithFrame:CGRectMake(cx - w * 0.5, cy - h * 0.5, w, h)];
     _studioPanel.backgroundColor = UIColor.clearColor;
     _studioPanel.clipsToBounds = NO;
 
@@ -572,8 +617,8 @@ typedef NS_ENUM(NSInteger, ROGEdge) {
     _studioWebView.navigationDelegate = self;
     [_studioPanel addSubview:_studioWebView];
 
-    // Transparent top-left drag strip over the brand logo so user can reposition Studio freely
-    UIView *dragHandle = [[UIView alloc] initWithFrame:CGRectMake(0, 0, 195, 44)];
+    // Transparent top-left drag strip over the brand logo so user can reposition Studio safely inside screen bounds
+    UIView *dragHandle = [[UIView alloc] initWithFrame:CGRectMake(0, 0, MIN(170.0, w * 0.36), 40.0)];
     dragHandle.backgroundColor = UIColor.clearColor;
     UIPanGestureRecognizer *hp = [[UIPanGestureRecognizer alloc] initWithTarget:self action:@selector(onStudioPan:)];
     [dragHandle addGestureRecognizer:hp];
@@ -586,6 +631,7 @@ typedef NS_ENUM(NSInteger, ROGEdge) {
     }
 
     [_canvas addSubview:_studioPanel];
+    if (_wolfBtn) [_canvas bringSubviewToFront:_wolfBtn];
 }
 
 - (void)teardownStudioPanel {
@@ -600,14 +646,41 @@ typedef NS_ENUM(NSInteger, ROGEdge) {
         [_studioPanel removeFromSuperview];
         _studioPanel = nil;
     }
+    if (_studioBackdrop) {
+        [_studioBackdrop removeFromSuperview];
+        _studioBackdrop = nil;
+    }
+}
+
+- (void)clampStudioPanelToSafeBounds {
+    if (!_studioPanel || !_canvas) return;
+    CGSize sz = _canvas.bounds.size;
+    UIEdgeInsets safe = UIEdgeInsetsZero;
+    if (@available(iOS 11.0, *)) {
+        safe = _canvas.safeAreaInsets;
+    }
+    CGFloat halfW = _studioPanel.bounds.size.width * 0.5;
+    CGFloat halfH = _studioPanel.bounds.size.height * 0.5;
+    CGFloat minX = safe.left + 8.0 + halfW;
+    CGFloat maxX = sz.width - safe.right - 8.0 - halfW;
+    CGFloat minY = safe.top + 8.0 + halfH;
+    CGFloat maxY = sz.height - safe.bottom - 8.0 - halfH;
+    if (minX > maxX) { minX = maxX = sz.width * 0.5; }
+    if (minY > maxY) { minY = maxY = sz.height * 0.5; }
+    CGPoint c = _studioPanel.center;
+    c.x = MAX(minX, MIN(maxX, c.x));
+    c.y = MAX(minY, MIN(maxY, c.y));
+    _studioPanel.center = c;
 }
 
 - (void)onStudioPan:(UIPanGestureRecognizer *)g {
+    if (!_studioPanel || !_canvas) return;
     CGPoint tr = [g translationInView:_canvas];
     CGPoint c = _studioPanel.center;
-    c.x = MAX(80, MIN(_canvas.bounds.size.width - 80, c.x + tr.x));
-    c.y = MAX(60, MIN(_canvas.bounds.size.height - 60, c.y + tr.y));
+    c.x += tr.x;
+    c.y += tr.y;
     _studioPanel.center = c;
+    [self clampStudioPanelToSafeBounds];
     [g setTranslation:CGPointZero inView:_canvas];
 }
 
@@ -615,11 +688,14 @@ typedef NS_ENUM(NSInteger, ROGEdge) {
     if (!_studioWebView) return;
     NSMutableArray *arr = [NSMutableArray arrayWithCapacity:_profiles.count];
     for (ROGTriggerProfile *p in _profiles) [arr addObject:[p toDict]];
+    NSInteger maxHz = MAX(60, (NSInteger)UIScreen.mainScreen.maximumFramesPerSecond);
     NSDictionary *payload = @{
         @"activeId": [self activeProfile].pid ?: @"",
         @"wolfAlpha": @([ROGMacroStore wolfAlpha]),
         @"hideReticles": @([ROGMacroStore hideReticlesInPlay]),
         @"crosshair": [ROGMacroStore crosshairConfig],
+        @"fps": [ROGMacroStore fpsConfig],
+        @"maxHz": @(maxHz),
         @"profiles": arr
     };
     NSData *data = [NSJSONSerialization dataWithJSONObject:payload options:0 error:nil];
@@ -862,6 +938,14 @@ typedef NS_ENUM(NSInteger, ROGEdge) {
         if (cfg) {
             [ROGMacroStore setCrosshairConfig:cfg];
             [self rebuildCrosshair];
+        }
+        return;
+    }
+    if ([action isEqualToString:@"setFpsConfig"]) {
+        NSDictionary *cfg = [body[@"config"] isKindOfClass:NSDictionary.class] ? body[@"config"] : nil;
+        if (cfg) {
+            [ROGMacroStore setFpsConfig:cfg];
+            [[NSNotificationCenter defaultCenter] postNotificationName:@"ROGApplyFpsConfigNotification" object:nil];
         }
         return;
     }

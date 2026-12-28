@@ -378,6 +378,7 @@ static NSString *const kKeyActiveId = @"rog_ios_active_pid";
 static NSString *const kKeyHideRet = @"rog_ios_hide_reticles";
 static NSString *const kKeyWolfAlpha = @"rog_ios_wolf_alpha";
 static NSString *const kKeyCrosshair = @"rog_ios_crosshair_v1";
+static NSString *const kKeyFpsConfig = @"rog_ios_fps_v1";
 
 + (NSMutableArray<ROGTriggerProfile *> *)loadProfiles {
     NSData *data = [[NSUserDefaults standardUserDefaults] dataForKey:kKeyProfiles];
@@ -442,6 +443,29 @@ static NSString *const kKeyCrosshair = @"rog_ios_crosshair_v1";
     if (cfg[@"color"]) m[@"color"] = @((uint32_t)[cfg[@"color"] unsignedLongValue]);
     if (cfg[@"alpha"]) m[@"alpha"] = @(MAX(0.2, MIN(1.0, [cfg[@"alpha"] doubleValue])));
     [[NSUserDefaults standardUserDefaults] setObject:m forKey:kKeyCrosshair];
+}
++ (NSDictionary *)fpsConfig {
+    NSDictionary *def = @{
+        @"unlock": @NO,
+        @"boost": @NO,
+        @"targetFps": @0
+    };
+    NSDictionary *saved = [[NSUserDefaults standardUserDefaults] dictionaryForKey:kKeyFpsConfig];
+    if (![saved isKindOfClass:NSDictionary.class]) return def;
+    NSMutableDictionary *m = [def mutableCopy];
+    [m addEntriesFromDictionary:saved];
+    return m;
+}
++ (void)setFpsConfig:(NSDictionary *)cfg {
+    if (![cfg isKindOfClass:NSDictionary.class]) return;
+    NSMutableDictionary *m = [[self fpsConfig] mutableCopy];
+    if (cfg[@"unlock"] != nil) m[@"unlock"] = @([cfg[@"unlock"] boolValue]);
+    if (cfg[@"boost"] != nil) m[@"boost"] = @([cfg[@"boost"] boolValue]);
+    if (cfg[@"targetFps"] != nil) {
+        NSInteger tf = [cfg[@"targetFps"] integerValue];
+        m[@"targetFps"] = @(tf <= 0 ? 0 : MAX(30, MIN(360, tf)));
+    }
+    [[NSUserDefaults standardUserDefaults] setObject:m forKey:kKeyFpsConfig];
 }
 + (UIColor *)colorFromHex:(uint32_t)hex alpha:(CGFloat)a {
     return [UIColor colorWithRed:((hex >> 16) & 0xFF) / 255.0

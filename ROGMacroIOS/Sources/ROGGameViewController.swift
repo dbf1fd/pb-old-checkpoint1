@@ -76,11 +76,30 @@ final class ROGGameViewController: UIViewController, WKNavigationDelegate, WKUID
             name: Notification.Name("ROGDeepCleanBrowserNotification"),
             object: nil
         )
+        NotificationCenter.default.addObserver(
+            self,
+            selector: #selector(handleApplyFpsConfig),
+            name: Notification.Name("ROGApplyFpsConfigNotification"),
+            object: nil
+        )
         mountFreshWebView()
     }
 
     deinit {
+        ROGFpsUnlocker.shared.stop()
         NotificationCenter.default.removeObserver(self)
+    }
+
+    private func applyStoredFpsConfig() {
+        let cfg = ROGMacroStore.fpsConfig()
+        let unlock = (cfg["unlock"] as? NSNumber)?.boolValue ?? false
+        let boost = (cfg["boost"] as? NSNumber)?.boolValue ?? false
+        let targetFps = (cfg["targetFps"] as? NSNumber)?.intValue ?? 0
+        ROGFpsUnlocker.shared.apply(webView: webView, unlockFps: unlock, boostFps: boost, targetFps: targetFps)
+    }
+
+    @objc private func handleApplyFpsConfig() {
+        applyStoredFpsConfig()
     }
 
     private func mountFreshWebView() {
@@ -90,9 +109,25 @@ final class ROGGameViewController: UIViewController, WKNavigationDelegate, WKUID
         cfg.mediaTypesRequiringUserActionForPlayback = []
         cfg.preferences.javaScriptCanOpenWindowsAutomatically = false
         cfg.defaultWebpagePreferences.preferredContentMode = .mobile
+        let fpsCfg = ROGMacroStore.fpsConfig()
+        let fpsUnlock = (fpsCfg["unlock"] as? NSNumber)?.boolValue ?? false
+        let fpsBoost = (fpsCfg["boost"] as? NSNumber)?.boolValue ?? false
+        let fpsTarget = (fpsCfg["targetFps"] as? NSNumber)?.intValue ?? 0
+        ROGFpsUnlocker.shared.configure(cfg, unlockFps: fpsUnlock)
         cfg.userContentController.addUserScript(
             WKUserScript(source: Self.fingerprintJS(seed: Self.currentFpSeed()), injectionTime: .atDocumentStart, forMainFrameOnly: false)
         )
+        if fpsUnlock || fpsBoost {
+            let fpsJs = ROGFpsUnlocker.bootScript(
+                unlockFps: fpsUnlock,
+                boostFps: fpsBoost,
+                targetFps: fpsTarget,
+                maxHz: ROGFpsUnlocker.shared.maxDisplayHz
+            )
+            cfg.userContentController.addUserScript(
+                WKUserScript(source: fpsJs, injectionTime: .atDocumentStart, forMainFrameOnly: true)
+            )
+        }
         if let liveJs = ROGLicenseGate.shared().liveTouchBridgeJs, !liveJs.isEmpty {
             cfg.userContentController.addUserScript(
                 WKUserScript(source: liveJs, injectionTime: .atDocumentStart, forMainFrameOnly: false)
@@ -124,6 +159,7 @@ final class ROGGameViewController: UIViewController, WKNavigationDelegate, WKUID
         view.insertSubview(wv, at: 0)
         webView = wv
         ROGTouchInjector.shared().webView = wv
+        applyStoredFpsConfig()
         wv.load(URLRequest(url: URL(string: "https://shootingpoint.xyz/")!, cachePolicy: .reloadIgnoringLocalAndRemoteCacheData, timeoutInterval: 30))
     }
 
@@ -217,6 +253,10 @@ final class ROGGameViewController: UIViewController, WKNavigationDelegate, WKUID
             return
         }
         decisionHandler(isAllowedHost(url.host) ? .allow : .cancel)
+    }
+
+    func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
+        ROGFpsUnlocker.shared.reapplyToLoadedPage(webView)
     }
 
     func webView(_ webView: WKWebView, didFail navigation: WKNavigation!, withError error: Error) { }

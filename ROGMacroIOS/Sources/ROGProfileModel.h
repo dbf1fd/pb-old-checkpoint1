@@ -86,6 +86,8 @@ typedef NS_ENUM(NSInteger, ROGButtonStyle) {
 + (void)setWolfAlpha:(CGFloat)alpha;
 + (NSDictionary *)crosshairConfig;
 + (void)setCrosshairConfig:(NSDictionary *)cfg;
++ (NSDictionary *)fpsConfig;
++ (void)setFpsConfig:(NSDictionary *)cfg;
 + (UIColor *)colorFromHex:(uint32_t)hex alpha:(CGFloat)a;
 @end
 

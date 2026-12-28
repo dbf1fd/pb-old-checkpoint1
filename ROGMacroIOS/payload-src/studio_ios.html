@@ -43,29 +43,29 @@
   }
   /* Header */
   .hdr {
-    height: 44px; flex-shrink: 0;
+    height: 38px; flex-shrink: 0;
     display: flex; align-items: center; justify-content: space-between;
-    padding: 0 10px; gap: 8px;
+    padding: 0 8px; gap: 6px;
     background: linear-gradient(90deg, rgba(20, 14, 38, 0.95) 0%, rgba(16, 12, 30, 0.88) 55%, rgba(12, 9, 23, 0.96) 100%),
                 url('bg_studio_header.webp') center/cover no-repeat;
     border-bottom: 1px solid rgba(168, 85, 247, 0.24);
   }
-  .brand { display: flex; align-items: center; gap: 8px; min-width: 0; }
+  .brand { display: flex; align-items: center; gap: 6px; min-width: 0; }
   .brand-logo {
-    width: 28px; height: 28px; border-radius: 8px; object-fit: cover; flex-shrink: 0;
+    width: 24px; height: 24px; border-radius: 7px; object-fit: cover; flex-shrink: 0;
     border: 1px solid rgba(192, 132, 252, 0.55);
-    box-shadow: 0 0 12px rgba(168, 85, 247, 0.45);
+    box-shadow: 0 0 10px rgba(168, 85, 247, 0.45);
   }
-  .brand-title { font-size: 11px; font-weight: 800; letter-spacing: 0.4px; color: #fff; white-space: nowrap; }
-  .brand-sub { font-size: 8px; font-weight: 700; letter-spacing: 1px; color: #c4b5fd; opacity: 0.92; }
+  .brand-title { font-size: 10px; font-weight: 800; letter-spacing: 0.3px; color: #fff; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 118px; }
+  .brand-sub { font-size: 7.5px; font-weight: 700; letter-spacing: 0.8px; color: #c4b5fd; opacity: 0.92; }
 
-  .hdr-right { display: flex; align-items: center; gap: 5px; flex-shrink: 0; }
+  .hdr-right { display: flex; align-items: center; gap: 4px; flex-shrink: 0; }
   .tab-btn {
-    height: 27px; padding: 0 9px; border-radius: 8px;
+    height: 25px; padding: 0 7px; border-radius: 7px;
     border: 1px solid rgba(168, 85, 247, 0.25);
     background: rgba(24, 19, 44, 0.88); color: #cbd5e1;
-    font-size: 10px; font-weight: 700; cursor: pointer;
-    display: inline-flex; align-items: center; gap: 4px; transition: all .14s;
+    font-size: 9.5px; font-weight: 700; cursor: pointer;
+    display: inline-flex; align-items: center; gap: 3px; transition: all .14s;
   }
   .tab-btn svg, .ico-btn svg, .rf-btn svg, .chip svg { width: 12px; height: 12px; flex-shrink: 0; }
   .tab-btn.active.t0 { background: linear-gradient(135deg, #6d28d9, #a855f7); border-color: #d8b4fe; color: #fff; box-shadow: 0 0 14px rgba(168, 85, 247, 0.5); }
@@ -100,14 +100,14 @@
   .ico-btn:active, .tab-btn:active { transform: scale(0.94); }
 
   /* Body */
-  .body { flex: 1; display: flex; min-height: 0; padding: 8px; gap: 8px; }
+  .body { flex: 1; display: flex; min-height: 0; padding: 6px; gap: 6px; }
 
   /* Left Profile Rail */
   .rail {
-    width: 158px; flex-shrink: 0;
+    width: 136px; flex-shrink: 0;
     background: var(--rail);
     border: 1px solid rgba(168, 85, 247, 0.24);
-    border-radius: 11px;
+    border-radius: 10px;
     display: flex; flex-direction: column; overflow: hidden;
   }
   .rail-hdr {
@@ -312,6 +312,15 @@
     font-size: 10px; font-weight: 700; cursor: pointer;
   }
   .st-btn.active { background: linear-gradient(135deg, #7c3aed, #ec4899); border-color: #f9a8d4; color: #fff; }
+  .xh-btn {
+    height: 40px; border-radius: 8px;
+    border: 1px solid rgba(168, 85, 247, 0.24);
+    background: rgba(22, 18, 40, 0.92); color: #cbd5e1;
+    font-size: 9px; font-weight: 700; cursor: pointer;
+    display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px;
+  }
+  .xh-btn svg { width: 17px; height: 17px; stroke: currentColor; stroke-width: 2; stroke-linecap: round; fill: none; }
+  .xh-btn.active { background: linear-gradient(135deg, #15803d, #22c55e); border-color: #86efac; color: #fff; box-shadow: 0 0 10px rgba(34, 197, 94, 0.4); }
   .swatch-bar { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
   .swatches { display: flex; align-items: center; gap: 8px; }
   .swatch {
@@ -408,8 +417,14 @@
 
 <script>
   const PALETTE = [0xA855F7, 0xEC4899, 0x38BDF8, 0xF59E0B, 0x22C55E];
-  const CH_PALETTE = [0x22C55E, 0xEF4444, 0x38BDF8, 0xFACC15, 0xA855F7, 0xFFFFFF];
-  const CH_STYLES = ['กากบาท', 'จุด', 'วงกลม', 'ช่องว่าง', 'ตัว T'];
+  const CH_PALETTE = [0x30D158, 0xEF4444, 0x38BDF8, 0xFACC15, 0xA855F7, 0xFFFFFF];
+  const CH_STYLES = [
+    { lb: '+', svg: '<path d="M12 4v5M12 15v5M4 12h5M15 12h5"/>' },
+    { lb: 'จุด', svg: '<circle cx="12" cy="12" r="2.6" fill="currentColor" stroke="none"/>' },
+    { lb: 'วง', svg: '<circle cx="12" cy="12" r="6.5"/><circle cx="12" cy="12" r="1.5" fill="currentColor" stroke="none"/>' },
+    { lb: 'T', svg: '<path d="M4 12h5M15 12h5M12 15v5"/>' },
+    { lb: 'X', svg: '<path d="M6 6l3.5 3.5M14.5 14.5L18 18M18 6l-3.5 3.5M9.5 14.5L6 18"/>' }
+  ];
   const STYLES = ['วงแหวน', 'กระจก', 'Hex', 'แคปซูล', 'โปร่งใส'];
   const MODES = ['กดค้าง', '1 ครั้ง', 'แตะเริ่ม/หยุด'];
 
@@ -418,6 +433,8 @@
     wolfAlpha: 0.95,
     hideReticles: false,
     crosshair: { enabled: false, style: 0, size: 18, thickness: 2, gap: 4, color: 0x22C55E, alpha: 0.92 },
+    fps: { unlock: false, boost: false, targetFps: 0 },
+    maxHz: 120,
     profiles: [
       {
         pid: 'prof_ar', name: 'กล', badge: 'กล', enabled: true, mode: 0, repeatGapMs: 5,
@@ -531,6 +548,8 @@
       wolfAlpha: Number(next.wolfAlpha != null ? next.wolfAlpha : 1.0),
       hideReticles: !!next.hideReticles,
       crosshair: Object.assign({ enabled: false, style: 0, size: 18, thickness: 2, gap: 4, color: 0x22C55E, alpha: 0.92 }, next.crosshair || {}),
+      fps: Object.assign({ unlock: false, boost: false, targetFps: 0 }, next.fps || {}),
+      maxHz: Number(next.maxHz || 60),
       profiles: next.profiles.map(normProfile)
     };
     const p = curProfile();
@@ -751,7 +770,7 @@
             <div class="ios-sw ${ch.enabled ? 'on' : ''}" onclick="updateCrosshair({enabled:!state.crosshair.enabled})"></div>
           </div>
           <div class="style-row">
-            ${CH_STYLES.map((st, i) => `<button class="st-btn ${ch.style === i ? 'active' : ''}" onclick="updateCrosshair({style:${i},enabled:true})">${st}</button>`).join('')}
+            ${CH_STYLES.map((st, i) => `<button class="xh-btn ${ch.style === i ? 'active' : ''}" onclick="updateCrosshair({style:${i},enabled:true})"><svg viewBox="0 0 24 24">${st.svg}</svg><span>${st.lb}</span></button>`).join('')}
           </div>
           <div class="swatches" style="margin-bottom:9px">
             ${CH_PALETTE.map(hex => `<span class="swatch ${ch.color === hex ? 'active' : ''}" style="background:${hexCss(hex)};color:${hexCss(hex)}" onclick="updateCrosshair({color:${hex},enabled:true})"></span>`).join('')}
@@ -781,7 +800,36 @@
     }
 
     const wPct = Math.round(((state.wolfAlpha - 0.05) / 0.95) * 100);
+    const fps = state.fps || { unlock: false, boost: false, targetFps: 0 };
+    const maxHz = Number(state.maxHz || 60);
+    const fpsTargets = maxHz >= 100 ? [0, 60, 90, 120] : [0, 60];
     stage.innerHTML = `
+      <div class="card">
+        <div class="card-hdr">
+          <span class="card-title">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/></svg>
+            ปลดล็อก & บูสต์ FPS (Vsync แท้ ไม่กระตุก)
+          </span>
+          <span class="card-badge">จอ ${maxHz}Hz · ${fps.unlock ? (fps.targetFps > 0 ? fps.targetFps + ' FPS' : 'เต็มจอ ' + maxHz) : 'ปกติ'}</span>
+        </div>
+        <div class="sw-row">
+          <div>
+            <div class="sw-t">Unlock FPS (ปลดล็อก ProMotion เต็มจอ)</div>
+            <div class="sw-s">ปลดเพดาน WebKit 60FPS + ล็อก Vsync แท้ตาม Hz จอ (ไม่ปั่นเฟรมหลอกให้กระตุก)</div>
+          </div>
+          <div class="ios-sw ${fps.unlock ? 'on' : ''}" onclick="updateFps({unlock:!((state.fps||{}).unlock)})"></div>
+        </div>
+        <div class="style-row" style="grid-template-columns:repeat(${fpsTargets.length},1fr);margin:6px 0 8px">
+          ${fpsTargets.map(t => `<button class="st-btn ${(fps.targetFps || 0) === t ? 'active' : ''}" onclick="updateFps({targetFps:${t},unlock:true})">${t === 0 ? 'AUTO (' + maxHz + 'Hz)' : t + ' FPS'}</button>`).join('')}
+        </div>
+        <div class="sw-row">
+          <div>
+            <div class="sw-t">Boost FPS (ลดโหลด GPU / Retina 3x)</div>
+            <div class="sw-s">ลดสเกลเรนเดอร์ส่วนเกิน + ปิดเอฟเฟกต์ UI หนักๆ เฟรมนิ่งขึ้นทันที</div>
+          </div>
+          <div class="ios-sw ${fps.boost ? 'on' : ''}" onclick="updateFps({boost:!((state.fps||{}).boost)})"></div>
+        </div>
+      </div>
       <div class="card">
         <div class="card-hdr"><span class="card-title">การแสดงผล HUD</span></div>
         <div class="sl-row">
@@ -851,6 +899,11 @@
   function pickStyle(st) { const p = curProfile(); if (!p) return; p.buttonStyle = st; send('setStyle', { style: st }); renderStage(); }
   function pickColor(hex) { const p = curProfile(); if (!p) return; p.colorHex = hex; send('setColor', { colorHex: hex }); renderAll(); }
   function toggleHideRet() { state.hideReticles = !state.hideReticles; send('setHideReticles', { hide: state.hideReticles }); renderStage(); }
+  function updateFps(patch) {
+    state.fps = Object.assign({ unlock: false, boost: false, targetFps: 0 }, state.fps || {}, patch);
+    send('setFpsConfig', { config: state.fps });
+    renderStage();
+  }
   function updateCrosshair(patch) {
     state.crosshair = Object.assign({ enabled: false, style: 0, size: 18, thickness: 2, gap: 4, color: 0x22C55E, alpha: 0.92 }, state.crosshair || {}, patch);
     send('setCrosshair', { config: state.crosshair });
