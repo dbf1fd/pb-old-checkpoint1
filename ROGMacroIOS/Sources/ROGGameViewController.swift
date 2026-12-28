@@ -7,7 +7,6 @@ import WebKit
 final class ROGGameViewController: UIViewController, WKNavigationDelegate, WKUIDelegate {
     private var webView: WKWebView!
     private var overlayStarted = false
-    private var serverSwitcherButton: UIButton?
     private static let kUaBuildKey = "rog_ios_ua_build"
     private static let uaBuilds = ["15E148", "15E149", "16A366", "17B84", "18A373", "18B92", "18C66"]
 
@@ -35,6 +34,12 @@ final class ROGGameViewController: UIViewController, WKNavigationDelegate, WKUID
             self,
             selector: #selector(handleApplyFpsConfig),
             name: Notification.Name("ROGApplyFpsConfigNotification"),
+            object: nil
+        )
+        NotificationCenter.default.addObserver(
+            self,
+            selector: #selector(handleSwitchServerTapped),
+            name: Notification.Name("ROGOpenServerSwitcherNotification"),
             object: nil
         )
         mountFreshWebView()
@@ -102,35 +107,6 @@ final class ROGGameViewController: UIViewController, WKNavigationDelegate, WKUID
         webView?.load(URLRequest(url: target, cachePolicy: .reloadIgnoringLocalAndRemoteCacheData, timeoutInterval: 30))
     }
 
-    private func refreshServerSwitcher() {
-        serverSwitcherButton?.removeFromSuperview()
-        serverSwitcherButton = nil
-        let games = ROGLicenseGate.shared().availableGames
-        guard games.count > 1 else { return }
-
-        let activeKey = ROGLicenseGate.shared().activeGameKey
-        let activeLabel = games.first(where: { ($0["key"] as? String) == activeKey })?["label"] as? String ?? activeKey
-
-        let btn = UIButton(type: .system)
-        btn.setTitle("🌐 " + activeLabel + " ▾", for: .normal)
-        btn.setTitleColor(.white, for: .normal)
-        btn.titleLabel?.font = UIFont.boldSystemFont(ofSize: 11)
-        btn.backgroundColor = UIColor(red: 0.08, green: 0.06, blue: 0.14, alpha: 0.82)
-        btn.layer.cornerRadius = 13
-        btn.layer.borderWidth = 1
-        btn.layer.borderColor = UIColor(red: 0.66, green: 0.33, blue: 0.97, alpha: 0.85).cgColor
-        btn.contentEdgeInsets = UIEdgeInsets(top: 5, left: 10, bottom: 5, right: 10)
-        btn.addTarget(self, action: #selector(handleSwitchServerTapped), for: .touchUpInside)
-        btn.translatesAutoresizingMaskIntoConstraints = false
-        view.addSubview(btn)
-        NSLayoutConstraint.activate([
-            btn.topAnchor.constraint(equalTo: view.safeAreaLayoutGuide.topAnchor, constant: 6),
-            btn.trailingAnchor.constraint(equalTo: view.safeAreaLayoutGuide.trailingAnchor, constant: -10),
-            btn.heightAnchor.constraint(equalToConstant: 26)
-        ])
-        serverSwitcherButton = btn
-    }
-
     @objc private func handleSwitchServerTapped() {
         let games = ROGLicenseGate.shared().availableGames
         guard games.count > 1 else { return }
@@ -144,14 +120,14 @@ final class ROGGameViewController: UIViewController, WKNavigationDelegate, WKUID
             let title = (key == activeKey) ? "✓ " + label : label
             ac.addAction(UIAlertAction(title: title, style: .default) { [weak self] _ in
                 ROGLicenseGate.shared().selectGame(withKey: key, url: url)
-                self?.refreshServerSwitcher()
                 self?.loadActiveGameUrl()
             })
         }
         ac.addAction(UIAlertAction(title: "ยกเลิก", style: .cancel))
-        if let pop = ac.popoverPresentationController, let btn = serverSwitcherButton {
-            pop.sourceView = btn
-            pop.sourceRect = btn.bounds
+        if let pop = ac.popoverPresentationController {
+            pop.sourceView = view
+            pop.sourceRect = CGRect(x: view.bounds.midX, y: view.bounds.midY, width: 1, height: 1)
+            pop.permittedArrowDirections = []
         }
         present(ac, animated: true)
     }
@@ -196,13 +172,11 @@ final class ROGGameViewController: UIViewController, WKNavigationDelegate, WKUID
         let gate = ROGLicenseGate.shared()
         gate.showActivationPrompt(withMessage: nil) {
             self.loadActiveGameUrl()
-            self.refreshServerSwitcher()
             ROGOverlayUI.shared().show()
             gate.startHeartbeat { reason in
                 ROGOverlayUI.shared().hideAll()
                 gate.showActivationPrompt(withMessage: reason) {
                     self.loadActiveGameUrl()
-                    self.refreshServerSwitcher()
                     ROGOverlayUI.shared().show()
                 }
             }

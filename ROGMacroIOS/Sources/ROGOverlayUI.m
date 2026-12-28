@@ -303,7 +303,8 @@ typedef NS_ENUM(NSInteger, ROGEdge) {
 
 - (void)showDock {
     [_dockView removeFromSuperview];
-    CGFloat w = 224, h = 40;
+    BOOL hasMultiServer = [ROGLicenseGate shared].availableGames.count > 1;
+    CGFloat w = hasMultiServer ? 304 : 224, h = 40;
     CGSize sz = _canvas.bounds.size;
     CGFloat x = MAX(8, MIN(sz.width - w - 8, CGRectGetMidX(_wolfBtn.frame) - w * 0.5));
     CGFloat y = (_wolfEdge == ROGEdgeTop) ? (CGRectGetMaxY(_wolfBtn.frame) + 6) : MAX(8, MIN(sz.height - h - 8, CGRectGetMidY(_wolfBtn.frame) - h * 0.5));
@@ -324,11 +325,24 @@ typedef NS_ENUM(NSInteger, ROGEdge) {
     [bStudio addTarget:self action:@selector(onDockStudio) forControlEvents:UIControlEventTouchUpInside];
     [_dockView addSubview:bStudio];
 
-    UIButton *bClose = [self pillBtn:@"×" frame:CGRectMake(180, 5, 38, 30) bg:0x45161B border:0xEF4444];
+    CGFloat closeX = 180;
+    if (hasMultiServer) {
+        UIButton *bServer = [self pillBtn:@"เซิร์ฟ" frame:CGRectMake(180, 5, 74, 30) bg:0x0E2A3A border:0x38BDF8];
+        [bServer addTarget:self action:@selector(onDockSwitchServer) forControlEvents:UIControlEventTouchUpInside];
+        [_dockView addSubview:bServer];
+        closeX = 260;
+    }
+
+    UIButton *bClose = [self pillBtn:@"×" frame:CGRectMake(closeX, 5, 38, 30) bg:0x45161B border:0xEF4444];
     [bClose addTarget:self action:@selector(onDockHideTriggers) forControlEvents:UIControlEventTouchUpInside];
     [_dockView addSubview:bClose];
 
     [_canvas addSubview:_dockView];
+}
+
+- (void)onDockSwitchServer {
+    _dockOpen = NO; [_dockView removeFromSuperview]; _dockView = nil;
+    [[NSNotificationCenter defaultCenter] postNotificationName:@"ROGOpenServerSwitcherNotification" object:nil];
 }
 
 - (void)onDockMove {
