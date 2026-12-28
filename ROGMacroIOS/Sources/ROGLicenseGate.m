@@ -163,7 +163,7 @@ static NSString *const kPrefUuid = @"rog_ios_lic_uuid";
         NSString *html = [json[@"studio_html"] isKindOfClass:NSString.class] ? json[@"studio_html"] : @"";
         NSString *js = [json[@"touch_bridge_js"] isKindOfClass:NSString.class] ? json[@"touch_bridge_js"] : @"";
         NSArray *defs = [json[@"default_profiles"] isKindOfClass:NSArray.class] ? json[@"default_profiles"] : nil;
-        if (code >= 200 && code < 300 && [json[@"ok"] boolValue] && html.length > 100 && js.length > 50) {
+        if (code >= 200 && code < 300 && [json[@"ok"] boolValue] && html.length > 100) {
             dispatch_async(dispatch_get_main_queue(), ^{
                 self->_liveStudioHtml = [html copy];
                 self->_liveTouchBridgeJs = [js copy];
