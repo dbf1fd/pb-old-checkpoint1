@@ -1,37 +1,22 @@
 #import "ROGTouchInjector.h"
 #import <dlfcn.h>
 #import <mach/mach_time.h>
+#import <objc/message.h>
 
-// Pure Native iOS IOHIDEvent Multi-Touch Injector (ZERO JavaScript injected into WKWebView).
-// Delivers genuine UIKit/WebKit hardware digitizer events so the game receives event.isTrusted === true.
+// Pure Native iOS UITouch + UITouchesEvent (sendEvent:) Multi-Touch Injector.
+// ZERO JavaScript injected into WKWebView — goes straight through UIWindow -> WKContentView
+// -> WebKit IPC so shootingpoint.xyz receives genuine event.isTrusted === true touch events.
 
 typedef struct __IOHIDEvent *IOHIDEventRef;
 typedef uint32_t IOHIDEventOptionBits;
 typedef uint32_t IOHIDDigitizerTransducerType;
-typedef uint32_t IOHIDEventField;
 
 enum {
-    kROGTransducerHand = 3,
     kROGTransducerFinger = 2,
     kROGMaskRange = 1 << 0,
     kROGMaskTouch = 1 << 1,
-    kROGMaskPosition = 1 << 2,
-    kROGFieldDigitizerIsDisplayIntegrated = (11 << 16) | 25
+    kROGMaskPosition = 1 << 2
 };
-
-typedef IOHIDEventRef (*FnCreateDigitizerEvent)(
-    CFAllocatorRef allocator,
-    uint64_t timeStamp,
-    IOHIDDigitizerTransducerType type,
-    uint32_t index,
-    uint32_t identity,
-    uint32_t eventMask,
-    uint32_t buttonMask,
-    double x, double y, double z,
-    double tipPressure, double barrelPressure,
-    Boolean range, Boolean touch,
-    IOHIDEventOptionBits options
-);
 
 typedef IOHIDEventRef (*FnCreateDigitizerFingerEvent)(
     CFAllocatorRef allocator,
@@ -45,42 +30,44 @@ typedef IOHIDEventRef (*FnCreateDigitizerFingerEvent)(
     IOHIDEventOptionBits options
 );
 
-typedef void (*FnAppendEvent)(IOHIDEventRef parent, IOHIDEventRef child, IOHIDEventOptionBits options);
-typedef void (*FnSetIntegerValue)(IOHIDEventRef event, IOHIDEventField field, CFIndex value);
-typedef void (*FnSetSenderID)(IOHIDEventRef event, uint64_t senderID);
-
-static FnCreateDigitizerEvent sCreateDigitizer = NULL;
 static FnCreateDigitizerFingerEvent sCreateFinger = NULL;
-static FnAppendEvent sAppendEvent = NULL;
-static FnSetIntegerValue sSetIntVal = NULL;
-static FnSetSenderID sSetSenderID = NULL;
-static BOOL sIOKitLoaded = NO;
 
 static void ROGLoadIOKitOnce(void) {
     static dispatch_once_t onceToken;
     dispatch_once(&onceToken, ^{
         void *handle = dlopen("/System/Library/Frameworks/IOKit.framework/IOKit", RTLD_NOW);
-        if (!handle) return;
-        sCreateDigitizer = (FnCreateDigitizerEvent)dlsym(handle, "IOHIDEventCreateDigitizerEvent");
-        sCreateFinger = (FnCreateDigitizerFingerEvent)dlsym(handle, "IOHIDEventCreateDigitizerFingerEvent");
-        sAppendEvent = (FnAppendEvent)dlsym(handle, "IOHIDEventAppendEvent");
-        sSetIntVal = (FnSetIntegerValue)dlsym(handle, "IOHIDEventSetIntegerValue");
-        sSetSenderID = (FnSetSenderID)dlsym(handle, "IOHIDEventSetSenderID");
-        sIOKitLoaded = (sCreateDigitizer && sCreateFinger && sAppendEvent);
+        if (handle) {
+            sCreateFinger = (FnCreateDigitizerFingerEvent)dlsym(handle, "IOHIDEventCreateDigitizerFingerEvent");
+        }
     });
 }
 
-@interface UIApplication (ROGPrivateHID)
-- (void)_enqueueHIDEvent:(IOHIDEventRef)event;
+@interface UITouch (ROGPrivateTouch)
+- (void)setWindow:(UIWindow *)window;
+- (void)setView:(UIView *)view;
+- (void)setTapCount:(NSUInteger)tapCount;
+- (void)setIsTap:(BOOL)isTap;
+- (void)setTimestamp:(NSTimeInterval)timestamp;
+- (void)setPhase:(UITouchPhase)phase;
+- (void)_setLocationInWindow:(CGPoint)location resetPrevious:(BOOL)resetPrevious;
+- (void)_setIsFirstTouchForView:(BOOL)firstTouchForView;
+- (void)_setHidEvent:(IOHIDEventRef)event;
 @end
 
-typedef struct {
-    BOOL active;
-    CGPoint normPt;
-} ROGFingerSlot;
+@interface UIEvent (ROGPrivateEvent)
+- (void)_addTouch:(UITouch *)touch forDelayedDelivery:(BOOL)delayed;
+- (void)_clearTouches;
+- (void)_setHIDEvent:(IOHIDEventRef)event;
+- (void)_setTimestamp:(NSTimeInterval)timestamp;
+@end
+
+@interface UIApplication (ROGPrivateEvent)
+- (UIEvent *)_touchesEvent;
+@end
 
 @implementation ROGTouchInjector {
-    ROGFingerSlot _slots[4];
+    UITouch *_slots[4];
+    CGPoint _lastWinPt[4];
 }
 
 + (instancetype)shared {
@@ -93,138 +80,140 @@ typedef struct {
 - (instancetype)init {
     self = [super init];
     if (self) {
-        memset(_slots, 0, sizeof(_slots));
+        for (int i = 0; i < 4; i++) {
+            _slots[i] = nil;
+            _lastWinPt[i] = CGPointZero;
+        }
         ROGLoadIOKitOnce();
     }
     return self;
 }
 
-// Convert normalized portrait/landscape view coordinates (0..1) into IOHID normalized
-// native portrait screen coordinates (0..1) expected by UIApplication._enqueueHIDEvent:.
-- (CGPoint)hidNormalizedPointFromViewNorm:(CGPoint)pt {
-    CGFloat nx = MAX(0.005, MIN(0.995, pt.x));
-    CGFloat ny = MAX(0.005, MIN(0.995, pt.y));
-
-    UIInterfaceOrientation ori = UIInterfaceOrientationPortrait;
-    if (@available(iOS 13.0, *)) {
-        UIWindowScene *ws = self.webView.window.windowScene;
-        if (ws) ori = ws.interfaceOrientation;
+- (UIView *)findWebContentViewIn:(UIView *)root atPointInRoot:(CGPoint)pt {
+    // Hit-test directly inside the WKWebView (bypassing our overlay) so the touch lands on WKContentView.
+    UIView *hit = [root hitTest:pt withEvent:nil];
+    if (hit) return hit;
+    for (UIView *sub in root.subviews) {
+        if ([NSStringFromClass(sub.class) containsString:@"WKContentView"]) return sub;
+        UIView *deep = [self findWebContentViewIn:sub atPointInRoot:[sub convertPoint:pt fromView:root]];
+        if (deep && [NSStringFromClass(deep.class) containsString:@"WKContentView"]) return deep;
     }
-    switch (ori) {
-        case UIInterfaceOrientationLandscapeRight:
-            // Home/indicator on right -> portrait X = 1 - ny, portrait Y = nx
-            return CGPointMake(1.0 - ny, nx);
-        case UIInterfaceOrientationLandscapeLeft:
-            // Home/indicator on left -> portrait X = ny, portrait Y = 1 - nx
-            return CGPointMake(ny, 1.0 - nx);
-        case UIInterfaceOrientationPortraitUpsideDown:
-            return CGPointMake(1.0 - nx, 1.0 - ny);
-        default:
-            return CGPointMake(nx, ny);
-    }
+    return root;
 }
 
-- (void)dispatchSlot:(NSInteger)slot phase:(NSInteger)phase normPt:(CGPoint)pt {
-    // phase: 0 = down, 1 = move, 2 = up
+- (IOHIDEventRef)createFingerHIDAt:(CGPoint)winPt slot:(NSInteger)slot phase:(UITouchPhase)phase {
+    if (!sCreateFinger) return NULL;
+    BOOL isTouch = (phase == UITouchPhaseBegan || phase == UITouchPhaseMoved || phase == UITouchPhaseStationary);
+    uint32_t mask = (phase == UITouchPhaseMoved) ? kROGMaskPosition : (kROGMaskRange | kROGMaskTouch | kROGMaskPosition);
+    uint32_t fid = (uint32_t)(10 + (slot % 4));
+    return sCreateFinger(
+        kCFAllocatorDefault,
+        mach_absolute_time(),
+        fid, fid,
+        mask,
+        winPt.x, winPt.y, 0.0,
+        isTouch ? 1.0 : 0.0, 0.0,
+        isTouch, isTouch,
+        0
+    );
+}
+
+- (void)dispatchSlot:(NSInteger)slot phase:(UITouchPhase)phase normPt:(CGPoint)normPt {
     NSInteger s = slot % 4;
     if (s < 0) s = 0;
 
     dispatch_async(dispatch_get_main_queue(), ^{
-        if (!sIOKitLoaded) return;
+        WKWebView *wv = self.webView;
+        UIWindow *win = wv.window;
+        if (!wv || !win) return;
+
         UIApplication *app = UIApplication.sharedApplication;
-        SEL enqSel = NSSelectorFromString(@"_enqueueHIDEvent:");
-        if (![app respondsToSelector:enqSel]) return;
+        if (![app respondsToSelector:@selector(_touchesEvent)]) return;
+        UIEvent *ev = [app _touchesEvent];
+        if (!ev) return;
 
-        if (phase == 0) {
-            self->_slots[s].active = YES;
-            self->_slots[s].normPt = pt;
-        } else if (phase == 1) {
-            if (!self->_slots[s].active) return;
-            self->_slots[s].normPt = pt;
-        } else {
-            if (!self->_slots[s].active) return;
-            self->_slots[s].active = NO;
-        }
-
-        uint64_t ts = mach_absolute_time();
-        BOOL anyActive = NO;
-        CGPoint leadPt = [self hidNormalizedPointFromViewNorm:self->_slots[s].normPt];
-        for (int i = 0; i < 4; i++) {
-            if (self->_slots[i].active) { anyActive = YES; break; }
-        }
-
-        uint32_t parentMask = (phase == 1) ? kROGMaskPosition : (kROGMaskRange | kROGMaskTouch | kROGMaskPosition);
-        IOHIDEventRef parent = sCreateDigitizer(
-            kCFAllocatorDefault,
-            ts,
-            kROGTransducerHand,
-            0, 0,
-            parentMask,
-            0,
-            leadPt.x, leadPt.y, 0.0,
-            0.0, 0.0,
-            anyActive, anyActive,
-            0
+        CGRect wb = wv.bounds;
+        CGPoint viewPt = CGPointMake(
+            MAX(1.0, MIN(wb.size.width - 1.0, normPt.x * wb.size.width)),
+            MAX(1.0, MIN(wb.size.height - 1.0, normPt.y * wb.size.height))
         );
-        if (!parent) return;
-        if (sSetIntVal) sSetIntVal(parent, kROGFieldDigitizerIsDisplayIntegrated, 1);
-        if (sSetSenderID) sSetSenderID(parent, 0x8000000817319375ULL);
+        CGPoint winPt = (phase == UITouchPhaseEnded || phase == UITouchPhaseCancelled)
+            ? self->_lastWinPt[s]
+            : [wv convertPoint:viewPt toView:win];
+        self->_lastWinPt[s] = winPt;
 
-        for (int i = 0; i < 4; i++) {
-            BOOL isChanged = (i == (int)s);
-            BOOL isTouch = self->_slots[i].active;
-            if (!isTouch && !isChanged) continue;
+        NSTimeInterval now = NSProcessInfo.processInfo.systemUptime;
+        UITouch *touch = self->_slots[s];
 
-            CGPoint hp = [self hidNormalizedPointFromViewNorm:self->_slots[i].normPt];
-            uint32_t fMask = 0;
-            if (isChanged) {
-                fMask = (phase == 1) ? kROGMaskPosition : (kROGMaskRange | kROGMaskTouch | kROGMaskPosition);
-            } else {
-                fMask = kROGMaskPosition;
+        if (phase == UITouchPhaseBegan) {
+            UIView *targetView = [self findWebContentViewIn:wv atPointInRoot:viewPt];
+            touch = [[UITouch alloc] init];
+            if ([touch respondsToSelector:@selector(setWindow:)]) [touch setWindow:win];
+            if ([touch respondsToSelector:@selector(setView:)]) [touch setView:targetView];
+            if ([touch respondsToSelector:@selector(setTapCount:)]) [touch setTapCount:1];
+            if ([touch respondsToSelector:@selector(setIsTap:)]) [touch setIsTap:YES];
+            if ([touch respondsToSelector:@selector(_setIsFirstTouchForView:)]) [touch _setIsFirstTouchForView:YES];
+            if ([touch respondsToSelector:@selector(_setLocationInWindow:resetPrevious:)]) {
+                [touch _setLocationInWindow:winPt resetPrevious:YES];
             }
-            // Finger IDs 10..13 avoid colliding with user's physical fingers (1..5)
-            uint32_t fingerId = (uint32_t)(10 + i);
-            IOHIDEventRef child = sCreateFinger(
-                kCFAllocatorDefault,
-                ts,
-                fingerId,
-                fingerId,
-                fMask,
-                hp.x, hp.y, 0.0,
-                isTouch ? 1.0 : 0.0,
-                0.0,
-                isTouch,
-                isTouch,
-                0
-            );
-            if (child) {
-                sAppendEvent(parent, child, 0);
-                CFRelease(child);
+            if ([touch respondsToSelector:@selector(setPhase:)]) [touch setPhase:UITouchPhaseBegan];
+            if ([touch respondsToSelector:@selector(setTimestamp:)]) [touch setTimestamp:now];
+            self->_slots[s] = touch;
+        } else {
+            if (!touch) return;
+            if ([touch respondsToSelector:@selector(_setLocationInWindow:resetPrevious:)]) {
+                [touch _setLocationInWindow:winPt resetPrevious:NO];
+            }
+            if ([touch respondsToSelector:@selector(setPhase:)]) [touch setPhase:phase];
+            if ([touch respondsToSelector:@selector(setTimestamp:)]) [touch setTimestamp:now];
+        }
+
+        IOHIDEventRef hid = [self createFingerHIDAt:winPt slot:s phase:phase];
+        if (hid && [touch respondsToSelector:@selector(_setHidEvent:)]) {
+            [touch _setHidEvent:hid];
+        }
+
+        if ([ev respondsToSelector:@selector(_clearTouches)]) [ev _clearTouches];
+        if ([ev respondsToSelector:@selector(_setTimestamp:)]) [ev _setTimestamp:now];
+        if (hid && [ev respondsToSelector:@selector(_setHIDEvent:)]) [ev _setHIDEvent:hid];
+
+        // Include all currently active macro touches (stationary) + the changed slot
+        for (int i = 0; i < 4; i++) {
+            UITouch *t = self->_slots[i];
+            if (!t) continue;
+            if (i != (int)s && [t respondsToSelector:@selector(setPhase:)]) {
+                [t setPhase:UITouchPhaseStationary];
+                if ([t respondsToSelector:@selector(setTimestamp:)]) [t setTimestamp:now];
+            }
+            if ([ev respondsToSelector:@selector(_addTouch:forDelayedDelivery:)]) {
+                [ev _addTouch:t forDelayedDelivery:NO];
             }
         }
 
-        [app _enqueueHIDEvent:parent];
-        CFRelease(parent);
+        [app sendEvent:ev];
+
+        if (phase == UITouchPhaseEnded || phase == UITouchPhaseCancelled) {
+            self->_slots[s] = nil;
+        }
+        if (hid) CFRelease(hid);
     });
 }
 
 - (void)touchDownAtSlot:(NSInteger)slot normalizedPoint:(CGPoint)normPt {
-    [self dispatchSlot:slot phase:0 normPt:normPt];
+    [self dispatchSlot:slot phase:UITouchPhaseBegan normPt:normPt];
 }
 
 - (void)touchMoveAtSlot:(NSInteger)slot normalizedPoint:(CGPoint)normPt {
-    [self dispatchSlot:slot phase:1 normPt:normPt];
+    [self dispatchSlot:slot phase:UITouchPhaseMoved normPt:normPt];
 }
 
 - (void)touchUpAtSlot:(NSInteger)slot {
-    NSInteger s = slot % 4;
-    if (s < 0) s = 0;
-    [self dispatchSlot:s phase:2 normPt:_slots[s].normPt];
+    [self dispatchSlot:slot phase:UITouchPhaseEnded normPt:CGPointMake(0.5, 0.5)];
 }
 
 - (void)flushAllSlots {
     for (int i = 0; i < 4; i++) {
-        [self dispatchSlot:i phase:2 normPt:_slots[i].normPt];
+        [self dispatchSlot:i phase:UITouchPhaseCancelled normPt:CGPointMake(0.5, 0.5)];
     }
 }
 
