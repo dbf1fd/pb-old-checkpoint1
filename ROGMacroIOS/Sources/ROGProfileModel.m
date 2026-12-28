@@ -358,51 +358,17 @@ static const uint32_t kTargetPalette[] = { 0xF59E0B, 0xFF234D, 0x00D8FF, 0x22C55
     return out;
 }
 
++ (NSMutableArray<ROGTriggerProfile *> *)profilesFromServerDefs:(NSArray<NSDictionary *> *)defs {
+    NSMutableArray<ROGTriggerProfile *> *out = [NSMutableArray array];
+    for (id item in defs) {
+        if ([item isKindOfClass:NSDictionary.class]) [out addObject:[self fromAndroidApkDict:(NSDictionary *)item]];
+    }
+    return out;
+}
+
 + (NSMutableArray<ROGTriggerProfile *> *)defaultProfiles {
-    // 1. กล (1/5/35ms · Hold Repeat)
-    ROGTriggerProfile *p1 = [[ROGTriggerProfile alloc] init];
-    p1.pid = @"prof_ar"; p1.name = @"กล"; p1.badge = @"กล";
-    p1.enabled = YES; p1.mode = ROGMacroModeHoldRepeat; p1.repeatGapMs = 5;
-    p1.sizePt = 82.0; p1.alpha = 0.90; p1.buttonStyle = ROGButtonStyleRing;
-    p1.triggerX = 0.42; p1.triggerY = 0.18; p1.colorHex = 0x8B5CF6;
-    ROGTargetPoint *t1 = [[ROGTargetPoint alloc] init];
-    t1.tid = @"p1"; t1.label = @"ยิง"; t1.colorHex = 0xF59E0B; t1.x = 0.855; t1.y = 0.614;
-    [p1.targets addObject:t1];
-    [p1.steps addObjectsFromArray:@[
-        [ROGMacroStep tap:@"p1" ms:1], [ROGMacroStep sleepMs:5], [ROGMacroStep tap:@"p1" ms:35]
-    ]];
-
-    // 2. สไน (39/7/1/700ms · Hold Repeat)
-    ROGTriggerProfile *p2 = [[ROGTriggerProfile alloc] init];
-    p2.pid = @"prof_sni"; p2.name = @"สไน"; p2.badge = @"สไน";
-    p2.enabled = YES; p2.mode = ROGMacroModeHoldRepeat; p2.repeatGapMs = 5;
-    p2.sizePt = 82.0; p2.alpha = 0.90; p2.buttonStyle = ROGButtonStyleRing;
-    p2.triggerX = 0.621; p2.triggerY = 0.20; p2.colorHex = 0xE11D48;
-    ROGTargetPoint *s1 = [[ROGTargetPoint alloc] init]; s1.tid = @"p1"; s1.label = @"ยิง"; s1.colorHex = 0xF59E0B; s1.x = 0.855; s1.y = 0.614;
-    ROGTargetPoint *s2 = [[ROGTargetPoint alloc] init]; s2.tid = @"p2"; s2.label = @"1"; s2.colorHex = 0x06B6D4; s2.x = 0.620; s2.y = 0.716;
-    [p2.targets addObjectsFromArray:@[s1, s2]];
-    [p2.steps addObjectsFromArray:@[
-        [ROGMacroStep tap:@"p1" ms:39], [ROGMacroStep sleepMs:7],
-        [ROGMacroStep down:@"p2"], [ROGMacroStep sleepMs:1], [ROGMacroStep up:@"p2"],
-        [ROGMacroStep sleepMs:700]
-    ]];
-
-    // 3. ซอง (39/7/1/430ms · Hold Repeat)
-    ROGTriggerProfile *p3 = [[ROGTriggerProfile alloc] init];
-    p3.pid = @"prof_sg"; p3.name = @"ซอง"; p3.badge = @"ซอง";
-    p3.enabled = YES; p3.mode = ROGMacroModeHoldRepeat; p3.repeatGapMs = 5;
-    p3.sizePt = 82.0; p3.alpha = 0.90; p3.buttonStyle = ROGButtonStyleRing;
-    p3.triggerX = 0.491; p3.triggerY = 0.20; p3.colorHex = 0x06B6D4;
-    ROGTargetPoint *g1 = [[ROGTargetPoint alloc] init]; g1.tid = @"p1"; g1.label = @"ยิง"; g1.colorHex = 0xF59E0B; g1.x = 0.855; g1.y = 0.614;
-    ROGTargetPoint *g2 = [[ROGTargetPoint alloc] init]; g2.tid = @"p2"; g2.label = @"1"; g2.colorHex = 0x06B6D4; g2.x = 0.620; g2.y = 0.716;
-    [p3.targets addObjectsFromArray:@[g1, g2]];
-    [p3.steps addObjectsFromArray:@[
-        [ROGMacroStep tap:@"p1" ms:39], [ROGMacroStep sleepMs:7],
-        [ROGMacroStep down:@"p2"], [ROGMacroStep sleepMs:1], [ROGMacroStep up:@"p2"],
-        [ROGMacroStep sleepMs:430]
-    ]];
-
-    return [@[p1, p2, p3] mutableCopy];
+    // Zero-Payload: real default profiles are delivered live from server after license activation.
+    return [NSMutableArray array];
 }
 @end
 
@@ -425,9 +391,7 @@ static NSString *const kKeyCrosshair = @"rog_ios_crosshair_v1";
             if (out.count > 0) return out;
         }
     }
-    NSMutableArray *defs = [ROGTriggerProfile defaultProfiles];
-    [self saveProfiles:defs];
-    return defs;
+    return [NSMutableArray array];
 }
 
 + (void)saveProfiles:(NSArray<ROGTriggerProfile *> *)profiles {

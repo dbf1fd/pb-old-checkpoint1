@@ -60,64 +60,8 @@ final class ROGGameViewController: UIViewController, WKNavigationDelegate, WKUID
         """
     }
 
-    private static let touchBridgeJS = """
-    (function(){
-      if (window.__rogTouch) return;
-      const active = new Map();
-      function fire(type, slot, nx, ny){
-        const w = window.innerWidth || document.documentElement.clientWidth || 1;
-        const h = window.innerHeight || document.documentElement.clientHeight || 1;
-        const x = Math.max(1, Math.min(w - 1, nx * w));
-        const y = Math.max(1, Math.min(h - 1, ny * h));
-        const pid = 100 + (slot % 4);
-        if (type === 'flush'){
-          for (const s of Array.from(active.keys())) fire('up', s, 0.5, 0.5);
-          return;
-        }
-        let target = (type === 'down')
-          ? (document.elementFromPoint(x, y) || document.querySelector('canvas') || document.body)
-          : (active.get(slot)?.target || document.elementFromPoint(x, y) || document.body);
-        if (!target) return;
-        let touchObj = null;
-        try {
-          touchObj = new Touch({
-            identifier: pid, target: target, clientX: x, clientY: y,
-            pageX: x + window.scrollX, pageY: y + window.scrollY,
-            screenX: x, screenY: y, radiusX: 12, radiusY: 12, force: type === 'up' ? 0 : 1
-          });
-        } catch(_) {}
-        if (type === 'down') active.set(slot, { target, x, y, touch: touchObj });
-        else if (type === 'move' && active.has(slot)) { const st = active.get(slot); st.x = x; st.y = y; st.touch = touchObj; }
-        else if (type === 'up') { if (!active.has(slot)) return; active.delete(slot); }
-        const allTouches = Array.from(active.values()).map(v => v.touch).filter(Boolean);
-        const changed = touchObj ? [touchObj] : [];
-        const tType = type === 'down' ? 'touchstart' : (type === 'move' ? 'touchmove' : 'touchend');
-        try {
-          target.dispatchEvent(new TouchEvent(tType, {
-            bubbles: true, cancelable: true, composed: true,
-            touches: allTouches, targetTouches: allTouches.filter(t => t.target === target), changedTouches: changed
-          }));
-        } catch(_) {}
-        const pType = type === 'down' ? 'pointerdown' : (type === 'move' ? 'pointermove' : 'pointerup');
-        try {
-          target.dispatchEvent(new PointerEvent(pType, {
-            bubbles: true, cancelable: true, composed: true,
-            pointerId: pid, pointerType: 'touch', isPrimary: false,
-            clientX: x, clientY: y, buttons: type === 'up' ? 0 : 1, button: 0, pressure: type === 'up' ? 0 : 1
-          }));
-        } catch(_) {}
-        if (type === 'down' || type === 'up') {
-          try {
-            target.dispatchEvent(new MouseEvent(type === 'down' ? 'mousedown' : 'mouseup', {
-              bubbles: true, cancelable: true, clientX: x, clientY: y, button: 0, buttons: type === 'up' ? 0 : 1
-            }));
-            if (type === 'up') target.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, clientX: x, clientY: y, button: 0 }));
-          } catch(_) {}
-        }
-      }
-      window.__rogTouch = fire;
-    })();
-    """
+    // Zero-Payload: touchBridgeJS is NEVER embedded in the IPA binary;
+    // it is delivered into RAM only after server license activation.
 
     override var prefersStatusBarHidden: Bool { true }
     override var prefersHomeIndicatorAutoHidden: Bool { true }
@@ -149,9 +93,11 @@ final class ROGGameViewController: UIViewController, WKNavigationDelegate, WKUID
         cfg.userContentController.addUserScript(
             WKUserScript(source: Self.fingerprintJS(seed: Self.currentFpSeed()), injectionTime: .atDocumentStart, forMainFrameOnly: false)
         )
-        cfg.userContentController.addUserScript(
-            WKUserScript(source: Self.touchBridgeJS, injectionTime: .atDocumentStart, forMainFrameOnly: false)
-        )
+        if let liveJs = ROGLicenseGate.shared().liveTouchBridgeJs, !liveJs.isEmpty {
+            cfg.userContentController.addUserScript(
+                WKUserScript(source: liveJs, injectionTime: .atDocumentStart, forMainFrameOnly: false)
+            )
+        }
 
         let wv = WKWebView(frame: view.bounds, configuration: cfg)
         wv.autoresizingMask = [.flexibleWidth, .flexibleHeight]
@@ -221,13 +167,23 @@ final class ROGGameViewController: UIViewController, WKNavigationDelegate, WKUID
         }
     }
 
+    private func injectLiveTouchBridge() {
+        guard let liveJs = ROGLicenseGate.shared().liveTouchBridgeJs, !liveJs.isEmpty else { return }
+        webView?.configuration.userContentController.addUserScript(
+            WKUserScript(source: liveJs, injectionTime: .atDocumentStart, forMainFrameOnly: false)
+        )
+        webView?.evaluateJavaScript(liveJs, completionHandler: nil)
+    }
+
     private func startLicenseAndOverlay() {
         let gate = ROGLicenseGate.shared()
         gate.showActivationPrompt(withMessage: nil) {
+            self.injectLiveTouchBridge()
             ROGOverlayUI.shared().show()
             gate.startHeartbeat { reason in
                 ROGOverlayUI.shared().hideAll()
                 gate.showActivationPrompt(withMessage: reason) {
+                    self.injectLiveTouchBridge()
                     ROGOverlayUI.shared().show()
                 }
             }

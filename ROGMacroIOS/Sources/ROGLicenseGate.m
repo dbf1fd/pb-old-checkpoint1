@@ -5,7 +5,7 @@
 
 static NSString *const kLicServer = @"https://pb-license-server.l41nzxgen1c3.workers.dev";
 static NSString *const kLicGame = @"shootingpoint";
-static NSString *const kLicPlatform = @"ios_macro";
+static NSString *const kLicPlatform = @"ios_macro_ext";
 static NSString *const kLicClient = @"ROGMacroOverlayIOS";
 static NSString *const kLicVersion = @"1.2.0";
 
@@ -33,6 +33,19 @@ static NSString *const kPrefUuid = @"rog_ios_lic_uuid";
     WKWebView *_loginWebView;
     NSString *_pendingNotice;
     void (^_onActivated)(void);
+    NSString *_liveStudioHtml;
+    NSString *_liveTouchBridgeJs;
+    NSArray<NSDictionary *> *_liveDefaultProfiles;
+}
+
+- (NSString *)liveStudioHtml { return _liveStudioHtml; }
+- (NSString *)liveTouchBridgeJs { return _liveTouchBridgeJs; }
+- (NSArray<NSDictionary *> *)liveDefaultProfiles { return _liveDefaultProfiles; }
+
+- (void)clearLivePayload {
+    _liveStudioHtml = nil;
+    _liveTouchBridgeJs = nil;
+    _liveDefaultProfiles = nil;
 }
 
 + (instancetype)shared {
@@ -83,6 +96,7 @@ static NSString *const kPrefUuid = @"rog_ios_lic_uuid";
     if ([r isEqualToString:@"frozen"] || [r isEqualToString:@"key_frozen"]) return @"คีย์ถูกพักการใช้งาน";
     if ([r isEqualToString:@"locked"] || [r isEqualToString:@"hwid_mismatch"]) return @"คีย์นี้ผูกกับอุปกรณ์อื่นอยู่";
     if ([r isEqualToString:@"wrong_game"]) return @"คีย์นี้ไม่ได้เปิดสำหรับเกมนี้";
+    if ([r isEqualToString:@"wrong_platform"]) return @"คีย์นี้ไม่ได้เปิดสำหรับ IOS-MACRO_EXTERNAL";
     if ([r isEqualToString:@"ip_banned"]) return @"IP นี้ถูกระงับการใช้งาน";
     return r.length > 0 ? r : @"คีย์ไม่ถูกต้อง";
 }
@@ -128,14 +142,56 @@ static NSString *const kPrefUuid = @"rog_ios_lic_uuid";
     }] resume];
 }
 
+- (void)fetchLivePayloadWithKey:(NSString *)key completion:(void (^)(BOOL ok, NSString *msg))completion {
+    NSURL *url = [NSURL URLWithString:[kLicServer stringByAppendingString:@"/api/v1/payload/ios-macro"]];
+    NSMutableURLRequest *req = [NSMutableURLRequest requestWithURL:url];
+    req.HTTPMethod = @"POST";
+    req.timeoutInterval = 18.0;
+    [req setValue:@"application/json" forHTTPHeaderField:@"Content-Type"];
+    [req setValue:[NSString stringWithFormat:@"%@/%@", kLicClient, kLicVersion] forHTTPHeaderField:@"User-Agent"];
+    NSDictionary *payload = @{ @"key": key, @"hwid": [self hwid], @"game": kLicGame, @"platform": kLicPlatform, @"app_version": kLicVersion };
+    req.HTTPBody = [NSJSONSerialization dataWithJSONObject:payload options:0 error:nil];
+
+    [[NSURLSession.sharedSession dataTaskWithRequest:req completionHandler:^(NSData *data, NSURLResponse *resp, NSError *err) {
+        if (err || ![resp isKindOfClass:NSHTTPURLResponse.class]) {
+            dispatch_async(dispatch_get_main_queue(), ^{ completion(NO, @"ดาวน์โหลดระบบไม่สำเร็จ กรุณาตรวจอินเทอร์เน็ต"); });
+            return;
+        }
+        NSInteger code = ((NSHTTPURLResponse *)resp).statusCode;
+        NSDictionary *json = data ? [NSJSONSerialization JSONObjectWithData:data options:0 error:nil] : nil;
+        if (![json isKindOfClass:NSDictionary.class]) json = nil;
+        NSString *html = [json[@"studio_html"] isKindOfClass:NSString.class] ? json[@"studio_html"] : @"";
+        NSString *js = [json[@"touch_bridge_js"] isKindOfClass:NSString.class] ? json[@"touch_bridge_js"] : @"";
+        NSArray *defs = [json[@"default_profiles"] isKindOfClass:NSArray.class] ? json[@"default_profiles"] : nil;
+        if (code >= 200 && code < 300 && [json[@"ok"] boolValue] && html.length > 100 && js.length > 50) {
+            dispatch_async(dispatch_get_main_queue(), ^{
+                self->_liveStudioHtml = [html copy];
+                self->_liveTouchBridgeJs = [js copy];
+                self->_liveDefaultProfiles = defs;
+                completion(YES, @"");
+            });
+            return;
+        }
+        NSString *reason = [json[@"reason"] isKindOfClass:NSString.class] ? json[@"reason"] : @"payload_error";
+        dispatch_async(dispatch_get_main_queue(), ^{ completion(NO, [self humanReason:reason]); });
+    }] resume];
+}
+
 - (void)activateWithKey:(NSString *)rawKey completion:(void (^)(BOOL, NSString *))completion {
     NSString *key = [[rawKey ?: @"" stringByTrimmingCharactersInSet:NSCharacterSet.whitespaceAndNewlineCharacterSet] uppercaseString];
     if (key.length < 6) {
         if (completion) completion(NO, @"กรุณากรอกคีย์ให้ครบ");
         return;
     }
+    [self clearLivePayload];
     [self postPath:@"/api/v1/activate" key:key store:YES completion:^(BOOL ok, BOOL rejected, NSString *msg) {
-        if (completion) completion(ok, msg);
+        if (!ok) {
+            if (completion) completion(NO, msg);
+            return;
+        }
+        [self fetchLivePayloadWithKey:key completion:^(BOOL pOk, NSString *pMsg) {
+            if (completion) completion(pOk, pMsg);
+        }];
     }];
 }
 
@@ -152,6 +208,7 @@ static NSString *const kPrefUuid = @"rog_ios_lic_uuid";
     [self postPath:@"/api/v1/heartbeat" key:key store:NO completion:^(BOOL ok, BOOL rejected, NSString *msg) {
         if (rejected) {
             if ([key isEqualToString:self.savedKey]) [self clearLicense];
+            [self clearLivePayload];
             [self->_hbTimer invalidate];
             self->_hbTimer = nil;
             if (self->_lostHandler) self->_lostHandler(msg);

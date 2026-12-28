@@ -71,6 +71,7 @@ typedef NS_ENUM(NSInteger, ROGButtonStyle) {
 + (NSString *)exportApkCodeForProfile:(ROGTriggerProfile *)p;
 + (NSString *)exportApkCodeForProfiles:(NSArray<ROGTriggerProfile *> *)profiles;
 + (nullable NSArray<ROGTriggerProfile *> *)importFromText:(NSString *)raw error:(NSString * _Nullable * _Nullable)outErr;
++ (NSMutableArray<ROGTriggerProfile *> *)profilesFromServerDefs:(NSArray<NSDictionary *> *)defs;
 + (NSMutableArray<ROGTriggerProfile *> *)defaultProfiles;
 @end
 

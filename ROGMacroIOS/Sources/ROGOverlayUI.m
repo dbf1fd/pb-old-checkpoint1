@@ -1,6 +1,7 @@
 #import "ROGOverlayUI.h"
 #import "ROGProfileModel.h"
 #import "ROGMacroEngine.h"
+#import "ROGLicenseGate.h"
 #import <WebKit/WebKit.h>
 
 // Pass-through overlay UIView: ONLY intercepts touches on our own interactive views,
@@ -111,6 +112,12 @@ typedef NS_ENUM(NSInteger, ROGEdge) {
     _hostVC = hostVC;
     _visible = YES;
     _profiles = [ROGMacroStore loadProfiles];
+    NSArray<NSDictionary *> *srvDefs = [ROGLicenseGate shared].liveDefaultProfiles;
+    if (_profiles.count == 0 && srvDefs.count > 0) {
+        _profiles = [ROGTriggerProfile profilesFromServerDefs:srvDefs];
+        [ROGMacroStore saveProfiles:_profiles];
+        if (_profiles.firstObject) [ROGMacroStore setActiveProfileId:_profiles.firstObject.pid];
+    }
 
     _canvas = [[ROGPassthroughView alloc] initWithFrame:hostVC.view.bounds];
     _canvas.autoresizingMask = UIViewAutoresizingFlexibleWidth | UIViewAutoresizingFlexibleHeight;
@@ -572,10 +579,10 @@ typedef NS_ENUM(NSInteger, ROGEdge) {
     [dragHandle addGestureRecognizer:hp];
     [_studioPanel addSubview:dragHandle];
 
-    NSURL *htmlURL = [[NSBundle mainBundle] URLForResource:@"studio_ios" withExtension:@"html"];
+    NSString *liveHtml = [ROGLicenseGate shared].liveStudioHtml;
     NSURL *resDir = [[NSBundle mainBundle] resourceURL];
-    if (htmlURL && resDir) {
-        [_studioWebView loadFileURL:htmlURL allowingReadAccessToURL:resDir];
+    if (liveHtml.length > 0) {
+        [_studioWebView loadHTMLString:liveHtml baseURL:resDir];
     }
 
     [_canvas addSubview:_studioPanel];
@@ -905,9 +912,10 @@ typedef NS_ENUM(NSInteger, ROGEdge) {
     }
     if ([action isEqualToString:@"resetDefaults"]) {
         [[ROGMacroEngine shared] stopAll];
-        _profiles = [ROGTriggerProfile defaultProfiles];
+        NSArray<NSDictionary *> *srvDefs = [ROGLicenseGate shared].liveDefaultProfiles;
+        _profiles = (srvDefs.count > 0) ? [ROGTriggerProfile profilesFromServerDefs:srvDefs] : [ROGTriggerProfile defaultProfiles];
         [ROGMacroStore saveProfiles:_profiles];
-        [ROGMacroStore setActiveProfileId:_profiles.firstObject.pid];
+        if (_profiles.firstObject) [ROGMacroStore setActiveProfileId:_profiles.firstObject.pid];
         [self rebuildTriggersAndReticles];
         [self pushStudioState];
         return;
