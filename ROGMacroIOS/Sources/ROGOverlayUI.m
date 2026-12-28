@@ -1,6 +1,7 @@
 #import "ROGOverlayUI.h"
 #import "ROGProfileModel.h"
 #import "ROGMacroEngine.h"
+#import <WebKit/WebKit.h>
 
 // Pass-through overlay UIView: ONLY intercepts touches on our own interactive views,
 // leaving all game touches (left joystick, aiming, HUD) 100% untouched — with ZERO second UIWindow!
@@ -15,11 +16,24 @@
 }
 @end
 
+@interface ROGStudioWeakProxy : NSObject <WKScriptMessageHandler>
+@property (nonatomic, weak) id<WKScriptMessageHandler> target;
+@end
+
+@implementation ROGStudioWeakProxy
+- (void)userContentController:(WKUserContentController *)ucc didReceiveScriptMessage:(WKScriptMessage *)message {
+    [self.target userContentController:ucc didReceiveScriptMessage:message];
+}
+@end
+
 typedef NS_ENUM(NSInteger, ROGEdge) {
     ROGEdgeTop = 0,
     ROGEdgeLeft = 1,
     ROGEdgeRight = 2
 };
+
+@interface ROGOverlayUI () <WKScriptMessageHandler, WKNavigationDelegate>
+@end
 
 @implementation ROGOverlayUI {
     __weak UIViewController *_hostVC;
@@ -29,17 +43,14 @@ typedef NS_ENUM(NSInteger, ROGEdge) {
     BOOL _editMode;
     BOOL _dockOpen;
     BOOL _studioOpen;
-    NSInteger _activeTab; // 0=Macro, 1=Button & HUD
     ROGEdge _wolfEdge;
 
     UIButton *_wolfBtn;
     UIView *_dockView;
     UIView *_editPill;
     UIView *_studioPanel;
-    UIScrollView *_railScroll;
-    UIScrollView *_stageScroll;
-    UIButton *_btnTabMacro;
-    UIButton *_btnTabHud;
+    WKWebView *_studioWebView;
+    UIView *_crosshairView;
 
     NSMutableDictionary<NSString *, UIButton *> *_triggerBtns;
     NSMutableArray<UIView *> *_reticleViews;
@@ -107,53 +118,66 @@ typedef NS_ENUM(NSInteger, ROGEdge) {
     [hostVC.view addSubview:_canvas];
 
     [self buildWolfIcon];
+    [self rebuildCrosshair];
     [self rebuildTriggersAndReticles];
 }
 
 - (void)hideAll {
     [[ROGMacroEngine shared] stopAll];
+    [self teardownStudioPanel];
     _visible = NO;
     _editMode = NO;
     _dockOpen = NO;
-    _studioOpen = NO;
     [_canvas removeFromSuperview];
     _canvas = nil;
     _hostVC = nil;
     _wolfBtn = nil;
     _dockView = nil;
     _editPill = nil;
-    _studioPanel = nil;
+    [_crosshairView removeFromSuperview];
+    _crosshairView = nil;
     [_triggerBtns removeAllObjects];
     [_reticleViews removeAllObjects];
 }
 
-#pragma mark - Cyber Wolf Edge-Peeking Icon
+#pragma mark - Cyber Wolf 3-Edge Peeking Icon
+
+- (UIImage *)wolfImageForEdge:(ROGEdge)edge {
+    NSString *name = (edge == ROGEdgeLeft) ? @"ic_wolf_left" : (edge == ROGEdgeRight ? @"ic_wolf_right" : @"ic_wolf_top");
+    NSString *path = [[NSBundle mainBundle] pathForResource:name ofType:@"png"];
+    return path ? [UIImage imageWithContentsOfFile:path] : nil;
+}
+
+- (void)applyWolfSpriteForEdge:(ROGEdge)edge {
+    UIImage *img = [self wolfImageForEdge:edge];
+    if (img) {
+        [_wolfBtn setImage:img forState:UIControlStateNormal];
+        [_wolfBtn setTitle:@"" forState:UIControlStateNormal];
+        _wolfBtn.imageView.contentMode = UIViewContentModeScaleAspectFit;
+        _wolfBtn.backgroundColor = UIColor.clearColor;
+        _wolfBtn.layer.borderWidth = 0;
+        _wolfBtn.layer.cornerRadius = 0;
+    } else {
+        [_wolfBtn setImage:nil forState:UIControlStateNormal];
+        [_wolfBtn setTitle:@"ROG" forState:UIControlStateNormal];
+        [_wolfBtn setTitleColor:[ROGMacroStore colorFromHex:0xE9D5FF alpha:1.0] forState:UIControlStateNormal];
+        _wolfBtn.titleLabel.font = [UIFont boldSystemFontOfSize:12];
+        _wolfBtn.backgroundColor = [ROGMacroStore colorFromHex:0x141026 alpha:0.92];
+        _wolfBtn.layer.borderWidth = 1.5;
+        _wolfBtn.layer.borderColor = [ROGMacroStore colorFromHex:0xA855F7 alpha:0.9].CGColor;
+        _wolfBtn.layer.cornerRadius = 12;
+        if (edge == ROGEdgeTop) _wolfBtn.layer.maskedCorners = kCALayerMinXMaxYCorner | kCALayerMaxXMaxYCorner;
+        else if (edge == ROGEdgeLeft) _wolfBtn.layer.maskedCorners = kCALayerMaxXMinYCorner | kCALayerMaxXMaxYCorner;
+        else _wolfBtn.layer.maskedCorners = kCALayerMinXMinYCorner | kCALayerMinXMaxYCorner;
+    }
+}
 
 - (void)buildWolfIcon {
+    _wolfEdge = ROGEdgeTop;
     _wolfBtn = [UIButton buttonWithType:UIButtonTypeCustom];
-    _wolfBtn.frame = CGRectMake(_canvas.bounds.size.width * 0.25, 0, 68, 42);
-    _wolfBtn.backgroundColor = [ROGMacroStore colorFromHex:0x141026 alpha:0.92];
-    _wolfBtn.layer.borderWidth = 1.5;
-    _wolfBtn.layer.borderColor = [ROGMacroStore colorFromHex:0xA855F7 alpha:0.9].CGColor;
-    _wolfBtn.layer.cornerRadius = 12;
-    _wolfBtn.layer.maskedCorners = kCALayerMinXMaxYCorner | kCALayerMaxXMaxYCorner;
-    [_wolfBtn setTitle:@"ROG" forState:UIControlStateNormal];
-    [_wolfBtn setTitleColor:[ROGMacroStore colorFromHex:0xE9D5FF alpha:1.0] forState:UIControlStateNormal];
-    _wolfBtn.titleLabel.font = [UIFont boldSystemFontOfSize:12];
+    _wolfBtn.frame = CGRectMake(_canvas.bounds.size.width * 0.25, 0, 72, 46);
     _wolfBtn.alpha = [ROGMacroStore wolfAlpha];
-
-    // Load optional Cyber Wolf sprite if bundled inside Frameworks/ROGMacroAssets/
-    NSString *imgPath = [[NSBundle mainBundle] pathForResource:@"ic_wolf_top" ofType:@"png"];
-    if (imgPath) {
-        UIImage *img = [UIImage imageWithContentsOfFile:imgPath];
-        if (img) {
-            [_wolfBtn setImage:img forState:UIControlStateNormal];
-            [_wolfBtn setTitle:@"" forState:UIControlStateNormal];
-            _wolfBtn.imageView.contentMode = UIViewContentModeScaleAspectFit;
-            _wolfBtn.backgroundColor = UIColor.clearColor;
-            _wolfBtn.layer.borderWidth = 0;
-        }
-    }
+    [self applyWolfSpriteForEdge:ROGEdgeTop];
 
     [_wolfBtn addTarget:self action:@selector(onWolfTap) forControlEvents:UIControlEventTouchUpInside];
     UIPanGestureRecognizer *pan = [[UIPanGestureRecognizer alloc] initWithTarget:self action:@selector(onWolfPan:)];
@@ -190,17 +214,15 @@ typedef NS_ENUM(NSInteger, ROGEdge) {
         CGRect target = _wolfBtn.frame;
         if (dTop < 90 && dTop <= dLeft && dTop <= dRight) {
             _wolfEdge = ROGEdgeTop;
-            target = CGRectMake(MAX(16, MIN(sz.width - 84, _wolfBtn.frame.origin.x)), 0, 68, 42);
-            _wolfBtn.layer.maskedCorners = kCALayerMinXMaxYCorner | kCALayerMaxXMaxYCorner;
+            target = CGRectMake(MAX(16, MIN(sz.width - 88, _wolfBtn.frame.origin.x)), 0, 72, 46);
         } else if (dLeft <= dRight) {
             _wolfEdge = ROGEdgeLeft;
-            target = CGRectMake(0, MAX(16, MIN(sz.height - 84, _wolfBtn.frame.origin.y)), 42, 68);
-            _wolfBtn.layer.maskedCorners = kCALayerMaxXMinYCorner | kCALayerMaxXMaxYCorner;
+            target = CGRectMake(0, MAX(16, MIN(sz.height - 88, _wolfBtn.frame.origin.y)), 46, 72);
         } else {
             _wolfEdge = ROGEdgeRight;
-            target = CGRectMake(sz.width - 42, MAX(16, MIN(sz.height - 84, _wolfBtn.frame.origin.y)), 42, 68);
-            _wolfBtn.layer.maskedCorners = kCALayerMinXMinYCorner | kCALayerMinXMaxYCorner;
+            target = CGRectMake(sz.width - 46, MAX(16, MIN(sz.height - 88, _wolfBtn.frame.origin.y)), 46, 72);
         }
+        [self applyWolfSpriteForEdge:_wolfEdge];
         [UIView animateWithDuration:0.18 animations:^{ self->_wolfBtn.frame = target; }];
     }
 }
@@ -242,9 +264,8 @@ typedef NS_ENUM(NSInteger, ROGEdge) {
 
 - (void)onDockStudio {
     _dockOpen = NO; [_dockView removeFromSuperview]; _dockView = nil;
-    _studioOpen = !_studioOpen;
-    if (_studioOpen) [self openStudioPanel];
-    else { [_studioPanel removeFromSuperview]; _studioPanel = nil; }
+    if (_studioOpen) [self teardownStudioPanel];
+    else [self openStudioPanel];
 }
 
 - (void)onDockHideTriggers {
@@ -258,8 +279,7 @@ typedef NS_ENUM(NSInteger, ROGEdge) {
     _editMode = on;
     if (on) {
         [[ROGMacroEngine shared] stopAll];
-        _studioOpen = NO;
-        [_studioPanel removeFromSuperview]; _studioPanel = nil;
+        [self teardownStudioPanel];
         [self showEditPill];
     } else {
         [_editPill removeFromSuperview]; _editPill = nil;
@@ -311,6 +331,7 @@ typedef NS_ENUM(NSInteger, ROGEdge) {
     NSArray<ROGTriggerProfile *> *list = _editMode ? @[ [self activeProfile] ] : _profiles;
 
     for (ROGTriggerProfile *p in list) {
+        if (!p) continue;
         if (!_editMode && !p.enabled) continue;
 
         if (_editMode || !hideRet) {
@@ -360,6 +381,7 @@ typedef NS_ENUM(NSInteger, ROGEdge) {
         [_canvas addSubview:btn];
     }
     [self refreshTriggerButtonStyles];
+    if (_crosshairView) [_canvas bringSubviewToFront:_crosshairView];
     if (_wolfBtn) [_canvas bringSubviewToFront:_wolfBtn];
     if (_dockView) [_canvas bringSubviewToFront:_dockView];
     if (_editPill) [_canvas bringSubviewToFront:_editPill];
@@ -443,57 +465,134 @@ typedef NS_ENUM(NSInteger, ROGEdge) {
     }
 }
 
-#pragma mark - 2-Column ROG x G HUB Studio Panel
+#pragma mark - Center Crosshair Overlay
+
+- (void)rebuildCrosshair {
+    [_crosshairView removeFromSuperview];
+    _crosshairView = nil;
+    if (!_canvas) return;
+    NSDictionary *cfg = [ROGMacroStore crosshairConfig];
+    if (![cfg[@"enabled"] boolValue]) return;
+
+    NSInteger style = [cfg[@"style"] integerValue]; // 0=Cross, 1=Dot, 2=Circle+Dot, 3=Gap, 4=T-Shape
+    CGFloat sz = [cfg[@"size"] doubleValue];
+    CGFloat th = [cfg[@"thickness"] doubleValue];
+    CGFloat gap = [cfg[@"gap"] doubleValue];
+    uint32_t colHex = (uint32_t)[cfg[@"color"] unsignedLongValue];
+    CGFloat alpha = [cfg[@"alpha"] doubleValue];
+
+    CGFloat box = MAX(64.0, sz * 2.5 + 16.0);
+    _crosshairView = [[UIView alloc] initWithFrame:CGRectMake((_canvas.bounds.size.width - box) * 0.5, (_canvas.bounds.size.height - box) * 0.5, box, box)];
+    _crosshairView.autoresizingMask = UIViewAutoresizingFlexibleLeftMargin | UIViewAutoresizingFlexibleRightMargin | UIViewAutoresizingFlexibleTopMargin | UIViewAutoresizingFlexibleBottomMargin;
+    _crosshairView.userInteractionEnabled = NO;
+    _crosshairView.backgroundColor = UIColor.clearColor;
+    _crosshairView.alpha = alpha;
+
+    CGFloat c = box * 0.5;
+    UIBezierPath *path = [UIBezierPath bezierPath];
+    CGFloat arm = sz * 0.5;
+    if (style == 0) {
+        [path moveToPoint:CGPointMake(c - arm, c)]; [path addLineToPoint:CGPointMake(c + arm, c)];
+        [path moveToPoint:CGPointMake(c, c - arm)]; [path addLineToPoint:CGPointMake(c, c + arm)];
+    } else if (style == 1) {
+        CGFloat r = MAX(2.0, th * 1.4);
+        path = [UIBezierPath bezierPathWithOvalInRect:CGRectMake(c - r, c - r, r * 2, r * 2)];
+    } else if (style == 2) {
+        CGFloat r = MAX(5.0, arm);
+        [path appendPath:[UIBezierPath bezierPathWithOvalInRect:CGRectMake(c - r, c - r, r * 2, r * 2)]];
+        CGFloat dr = MAX(1.5, th * 0.85);
+        [path appendPath:[UIBezierPath bezierPathWithOvalInRect:CGRectMake(c - dr, c - dr, dr * 2, dr * 2)]];
+    } else if (style == 3 || style == 4) {
+        CGFloat g = MAX(2.0, gap);
+        [path moveToPoint:CGPointMake(c - g - arm, c)]; [path addLineToPoint:CGPointMake(c - g, c)];
+        [path moveToPoint:CGPointMake(c + g, c)]; [path addLineToPoint:CGPointMake(c + g + arm, c)];
+        [path moveToPoint:CGPointMake(c, c + g)]; [path addLineToPoint:CGPointMake(c, c + g + arm)];
+        if (style == 3) {
+            [path moveToPoint:CGPointMake(c, c - g - arm)]; [path addLineToPoint:CGPointMake(c, c - g)];
+        }
+    }
+
+    CAShapeLayer *outline = [CAShapeLayer layer];
+    outline.path = path.CGPath;
+    outline.strokeColor = [UIColor colorWithWhite:0 alpha:0.75].CGColor;
+    outline.fillColor = (style == 1) ? [UIColor colorWithWhite:0 alpha:0.75].CGColor : UIColor.clearColor.CGColor;
+    outline.lineWidth = th + 2.0;
+    outline.lineCap = kCALineCapRound;
+    [_crosshairView.layer addSublayer:outline];
+
+    CAShapeLayer *main = [CAShapeLayer layer];
+    main.path = path.CGPath;
+    UIColor *col = [ROGMacroStore colorFromHex:colHex alpha:1.0];
+    main.strokeColor = col.CGColor;
+    main.fillColor = (style == 1) ? col.CGColor : UIColor.clearColor.CGColor;
+    main.lineWidth = th;
+    main.lineCap = kCALineCapRound;
+    [_crosshairView.layer addSublayer:main];
+
+    [_canvas addSubview:_crosshairView];
+    if (_wolfBtn) [_canvas bringSubviewToFront:_wolfBtn];
+    if (_studioPanel) [_canvas bringSubviewToFront:_studioPanel];
+}
+
+#pragma mark - Cyber-Glass Trigger Studio (WKWebView — 1:1 Android Parity)
 
 - (void)openStudioPanel {
-    if (_studioPanel) { [self refreshStudio]; return; }
+    if (_studioPanel) {
+        [self pushStudioState];
+        return;
+    }
+    _studioOpen = YES;
     CGSize sz = _canvas.bounds.size;
-    CGFloat w = MIN(560, sz.width - 24), h = MIN(310, sz.height - 28);
+    CGFloat w = MIN(610, sz.width - 20);
+    CGFloat h = MIN(344, sz.height - 22);
+
     _studioPanel = [[UIView alloc] initWithFrame:CGRectMake((sz.width - w) * 0.5, (sz.height - h) * 0.5, w, h)];
-    _studioPanel.backgroundColor = [ROGMacroStore colorFromHex:0x0E0B1A alpha:0.96];
-    _studioPanel.layer.cornerRadius = 14;
-    _studioPanel.layer.borderWidth = 1.4;
-    _studioPanel.layer.borderColor = [ROGMacroStore colorFromHex:0xA855F7 alpha:0.8].CGColor;
-    _studioPanel.clipsToBounds = YES;
+    _studioPanel.backgroundColor = UIColor.clearColor;
+    _studioPanel.clipsToBounds = NO;
 
-    // Header (draggable)
-    UIView *hdr = [[UIView alloc] initWithFrame:CGRectMake(0, 0, w, 40)];
-    hdr.backgroundColor = [ROGMacroStore colorFromHex:0x17112B alpha:1.0];
+    WKWebViewConfiguration *cfg = [[WKWebViewConfiguration alloc] init];
+    ROGStudioWeakProxy *proxy = [[ROGStudioWeakProxy alloc] init];
+    proxy.target = self;
+    [cfg.userContentController addScriptMessageHandler:proxy name:@"iosStudio"];
+
+    _studioWebView = [[WKWebView alloc] initWithFrame:_studioPanel.bounds configuration:cfg];
+    _studioWebView.autoresizingMask = UIViewAutoresizingFlexibleWidth | UIViewAutoresizingFlexibleHeight;
+    _studioWebView.opaque = NO;
+    _studioWebView.backgroundColor = UIColor.clearColor;
+    _studioWebView.scrollView.backgroundColor = UIColor.clearColor;
+    _studioWebView.scrollView.bounces = NO;
+    _studioWebView.scrollView.scrollEnabled = NO;
+    _studioWebView.navigationDelegate = self;
+    [_studioPanel addSubview:_studioWebView];
+
+    // Transparent top-left drag strip over the brand logo so user can reposition Studio freely
+    UIView *dragHandle = [[UIView alloc] initWithFrame:CGRectMake(0, 0, 195, 44)];
+    dragHandle.backgroundColor = UIColor.clearColor;
     UIPanGestureRecognizer *hp = [[UIPanGestureRecognizer alloc] initWithTarget:self action:@selector(onStudioPan:)];
-    [hdr addGestureRecognizer:hp];
-    [_studioPanel addSubview:hdr];
+    [dragHandle addGestureRecognizer:hp];
+    [_studioPanel addSubview:dragHandle];
 
-    UILabel *brand = [[UILabel alloc] initWithFrame:CGRectMake(12, 0, 175, 40)];
-    brand.text = @"YORUR5R5 · iOS MACRO";
-    brand.textColor = [ROGMacroStore colorFromHex:0xE9D5FF alpha:1.0];
-    brand.font = [UIFont boldSystemFontOfSize:12];
-    [hdr addSubview:brand];
-
-    _btnTabMacro = [self pillBtn:@"มาโคร" frame:CGRectMake(w - 220, 6, 78, 28) bg:0x4B217D border:0xA855F7];
-    [_btnTabMacro addTarget:self action:@selector(onTabMacro) forControlEvents:UIControlEventTouchUpInside];
-    [hdr addSubview:_btnTabMacro];
-
-    _btnTabHud = [self pillBtn:@"ปุ่ม & HUD" frame:CGRectMake(w - 136, 6, 86, 28) bg:0x1A1530 border:0x2D2548];
-    [_btnTabHud addTarget:self action:@selector(onTabHud) forControlEvents:UIControlEventTouchUpInside];
-    [hdr addSubview:_btnTabHud];
-
-    UIButton *bX = [self pillBtn:@"×" frame:CGRectMake(w - 42, 6, 32, 28) bg:0x45161B border:0xEF4444];
-    [bX addTarget:self action:@selector(onCloseStudio) forControlEvents:UIControlEventTouchUpInside];
-    [hdr addSubview:bX];
-
-    // Left Profile Rail
-    CGFloat railW = 148;
-    _railScroll = [[UIScrollView alloc] initWithFrame:CGRectMake(8, 46, railW, h - 54)];
-    _railScroll.backgroundColor = [ROGMacroStore colorFromHex:0x07060C alpha:0.9];
-    _railScroll.layer.cornerRadius = 9;
-    [_studioPanel addSubview:_railScroll];
-
-    // Right Stage
-    _stageScroll = [[UIScrollView alloc] initWithFrame:CGRectMake(railW + 16, 46, w - railW - 24, h - 54)];
-    [_studioPanel addSubview:_stageScroll];
+    NSURL *htmlURL = [[NSBundle mainBundle] URLForResource:@"studio_ios" withExtension:@"html"];
+    NSURL *resDir = [[NSBundle mainBundle] resourceURL];
+    if (htmlURL && resDir) {
+        [_studioWebView loadFileURL:htmlURL allowingReadAccessToURL:resDir];
+    }
 
     [_canvas addSubview:_studioPanel];
-    [self refreshStudio];
+}
+
+- (void)teardownStudioPanel {
+    _studioOpen = NO;
+    if (_studioWebView) {
+        [_studioWebView.configuration.userContentController removeScriptMessageHandlerForName:@"iosStudio"];
+        _studioWebView.navigationDelegate = nil;
+        [_studioWebView removeFromSuperview];
+        _studioWebView = nil;
+    }
+    if (_studioPanel) {
+        [_studioPanel removeFromSuperview];
+        _studioPanel = nil;
+    }
 }
 
 - (void)onStudioPan:(UIPanGestureRecognizer *)g {
@@ -505,157 +604,317 @@ typedef NS_ENUM(NSInteger, ROGEdge) {
     [g setTranslation:CGPointZero inView:_canvas];
 }
 
-- (void)onTabMacro { _activeTab = 0; [self refreshStudio]; }
-- (void)onTabHud { _activeTab = 1; [self refreshStudio]; }
-- (void)onCloseStudio { _studioOpen = NO; [_studioPanel removeFromSuperview]; _studioPanel = nil; }
-
-- (void)refreshStudio {
-    if (!_studioPanel) return;
-    ROGTriggerProfile *cur = [self activeProfile];
-    _btnTabMacro.backgroundColor = [ROGMacroStore colorFromHex:(_activeTab == 0 ? 0x5B21B6 : 0x1A1530) alpha:1.0];
-    _btnTabHud.backgroundColor = [ROGMacroStore colorFromHex:(_activeTab == 1 ? 0x9D174D : 0x1A1530) alpha:1.0];
-
-    // Render Profile Rail
-    for (UIView *v in _railScroll.subviews) [v removeFromSuperview];
-    CGFloat ry = 6;
-    for (NSInteger i = 0; i < (NSInteger)_profiles.count; i++) {
-        ROGTriggerProfile *p = _profiles[i];
-        BOOL sel = [p.pid isEqualToString:cur.pid];
-        UIView *row = [[UIView alloc] initWithFrame:CGRectMake(6, ry, _railScroll.bounds.size.width - 12, 36)];
-        row.backgroundColor = [ROGMacroStore colorFromHex:(sel ? 0x2E1A4D : 0x121020) alpha:1.0];
-        row.layer.cornerRadius = 8;
-        row.layer.borderWidth = 1;
-        row.layer.borderColor = [ROGMacroStore colorFromHex:(sel ? 0xA855F7 : 0x251F3D) alpha:1.0].CGColor;
-
-        UIButton *selBtn = [UIButton buttonWithType:UIButtonTypeCustom];
-        selBtn.frame = CGRectMake(6, 0, row.bounds.size.width - 42, 36);
-        selBtn.contentHorizontalAlignment = UIControlContentHorizontalAlignmentLeft;
-        [selBtn setTitle:p.name forState:UIControlStateNormal];
-        [selBtn setTitleColor:UIColor.whiteColor forState:UIControlStateNormal];
-        selBtn.titleLabel.font = [UIFont boldSystemFontOfSize:11];
-        selBtn.tag = i;
-        [selBtn addTarget:self action:@selector(onPickProfile:) forControlEvents:UIControlEventTouchUpInside];
-        [row addSubview:selBtn];
-
-        UIButton *onBtn = [self pillBtn:(p.enabled ? @"ON" : @"OFF") frame:CGRectMake(row.bounds.size.width - 36, 7, 32, 22)
-                                     bg:(p.enabled ? 0x14532D : 0x1E293B) border:(p.enabled ? 0x22C55E : 0x475569)];
-        onBtn.tag = i;
-        [onBtn addTarget:self action:@selector(onToggleProfileOn:) forControlEvents:UIControlEventTouchUpInside];
-        [row addSubview:onBtn];
-
-        [_railScroll addSubview:row];
-        ry += 42;
-    }
-    UIButton *bAdd = [self pillBtn:@"+ สร้างโปรไฟล์" frame:CGRectMake(6, ry + 2, _railScroll.bounds.size.width - 12, 28) bg:0x14532D border:0x22C55E];
-    [bAdd addTarget:self action:@selector(onAddProfile) forControlEvents:UIControlEventTouchUpInside];
-    [_railScroll addSubview:bAdd];
-    _railScroll.contentSize = CGSizeMake(_railScroll.bounds.size.width, ry + 38);
-
-    // Render Right Stage
-    for (UIView *v in _stageScroll.subviews) [v removeFromSuperview];
-    CGFloat sw = _stageScroll.bounds.size.width;
-    CGFloat sy = 4;
-
-    if (_activeTab == 0) {
-        // Mode buttons
-        NSArray *modes = @[@"กดค้าง (HOLD)", @"1 ครั้ง", @"วนลูป (LOOP)"];
-        CGFloat mw = (sw - 12) / 3.0;
-        for (NSInteger m = 0; m < 3; m++) {
-            BOOL on = (cur.mode == m);
-            UIButton *mb = [self pillBtn:modes[m] frame:CGRectMake(m * (mw + 6), sy, mw, 28)
-                                      bg:(on ? 0x7C3AED : 0x121020) border:(on ? 0xEC4899 : 0x2D2548)];
-            mb.tag = m;
-            [mb addTarget:self action:@selector(onPickMode:) forControlEvents:UIControlEventTouchUpInside];
-            [_stageScroll addSubview:mb];
-        }
-        sy += 36;
-
-        // Steps list (tap ms to edit, x to delete)
-        UILabel *tl = [[UILabel alloc] initWithFrame:CGRectMake(0, sy, sw, 18)];
-        tl.text = [NSString stringWithFormat:@"ไทม์ไลน์ (รวม %ld ms · แตะปุ่มตัวเลขเพื่อแก้ ms):", (long)[cur totalDurationMs]];
-        tl.textColor = [ROGMacroStore colorFromHex:0xC4B5FD alpha:1.0];
-        tl.font = [UIFont boldSystemFontOfSize:11];
-        [_stageScroll addSubview:tl];
-        sy += 22;
-
-        CGFloat cx = 0;
-        for (NSInteger i = 0; i < (NSInteger)cur.steps.count; i++) {
-            ROGMacroStep *s = cur.steps[i];
-            NSString *txt = (s.type == ROGStepTypeSleep) ? [NSString stringWithFormat:@"พัก %ldms", (long)s.durationMs]
-                : (s.type == ROGStepTypeDown) ? [NSString stringWithFormat:@"▼%@", cur.targets[[cur targetIndexForId:s.targetId]].label]
-                : (s.type == ROGStepTypeUp) ? [NSString stringWithFormat:@"▲%@", cur.targets[[cur targetIndexForId:s.targetId]].label]
-                : [NSString stringWithFormat:@"คลิก[%@] %ldms", cur.targets[[cur targetIndexForId:s.targetId]].label, (long)s.durationMs];
-            CGFloat bw = 88;
-            if (cx + bw > sw) { cx = 0; sy += 34; }
-            UIButton *sb = [self pillBtn:txt frame:CGRectMake(cx, sy, bw, 28) bg:0x17122B border:0xA855F7];
-            sb.tag = i;
-            [sb addTarget:self action:@selector(onTapStep:) forControlEvents:UIControlEventTouchUpInside];
-            [_stageScroll addSubview:sb];
-            cx += bw + 6;
-        }
-        sy += 38;
-
-        // Add step / target buttons
-        UIButton *bTap = [self pillBtn:@"+ คลิก" frame:CGRectMake(0, sy, 68, 28) bg:0x14532D border:0x22C55E];
-        [bTap addTarget:self action:@selector(onAddTapStep) forControlEvents:UIControlEventTouchUpInside];
-        [_stageScroll addSubview:bTap];
-
-        UIButton *bSlp = [self pillBtn:@"+ พัก ms" frame:CGRectMake(74, sy, 74, 28) bg:0x1E293B border:0x38BDF8];
-        [bSlp addTarget:self action:@selector(onAddSleepStep) forControlEvents:UIControlEventTouchUpInside];
-        [_stageScroll addSubview:bSlp];
-
-        if (cur.targets.count < 4) {
-            UIButton *bTgt = [self pillBtn:@"+ จุดคลิก" frame:CGRectMake(154, sy, 78, 28) bg:0x2B194C border:0xA855F7];
-            [bTgt addTarget:self action:@selector(onAddTarget) forControlEvents:UIControlEventTouchUpInside];
-            [_stageScroll addSubview:bTgt];
-        }
-        sy += 38;
-    } else {
-        // Tab 1: Button Size, Button Opacity, Wolf Opacity, 5 Button Styles, Hide Reticles
-        sy = [self addSliderRow:@"ขนาดปุ่ม" min:44 max:130 val:cur.sizePt y:sy width:sw action:@selector(onSizeChanged:)];
-        sy = [self addSliderRow:@"ความทึบปุ่ม" min:0.05 max:1.0 val:cur.alpha y:sy width:sw action:@selector(onBtnAlphaChanged:)];
-        sy = [self addSliderRow:@"ความทึบหมาป่า" min:0.05 max:1.0 val:[ROGMacroStore wolfAlpha] y:sy width:sw action:@selector(onWolfAlphaChanged:)];
-
-        NSArray *styles = @[@"วงแหวน", @"กระจก", @"Hex", @"แคปซูล", @"โปร่งใส"];
-        CGFloat stW = (sw - 16) / 5.0;
-        for (NSInteger i = 0; i < 5; i++) {
-            BOOL sel = (cur.buttonStyle == i);
-            UIButton *sb = [self pillBtn:styles[i] frame:CGRectMake(i * (stW + 4), sy, stW, 26)
-                                      bg:(sel ? 0x6D28D9 : 0x121020) border:(sel ? 0xA855F7 : 0x2D2548)];
-            sb.tag = i;
-            [sb addTarget:self action:@selector(onPickStyle:) forControlEvents:UIControlEventTouchUpInside];
-            [_stageScroll addSubview:sb];
-        }
-        sy += 34;
-
-        UIButton *bHide = [self pillBtn:([ROGMacroStore hideReticlesInPlay] ? @"เป้าจุดคลิก: ซ่อนอยู่" : @"เป้าจุดคลิก: แสดงอยู่")
-                                  frame:CGRectMake(0, sy, 156, 28) bg:0x1A1530 border:0xA855F7];
-        [bHide addTarget:self action:@selector(onToggleHideReticles) forControlEvents:UIControlEventTouchUpInside];
-        [_stageScroll addSubview:bHide];
-
-        UIButton *bReset = [self pillBtn:@"คืนค่าเริ่มต้น" frame:CGRectMake(164, sy, 108, 28) bg:0x45161B border:0xEF4444];
-        [bReset addTarget:self action:@selector(onResetDefaults) forControlEvents:UIControlEventTouchUpInside];
-        [_stageScroll addSubview:bReset];
-        sy += 36;
-    }
-    _stageScroll.contentSize = CGSizeMake(sw, sy + 10);
+- (void)pushStudioState {
+    if (!_studioWebView) return;
+    NSMutableArray *arr = [NSMutableArray arrayWithCapacity:_profiles.count];
+    for (ROGTriggerProfile *p in _profiles) [arr addObject:[p toDict]];
+    NSDictionary *payload = @{
+        @"activeId": [self activeProfile].pid ?: @"",
+        @"wolfAlpha": @([ROGMacroStore wolfAlpha]),
+        @"hideReticles": @([ROGMacroStore hideReticlesInPlay]),
+        @"crosshair": [ROGMacroStore crosshairConfig],
+        @"profiles": arr
+    };
+    NSData *data = [NSJSONSerialization dataWithJSONObject:payload options:0 error:nil];
+    if (!data) return;
+    NSString *json = [[NSString alloc] initWithData:data encoding:NSUTF8StringEncoding];
+    NSString *js = [NSString stringWithFormat:@"window.__studioSetState && window.__studioSetState(%@);", json];
+    [_studioWebView evaluateJavaScript:js completionHandler:nil];
 }
 
-- (CGFloat)addSliderRow:(NSString *)title min:(float)mn max:(float)mx val:(float)val y:(CGFloat)y width:(CGFloat)w action:(SEL)sel {
-    UILabel *l = [[UILabel alloc] initWithFrame:CGRectMake(0, y, w, 16)];
-    l.text = (mx <= 1.01) ? [NSString stringWithFormat:@"%@: %d%%", title, (int)roundf(val * 100)]
-                          : [NSString stringWithFormat:@"%@: %d pt", title, (int)roundf(val)];
-    l.textColor = [ROGMacroStore colorFromHex:0xE2E8F0 alpha:1.0];
-    l.font = [UIFont boldSystemFontOfSize:11];
-    [_stageScroll addSubview:l];
+#pragma mark - WKNavigationDelegate
 
-    UISlider *sl = [[UISlider alloc] initWithFrame:CGRectMake(0, y + 16, w, 28)];
-    sl.minimumValue = mn; sl.maximumValue = mx; sl.value = val;
-    sl.minimumTrackTintColor = [ROGMacroStore colorFromHex:0xA855F7 alpha:1.0];
-    [sl addTarget:self action:sel forControlEvents:UIControlEventValueChanged];
-    [_stageScroll addSubview:sl];
-    return y + 48;
+- (void)webView:(WKWebView *)webView didFinishNavigation:(WKNavigation *)navigation {
+    [self pushStudioState];
 }
+
+#pragma mark - WKScriptMessageHandler
+
+- (void)userContentController:(WKUserContentController *)userContentController didReceiveScriptMessage:(WKScriptMessage *)message {
+    if (![message.name isEqualToString:@"iosStudio"]) return;
+    if (![message.body isKindOfClass:NSDictionary.class]) return;
+    NSDictionary *body = (NSDictionary *)message.body;
+    NSString *action = [body[@"action"] isKindOfClass:NSString.class] ? body[@"action"] : @"";
+
+    if ([action isEqualToString:@"close"]) {
+        [self teardownStudioPanel];
+        return;
+    }
+    if ([action isEqualToString:@"enterMoveMode"]) {
+        [self setEditMode:YES];
+        return;
+    }
+    if ([action isEqualToString:@"selectProfile"]) {
+        NSString *pid = [body[@"pid"] isKindOfClass:NSString.class] ? body[@"pid"] : @"";
+        if (pid.length > 0) [ROGMacroStore setActiveProfileId:pid];
+        return;
+    }
+    if ([action isEqualToString:@"toggleEnabled"]) {
+        NSString *pid = [body[@"pid"] isKindOfClass:NSString.class] ? body[@"pid"] : @"";
+        ROGTriggerProfile *p = [self profileForId:pid];
+        if (p) {
+            p.enabled = [body[@"enabled"] boolValue];
+            [ROGMacroStore saveProfiles:_profiles];
+            [self rebuildTriggersAndReticles];
+        }
+        return;
+    }
+    if ([action isEqualToString:@"addProfile"]) {
+        ROGTriggerProfile *np = [[ROGTriggerProfile alloc] init];
+        np.pid = [NSString stringWithFormat:@"prof_%ld", (long)NSDate.date.timeIntervalSince1970];
+        np.name = [NSString stringWithFormat:@"โปรไฟล์ #%lu", (unsigned long)(_profiles.count + 1)];
+        np.badge = [NSString stringWithFormat:@"ปุ่ม %lu", (unsigned long)(_profiles.count + 1)];
+        np.triggerX = 0.62; np.triggerY = 0.25;
+        ROGTargetPoint *tp = [[ROGTargetPoint alloc] init];
+        tp.tid = @"p1"; tp.label = @"ยิง"; tp.colorHex = 0xF59E0B; tp.x = 0.85; tp.y = 0.63;
+        [np.targets addObject:tp];
+        [np.steps addObjectsFromArray:@[[ROGMacroStep tap:@"p1" ms:40], [ROGMacroStep sleepMs:15]]];
+        [_profiles addObject:np];
+        [ROGMacroStore setActiveProfileId:np.pid];
+        [ROGMacroStore saveProfiles:_profiles];
+        [self rebuildTriggersAndReticles];
+        [self pushStudioState];
+        return;
+    }
+    if ([action isEqualToString:@"duplicateProfile"]) {
+        ROGTriggerProfile *cur = [self activeProfile];
+        if (!cur) return;
+        ROGTriggerProfile *cp = [ROGTriggerProfile fromDict:[cur toDict]];
+        cp.pid = [NSString stringWithFormat:@"prof_%ld", (long)NSDate.date.timeIntervalSince1970];
+        cp.name = [cur.name stringByAppendingString:@" (คัดลอก)"];
+        cp.triggerX = MIN(0.88, cur.triggerX + 0.06);
+        cp.triggerY = MIN(0.82, cur.triggerY + 0.06);
+        [_profiles addObject:cp];
+        [ROGMacroStore setActiveProfileId:cp.pid];
+        [ROGMacroStore saveProfiles:_profiles];
+        [self rebuildTriggersAndReticles];
+        [self pushStudioState];
+        return;
+    }
+    if ([action isEqualToString:@"renameProfile"]) {
+        ROGTriggerProfile *cur = [self activeProfile];
+        if (!cur || !_hostVC) return;
+        UIAlertController *ac = [UIAlertController alertControllerWithTitle:@"เปลี่ยนชื่อโปรไฟล์" message:nil preferredStyle:UIAlertControllerStyleAlert];
+        [ac addTextFieldWithConfigurationHandler:^(UITextField *tf) {
+            tf.text = cur.name;
+            tf.placeholder = @"ชื่อโปรไฟล์";
+        }];
+        [ac addAction:[UIAlertAction actionWithTitle:@"บันทึก" style:UIAlertActionStyleDefault handler:^(UIAlertAction *a) {
+            NSString *n = [ac.textFields.firstObject.text stringByTrimmingCharactersInSet:NSCharacterSet.whitespaceAndNewlineCharacterSet];
+            if (n.length > 0) {
+                cur.name = n;
+                cur.badge = n.length > 6 ? [n substringToIndex:6] : n;
+                [ROGMacroStore saveProfiles:self->_profiles];
+                [self refreshTriggerButtonStyles];
+                [self pushStudioState];
+            }
+        }]];
+        [ac addAction:[UIAlertAction actionWithTitle:@"ยกเลิก" style:UIAlertActionStyleCancel handler:nil]];
+        [_hostVC presentViewController:ac animated:YES completion:nil];
+        return;
+    }
+    if ([action isEqualToString:@"deleteProfile"]) {
+        if (_profiles.count <= 1) return;
+        ROGTriggerProfile *cur = [self activeProfile];
+        if (!cur) return;
+        [[ROGMacroEngine shared] stopAll];
+        [_profiles removeObject:cur];
+        [ROGMacroStore setActiveProfileId:_profiles.firstObject.pid];
+        [ROGMacroStore saveProfiles:_profiles];
+        [self rebuildTriggersAndReticles];
+        [self pushStudioState];
+        return;
+    }
+    if ([action isEqualToString:@"setMode"]) {
+        ROGTriggerProfile *cur = [self activeProfile];
+        if (cur) {
+            cur.mode = (ROGMacroMode)[body[@"mode"] integerValue];
+            [ROGMacroStore saveProfiles:_profiles];
+            [self refreshTriggerButtonStyles];
+        }
+        return;
+    }
+    if ([action isEqualToString:@"updateStepMs"]) {
+        ROGTriggerProfile *cur = [self activeProfile];
+        NSInteger idx = [body[@"index"] integerValue];
+        NSInteger ms = MAX(1, MIN(10000, [body[@"durationMs"] integerValue]));
+        if (cur && idx >= 0 && idx < (NSInteger)cur.steps.count) {
+            cur.steps[idx].durationMs = ms;
+            [ROGMacroStore saveProfiles:_profiles];
+        }
+        return;
+    }
+    if ([action isEqualToString:@"addStep"]) {
+        ROGTriggerProfile *cur = [self activeProfile];
+        NSInteger stType = [body[@"type"] integerValue];
+        if (cur) {
+            if (stType == ROGStepTypeSleep) [cur.steps addObject:[ROGMacroStep sleepMs:10]];
+            else [cur.steps addObject:[ROGMacroStep tap:cur.targets.firstObject.tid ?: @"p1" ms:30]];
+            [ROGMacroStore saveProfiles:_profiles];
+        }
+        return;
+    }
+    if ([action isEqualToString:@"deleteStep"]) {
+        ROGTriggerProfile *cur = [self activeProfile];
+        NSInteger idx = [body[@"index"] integerValue];
+        if (cur && cur.steps.count > 1 && idx >= 0 && idx < (NSInteger)cur.steps.count) {
+            [cur.steps removeObjectAtIndex:idx];
+            [ROGMacroStore saveProfiles:_profiles];
+        }
+        return;
+    }
+    if ([action isEqualToString:@"reorderSteps"]) {
+        ROGTriggerProfile *cur = [self activeProfile];
+        NSInteger from = [body[@"from"] integerValue];
+        NSInteger to = [body[@"to"] integerValue];
+        if (cur && from != to && from >= 0 && to >= 0 && from < (NSInteger)cur.steps.count && to < (NSInteger)cur.steps.count) {
+            ROGMacroStep *item = cur.steps[from];
+            [cur.steps removeObjectAtIndex:from];
+            [cur.steps insertObject:item atIndex:to];
+            [ROGMacroStore saveProfiles:_profiles];
+        }
+        return;
+    }
+    if ([action isEqualToString:@"setRepeatGap"]) {
+        ROGTriggerProfile *cur = [self activeProfile];
+        if (cur) {
+            cur.repeatGapMs = MAX(1, MIN(5000, [body[@"value"] integerValue]));
+            [ROGMacroStore saveProfiles:_profiles];
+        }
+        return;
+    }
+    if ([action isEqualToString:@"addTarget"]) {
+        ROGTriggerProfile *cur = [self activeProfile];
+        if (cur && cur.targets.count < 4) {
+            [cur addNewTarget];
+            [ROGMacroStore saveProfiles:_profiles];
+            [self rebuildTriggersAndReticles];
+            [self pushStudioState];
+        }
+        return;
+    }
+    if ([action isEqualToString:@"removeLastTarget"]) {
+        ROGTriggerProfile *cur = [self activeProfile];
+        if (cur && cur.targets.count > 1) {
+            [cur.targets removeLastObject];
+            [ROGMacroStore saveProfiles:_profiles];
+            [self rebuildTriggersAndReticles];
+            [self pushStudioState];
+        }
+        return;
+    }
+    if ([action isEqualToString:@"setSize"]) {
+        ROGTriggerProfile *cur = [self activeProfile];
+        if (cur) {
+            cur.sizePt = MAX(44.0, MIN(130.0, [body[@"value"] doubleValue]));
+            [ROGMacroStore saveProfiles:_profiles];
+            [self rebuildTriggersAndReticles];
+        }
+        return;
+    }
+    if ([action isEqualToString:@"setAlpha"]) {
+        ROGTriggerProfile *cur = [self activeProfile];
+        if (cur) {
+            cur.alpha = MAX(0.05, MIN(1.0, [body[@"value"] doubleValue]));
+            [ROGMacroStore saveProfiles:_profiles];
+            [self refreshTriggerButtonStyles];
+        }
+        return;
+    }
+    if ([action isEqualToString:@"setStyle"]) {
+        ROGTriggerProfile *cur = [self activeProfile];
+        if (cur) {
+            cur.buttonStyle = (ROGButtonStyle)[body[@"style"] integerValue];
+            [ROGMacroStore saveProfiles:_profiles];
+            [self rebuildTriggersAndReticles];
+        }
+        return;
+    }
+    if ([action isEqualToString:@"setColor"]) {
+        ROGTriggerProfile *cur = [self activeProfile];
+        if (cur) {
+            cur.colorHex = (uint32_t)[body[@"colorHex"] unsignedLongValue];
+            [ROGMacroStore saveProfiles:_profiles];
+            [self refreshTriggerButtonStyles];
+        }
+        return;
+    }
+    if ([action isEqualToString:@"setWolfAlpha"]) {
+        CGFloat a = MAX(0.05, MIN(1.0, [body[@"value"] doubleValue]));
+        [ROGMacroStore setWolfAlpha:a];
+        _wolfBtn.alpha = a;
+        return;
+    }
+    if ([action isEqualToString:@"setHideReticles"]) {
+        [ROGMacroStore setHideReticlesInPlay:[body[@"hide"] boolValue]];
+        [self rebuildTriggersAndReticles];
+        return;
+    }
+    if ([action isEqualToString:@"setCrosshair"]) {
+        NSDictionary *cfg = [body[@"config"] isKindOfClass:NSDictionary.class] ? body[@"config"] : nil;
+        if (cfg) {
+            [ROGMacroStore setCrosshairConfig:cfg];
+            [self rebuildCrosshair];
+        }
+        return;
+    }
+    if ([action isEqualToString:@"cleanBrowser"]) {
+        [self teardownStudioPanel];
+        [[NSNotificationCenter defaultCenter] postNotificationName:@"ROGDeepCleanBrowserNotification" object:nil];
+        return;
+    }
+    if ([action isEqualToString:@"exportProfile"]) {
+        BOOL all = [body[@"all"] boolValue];
+        ROGTriggerProfile *cur = [self activeProfile];
+        NSString *code = all ? [ROGTriggerProfile exportApkCodeForProfiles:_profiles]
+                             : (cur ? [ROGTriggerProfile exportApkCodeForProfile:cur] : @"");
+        if (code.length > 0) {
+            UIPasteboard.generalPasteboard.string = code;
+            NSData *d = [NSJSONSerialization dataWithJSONObject:@{ @"code": code, @"all": @(all) } options:0 error:nil];
+            NSString *json = d ? [[NSString alloc] initWithData:d encoding:NSUTF8StringEncoding] : @"{}";
+            [_studioWebView evaluateJavaScript:[NSString stringWithFormat:@"window.__studioExportResult && window.__studioExportResult(%@);", json] completionHandler:nil];
+        }
+        return;
+    }
+    if ([action isEqualToString:@"readClipboard"]) {
+        NSString *clip = UIPasteboard.generalPasteboard.string ?: @"";
+        NSData *d = [NSJSONSerialization dataWithJSONObject:@{ @"text": clip } options:0 error:nil];
+        NSString *json = d ? [[NSString alloc] initWithData:d encoding:NSUTF8StringEncoding] : @"{}";
+        [_studioWebView evaluateJavaScript:[NSString stringWithFormat:@"window.__studioClipboard && window.__studioClipboard(%@);", json] completionHandler:nil];
+        return;
+    }
+    if ([action isEqualToString:@"importProfile"]) {
+        NSString *raw = [body[@"text"] isKindOfClass:NSString.class] ? body[@"text"] : @"";
+        NSString *err = nil;
+        NSArray<ROGTriggerProfile *> *imported = [ROGTriggerProfile importFromText:raw error:&err];
+        if (imported.count > 0) {
+            [_profiles addObjectsFromArray:imported];
+            [ROGMacroStore setActiveProfileId:imported.firstObject.pid];
+            [ROGMacroStore saveProfiles:_profiles];
+            [self rebuildTriggersAndReticles];
+            [self pushStudioState];
+            NSData *d = [NSJSONSerialization dataWithJSONObject:@{ @"ok": @YES, @"count": @(imported.count) } options:0 error:nil];
+            NSString *json = d ? [[NSString alloc] initWithData:d encoding:NSUTF8StringEncoding] : @"{}";
+            [_studioWebView evaluateJavaScript:[NSString stringWithFormat:@"window.__studioImportResult && window.__studioImportResult(%@);", json] completionHandler:nil];
+        } else {
+            NSData *d = [NSJSONSerialization dataWithJSONObject:@{ @"ok": @NO, @"error": err ?: @"นำเข้าไม่สำเร็จ" } options:0 error:nil];
+            NSString *json = d ? [[NSString alloc] initWithData:d encoding:NSUTF8StringEncoding] : @"{}";
+            [_studioWebView evaluateJavaScript:[NSString stringWithFormat:@"window.__studioImportResult && window.__studioImportResult(%@);", json] completionHandler:nil];
+        }
+        return;
+    }
+    if ([action isEqualToString:@"resetDefaults"]) {
+        [[ROGMacroEngine shared] stopAll];
+        _profiles = [ROGTriggerProfile defaultProfiles];
+        [ROGMacroStore saveProfiles:_profiles];
+        [ROGMacroStore setActiveProfileId:_profiles.firstObject.pid];
+        [self rebuildTriggersAndReticles];
+        [self pushStudioState];
+        return;
+    }
+}
+
+#pragma mark - Helpers
 
 - (UIButton *)pillBtn:(NSString *)title frame:(CGRect)f bg:(uint32_t)bg border:(uint32_t)bd {
     UIButton *b = [UIButton buttonWithType:UIButtonTypeSystem];
@@ -668,118 +927,6 @@ typedef NS_ENUM(NSInteger, ROGEdge) {
     b.layer.borderWidth = 1;
     b.layer.borderColor = [ROGMacroStore colorFromHex:bd alpha:0.9].CGColor;
     return b;
-}
-
-- (void)onPickProfile:(UIButton *)s {
-    if (s.tag < (NSInteger)_profiles.count) {
-        [ROGMacroStore setActiveProfileId:_profiles[s.tag].pid];
-        [self refreshStudio];
-    }
-}
-- (void)onToggleProfileOn:(UIButton *)s {
-    if (s.tag < (NSInteger)_profiles.count) {
-        _profiles[s.tag].enabled = !_profiles[s.tag].enabled;
-        [ROGMacroStore saveProfiles:_profiles];
-        [self rebuildTriggersAndReticles];
-        [self refreshStudio];
-    }
-}
-- (void)onAddProfile {
-    ROGTriggerProfile *np = [[ROGTriggerProfile alloc] init];
-    np.pid = [NSString stringWithFormat:@"prof_%ld", (long)NSDate.date.timeIntervalSince1970];
-    np.name = [NSString stringWithFormat:@"โปรไฟล์ #%lu", (unsigned long)(_profiles.count + 1)];
-    np.badge = [NSString stringWithFormat:@"ปุ่ม %lu", (unsigned long)(_profiles.count + 1)];
-    np.triggerX = 0.62; np.triggerY = 0.25;
-    ROGTargetPoint *tp = [[ROGTargetPoint alloc] init];
-    tp.tid = @"p1"; tp.label = @"ยิง"; tp.colorHex = 0xF59E0B; tp.x = 0.85; tp.y = 0.63;
-    [np.targets addObject:tp];
-    [np.steps addObjectsFromArray:@[[ROGMacroStep tap:@"p1" ms:40], [ROGMacroStep sleepMs:15]]];
-    [_profiles addObject:np];
-    [ROGMacroStore setActiveProfileId:np.pid];
-    [ROGMacroStore saveProfiles:_profiles];
-    [self rebuildTriggersAndReticles];
-    [self refreshStudio];
-}
-- (void)onPickMode:(UIButton *)s {
-    [self activeProfile].mode = (ROGMacroMode)s.tag;
-    [ROGMacroStore saveProfiles:_profiles];
-    [self refreshTriggerButtonStyles];
-    [self refreshStudio];
-}
-- (void)onTapStep:(UIButton *)s {
-    ROGTriggerProfile *p = [self activeProfile];
-    if (s.tag >= (NSInteger)p.steps.count) return;
-    ROGMacroStep *st = p.steps[s.tag];
-    UIAlertController *ac = [UIAlertController alertControllerWithTitle:@"แก้ไขขั้นตอน (ms)" message:nil preferredStyle:UIAlertControllerStyleAlert];
-    [ac addTextFieldWithConfigurationHandler:^(UITextField *tf) {
-        tf.keyboardType = UIKeyboardTypeNumberPad;
-        tf.text = [NSString stringWithFormat:@"%ld", (long)st.durationMs];
-    }];
-    [ac addAction:[UIAlertAction actionWithTitle:@"บันทึก" style:UIAlertActionStyleDefault handler:^(UIAlertAction *a) {
-        NSInteger v = MAX(1, MIN(10000, [ac.textFields.firstObject.text integerValue]));
-        st.durationMs = v;
-        [ROGMacroStore saveProfiles:self->_profiles];
-        [self refreshStudio];
-    }]];
-    if (p.steps.count > 1) {
-        [ac addAction:[UIAlertAction actionWithTitle:@"ลบชิ้นนี้" style:UIAlertActionStyleDestructive handler:^(UIAlertAction *a) {
-            [p.steps removeObjectAtIndex:s.tag];
-            [ROGMacroStore saveProfiles:self->_profiles];
-            [self refreshStudio];
-        }]];
-    }
-    [ac addAction:[UIAlertAction actionWithTitle:@"ยกเลิก" style:UIAlertActionStyleCancel handler:nil]];
-    [_hostVC presentViewController:ac animated:YES completion:nil];
-}
-- (void)onAddTapStep {
-    ROGTriggerProfile *p = [self activeProfile];
-    [p.steps addObject:[ROGMacroStep tap:p.targets.firstObject.tid ms:30]];
-    [ROGMacroStore saveProfiles:_profiles];
-    [self refreshStudio];
-}
-- (void)onAddSleepStep {
-    [[self activeProfile].steps addObject:[ROGMacroStep sleepMs:10]];
-    [ROGMacroStore saveProfiles:_profiles];
-    [self refreshStudio];
-}
-- (void)onAddTarget {
-    [[self activeProfile] addNewTarget];
-    [ROGMacroStore saveProfiles:_profiles];
-    [self rebuildTriggersAndReticles];
-    [self refreshStudio];
-}
-- (void)onSizeChanged:(UISlider *)s {
-    [self activeProfile].sizePt = s.value;
-    [ROGMacroStore saveProfiles:_profiles];
-    [self rebuildTriggersAndReticles];
-}
-- (void)onBtnAlphaChanged:(UISlider *)s {
-    [self activeProfile].alpha = s.value;
-    [ROGMacroStore saveProfiles:_profiles];
-    [self refreshTriggerButtonStyles];
-}
-- (void)onWolfAlphaChanged:(UISlider *)s {
-    [ROGMacroStore setWolfAlpha:s.value];
-    _wolfBtn.alpha = s.value;
-}
-- (void)onPickStyle:(UIButton *)s {
-    [self activeProfile].buttonStyle = (ROGButtonStyle)s.tag;
-    [ROGMacroStore saveProfiles:_profiles];
-    [self rebuildTriggersAndReticles];
-    [self refreshStudio];
-}
-- (void)onToggleHideReticles {
-    [ROGMacroStore setHideReticlesInPlay:![ROGMacroStore hideReticlesInPlay]];
-    [self rebuildTriggersAndReticles];
-    [self refreshStudio];
-}
-- (void)onResetDefaults {
-    [[ROGMacroEngine shared] stopAll];
-    _profiles = [ROGTriggerProfile defaultProfiles];
-    [ROGMacroStore saveProfiles:_profiles];
-    [ROGMacroStore setActiveProfileId:_profiles.firstObject.pid];
-    [self rebuildTriggersAndReticles];
-    [self refreshStudio];
 }
 
 @end

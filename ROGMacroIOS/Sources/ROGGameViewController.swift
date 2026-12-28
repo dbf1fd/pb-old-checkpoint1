@@ -6,6 +6,59 @@ import WebKit
 final class ROGGameViewController: UIViewController, WKNavigationDelegate, WKUIDelegate {
     private var webView: WKWebView!
     private var overlayStarted = false
+    private static let kFpSeedKey = "rog_ios_fp_seed"
+    private static let kUaBuildKey = "rog_ios_ua_build"
+    private static let uaBuilds = ["15E148", "15E149", "16A366", "17B84", "18A373", "18B92", "18C66"]
+
+    private static func currentFpSeed() -> UInt32 {
+        let ud = UserDefaults.standard
+        let v = ud.integer(forKey: kFpSeedKey)
+        if v > 0 { return UInt32(v) }
+        let fresh = UInt32.random(in: 10000...99999999)
+        ud.set(Int(fresh), forKey: kFpSeedKey)
+        return fresh
+    }
+
+    private static func rotateBrowserIdentity() {
+        let ud = UserDefaults.standard
+        ud.set(Int(UInt32.random(in: 10000...99999999)), forKey: kFpSeedKey)
+        let prev = ud.string(forKey: kUaBuildKey) ?? ""
+        let pool = uaBuilds.filter { $0 != prev }
+        ud.set(pool.randomElement() ?? "18A373", forKey: kUaBuildKey)
+    }
+
+    private static func fingerprintJS(seed: UInt32) -> String {
+        return """
+        (function(){
+          if (window.__rogFpApplied) return;
+          window.__rogFpApplied = true;
+          const seed = \(seed);
+          const d1 = (seed % 3) + 1;
+          const d2 = ((seed >> 3) % 3) + 1;
+          try {
+            const origToDataURL = HTMLCanvasElement.prototype.toDataURL;
+            HTMLCanvasElement.prototype.toDataURL = function() {
+              try {
+                const ctx = this.getContext('2d');
+                if (ctx && this.width > 0 && this.height > 0 && this.width <= 600) {
+                  const img = ctx.getImageData(0, 0, Math.min(4, this.width), Math.min(4, this.height));
+                  if (img.data.length >= 4) { img.data[0] = (img.data[0] ^ d1) & 255; img.data[2] = (img.data[2] ^ d2) & 255; ctx.putImageData(img, 0, 0); }
+                }
+              } catch(_) {}
+              return origToDataURL.apply(this, arguments);
+            };
+          } catch(_) {}
+          try {
+            const origGetChannelData = AudioBuffer.prototype.getChannelData;
+            AudioBuffer.prototype.getChannelData = function() {
+              const out = origGetChannelData.apply(this, arguments);
+              if (out && out.length > 0) { out[0] = out[0] + ((seed % 97) * 1e-7); }
+              return out;
+            };
+          } catch(_) {}
+        })();
+        """
+    }
 
     private static let touchBridgeJS = """
     (function(){
@@ -73,12 +126,29 @@ final class ROGGameViewController: UIViewController, WKNavigationDelegate, WKUID
     override func viewDidLoad() {
         super.viewDidLoad()
         view.backgroundColor = .black
+        NotificationCenter.default.addObserver(
+            self,
+            selector: #selector(handleDeepCleanBrowser),
+            name: Notification.Name("ROGDeepCleanBrowserNotification"),
+            object: nil
+        )
+        mountFreshWebView()
+    }
 
+    deinit {
+        NotificationCenter.default.removeObserver(self)
+    }
+
+    private func mountFreshWebView() {
         let cfg = WKWebViewConfiguration()
+        cfg.processPool = WKProcessPool()
         cfg.allowsInlineMediaPlayback = true
         cfg.mediaTypesRequiringUserActionForPlayback = []
         cfg.preferences.javaScriptCanOpenWindowsAutomatically = false
         cfg.defaultWebpagePreferences.preferredContentMode = .mobile
+        cfg.userContentController.addUserScript(
+            WKUserScript(source: Self.fingerprintJS(seed: Self.currentFpSeed()), injectionTime: .atDocumentStart, forMainFrameOnly: false)
+        )
         cfg.userContentController.addUserScript(
             WKUserScript(source: Self.touchBridgeJS, injectionTime: .atDocumentStart, forMainFrameOnly: false)
         )
@@ -98,10 +168,48 @@ final class ROGGameViewController: UIViewController, WKNavigationDelegate, WKUID
         wv.allowsBackForwardNavigationGestures = false
         if #available(iOS 16.4, *) { wv.isInspectable = false }
         wv.customUserAgent = ROGGameViewController.safariUA()
-        view.addSubview(wv)
+
+        if let old = webView {
+            old.stopLoading()
+            old.navigationDelegate = nil
+            old.uiDelegate = nil
+            old.removeFromSuperview()
+        }
+        view.insertSubview(wv, at: 0)
         webView = wv
         ROGTouchInjector.shared().webView = wv
-        wv.load(URLRequest(url: URL(string: "https://shootingpoint.xyz/")!))
+        wv.load(URLRequest(url: URL(string: "https://shootingpoint.xyz/")!, cachePolicy: .reloadIgnoringLocalAndRemoteCacheData, timeoutInterval: 30))
+    }
+
+    @objc private func handleDeepCleanBrowser() {
+        let jsWipe = """
+        try{localStorage.clear();}catch(e){}
+        try{sessionStorage.clear();}catch(e){}
+        try{document.cookie.split(';').forEach(function(c){document.cookie=c.replace(/^ +/,'').replace(/=.*/,'=;expires='+new Date(0).toUTCString()+';path=/');});}catch(e){}
+        try{if(indexedDB&&indexedDB.databases){indexedDB.databases().then(function(dbs){dbs.forEach(function(d){if(d.name)indexedDB.deleteDatabase(d.name);});});}}catch(e){}
+        """
+        webView?.evaluateJavaScript(jsWipe, completionHandler: nil)
+
+        if let cookies = HTTPCookieStorage.shared.cookies {
+            for c in cookies { HTTPCookieStorage.shared.deleteCookie(c) }
+        }
+        URLCache.shared.removeAllCachedResponses()
+        Self.rotateBrowserIdentity()
+
+        let allTypes = WKWebsiteDataStore.allWebsiteDataTypes()
+        WKWebsiteDataStore.default().removeData(ofTypes: allTypes, modifiedSince: .distantPast) { [weak self] in
+            DispatchQueue.main.async {
+                guard let self = self else { return }
+                self.mountFreshWebView()
+                let ac = UIAlertController(
+                    title: "ล้าง Browser สะอาดแล้ว",
+                    message: "ลบแคช คุกกี้ LocalStorage IndexedDB และสุ่ม Browser Fingerprint + User-Agent ใหม่เรียบร้อย กำลังโหลดเกมใหม่",
+                    preferredStyle: .alert
+                )
+                ac.addAction(UIAlertAction(title: "ตกลง", style: .default))
+                self.present(ac, animated: true)
+            }
+        }
     }
 
     override func viewDidAppear(_ animated: Bool) {
@@ -115,22 +223,12 @@ final class ROGGameViewController: UIViewController, WKNavigationDelegate, WKUID
 
     private func startLicenseAndOverlay() {
         let gate = ROGLicenseGate.shared()
-        if gate.isLicensed() {
+        gate.showActivationPrompt(withMessage: nil) {
             ROGOverlayUI.shared().show()
             gate.startHeartbeat { reason in
                 ROGOverlayUI.shared().hideAll()
                 gate.showActivationPrompt(withMessage: reason) {
                     ROGOverlayUI.shared().show()
-                }
-            }
-        } else {
-            gate.showActivationPrompt(withMessage: nil) {
-                ROGOverlayUI.shared().show()
-                gate.startHeartbeat { reason in
-                    ROGOverlayUI.shared().hideAll()
-                    gate.showActivationPrompt(withMessage: reason) {
-                        ROGOverlayUI.shared().show()
-                    }
                 }
             }
         }
@@ -139,7 +237,8 @@ final class ROGGameViewController: UIViewController, WKNavigationDelegate, WKUID
     private static func safariUA() -> String {
         let osVer = UIDevice.current.systemVersion.replacingOccurrences(of: ".", with: "_")
         let major = UIDevice.current.systemVersion.split(separator: ".").first.map(String.init) ?? "18"
-        return "Mozilla/5.0 (iPhone; CPU iPhone OS \(osVer) like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/\(major).0 Mobile/15E148 Safari/604.1"
+        let build = UserDefaults.standard.string(forKey: kUaBuildKey) ?? "15E148"
+        return "Mozilla/5.0 (iPhone; CPU iPhone OS \(osVer) like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/\(major).0 Mobile/\(build) Safari/604.1"
     }
 
     private func isAllowedHost(_ host: String?) -> Bool {

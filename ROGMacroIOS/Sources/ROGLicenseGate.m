@@ -1,6 +1,7 @@
 #import "ROGLicenseGate.h"
 #import "ROGProfileModel.h"
 #import <CommonCrypto/CommonDigest.h>
+#import <WebKit/WebKit.h>
 
 static NSString *const kLicServer = @"https://pb-license-server.l41nzxgen1c3.workers.dev";
 static NSString *const kLicGame = @"shootingpoint";
@@ -12,12 +13,25 @@ static NSString *const kPrefKey = @"rog_ios_lic_key";
 static NSString *const kPrefExp = @"rog_ios_lic_exp";
 static NSString *const kPrefUuid = @"rog_ios_lic_uuid";
 
+@interface ROGLicenseWeakProxy : NSObject <WKScriptMessageHandler>
+@property (nonatomic, weak) id<WKScriptMessageHandler> target;
+@end
+
+@implementation ROGLicenseWeakProxy
+- (void)userContentController:(WKUserContentController *)ucc didReceiveScriptMessage:(WKScriptMessage *)message {
+    [self.target userContentController:ucc didReceiveScriptMessage:message];
+}
+@end
+
+@interface ROGLicenseGate () <WKScriptMessageHandler, WKNavigationDelegate>
+@end
+
 @implementation ROGLicenseGate {
     NSTimer *_hbTimer;
     void (^_lostHandler)(NSString *);
     UIView *_modalBackdrop;
-    UITextField *_tfKey;
-    UILabel *_lblStatus;
+    WKWebView *_loginWebView;
+    NSString *_pendingNotice;
     void (^_onActivated)(void);
 }
 
@@ -159,12 +173,24 @@ static NSString *const kPrefUuid = @"rog_ios_lic_uuid";
     return nil;
 }
 
+- (NSString *)jsStringLiteral:(NSString *)s {
+    if (!s) return @"\"\"";
+    NSData *d = [NSJSONSerialization dataWithJSONObject:@[s] options:0 error:nil];
+    if (!d) return @"\"\"";
+    NSString *arr = [[NSString alloc] initWithData:d encoding:NSUTF8StringEncoding];
+    if (arr.length >= 2) return [arr substringWithRange:NSMakeRange(1, arr.length - 2)];
+    return @"\"\"";
+}
+
 - (void)showActivationPromptWithMessage:(NSString *)msg onActivated:(void (^)(void))onActivated {
     _onActivated = [onActivated copy];
-    if (_modalBackdrop) {
-        _lblStatus.text = msg.length > 0 ? msg : @"กรุณาใส่คีย์เพื่อเปิดใช้งาน ROG Trigger & Macro";
+    _pendingNotice = msg ?: @"";
+
+    if (_modalBackdrop && _loginWebView) {
         _modalBackdrop.hidden = NO;
         [_modalBackdrop.superview bringSubviewToFront:_modalBackdrop];
+        NSString *js = [NSString stringWithFormat:@"window.__onIosLoginInit && window.__onIosLoginInit(%@);", [self jsStringLiteral:_pendingNotice]];
+        [_loginWebView evaluateJavaScript:js completionHandler:nil];
         return;
     }
 
@@ -173,91 +199,97 @@ static NSString *const kPrefUuid = @"rog_ios_lic_uuid";
 
     _modalBackdrop = [[UIView alloc] initWithFrame:host.bounds];
     _modalBackdrop.autoresizingMask = UIViewAutoresizingFlexibleWidth | UIViewAutoresizingFlexibleHeight;
-    _modalBackdrop.backgroundColor = [UIColor colorWithWhite:0 alpha:0.72];
+    _modalBackdrop.backgroundColor = [ROGMacroStore colorFromHex:0x07060C alpha:1.0];
 
-    UIView *card = [[UIView alloc] initWithFrame:CGRectMake(0, 0, 340, 230)];
-    card.center = CGPointMake(CGRectGetMidX(_modalBackdrop.bounds), CGRectGetMidY(_modalBackdrop.bounds));
-    card.autoresizingMask = UIViewAutoresizingFlexibleLeftMargin | UIViewAutoresizingFlexibleRightMargin | UIViewAutoresizingFlexibleTopMargin | UIViewAutoresizingFlexibleBottomMargin;
-    card.backgroundColor = [ROGMacroStore colorFromHex:0x121020 alpha:0.97];
-    card.layer.cornerRadius = 16;
-    card.layer.borderWidth = 1.5;
-    card.layer.borderColor = [ROGMacroStore colorFromHex:0xA855F7 alpha:0.85].CGColor;
-    [_modalBackdrop addSubview:card];
+    WKWebViewConfiguration *cfg = [[WKWebViewConfiguration alloc] init];
+    ROGLicenseWeakProxy *proxy = [[ROGLicenseWeakProxy alloc] init];
+    proxy.target = self;
+    [cfg.userContentController addScriptMessageHandler:proxy name:@"iosLicense"];
 
-    UILabel *title = [[UILabel alloc] initWithFrame:CGRectMake(16, 14, 308, 24)];
-    title.text = @"YORUR5R5XHIGHTBLACK · iOS MACRO";
-    title.textColor = UIColor.whiteColor;
-    title.font = [UIFont boldSystemFontOfSize:14];
-    title.textAlignment = NSTextAlignmentCenter;
-    [card addSubview:title];
+    _loginWebView = [[WKWebView alloc] initWithFrame:_modalBackdrop.bounds configuration:cfg];
+    _loginWebView.autoresizingMask = UIViewAutoresizingFlexibleWidth | UIViewAutoresizingFlexibleHeight;
+    _loginWebView.opaque = NO;
+    _loginWebView.backgroundColor = UIColor.clearColor;
+    _loginWebView.scrollView.backgroundColor = UIColor.clearColor;
+    _loginWebView.scrollView.bounces = NO;
+    _loginWebView.navigationDelegate = self;
+    [_modalBackdrop addSubview:_loginWebView];
 
-    _lblStatus = [[UILabel alloc] initWithFrame:CGRectMake(16, 42, 308, 36)];
-    _lblStatus.text = msg.length > 0 ? msg : @"กรุณาใส่คีย์เพื่อเปิดใช้งาน ROG Trigger & Macro";
-    _lblStatus.textColor = [ROGMacroStore colorFromHex:0xD8B4FE alpha:1.0];
-    _lblStatus.font = [UIFont systemFontOfSize:12];
-    _lblStatus.numberOfLines = 2;
-    _lblStatus.textAlignment = NSTextAlignmentCenter;
-    [card addSubview:_lblStatus];
-
-    _tfKey = [[UITextField alloc] initWithFrame:CGRectMake(16, 86, 308, 40)];
-    _tfKey.placeholder = @"YORU-XXXX-XXXX-XXXX";
-    _tfKey.textColor = UIColor.whiteColor;
-    _tfKey.backgroundColor = [ROGMacroStore colorFromHex:0x07060C alpha:1.0];
-    _tfKey.layer.cornerRadius = 9;
-    _tfKey.layer.borderWidth = 1;
-    _tfKey.layer.borderColor = [ROGMacroStore colorFromHex:0x2D2548 alpha:1.0].CGColor;
-    _tfKey.textAlignment = NSTextAlignmentCenter;
-    _tfKey.autocapitalizationType = UITextAutocapitalizationTypeAllCharacters;
-    _tfKey.autocorrectionType = UITextAutocorrectionTypeNo;
-    [card addSubview:_tfKey];
-
-    UIButton *btnPaste = [UIButton buttonWithType:UIButtonTypeSystem];
-    btnPaste.frame = CGRectMake(16, 140, 110, 38);
-    [btnPaste setTitle:@"วางคีย์" forState:UIControlStateNormal];
-    [btnPaste setTitleColor:UIColor.whiteColor forState:UIControlStateNormal];
-    btnPaste.backgroundColor = [ROGMacroStore colorFromHex:0x1E1936 alpha:1.0];
-    btnPaste.layer.cornerRadius = 9;
-    [btnPaste addTarget:self action:@selector(onPasteTap) forControlEvents:UIControlEventTouchUpInside];
-    [card addSubview:btnPaste];
-
-    UIButton *btnGo = [UIButton buttonWithType:UIButtonTypeSystem];
-    btnGo.frame = CGRectMake(136, 140, 188, 38);
-    [btnGo setTitle:@"ยืนยันคีย์" forState:UIControlStateNormal];
-    [btnGo setTitleColor:UIColor.whiteColor forState:UIControlStateNormal];
-    btnGo.titleLabel.font = [UIFont boldSystemFontOfSize:14];
-    btnGo.backgroundColor = [ROGMacroStore colorFromHex:0xA855F7 alpha:1.0];
-    btnGo.layer.cornerRadius = 9;
-    [btnGo addTarget:self action:@selector(onActivateTap) forControlEvents:UIControlEventTouchUpInside];
-    [card addSubview:btnGo];
-
-    UILabel *foot = [[UILabel alloc] initWithFrame:CGRectMake(16, 190, 308, 22)];
-    foot.text = [NSString stringWithFormat:@"HWID: %@...", [[self hwid] substringToIndex:12]];
-    foot.textColor = [UIColor colorWithWhite:0.65 alpha:1.0];
-    foot.font = [UIFont monospacedSystemFontOfSize:10 weight:UIFontWeightRegular];
-    foot.textAlignment = NSTextAlignmentCenter;
-    [card addSubview:foot];
+    NSURL *htmlURL = [[NSBundle mainBundle] URLForResource:@"login_gate_ios" withExtension:@"html"];
+    NSURL *resDir = [[NSBundle mainBundle] resourceURL];
+    if (htmlURL && resDir) {
+        [_loginWebView loadFileURL:htmlURL allowingReadAccessToURL:resDir];
+    }
 
     [host addSubview:_modalBackdrop];
 }
 
-- (void)onPasteTap {
-    NSString *clip = UIPasteboard.generalPasteboard.string;
-    if (clip.length > 0) _tfKey.text = clip;
+- (void)dismissLoginModal {
+    if (_loginWebView) {
+        [_loginWebView.configuration.userContentController removeScriptMessageHandlerForName:@"iosLicense"];
+        _loginWebView.navigationDelegate = nil;
+        [_loginWebView removeFromSuperview];
+        _loginWebView = nil;
+    }
+    if (_modalBackdrop) {
+        [_modalBackdrop removeFromSuperview];
+        _modalBackdrop = nil;
+    }
 }
 
-- (void)onActivateTap {
-    [_tfKey resignFirstResponder];
-    _lblStatus.text = @"กำลังตรวจสอบคีย์...";
-    [self activateWithKey:_tfKey.text completion:^(BOOL ok, NSString *message) {
-        if (ok) {
-            [self->_modalBackdrop removeFromSuperview];
-            self->_modalBackdrop = nil;
-            if (self->_onActivated) self->_onActivated();
-        } else {
-            self->_lblStatus.text = message;
-            self->_lblStatus.textColor = [ROGMacroStore colorFromHex:0xFCA5A5 alpha:1.0];
-        }
-    }];
+#pragma mark - WKNavigationDelegate
+
+- (void)webView:(WKWebView *)webView didFinishNavigation:(WKNavigation *)navigation {
+    if (_pendingNotice.length > 0) {
+        NSString *js = [NSString stringWithFormat:@"window.__onIosLoginInit && window.__onIosLoginInit(%@);", [self jsStringLiteral:_pendingNotice]];
+        [webView evaluateJavaScript:js completionHandler:nil];
+    }
+}
+
+#pragma mark - WKScriptMessageHandler
+
+- (void)userContentController:(WKUserContentController *)userContentController didReceiveScriptMessage:(WKScriptMessage *)message {
+    if (![message.name isEqualToString:@"iosLicense"]) return;
+    if (![message.body isKindOfClass:NSDictionary.class]) return;
+    NSDictionary *body = (NSDictionary *)message.body;
+    NSString *action = [body[@"action"] isKindOfClass:NSString.class] ? body[@"action"] : @"";
+
+    if ([action isEqualToString:@"paste"]) {
+        NSString *clip = UIPasteboard.generalPasteboard.string ?: @"";
+        NSString *js = [NSString stringWithFormat:@"window.__onIosPaste && window.__onIosPaste(%@);", [self jsStringLiteral:clip]];
+        [_loginWebView evaluateJavaScript:js completionHandler:nil];
+        return;
+    }
+
+    if ([action isEqualToString:@"clear"]) {
+        [self clearLicense];
+        return;
+    }
+
+    if ([action isEqualToString:@"openUrl"]) {
+        NSString *uStr = [body[@"url"] isKindOfClass:NSString.class] ? body[@"url"] : @"";
+        NSURL *u = [NSURL URLWithString:uStr];
+        if (u) [UIApplication.sharedApplication openURL:u options:@{} completionHandler:nil];
+        return;
+    }
+
+    if ([action isEqualToString:@"activate"]) {
+        NSString *key = [body[@"key"] isKindOfClass:NSString.class] ? body[@"key"] : @"";
+        __weak typeof(self) weakSelf = self;
+        [self activateWithKey:key completion:^(BOOL ok, NSString *msg) {
+            __strong typeof(weakSelf) s = weakSelf;
+            if (!s) return;
+            NSString *js = [NSString stringWithFormat:@"window.__onIosLoginResult && window.__onIosLoginResult(%@, %@);",
+                            ok ? @"true" : @"false", [s jsStringLiteral:msg]];
+            [s->_loginWebView evaluateJavaScript:js completionHandler:nil];
+            if (ok) {
+                dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(0.35 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
+                    [s dismissLoginModal];
+                    if (s->_onActivated) s->_onActivated();
+                });
+            }
+        }];
+    }
 }
 
 @end

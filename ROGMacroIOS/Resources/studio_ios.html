@@ -1,0 +1,936 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no" />
+<title>YORUR5R5XHIGHTBLACK · TRIGGER STUDIO</title>
+<style>
+  :root {
+    --bg: #080611;
+    --panel: rgba(12, 9, 23, 0.96);
+    --card: rgba(18, 14, 34, 0.94);
+    --rail: rgba(8, 6, 17, 0.95);
+    --border: rgba(168, 85, 247, 0.26);
+    --violet: #8b5cf6;
+    --violet-hi: #a855f7;
+    --pink: #ec4899;
+    --cyan: #38bdf8;
+    --green: #22c55e;
+    --amber: #f59e0b;
+    --red: #ef4444;
+    --text: #f5f3ff;
+    --muted: #9890b3;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; -webkit-tap-highlight-color: transparent; user-select: none; }
+  html, body {
+    width: 100%; height: 100%; overflow: hidden;
+    background: transparent; color: var(--text);
+    font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", Roboto, sans-serif;
+    font-size: 12px;
+  }
+  .studio {
+    width: 100%; height: 100%;
+    display: flex; flex-direction: column;
+    background: var(--panel);
+    border-radius: 16px;
+    border: 1.4px solid rgba(168, 85, 247, 0.68);
+    overflow: hidden;
+    box-shadow: 0 20px 50px rgba(0, 0, 0, 0.78), 0 0 28px rgba(139, 92, 246, 0.2);
+  }
+  .energy-bar {
+    height: 2.5px; flex-shrink: 0;
+    background: linear-gradient(90deg, #8b5cf6, #ec4899, #38bdf8);
+  }
+  /* Header */
+  .hdr {
+    height: 44px; flex-shrink: 0;
+    display: flex; align-items: center; justify-content: space-between;
+    padding: 0 10px; gap: 8px;
+    background: linear-gradient(90deg, rgba(20, 14, 38, 0.95) 0%, rgba(16, 12, 30, 0.88) 55%, rgba(12, 9, 23, 0.96) 100%),
+                url('bg_studio_header.webp') center/cover no-repeat;
+    border-bottom: 1px solid rgba(168, 85, 247, 0.24);
+  }
+  .brand { display: flex; align-items: center; gap: 8px; min-width: 0; }
+  .brand-logo {
+    width: 28px; height: 28px; border-radius: 8px; object-fit: cover; flex-shrink: 0;
+    border: 1px solid rgba(192, 132, 252, 0.55);
+    box-shadow: 0 0 12px rgba(168, 85, 247, 0.45);
+  }
+  .brand-title { font-size: 11px; font-weight: 800; letter-spacing: 0.4px; color: #fff; white-space: nowrap; }
+  .brand-sub { font-size: 8px; font-weight: 700; letter-spacing: 1px; color: #c4b5fd; opacity: 0.92; }
+
+  .hdr-right { display: flex; align-items: center; gap: 5px; flex-shrink: 0; }
+  .tab-btn {
+    height: 27px; padding: 0 9px; border-radius: 8px;
+    border: 1px solid rgba(168, 85, 247, 0.25);
+    background: rgba(24, 19, 44, 0.88); color: #cbd5e1;
+    font-size: 10px; font-weight: 700; cursor: pointer;
+    display: inline-flex; align-items: center; gap: 4px; transition: all .14s;
+  }
+  .tab-btn svg, .ico-btn svg, .rf-btn svg, .chip svg { width: 12px; height: 12px; flex-shrink: 0; }
+  .tab-btn.active.t0 { background: linear-gradient(135deg, #6d28d9, #a855f7); border-color: #d8b4fe; color: #fff; box-shadow: 0 0 14px rgba(168, 85, 247, 0.5); }
+  .tab-btn.active.t1 { background: linear-gradient(135deg, #be185d, #ec4899); border-color: #f9a8d4; color: #fff; box-shadow: 0 0 14px rgba(236, 72, 153, 0.5); }
+  .tab-btn.active.t2 { background: linear-gradient(135deg, #15803d, #22c55e); border-color: #86efac; color: #fff; box-shadow: 0 0 14px rgba(34, 197, 94, 0.45); }
+  .tab-btn.active.t3 { background: linear-gradient(135deg, #0369a1, #38bdf8); border-color: #7dd3fc; color: #fff; box-shadow: 0 0 14px rgba(56, 189, 248, 0.45); }
+  .io-modal {
+    position: fixed; inset: 0; z-index: 90; background: rgba(5, 4, 12, 0.82);
+    backdrop-filter: blur(8px); display: none; align-items: center; justify-content: center; padding: 14px;
+  }
+  .io-modal.show { display: flex; }
+  .io-box {
+    width: 100%; max-width: 410px; background: #120e22; border: 1.2px solid rgba(168, 85, 247, 0.65);
+    border-radius: 14px; padding: 12px; display: flex; flex-direction: column; gap: 8px;
+    box-shadow: 0 18px 48px rgba(0, 0, 0, 0.85);
+  }
+  .io-title { font-size: 12px; font-weight: 800; color: #fff; display: flex; align-items: center; justify-content: space-between; }
+  .io-ta {
+    width: 100%; height: 84px; padding: 8px; border-radius: 9px; resize: none;
+    background: #07060d; border: 1px solid rgba(168, 85, 247, 0.35); color: #e9d5ff;
+    font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 10px; outline: none; user-select: text;
+  }
+  .io-msg { font-size: 10.5px; font-weight: 700; min-height: 15px; color: #86efac; }
+  .io-msg.err { color: #fca5a5; }
+  .ico-btn {
+    width: 28px; height: 28px; border-radius: 8px;
+    border: 1px solid rgba(168, 85, 247, 0.26);
+    background: rgba(24, 19, 44, 0.9); color: #e2e8f0;
+    cursor: pointer; display: inline-flex; align-items: center; justify-content: center;
+  }
+  .ico-btn.close { background: rgba(69, 22, 27, 0.9); border-color: rgba(239, 68, 68, 0.6); color: #fca5a5; }
+  .ico-btn:active, .tab-btn:active { transform: scale(0.94); }
+
+  /* Body */
+  .body { flex: 1; display: flex; min-height: 0; padding: 8px; gap: 8px; }
+
+  /* Left Profile Rail */
+  .rail {
+    width: 158px; flex-shrink: 0;
+    background: var(--rail);
+    border: 1px solid rgba(168, 85, 247, 0.24);
+    border-radius: 11px;
+    display: flex; flex-direction: column; overflow: hidden;
+  }
+  .rail-hdr {
+    display: flex; align-items: center; justify-content: space-between;
+    padding: 7px 9px 5px;
+    border-bottom: 1px solid rgba(168, 85, 247, 0.14);
+  }
+  .rail-title { font-size: 9px; font-weight: 800; letter-spacing: 0.8px; color: var(--muted); }
+  .rail-cnt { font-size: 9.5px; font-weight: 800; color: #4ade80; }
+  .rail-cnt.zero { color: #64748b; }
+  .rail-list { flex: 1; overflow-y: auto; padding: 6px; display: flex; flex-direction: column; gap: 5px; }
+  .rail-list::-webkit-scrollbar, .stage::-webkit-scrollbar, .tl-track::-webkit-scrollbar { width: 4px; height: 4px; }
+  .rail-list::-webkit-scrollbar-thumb, .stage::-webkit-scrollbar-thumb, .tl-track::-webkit-scrollbar-thumb { background: rgba(168, 85, 247, 0.38); border-radius: 4px; }
+
+  .p-row {
+    display: flex; align-items: center; gap: 7px;
+    padding: 6px 7px; border-radius: 9px;
+    background: rgba(18, 14, 33, 0.9);
+    border: 1px solid rgba(168, 85, 247, 0.16);
+    cursor: pointer; transition: all .14s;
+  }
+  .p-row.sel {
+    background: linear-gradient(135deg, rgba(91, 33, 182, 0.44), rgba(43, 25, 77, 0.92));
+    border-color: rgba(168, 85, 247, 0.85);
+    box-shadow: 0 0 12px rgba(139, 92, 246, 0.24);
+  }
+  .p-dot { width: 8px; height: 8px; border-radius: 50%; flex-shrink: 0; }
+  .p-info { flex: 1; min-width: 0; }
+  .p-name { font-size: 10.5px; font-weight: 700; color: #fff; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .p-meta { font-size: 8.5px; color: var(--muted); margin-top: 1px; white-space: nowrap; }
+  .p-on {
+    padding: 2px 7px; border-radius: 999px; font-size: 8.5px; font-weight: 800; cursor: pointer;
+    border: 1px solid rgba(34, 197, 94, 0.72); background: rgba(20, 83, 45, 0.78); color: #86efac; flex-shrink: 0;
+  }
+  .p-on.off { border-color: rgba(100, 116, 139, 0.45); background: rgba(24, 21, 41, 0.9); color: #94a3b8; }
+
+  .rail-foot {
+    display: grid; grid-template-columns: repeat(4, 1fr); gap: 4px;
+    padding: 6px; border-top: 1px solid rgba(168, 85, 247, 0.14);
+  }
+  .rf-btn {
+    height: 27px; border-radius: 7px; border: 1px solid rgba(168, 85, 247, 0.28);
+    background: rgba(26, 20, 48, 0.9); color: #e9d5ff;
+    cursor: pointer; display: flex; align-items: center; justify-content: center; transition: all .12s;
+  }
+  .rf-btn.add { background: rgba(20, 83, 45, 0.75); border-color: rgba(34, 197, 94, 0.62); color: #86efac; }
+  .rf-btn.del { background: rgba(69, 22, 27, 0.75); border-color: rgba(239, 68, 68, 0.58); color: #fca5a5; }
+  .rf-btn:active { transform: scale(0.92); }
+
+  /* Right Stage */
+  .stage { flex: 1; min-width: 0; overflow-y: auto; display: flex; flex-direction: column; gap: 8px; padding-right: 2px; }
+  .card {
+    background: var(--card);
+    border: 1px solid rgba(168, 85, 247, 0.24);
+    border-radius: 11px; padding: 9px 10px;
+  }
+  .card-hdr { display: flex; align-items: center; justify-content: space-between; margin-bottom: 7px; }
+  .card-title { font-size: 9.5px; font-weight: 800; letter-spacing: 0.4px; color: #c4b5fd; display: inline-flex; align-items: center; gap: 5px; }
+  .card-title svg { width: 12px; height: 12px; color: #a855f7; }
+  .card-badge {
+    font-size: 9px; font-weight: 700; font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+    padding: 2px 8px; border-radius: 999px;
+    background: rgba(139, 92, 246, 0.18); border: 1px solid rgba(168, 85, 247, 0.45); color: #e9d5ff;
+  }
+
+  /* Mode Segmented Pills */
+  .seg-row { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; margin-bottom: 8px; }
+  .seg-btn {
+    height: 28px; border-radius: 8px;
+    border: 1px solid rgba(168, 85, 247, 0.24);
+    background: rgba(22, 18, 40, 0.92); color: #cbd5e1;
+    font-size: 10.5px; font-weight: 700; cursor: pointer; transition: all .14s;
+  }
+  .seg-btn.active {
+    background: linear-gradient(135deg, #7c3aed, #ec4899);
+    border-color: #f9a8d4; color: #fff;
+    box-shadow: 0 0 12px rgba(236, 72, 153, 0.35);
+  }
+
+  /* Logitech G HUB Visual Timeline + Drag & Drop */
+  .tl-box {
+    background: rgba(7, 5, 15, 0.94);
+    border: 1px solid rgba(168, 85, 247, 0.26);
+    border-radius: 10px; padding: 8px 9px;
+  }
+  .tl-top { display: flex; align-items: center; justify-content: space-between; margin-bottom: 6px; gap: 6px; }
+  .tl-mode-tag { font-size: 9px; font-weight: 800; letter-spacing: 0.6px; color: #38bdf8; display: flex; align-items: center; gap: 5px; }
+  .tl-mode-tag span { color: var(--muted); font-weight: 500; letter-spacing: 0; }
+  .tl-del-btn {
+    padding: 3px 8px; border-radius: 6px; font-size: 9.5px; font-weight: 700;
+    background: rgba(69, 22, 27, 0.88); border: 1px solid rgba(239, 68, 68, 0.58); color: #fca5a5;
+    cursor: pointer; display: inline-flex; align-items: center; gap: 4px;
+  }
+  .tl-del-btn:disabled { opacity: 0.32; cursor: default; }
+
+  .tl-track {
+    display: flex; align-items: center; gap: 6px;
+    overflow-x: auto; padding: 8px 2px 6px; min-height: 58px;
+  }
+  .tl-node {
+    position: relative; display: inline-flex; align-items: center; gap: 5px;
+    padding: 5px 7px; border-radius: 9px;
+    border: 1px solid rgba(168, 85, 247, 0.2);
+    background: rgba(20, 16, 38, 0.85);
+    cursor: grab; flex-shrink: 0; transition: transform .12s, border-color .12s, box-shadow .12s, opacity .12s;
+  }
+  .tl-node:active { cursor: grabbing; }
+  .tl-node.sel {
+    border-color: #38bdf8;
+    background: rgba(56, 189, 248, 0.14);
+    box-shadow: 0 0 12px rgba(56, 189, 248, 0.28);
+  }
+  .tl-node.sleep { border-style: dashed; border-color: rgba(168, 85, 247, 0.45); background: rgba(139, 92, 246, 0.1); }
+  .tl-node.sleep.sel { border-style: solid; border-color: #ec4899; background: rgba(236, 72, 153, 0.16); }
+  .tl-node.dragging { opacity: 0.4; transform: scale(0.95); }
+  .tl-node.drag-over { border-color: #4ade80; box-shadow: -3px 0 0 #4ade80, 0 0 12px rgba(74, 222, 128, 0.35); }
+  .tl-x {
+    position: absolute; top: -6px; right: -6px; width: 16px; height: 16px; border-radius: 50%;
+    background: #ef4444; color: #fff; border: 1.5px solid #090712;
+    font-size: 10px; font-weight: 800; line-height: 1; cursor: pointer;
+    display: none; align-items: center; justify-content: center;
+  }
+  .tl-node.sel .tl-x { display: flex; }
+
+  .mouse-ico { display: flex; flex-direction: column; align-items: center; gap: 1px; }
+  .mouse-lbl { font-size: 7.5px; font-weight: 800; color: #fbbf24; line-height: 1; }
+  .ms-box {
+    display: flex; flex-direction: column; align-items: center;
+    min-width: 34px; padding: 2px 3px; border-radius: 6px;
+    background: rgba(12, 18, 34, 0.92); border: 1px solid rgba(56, 189, 248, 0.45);
+  }
+  .ms-input {
+    width: 34px; background: transparent; border: none; border-bottom: 1.5px solid rgba(56, 189, 248, 0.7);
+    outline: none; color: #fff; text-align: center;
+    font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+    font-size: 11px; font-weight: 800; user-select: text; padding-bottom: 1px;
+  }
+  .ms-unit { font-size: 7.5px; color: #94a3b8; margin-top: 1px; }
+
+  .tl-add {
+    height: 36px; padding: 0 10px; border-radius: 9px; flex-shrink: 0;
+    border: 1px dashed rgba(168, 85, 247, 0.55);
+    background: rgba(139, 92, 246, 0.14); color: #e9d5ff;
+    font-size: 10.5px; font-weight: 800; cursor: pointer;
+    display: inline-flex; align-items: center; gap: 4px;
+  }
+  .tl-add:hover { background: rgba(139, 92, 246, 0.25); }
+  .tl-loop {
+    height: 32px; padding: 0 8px; border-radius: 8px; flex-shrink: 0;
+    background: rgba(20, 83, 45, 0.68); border: 1px solid rgba(34, 197, 94, 0.62);
+    color: #86efac; font-size: 9.5px; font-weight: 800; cursor: pointer;
+    display: inline-flex; align-items: center; gap: 4px;
+  }
+  .tl-loop input {
+    width: 28px; background: transparent; border: none; border-bottom: 1px solid #4ade80;
+    color: #fff; font-family: ui-monospace, monospace; font-size: 10px; font-weight: 800;
+    text-align: center; outline: none; user-select: text;
+  }
+
+  /* Action Chips */
+  .chip-row { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+  .chip {
+    height: 27px; padding: 0 10px; border-radius: 8px;
+    border: 1px solid rgba(168, 85, 247, 0.35);
+    background: rgba(28, 22, 52, 0.92); color: #f3e8ff;
+    font-size: 10.5px; font-weight: 700; cursor: pointer;
+    display: inline-flex; align-items: center; gap: 5px;
+  }
+  .chip.green { background: rgba(20, 83, 45, 0.78); border-color: rgba(34, 197, 94, 0.65); color: #bbf7d0; }
+  .chip.amber { background: rgba(69, 42, 8, 0.88); border-color: rgba(245, 158, 11, 0.78); color: #fde68a; }
+  .chip.red { background: rgba(69, 22, 27, 0.85); border-color: rgba(239, 68, 68, 0.65); color: #fecaca; }
+  .chip.tgt { background: rgba(15, 12, 28, 0.92); font-size: 10px; cursor: default; }
+  .chip:active { transform: scale(0.95); }
+
+  /* Custom Neon Sliders */
+  .sl-row { margin-bottom: 10px; }
+  .sl-row:last-child { margin-bottom: 0; }
+  .sl-hdr { display: flex; align-items: center; justify-content: space-between; margin-bottom: 5px; }
+  .sl-lbl { font-size: 11px; font-weight: 700; color: #f3f0ff; }
+  .sl-val {
+    font-size: 10px; font-weight: 800; font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+    padding: 2px 7px; border-radius: 6px;
+    background: rgba(139, 92, 246, 0.22); border: 1px solid rgba(168, 85, 247, 0.5); color: #e9d5ff;
+  }
+  input[type="range"].cyber-range {
+    -webkit-appearance: none; appearance: none; width: 100%; height: 6px; border-radius: 999px;
+    background: linear-gradient(90deg, #8b5cf6 0%, #ec4899 var(--pct, 50%), #1e1936 var(--pct, 50%), #1e1936 100%);
+    outline: none; cursor: pointer;
+  }
+  input[type="range"].cyber-range::-webkit-slider-thumb {
+    -webkit-appearance: none; appearance: none; width: 16px; height: 16px; border-radius: 50%;
+    background: #fff; border: 2.5px solid #a855f7;
+    box-shadow: 0 0 10px rgba(236, 72, 153, 0.78);
+  }
+
+  /* Styles & Swatches */
+  .style-row { display: grid; grid-template-columns: repeat(5, 1fr); gap: 5px; margin-bottom: 9px; }
+  .st-btn {
+    height: 27px; border-radius: 8px;
+    border: 1px solid rgba(168, 85, 247, 0.24);
+    background: rgba(22, 18, 40, 0.92); color: #cbd5e1;
+    font-size: 10px; font-weight: 700; cursor: pointer;
+  }
+  .st-btn.active { background: linear-gradient(135deg, #7c3aed, #ec4899); border-color: #f9a8d4; color: #fff; }
+  .swatch-bar { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+  .swatches { display: flex; align-items: center; gap: 8px; }
+  .swatch {
+    width: 24px; height: 24px; border-radius: 50%; cursor: pointer;
+    border: 1.5px solid rgba(255, 255, 255, 0.3); transition: transform .12s;
+  }
+  .swatch.active { border: 2.5px solid #fff; transform: scale(1.12); box-shadow: 0 0 12px currentColor; }
+
+  /* Animated iOS Pill Switch */
+  .sw-row { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 4px 0; }
+  .sw-t { font-size: 11px; font-weight: 700; color: #fff; }
+  .sw-s { font-size: 9.5px; color: var(--muted); margin-top: 2px; }
+  .ios-sw {
+    width: 44px; height: 24px; border-radius: 999px; flex-shrink: 0; position: relative; cursor: pointer;
+    background: #1e1936; border: 1px solid rgba(168, 85, 247, 0.35); transition: all .18s;
+  }
+  .ios-sw.on { background: linear-gradient(135deg, #8b5cf6, #ec4899); border-color: #f9a8d4; box-shadow: 0 0 12px rgba(236, 72, 153, 0.45); }
+  .ios-sw::after {
+    content: ""; position: absolute; top: 2px; left: 2px; width: 18px; height: 18px; border-radius: 50%;
+    background: #fff; box-shadow: 0 2px 5px rgba(0, 0, 0, 0.4); transition: transform .18s;
+  }
+  .ios-sw.on::after { transform: translateX(20px); }
+</style>
+</head>
+<body>
+<div class="studio">
+  <div class="energy-bar"></div>
+  <div class="hdr">
+    <div class="brand">
+      <img class="brand-logo" src="ic_launcher_bubble.png" alt="ROG" />
+      <div class="brand-txt">
+        <div class="brand-title">YORUR5R5XHIGHTBLACK</div>
+        <div class="brand-sub">TRIGGER STUDIO · iOS</div>
+      </div>
+    </div>
+    <div class="hdr-right">
+      <button class="tab-btn t0 active" id="tab0" onclick="setTab(0)">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/></svg>
+        มาโคร
+      </button>
+      <button class="tab-btn t1" id="tab1" onclick="setTab(1)">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="3"/></svg>
+        ปุ่มกด
+      </button>
+      <button class="tab-btn t2" id="tab2" onclick="setTab(2)">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><circle cx="12" cy="12" r="8"/><line x1="12" y1="2" x2="12" y2="6"/><line x1="12" y1="18" x2="12" y2="22"/><line x1="2" y1="12" x2="6" y2="12"/><line x1="18" y1="12" x2="22" y2="12"/></svg>
+        เป้าเล็ง
+      </button>
+      <button class="tab-btn t3" id="tab3" onclick="setTab(3)">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><line x1="4" y1="21" x2="4" y2="14"/><line x1="4" y1="10" x2="4" y2="3"/><line x1="12" y1="21" x2="12" y2="12"/><line x1="12" y1="8" x2="12" y2="3"/><line x1="20" y1="21" x2="20" y2="16"/><line x1="20" y1="12" x2="20" y2="3"/><line x1="1" y1="14" x2="7" y2="14"/><line x1="9" y1="8" x2="15" y2="8"/><line x1="17" y1="16" x2="23" y2="16"/></svg>
+        ระบบ
+      </button>
+      <button class="ico-btn close" title="ปิด" onclick="send('close')">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+      </button>
+    </div>
+  </div>
+
+  <div class="body">
+    <aside class="rail">
+      <div class="rail-hdr">
+        <span class="rail-title">PROFILES</span>
+        <span class="rail-cnt" id="railCnt">0 ON</span>
+      </div>
+      <div class="rail-list" id="railList"></div>
+      <div class="rail-foot">
+        <button class="rf-btn add" title="สร้างโปรไฟล์ใหม่" onclick="send('addProfile')">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
+        </button>
+        <button class="rf-btn" title="คัดลอกโปรไฟล์" onclick="send('duplicateProfile')">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>
+        </button>
+        <button class="rf-btn" title="ส่งออกโปรไฟล์ (ROG1: ใช้กับ APK ได้)" onclick="openExportModal()">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg>
+        </button>
+        <button class="rf-btn" title="นำเข้าโปรไฟล์ (รองรับโค้ด ROG1: / JSON จาก APK)" onclick="openImportModal()">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
+        </button>
+      </div>
+    </aside>
+
+    <main class="stage" id="stage"></main>
+  </div>
+</div>
+
+<div class="io-modal" id="ioModal" onclick="if(event.target===this)closeIoModal()">
+  <div class="io-box">
+    <div class="io-title"><span id="ioTitle">นำเข้า / ส่งออกโปรไฟล์</span><button class="ico-btn close" style="width:22px;height:22px" onclick="closeIoModal()">×</button></div>
+    <textarea class="io-ta" id="ioTa" placeholder="วางโค้ด ROG1:... หรือ JSON จาก APK Android ที่นี่"></textarea>
+    <div class="io-msg" id="ioMsg"></div>
+    <div class="chip-row" id="ioBtns"></div>
+  </div>
+</div>
+
+<script>
+  const PALETTE = [0xA855F7, 0xEC4899, 0x38BDF8, 0xF59E0B, 0x22C55E];
+  const CH_PALETTE = [0x22C55E, 0xEF4444, 0x38BDF8, 0xFACC15, 0xA855F7, 0xFFFFFF];
+  const CH_STYLES = ['กากบาท', 'จุด', 'วงกลม', 'ช่องว่าง', 'ตัว T'];
+  const STYLES = ['วงแหวน', 'กระจก', 'Hex', 'แคปซูล', 'โปร่งใส'];
+  const MODES = ['กดค้าง', '1 ครั้ง', 'แตะเริ่ม/หยุด'];
+
+  const DEFAULT_STATE = {
+    activeId: 'prof_ar',
+    wolfAlpha: 0.95,
+    hideReticles: false,
+    crosshair: { enabled: false, style: 0, size: 18, thickness: 2, gap: 4, color: 0x22C55E, alpha: 0.92 },
+    profiles: [
+      {
+        pid: 'prof_ar', name: 'กล', badge: 'กล', enabled: true, mode: 0, repeatGapMs: 5,
+        sizePt: 82, alpha: 0.90, buttonStyle: 0, colorHex: 0x8B5CF6,
+        targets: [{ tid: 'p1', label: 'ยิง', colorHex: 0xF59E0B, x: 0.855, y: 0.614 }],
+        steps: [{ type: 0, targetId: 'p1', durationMs: 1 }, { type: 3, durationMs: 5 }, { type: 0, targetId: 'p1', durationMs: 35 }]
+      },
+      {
+        pid: 'prof_sni', name: 'สไน', badge: 'สไน', enabled: true, mode: 0, repeatGapMs: 5,
+        sizePt: 82, alpha: 0.90, buttonStyle: 0, colorHex: 0xE11D48,
+        targets: [
+          { tid: 'p1', label: 'ยิง', colorHex: 0xF59E0B, x: 0.855, y: 0.614 },
+          { tid: 'p2', label: '1', colorHex: 0x06B6D4, x: 0.620, y: 0.716 }
+        ],
+        steps: [
+          { type: 0, targetId: 'p1', durationMs: 39 }, { type: 3, durationMs: 7 },
+          { type: 1, targetId: 'p2', durationMs: 1 }, { type: 3, durationMs: 1 },
+          { type: 2, targetId: 'p2', durationMs: 1 }, { type: 3, durationMs: 700 }
+        ]
+      },
+      {
+        pid: 'prof_sg', name: 'ซอง', badge: 'ซอง', enabled: true, mode: 0, repeatGapMs: 5,
+        sizePt: 82, alpha: 0.90, buttonStyle: 0, colorHex: 0x06B6D4,
+        targets: [
+          { tid: 'p1', label: 'ยิง', colorHex: 0xF59E0B, x: 0.855, y: 0.614 },
+          { tid: 'p2', label: '1', colorHex: 0x06B6D4, x: 0.620, y: 0.716 }
+        ],
+        steps: [
+          { type: 0, targetId: 'p1', durationMs: 39 }, { type: 3, durationMs: 7 },
+          { type: 1, targetId: 'p2', durationMs: 1 }, { type: 3, durationMs: 1 },
+          { type: 2, targetId: 'p2', durationMs: 1 }, { type: 3, durationMs: 430 }
+        ]
+      }
+    ]
+  };
+
+  let state = JSON.parse(JSON.stringify(DEFAULT_STATE));
+  let activeTab = 0;
+  let selStepIdx = 0;
+  let dragFromIdx = -1;
+
+  function hexCss(num) { return '#' + (Number(num || 0xA855F7) & 0xFFFFFF).toString(16).padStart(6, '0'); }
+  function esc(s) { return String(s == null ? '' : s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;'); }
+  function send(action, payload) {
+    const msg = Object.assign({ action }, payload || {});
+    try {
+      if (window.webkit && window.webkit.messageHandlers && window.webkit.messageHandlers.iosStudio) {
+        window.webkit.messageHandlers.iosStudio.postMessage(msg);
+        return;
+      }
+    } catch (e) {}
+    try {
+      if (window.parent && window.parent !== window) {
+        window.parent.postMessage({ __rogStudio: true, msg }, '*');
+      }
+    } catch (e) {}
+  }
+
+  function curProfile() { return state.profiles.find(p => p.pid === state.activeId) || state.profiles[0] || null; }
+  function totalMs(p) {
+    if (!p || !p.steps) return 0;
+    return p.steps.reduce((acc, s) => acc + (s.type === 0 || s.type === 3 ? Number(s.durationMs || 0) : 0), 0);
+  }
+  function targetLabel(p, tid) {
+    const t = (p.targets || []).find(x => x.tid === tid) || (p.targets || [])[0];
+    return t ? t.label : 'ยิง';
+  }
+  function mouseSvg(isDown, accent) {
+    const fill = isDown ? '#38bdf8' : 'none';
+    const arrow = isDown
+      ? `<path d="M9 14v5m0 0l-2-2m2 2l2-2" stroke="#38bdf8" stroke-width="1.6" stroke-linecap="round"/>`
+      : `<path d="M9 19v-5m0 0l-2 2m2-2l2 2" stroke="#c084fc" stroke-width="1.6" stroke-linecap="round"/>`;
+    return `<svg width="18" height="24" viewBox="0 0 18 24" fill="none">
+      <rect x="2" y="1.5" width="14" height="19" rx="7" stroke="${isDown ? '#38bdf8' : '#94a3b8'}" stroke-width="1.5" fill="rgba(12,18,34,0.9)"/>
+      <path d="M2.5 8.5h6.5v-6.5a6.5 6.5 0 0 0-6.5 6.5z" fill="${fill}"/>
+      <line x1="9" y1="2" x2="9" y2="9" stroke="#64748b" stroke-width="1.1"/>
+      ${arrow}
+    </svg>`;
+  }
+
+  function normProfile(p) {
+    return {
+      pid: p.pid || p.id || 'prof_1',
+      name: p.name || 'โปรไฟล์',
+      badge: p.badge || 'ยิง',
+      enabled: p.enabled !== false,
+      mode: Number(p.mode || 0),
+      repeatGapMs: Number(p.repeatGapMs != null ? p.repeatGapMs : (p.gap != null ? p.gap : 5)),
+      sizePt: Number(p.sizePt != null ? p.sizePt : (p.sz != null ? p.sz : 74)),
+      alpha: Number(p.alpha != null ? p.alpha : 0.9),
+      buttonStyle: Number(p.buttonStyle != null ? p.buttonStyle : (p.style != null ? p.style : 0)),
+      colorHex: Number(p.colorHex != null ? p.colorHex : (p.color != null ? p.color : 0xA855F7)),
+      targets: (p.targets || []).map(t => ({
+        tid: t.tid || t.id || 'p1',
+        label: t.label || 'ยิง',
+        colorHex: Number(t.colorHex != null ? t.colorHex : (t.color != null ? t.color : 0xF59E0B)),
+        x: Number(t.x || 0.85), y: Number(t.y || 0.63)
+      })),
+      steps: (p.steps || []).map(s => ({
+        type: Number(s.type || 0),
+        targetId: s.targetId || s.tid || 'p1',
+        durationMs: Number(s.durationMs != null ? s.durationMs : (s.ms != null ? s.ms : 1))
+      }))
+    };
+  }
+
+  window.__studioSetState = function(next) {
+    if (!next || !Array.isArray(next.profiles) || !next.profiles.length) return;
+    state = {
+      activeId: next.activeId || next.profiles[0].pid || next.profiles[0].id || '',
+      wolfAlpha: Number(next.wolfAlpha != null ? next.wolfAlpha : 1.0),
+      hideReticles: !!next.hideReticles,
+      crosshair: Object.assign({ enabled: false, style: 0, size: 18, thickness: 2, gap: 4, color: 0x22C55E, alpha: 0.92 }, next.crosshair || {}),
+      profiles: next.profiles.map(normProfile)
+    };
+    const p = curProfile();
+    if (p && selStepIdx >= (p.steps || []).length) selStepIdx = Math.max(0, (p.steps || []).length - 1);
+    renderAll();
+  };
+
+  window.addEventListener('message', ev => {
+    if (ev.data && ev.data.__rogState) window.__studioSetState(ev.data.__rogState);
+  });
+
+  function setTab(idx) {
+    activeTab = idx;
+    [0, 1, 2, 3].forEach(i => document.getElementById('tab' + i).classList.toggle('active', i === idx));
+    renderStage();
+  }
+
+  function renderAll() { renderRail(); renderStage(); }
+
+  function renderRail() {
+    const onCnt = state.profiles.filter(p => p.enabled).length;
+    const cntEl = document.getElementById('railCnt');
+    cntEl.textContent = onCnt + ' ON';
+    cntEl.classList.toggle('zero', onCnt === 0);
+
+    document.getElementById('railList').innerHTML = state.profiles.map(p => {
+      const sel = p.pid === state.activeId;
+      const mStr = MODES[p.mode] || 'กดค้าง';
+      return `<div class="p-row ${sel ? 'sel' : ''}" onclick="pickProfile('${esc(p.pid)}')">
+        <span class="p-dot" style="background:${hexCss(p.colorHex)};box-shadow:0 0 8px ${hexCss(p.colorHex)}"></span>
+        <div class="p-info">
+          <div class="p-name">${esc(p.name)}</div>
+          <div class="p-meta">${mStr} · ${totalMs(p)}ms</div>
+        </div>
+        <button class="p-on ${p.enabled ? '' : 'off'}" onclick="event.stopPropagation();toggleOn('${esc(p.pid)}')">${p.enabled ? 'ON' : 'OFF'}</button>
+      </div>`;
+    }).join('');
+  }
+
+  function pickProfile(pid) { state.activeId = pid; selStepIdx = 0; send('selectProfile', { pid }); renderAll(); }
+  function toggleOn(pid) {
+    const p = state.profiles.find(x => x.pid === pid); if (!p) return;
+    p.enabled = !p.enabled;
+    send('toggleEnabled', { pid, enabled: p.enabled });
+    renderRail();
+  }
+
+  function moveStep(from, to) {
+    const p = curProfile();
+    if (!p || from === to || from < 0 || to < 0 || from >= p.steps.length || to >= p.steps.length) return;
+    const [item] = p.steps.splice(from, 1);
+    p.steps.splice(to, 0, item);
+    selStepIdx = to;
+    send('reorderSteps', { from, to });
+    renderAll();
+  }
+
+  function onDragStart(ev, idx) {
+    dragFromIdx = idx;
+    ev.currentTarget.classList.add('dragging');
+    try { ev.dataTransfer.effectAllowed = 'move'; ev.dataTransfer.setData('text/plain', String(idx)); } catch (e) {}
+  }
+  function onDragOver(ev) { ev.preventDefault(); ev.currentTarget.classList.add('drag-over'); }
+  function onDragLeave(ev) { ev.currentTarget.classList.remove('drag-over'); }
+  function onDrop(ev, idx) {
+    ev.preventDefault();
+    ev.currentTarget.classList.remove('drag-over');
+    if (dragFromIdx >= 0 && dragFromIdx !== idx) moveStep(dragFromIdx, idx);
+    dragFromIdx = -1;
+  }
+  function onDragEnd(ev) {
+    ev.currentTarget.classList.remove('dragging');
+    dragFromIdx = -1;
+  }
+
+  function renderStage() {
+    const stage = document.getElementById('stage');
+    const p = curProfile();
+    if (!p) { stage.innerHTML = ''; return; }
+    const accent = hexCss(p.colorHex);
+
+    if (activeTab === 0) {
+      const steps = p.steps || [];
+      const modeTag = p.mode === 0 ? 'WHILE HOLDING' : (p.mode === 1 ? 'NO REPEAT' : 'TOGGLE LOOP');
+      const tlHtml = steps.map((s, idx) => {
+        const isSel = idx === selStepIdx;
+        const lbl = targetLabel(p, s.targetId);
+        const delX = steps.length > 1 ? `<button class="tl-x" title="ลบชิ้นนี้" onclick="event.stopPropagation();deleteStepAt(${idx})">×</button>` : '';
+        const dnd = `draggable="true" ondragstart="onDragStart(event,${idx})" ondragover="onDragOver(event)" ondragleave="onDragLeave(event)" ondrop="onDrop(event,${idx})" ondragend="onDragEnd(event)"`;
+        if (s.type === 3) {
+          return `<div class="tl-node sleep ${isSel ? 'sel' : ''}" ${dnd} onclick="selStep(${idx})">
+            ${delX}
+            <div class="ms-box">
+              <input class="ms-input" type="number" min="1" max="10000" value="${s.durationMs}"
+                onclick="event.stopPropagation();selStep(${idx})" onchange="editStepMs(${idx}, this.value)" />
+              <span class="ms-unit">ms พัก</span>
+            </div>
+          </div>`;
+        }
+        if (s.type === 1 || s.type === 2) {
+          return `<div class="tl-node ${isSel ? 'sel' : ''}" ${dnd} onclick="selStep(${idx})">
+            ${delX}
+            <div class="mouse-ico">${mouseSvg(s.type === 1, accent)}<span class="mouse-lbl">${esc(lbl)}</span></div>
+          </div>`;
+        }
+        return `<div class="tl-node ${isSel ? 'sel' : ''}" ${dnd} onclick="selStep(${idx})">
+          ${delX}
+          <div class="mouse-ico">${mouseSvg(true, accent)}<span class="mouse-lbl">${esc(lbl)}</span></div>
+          <div class="ms-box">
+            <input class="ms-input" type="number" min="1" max="10000" value="${s.durationMs}"
+              onclick="event.stopPropagation();selStep(${idx})" onchange="editStepMs(${idx}, this.value)" />
+            <span class="ms-unit">ms</span>
+          </div>
+          <div class="mouse-ico">${mouseSvg(false, accent)}</div>
+        </div>`;
+      }).join('');
+
+      const tgtsHtml = (p.targets || []).map(t =>
+        `<span class="chip tgt" style="border-color:${hexCss(t.colorHex)};color:${hexCss(t.colorHex)}">⊕ ${esc(t.label)}</span>`
+      ).join('');
+
+      stage.innerHTML = `
+        <div class="card">
+          <div class="card-hdr">
+            <span class="card-title">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/></svg>
+              ไทม์ไลน์มาโคร (LOGITECH G HUB)
+            </span>
+            <span class="card-badge">รวม ${totalMs(p)} ms</span>
+          </div>
+          <div class="seg-row">
+            ${MODES.map((m, i) => `<button class="seg-btn ${p.mode === i ? 'active' : ''}" onclick="pickMode(${i})">${m}</button>`).join('')}
+          </div>
+          <div class="tl-box">
+            <div class="tl-top">
+              <div class="tl-mode-tag">${modeTag} <span>· แตะตัวเลขพิมพ์ดีเลย์ · ลากสลับลำดับได้</span></div>
+              <button class="tl-del-btn" ${steps.length <= 1 ? 'disabled' : ''} onclick="deleteStepAt(selStepIdx)">ลบชิ้นที่เลือก</button>
+            </div>
+            <div class="tl-track">
+              ${tlHtml}
+              <button class="tl-add" onclick="addStep(0)">+ คลิก</button>
+              <button class="tl-add" onclick="addStep(3)">+ พัก</button>
+              ${p.mode !== 1 ? `<span class="tl-loop" title="ระยะพักก่อนวนรอบถัดไป">↻ <input type="number" min="1" max="5000" value="${p.repeatGapMs || 5}" onchange="editRepeatGap(this.value)" />ms</span>` : ''}
+            </div>
+          </div>
+        </div>
+        <div class="card">
+          <div class="card-hdr">
+            <span class="card-title">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><circle cx="12" cy="12" r="10"/><circle cx="12" cy="12" r="3"/></svg>
+              จุดคลิกบนจอ (TARGETS · ${(p.targets || []).length}/4)
+            </span>
+          </div>
+          <div class="chip-row">
+            ${tgtsHtml}
+            ${(p.targets || []).length < 4 ? `<button class="chip green" onclick="send('addTarget')">+ เพิ่มจุดคลิก</button>` : ''}
+            ${(p.targets || []).length > 1 ? `<button class="chip red" onclick="send('removeLastTarget')">− ลบจุดท้าย</button>` : ''}
+            <button class="chip amber" style="margin-left:auto" onclick="send('enterMoveMode')">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><polyline points="5 9 2 12 5 15"/><polyline points="9 5 12 2 15 5"/><polyline points="15 19 12 22 9 19"/><polyline points="19 9 22 12 19 15"/><line x1="2" y1="12" x2="22" y2="12"/><line x1="12" y1="2" x2="12" y2="22"/></svg>
+              ย้ายตำแหน่ง
+            </button>
+          </div>
+        </div>`;
+      return;
+    }
+
+    if (activeTab === 1) {
+      const szPct = Math.round(((p.sizePt - 44) / (130 - 44)) * 100);
+      const alPct = Math.round(((p.alpha - 0.05) / 0.95) * 100);
+      stage.innerHTML = `
+        <div class="card">
+          <div class="card-hdr">
+            <span class="card-title">ขนาด & ความโปร่งใส · ปุ่ม [${esc(p.badge)}]</span>
+          </div>
+          <div class="sl-row">
+            <div class="sl-hdr"><span class="sl-lbl">ขนาดปุ่มกด</span><span class="sl-val" id="valSz">${Math.round(p.sizePt)} pt</span></div>
+            <input class="cyber-range" type="range" min="44" max="130" value="${Math.round(p.sizePt)}" style="--pct:${szPct}%"
+              oninput="onSlider(this,'valSz',v=>v+' pt',44,130,'setSize',Number(this.value))" />
+          </div>
+          <div class="sl-row">
+            <div class="sl-hdr"><span class="sl-lbl">ความทึบปุ่มกด</span><span class="sl-val" id="valAl">${Math.round(p.alpha * 100)}%</span></div>
+            <input class="cyber-range" type="range" min="5" max="100" value="${Math.round(p.alpha * 100)}" style="--pct:${alPct}%"
+              oninput="onSlider(this,'valAl',v=>v+'%',5,100,'setAlpha',Number(this.value)/100)" />
+          </div>
+        </div>
+        <div class="card">
+          <div class="card-hdr"><span class="card-title">รูปแบบ & สีปุ่ม (STYLE & COLOR)</span></div>
+          <div class="style-row">
+            ${STYLES.map((st, i) => `<button class="st-btn ${p.buttonStyle === i ? 'active' : ''}" onclick="pickStyle(${i})">${st}</button>`).join('')}
+          </div>
+          <div class="swatch-bar">
+            <div class="swatches">
+              ${PALETTE.map(hex => `<span class="swatch ${p.colorHex === hex ? 'active' : ''}" style="background:${hexCss(hex)};color:${hexCss(hex)}" onclick="pickColor(${hex})"></span>`).join('')}
+            </div>
+            <div class="chip-row">
+              <button class="chip" onclick="send('renameProfile')">เปลี่ยนชื่อ</button>
+              <button class="chip amber" onclick="send('enterMoveMode')">ย้ายปุ่ม</button>
+              ${state.profiles.length > 1 ? `<button class="chip red" onclick="send('deleteProfile')">ลบ</button>` : ''}
+            </div>
+          </div>
+        </div>`;
+      return;
+    }
+
+    if (activeTab === 2) {
+      const ch = state.crosshair || { enabled: false, style: 0, size: 18, thickness: 2, gap: 4, color: 0x22C55E, alpha: 0.92 };
+      const chSzPct = Math.round(((ch.size - 8) / (48 - 8)) * 100);
+      const chThPct = Math.round(((ch.thickness - 1) / (5 - 1)) * 100);
+      const chGapPct = Math.round((ch.gap / 14) * 100);
+      const chAlPct = Math.round(((ch.alpha - 0.2) / 0.8) * 100);
+      stage.innerHTML = `
+        <div class="card">
+          <div class="card-hdr">
+            <span class="card-title">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><circle cx="12" cy="12" r="9"/><line x1="12" y1="2" x2="12" y2="6"/><line x1="12" y1="18" x2="12" y2="22"/><line x1="2" y1="12" x2="6" y2="12"/><line x1="18" y1="12" x2="22" y2="12"/></svg>
+              เป้าเล็งกลางจอ (CROSSHAIR)
+            </span>
+            <div class="ios-sw ${ch.enabled ? 'on' : ''}" onclick="updateCrosshair({enabled:!state.crosshair.enabled})"></div>
+          </div>
+          <div class="style-row">
+            ${CH_STYLES.map((st, i) => `<button class="st-btn ${ch.style === i ? 'active' : ''}" onclick="updateCrosshair({style:${i},enabled:true})">${st}</button>`).join('')}
+          </div>
+          <div class="swatches" style="margin-bottom:9px">
+            ${CH_PALETTE.map(hex => `<span class="swatch ${ch.color === hex ? 'active' : ''}" style="background:${hexCss(hex)};color:${hexCss(hex)}" onclick="updateCrosshair({color:${hex},enabled:true})"></span>`).join('')}
+          </div>
+          <div class="sl-row">
+            <div class="sl-hdr"><span class="sl-lbl">ขนาดเป้าเล็ง</span><span class="sl-val" id="valChSz">${ch.size} pt</span></div>
+            <input class="cyber-range" type="range" min="8" max="48" value="${ch.size}" style="--pct:${chSzPct}%"
+              oninput="onChSlider(this,'valChSz',v=>v+' pt',8,48,'size',Number(this.value))" />
+          </div>
+          <div class="sl-row">
+            <div class="sl-hdr"><span class="sl-lbl">ความหนาเส้น</span><span class="sl-val" id="valChTh">${ch.thickness} px</span></div>
+            <input class="cyber-range" type="range" min="1" max="5" value="${ch.thickness}" style="--pct:${chThPct}%"
+              oninput="onChSlider(this,'valChTh',v=>v+' px',1,5,'thickness',Number(this.value))" />
+          </div>
+          <div class="sl-row">
+            <div class="sl-hdr"><span class="sl-lbl">ช่องว่างตรงกลาง</span><span class="sl-val" id="valChGap">${ch.gap} px</span></div>
+            <input class="cyber-range" type="range" min="0" max="14" value="${ch.gap}" style="--pct:${chGapPct}%"
+              oninput="onChSlider(this,'valChGap',v=>v+' px',0,14,'gap',Number(this.value))" />
+          </div>
+          <div class="sl-row">
+            <div class="sl-hdr"><span class="sl-lbl">ความทึบเป้าเล็ง</span><span class="sl-val" id="valChAl">${Math.round(ch.alpha * 100)}%</span></div>
+            <input class="cyber-range" type="range" min="20" max="100" value="${Math.round(ch.alpha * 100)}" style="--pct:${chAlPct}%"
+              oninput="onChSlider(this,'valChAl',v=>v+'%',20,100,'alpha',Number(this.value)/100)" />
+          </div>
+        </div>`;
+      return;
+    }
+
+    const wPct = Math.round(((state.wolfAlpha - 0.05) / 0.95) * 100);
+    stage.innerHTML = `
+      <div class="card">
+        <div class="card-hdr"><span class="card-title">การแสดงผล HUD</span></div>
+        <div class="sl-row">
+          <div class="sl-hdr"><span class="sl-lbl">ความทึบไอคอนหมาป่า</span><span class="sl-val" id="valWolf">${Math.round(state.wolfAlpha * 100)}%</span></div>
+          <input class="cyber-range" type="range" min="5" max="100" value="${Math.round(state.wolfAlpha * 100)}" style="--pct:${wPct}%"
+            oninput="onSlider(this,'valWolf',v=>v+'%',5,100,'setWolfAlpha',Number(this.value)/100)" />
+        </div>
+        <div class="sw-row">
+          <div>
+            <div class="sw-t">ซ่อนเป้าจุดคลิกตอนเล่นจริง</div>
+            <div class="sw-s">แสดงเป้าเฉพาะตอนเปิดโหมดย้ายตำแหน่ง</div>
+          </div>
+          <div class="ios-sw ${state.hideReticles ? 'on' : ''}" onclick="toggleHideRet()"></div>
+        </div>
+      </div>
+      <div class="card">
+        <div class="card-hdr"><span class="card-title">เบราว์เซอร์ & รีเซ็ตระบบ</span></div>
+        <div class="sw-s" style="margin-bottom:8px">ล้างแคช คุกกี้ LocalStorage IndexedDB + สุ่ม Browser Fingerprint & User-Agent ใหม่ แล้วรีโหลดเกมสะอาด</div>
+        <div class="chip-row">
+          <button class="chip amber" style="flex:1;justify-content:center;height:30px" onclick="send('cleanBrowser')">ล้าง Browser สะอาดหมดจด</button>
+          <button class="chip red" style="height:30px" onclick="send('resetDefaults')">คืนค่าเริ่มต้น</button>
+        </div>
+      </div>`;
+  }
+
+  function selStep(idx) { selStepIdx = idx; renderStage(); }
+  function pickMode(m) { const p = curProfile(); if (!p) return; p.mode = m; send('setMode', { mode: m }); renderAll(); }
+  function editStepMs(idx, val) {
+    const p = curProfile(); if (!p || !p.steps[idx]) return;
+    const v = Math.max(1, Math.min(10000, parseInt(val, 10) || 1));
+    p.steps[idx].durationMs = v;
+    send('updateStepMs', { index: idx, durationMs: v });
+    renderAll();
+  }
+  function editRepeatGap(val) {
+    const p = curProfile(); if (!p) return;
+    const v = Math.max(1, Math.min(5000, parseInt(val, 10) || 5));
+    p.repeatGapMs = v;
+    send('setRepeatGap', { value: v });
+  }
+  function addStep(type) {
+    const p = curProfile(); if (!p) return;
+    const tid = (p.targets && p.targets[0]) ? p.targets[0].tid : 'p1';
+    p.steps.push(type === 3 ? { type: 3, durationMs: 10 } : { type: 0, targetId: tid, durationMs: 30 });
+    selStepIdx = p.steps.length - 1;
+    send('addStep', { type });
+    renderAll();
+  }
+  function deleteStepAt(idx) {
+    const p = curProfile(); if (!p || p.steps.length <= 1 || idx < 0 || idx >= p.steps.length) return;
+    p.steps.splice(idx, 1);
+    selStepIdx = Math.max(0, Math.min(selStepIdx, p.steps.length - 1));
+    send('deleteStep', { index: idx });
+    renderAll();
+  }
+  function onSlider(el, labelId, fmt, min, max, action, value) {
+    const pct = Math.round(((Number(el.value) - min) / (max - min)) * 100);
+    el.style.setProperty('--pct', pct + '%');
+    const lbl = document.getElementById(labelId);
+    if (lbl) lbl.textContent = fmt(el.value);
+    const p = curProfile();
+    if (action === 'setSize' && p) p.sizePt = value;
+    if (action === 'setAlpha' && p) p.alpha = value;
+    if (action === 'setWolfAlpha') state.wolfAlpha = value;
+    send(action, { value });
+  }
+  function pickStyle(st) { const p = curProfile(); if (!p) return; p.buttonStyle = st; send('setStyle', { style: st }); renderStage(); }
+  function pickColor(hex) { const p = curProfile(); if (!p) return; p.colorHex = hex; send('setColor', { colorHex: hex }); renderAll(); }
+  function toggleHideRet() { state.hideReticles = !state.hideReticles; send('setHideReticles', { hide: state.hideReticles }); renderStage(); }
+  function updateCrosshair(patch) {
+    state.crosshair = Object.assign({ enabled: false, style: 0, size: 18, thickness: 2, gap: 4, color: 0x22C55E, alpha: 0.92 }, state.crosshair || {}, patch);
+    send('setCrosshair', { config: state.crosshair });
+    renderStage();
+  }
+  function onChSlider(el, labelId, fmt, min, max, key, value) {
+    const pct = Math.round(((Number(el.value) - min) / (max - min)) * 100);
+    el.style.setProperty('--pct', pct + '%');
+    const lbl = document.getElementById(labelId);
+    if (lbl) lbl.textContent = fmt(el.value);
+    state.crosshair = Object.assign({ enabled: true, style: 0, size: 18, thickness: 2, gap: 4, color: 0x22C55E, alpha: 0.92 }, state.crosshair || {});
+    state.crosshair[key] = value;
+    state.crosshair.enabled = true;
+    send('setCrosshair', { config: state.crosshair });
+  }
+
+  function closeIoModal() { document.getElementById('ioModal').classList.remove('show'); }
+  function openExportModal() {
+    document.getElementById('ioTitle').textContent = 'ส่งออกโปรไฟล์ (รูปแบบ ROG1: ใช้ร่วมกับ Android APK ได้)';
+    document.getElementById('ioTa').value = '';
+    document.getElementById('ioMsg').className = 'io-msg';
+    document.getElementById('ioMsg').textContent = 'กดปุ่มด้านล่างเพื่อสร้างและคัดลอกโค้ด';
+    document.getElementById('ioBtns').innerHTML = `
+      <button class="chip green" onclick="doExport(false)">ส่งออกโปรไฟล์นี้</button>
+      <button class="chip" onclick="doExport(true)">ส่งออกทั้งหมด (${state.profiles.length})</button>
+      <button class="chip amber" style="margin-left:auto" onclick="copyIoTa()">คัดลอกโค้ด</button>`;
+    document.getElementById('ioModal').classList.add('show');
+    doExport(false);
+  }
+  function openImportModal() {
+    document.getElementById('ioTitle').textContent = 'นำเข้าโปรไฟล์ (รองรับ ROG1: และ JSON จาก APK Android)';
+    document.getElementById('ioTa').value = '';
+    document.getElementById('ioMsg').className = 'io-msg';
+    document.getElementById('ioMsg').textContent = 'วางโค้ด ROG1:... หรือ JSON ที่ส่งออกจาก APK ได้เลย';
+    document.getElementById('ioBtns').innerHTML = `
+      <button class="chip" onclick="send('readClipboard')">วางจากคลิปบอร์ด</button>
+      <button class="chip green" style="margin-left:auto" onclick="doImport()">นำเข้าโปรไฟล์</button>`;
+    document.getElementById('ioModal').classList.add('show');
+  }
+  function doExport(all) { send('exportProfile', { all: !!all }); }
+  function doImport() {
+    const text = document.getElementById('ioTa').value.trim();
+    if (!text) { document.getElementById('ioMsg').className = 'io-msg err'; document.getElementById('ioMsg').textContent = 'กรุณาวางโค้ด ROG1: หรือ JSON ก่อน'; return; }
+    send('importProfile', { text });
+  }
+  function copyIoTa() {
+    const v = document.getElementById('ioTa').value;
+    if (v && navigator.clipboard) navigator.clipboard.writeText(v).catch(() => {});
+    document.getElementById('ioMsg').className = 'io-msg';
+    document.getElementById('ioMsg').textContent = 'คัดลอกโค้ดลงคลิปบอร์ดแล้ว ✓';
+  }
+  window.__studioExportResult = function(res) {
+    if (!res || !res.code) return;
+    document.getElementById('ioTa').value = res.code;
+    document.getElementById('ioMsg').className = 'io-msg';
+    document.getElementById('ioMsg').textContent = (res.all ? 'ส่งออกทั้งหมด' : 'ส่งออกโปรไฟล์นี้') + 'และคัดลอกลงคลิปบอร์ดแล้ว ✓';
+  };
+  window.__studioClipboard = function(res) {
+    if (res && res.text) document.getElementById('ioTa').value = res.text;
+  };
+  window.__studioImportResult = function(res) {
+    const el = document.getElementById('ioMsg');
+    if (res && res.ok) {
+      el.className = 'io-msg';
+      el.textContent = 'นำเข้าสำเร็จ ' + (res.count || 1) + ' โปรไฟล์ ✓';
+      setTimeout(closeIoModal, 650);
+    } else {
+      el.className = 'io-msg err';
+      el.textContent = (res && res.error) || 'รูปแบบโค้ดไม่ถูกต้อง';
+    }
+  };
+  window.addEventListener('message', ev => {
+    const d = ev.data || {};
+    if (d.__studioExport) window.__studioExportResult(d.__studioExport);
+    if (d.__studioClip) window.__studioClipboard(d.__studioClip);
+    if (d.__studioImport) window.__studioImportResult(d.__studioImport);
+  });
+
+  renderAll();
+  send('studioReady');
+</script>
+</body>
+</html>

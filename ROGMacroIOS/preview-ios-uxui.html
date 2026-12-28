@@ -1,0 +1,618 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1" />
+<title>ROGMacroIOS · 1:1 Android-Parity Interactive Preview</title>
+<style>
+  :root {
+    --bg: #05040a;
+    --violet: #8b5cf6;
+    --pink: #ec4899;
+    --cyan: #38bdf8;
+    --amber: #f59e0b;
+    --text: #f5f3ff;
+    --muted: #9890b3;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; user-select: none; }
+  body {
+    min-height: 100vh;
+    background: radial-gradient(circle at 20% 20%, rgba(139,92,246,0.18), transparent 45%),
+                radial-gradient(circle at 80% 80%, rgba(236,72,153,0.14), transparent 45%),
+                var(--bg);
+    color: var(--text);
+    font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", Roboto, sans-serif;
+    display: flex; flex-direction: column; align-items: center; justify-content: center;
+    padding: 18px; gap: 14px;
+  }
+  .toolbar {
+    display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 8px;
+    background: rgba(15, 11, 28, 0.9);
+    border: 1px solid rgba(168, 85, 247, 0.35);
+    border-radius: 14px; padding: 8px 14px;
+    box-shadow: 0 10px 30px rgba(0,0,0,0.45);
+  }
+  .tb-title {
+    display: flex; align-items: center; gap: 8px; margin-right: 8px;
+    font-size: 12.5px; font-weight: 800; color: #fff;
+  }
+  .tb-title img { width: 22px; height: 22px; border-radius: 6px; }
+  .tb-btn {
+    height: 30px; padding: 0 12px; border-radius: 9px;
+    border: 1px solid rgba(168, 85, 247, 0.32);
+    background: rgba(26, 20, 48, 0.92); color: #e2e8f0;
+    font-size: 11.5px; font-weight: 700; cursor: pointer; transition: all .14s;
+  }
+  .tb-btn.active {
+    background: linear-gradient(135deg, #7c3aed, #ec4899);
+    border-color: #f9a8d4; color: #fff;
+    box-shadow: 0 0 14px rgba(236, 72, 153, 0.35);
+  }
+  .tb-btn:hover { border-color: #c084fc; }
+
+  /* iPhone 15 Pro Landscape Shell */
+  .iphone {
+    position: relative;
+    width: 852px; height: 393px;
+    border-radius: 44px;
+    padding: 10px;
+    background: linear-gradient(145deg, #2b2738, #12101a);
+    box-shadow: 0 28px 80px rgba(0,0,0,0.85), inset 0 0 0 1.5px rgba(255,255,255,0.14);
+  }
+  .screen {
+    position: relative; width: 100%; height: 100%;
+    border-radius: 34px; overflow: hidden;
+    background:
+      radial-gradient(circle at 60% 45%, rgba(56,189,248,0.14), transparent 45%),
+      radial-gradient(circle at 30% 70%, rgba(139,92,246,0.14), transparent 50%),
+      linear-gradient(180deg, #0b1222 0%, #090d1a 55%, #111827 100%);
+  }
+  /* Dynamic Island */
+  .island {
+    position: absolute; left: 10px; top: 50%; transform: translateY(-50%);
+    width: 24px; height: 86px; border-radius: 14px; background: #000; z-index: 60;
+    pointer-events: none;
+  }
+  /* Simulated FPS Game HUD */
+  .game-hud {
+    position: absolute; inset: 0; pointer-events: none; opacity: 0.72;
+  }
+  .crosshair {
+    position: absolute; left: 50%; top: 50%; transform: translate(-50%,-50%);
+    width: 22px; height: 22px;
+  }
+  .crosshair::before, .crosshair::after {
+    content: ""; position: absolute; background: rgba(74, 222, 128, 0.85);
+  }
+  .crosshair::before { left: 10px; top: 0; width: 2px; height: 22px; }
+  .crosshair::after { top: 10px; left: 0; height: 2px; width: 22px; }
+  .game-tag {
+    position: absolute; left: 50%; top: 14px; transform: translateX(-50%);
+    padding: 4px 12px; border-radius: 999px;
+    background: rgba(0,0,0,0.45); border: 1px solid rgba(255,255,255,0.12);
+    font-size: 10px; font-weight: 700; color: #94a3b8; letter-spacing: 0.6px;
+  }
+  .game-joy {
+    position: absolute; left: 66px; bottom: 44px; width: 92px; height: 92px; border-radius: 50%;
+    border: 2px solid rgba(255,255,255,0.2); background: rgba(255,255,255,0.05);
+  }
+  .game-joy::after {
+    content: ""; position: absolute; left: 50%; top: 50%; transform: translate(-50%,-50%);
+    width: 36px; height: 36px; border-radius: 50%; background: rgba(255,255,255,0.22);
+  }
+
+  /* Real Cyber Wolf Edge-Peeking Icon (Draggable + Edge Auto-Snap) */
+  .wolf-btn {
+    position: absolute; z-index: 25; cursor: grab; touch-action: none;
+    background: transparent; border: none; padding: 0;
+    transition: opacity .15s;
+    filter: drop-shadow(0 4px 12px rgba(168, 85, 247, 0.55));
+  }
+  .wolf-btn.dragging { cursor: grabbing; transition: none; }
+  .wolf-btn.snapping { transition: left .18s ease-out, top .18s ease-out, width .18s ease-out, height .18s ease-out, opacity .15s; }
+  .wolf-btn img { display: block; width: 100%; height: 100%; object-fit: contain; pointer-events: none; }
+  .wolf-btn.top { width: 72px; height: 46px; }
+  .wolf-btn.left { width: 46px; height: 72px; }
+  .wolf-btn.right { width: 46px; height: 72px; }
+
+  /* Quick Dock */
+  .dock {
+    position: absolute; z-index: 26; left: 120px; top: 52px;
+    display: none; align-items: center; gap: 6px; padding: 5px 6px;
+    background: rgba(16, 13, 30, 0.96);
+    border: 1px solid rgba(168, 85, 247, 0.75); border-radius: 11px;
+    box-shadow: 0 10px 26px rgba(0,0,0,0.65);
+  }
+  .dock.show { display: flex; }
+  .dk-btn {
+    height: 28px; padding: 0 11px; border-radius: 7px; font-size: 11px; font-weight: 700;
+    color: #fff; cursor: pointer; border: 1px solid;
+  }
+  .dk-btn.move { background: #3a2a10; border-color: #f59e0b; color: #fde68a; }
+  .dk-btn.studio { background: #2b194c; border-color: #a855f7; color: #e9d5ff; }
+  .dk-btn.close { background: #45161b; border-color: #ef4444; color: #fca5a5; }
+
+  /* Edit Pill */
+  .edit-pill {
+    position: absolute; left: 50%; top: 10px; transform: translateX(-50%); z-index: 30;
+    display: none; align-items: center; gap: 10px; padding: 5px 6px 5px 14px;
+    background: rgba(16, 13, 28, 0.95); border: 1.2px solid #fbbf24; border-radius: 999px;
+  }
+  .edit-pill.show { display: flex; }
+  .edit-pill span { font-size: 11px; font-weight: 700; color: #fef08a; }
+  .edit-pill button {
+    height: 26px; padding: 0 12px; border-radius: 999px; border: none;
+    background: #f59e0b; color: #09070e; font-size: 11px; font-weight: 800; cursor: pointer;
+  }
+
+  /* Floating Trigger Buttons & Reticles */
+  .trig-btn {
+    position: absolute; z-index: 15; transform: translate(-50%,-50%);
+    display: flex; flex-direction: column; align-items: center; justify-content: center;
+    color: #fff; font-weight: 800; text-align: center; cursor: pointer;
+    line-height: 1.15; transition: transform .06s;
+  }
+  .trig-btn:active { transform: translate(-50%,-50%) scale(0.92); }
+  .trig-btn small { font-size: 9px; font-weight: 600; opacity: 0.88; }
+  .reticle {
+    position: absolute; z-index: 14; transform: translate(-50%,-50%);
+    width: 38px; height: 38px; border-radius: 50%;
+    background: rgba(9, 7, 16, 0.65); border: 1.8px solid #f59e0b;
+    display: flex; align-items: center; justify-content: center;
+    color: #fff; font-size: 10.5px; font-weight: 800; pointer-events: none;
+  }
+
+  /* Actual iOS WKWebView iframes */
+  .login-frame {
+    position: absolute; inset: 0; width: 100%; height: 100%; border: none; z-index: 50;
+    display: none;
+  }
+  .login-frame.show { display: block; }
+  .studio-frame {
+    position: absolute; left: 50%; top: 50%; transform: translate(-50%,-50%);
+    width: 610px; height: 344px; border: none; z-index: 40; background: transparent;
+    display: none;
+  }
+  .studio-frame.show { display: block; }
+
+  .hint {
+    font-size: 11.5px; color: var(--muted); text-align: center; max-width: 820px; line-height: 1.5;
+  }
+</style>
+</head>
+<body>
+  <div class="toolbar">
+    <div class="tb-title">
+      <img src="Resources/ic_launcher_bubble.png" alt="ROG" />
+      ROGMacroIOS · 1:1 Android-Parity Preview
+    </div>
+    <button class="tb-btn active" id="btnViewLogin" onclick="showView('login')">1. หน้าใส่คีย์ (Login Gate)</button>
+    <button class="tb-btn" id="btnViewGame" onclick="showView('game')">2. ในเกม + หมาป่า</button>
+    <button class="tb-btn" id="btnViewStudio" onclick="showView('studio')">3. Trigger Studio (3 แท็บ)</button>
+    <button class="tb-btn" onclick="cycleWolfEdge()">สลับขอบหมาป่า (บน/ซ้าย/ขวา)</button>
+  </div>
+
+  <div class="iphone">
+    <div class="screen" id="screen">
+      <div class="island"></div>
+
+      <div class="game-hud">
+        <div class="game-tag">SHOOTINGPOINT · iOS WKWEBVIEW SHELL (60 FPS)</div>
+        <div class="game-joy"></div>
+      </div>
+
+      <div id="crosshairLayer" style="position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);z-index:20;pointer-events:none"></div>
+      <div id="cleanToast" style="position:absolute;left:50%;bottom:18px;transform:translateX(-50%);z-index:55;display:none;padding:8px 14px;border-radius:10px;background:rgba(16,13,30,0.95);border:1px solid #22c55e;color:#86efac;font-size:11.5px;font-weight:700;white-space:nowrap"></div>
+      <div id="overlayLayer"></div>
+
+      <button class="wolf-btn top" id="wolfBtn" style="left:190px;top:0px" title="ลากย้ายขอบได้ · แตะเปิดเมนูหมาป่า">
+        <img id="wolfImg" src="Resources/ic_wolf_top.png" alt="Wolf" />
+      </button>
+
+      <div class="dock" id="dock">
+        <button class="dk-btn move" onclick="toggleEditMode(true)">ย้ายปุ่ม</button>
+        <button class="dk-btn studio" onclick="openStudio()">มาโคร</button>
+        <button class="dk-btn close" onclick="toggleDock(false)">×</button>
+      </div>
+
+      <div class="edit-pill" id="editPill">
+        <span>โหมดย้ายปุ่ม — ลากวางได้</span>
+        <button onclick="toggleEditMode(false)">ล็อกตำแหน่ง</button>
+      </div>
+
+      <iframe class="studio-frame" id="studioFrame" src="Resources/studio_ios.html"></iframe>
+      <iframe class="login-frame show" id="loginFrame" src="Resources/login_gate_ios.html"></iframe>
+    </div>
+  </div>
+
+  <div class="hint">
+    พรีวิวนี้โหลดไฟล์จริงชุดเดียวกับที่จะแพ็กเข้า <code>ROGMacroIOS.ipa</code> (<code>Resources/login_gate_ios.html</code>, <code>Resources/studio_ios.html</code>, <code>ic_wolf_top/left/right.png</code>, <code>ic_launcher_bubble.png</code>, <code>bg_studio_header.webp</code>) — ลองพิมพ์คีย์อะไรก็ได้แล้วกด <b>เข้าสู่ระบบ</b> หรือสลับแท็บด้านบนเพื่อเทสได้เลย
+  </div>
+
+<script>
+  const EDGES = [
+    { cls: 'top', src: 'Resources/ic_wolf_top.png' },
+    { cls: 'left', src: 'Resources/ic_wolf_left.png' },
+    { cls: 'right', src: 'Resources/ic_wolf_right.png' }
+  ];
+  let edgeIdx = 0;
+  let editMode = false;
+
+  const state = {
+    activeId: 'prof_ar',
+    wolfAlpha: 0.95,
+    hideReticles: false,
+    crosshair: { enabled: true, style: 3, size: 18, thickness: 2, gap: 4, color: 0x22C55E, alpha: 0.95 },
+    profiles: [
+      {
+        id: 'prof_ar', name: 'กล', badge: 'กล', enabled: true, mode: 0, gap: 5,
+        tx: 0.42, ty: 0.18, sz: 82, alpha: 0.90, style: 0, color: 0x8B5CF6,
+        targets: [{ id: 'p1', label: 'ยิง', color: 0xF59E0B, x: 0.855, y: 0.614 }],
+        steps: [{ type: 0, tid: 'p1', ms: 1 }, { type: 3, ms: 5 }, { type: 0, tid: 'p1', ms: 35 }]
+      },
+      {
+        id: 'prof_sni', name: 'สไน', badge: 'สไน', enabled: true, mode: 0, gap: 5,
+        tx: 0.621, ty: 0.20, sz: 82, alpha: 0.90, style: 0, color: 0xE11D48,
+        targets: [
+          { id: 'p1', label: 'ยิง', color: 0xF59E0B, x: 0.855, y: 0.614 },
+          { id: 'p2', label: '1', color: 0x06B6D4, x: 0.620, y: 0.716 }
+        ],
+        steps: [
+          { type: 0, tid: 'p1', ms: 39 }, { type: 3, ms: 7 },
+          { type: 1, tid: 'p2', ms: 1 }, { type: 3, ms: 1 },
+          { type: 2, tid: 'p2', ms: 1 }, { type: 3, ms: 700 }
+        ]
+      },
+      {
+        id: 'prof_sg', name: 'ซอง', badge: 'ซอง', enabled: true, mode: 0, gap: 5,
+        tx: 0.491, ty: 0.20, sz: 82, alpha: 0.90, style: 0, color: 0x06B6D4,
+        targets: [
+          { id: 'p1', label: 'ยิง', color: 0xF59E0B, x: 0.855, y: 0.614 },
+          { id: 'p2', label: '1', color: 0x06B6D4, x: 0.620, y: 0.716 }
+        ],
+        steps: [
+          { type: 0, tid: 'p1', ms: 39 }, { type: 3, ms: 7 },
+          { type: 1, tid: 'p2', ms: 1 }, { type: 3, ms: 1 },
+          { type: 2, tid: 'p2', ms: 1 }, { type: 3, ms: 430 }
+        ]
+      }
+    ]
+  };
+
+  function hexCss(n) { return '#' + (Number(n || 0xA855F7) & 0xFFFFFF).toString(16).padStart(6, '0'); }
+  function curProfile() { return state.profiles.find(p => p.id === state.activeId) || state.profiles[0]; }
+
+  function pushStudio() {
+    const f = document.getElementById('studioFrame');
+    if (f && f.contentWindow) {
+      try { f.contentWindow.postMessage({ __rogState: state }, '*'); } catch (e) {}
+    }
+  }
+
+  function renderCrosshair() {
+    const el = document.getElementById('crosshairLayer');
+    const ch = state.crosshair;
+    if (!el || !ch || !ch.enabled) { if (el) el.innerHTML = ''; return; }
+    const box = Math.max(64, ch.size * 2.5 + 16), c = box / 2, arm = ch.size / 2, th = ch.thickness, g = Math.max(2, ch.gap);
+    const col = hexCss(ch.color);
+    let shapes = '';
+    if (ch.style === 0) {
+      shapes = `<line x1="${c-arm}" y1="${c}" x2="${c+arm}" y2="${c}"/><line x1="${c}" y1="${c-arm}" x2="${c}" y2="${c+arm}"/>`;
+    } else if (ch.style === 1) {
+      shapes = `<circle cx="${c}" cy="${c}" r="${Math.max(2, th*1.4)}" fill="${col}"/>`;
+    } else if (ch.style === 2) {
+      shapes = `<circle cx="${c}" cy="${c}" r="${Math.max(5, arm)}" fill="none"/><circle cx="${c}" cy="${c}" r="${Math.max(1.5, th*0.85)}" fill="${col}"/>`;
+    } else if (ch.style === 3 || ch.style === 4) {
+      shapes = `<line x1="${c-g-arm}" y1="${c}" x2="${c-g}" y2="${c}"/><line x1="${c+g}" y1="${c}" x2="${c+g+arm}" y2="${c}"/><line x1="${c}" y1="${c+g}" x2="${c}" y2="${c+g+arm}"/>`
+        + (ch.style === 3 ? `<line x1="${c}" y1="${c-g-arm}" x2="${c}" y2="${c-g}"/>` : '');
+    }
+    el.innerHTML = `<svg width="${box}" height="${box}" viewBox="0 0 ${box} ${box}" style="opacity:${ch.alpha};filter:drop-shadow(0 0 2px rgba(0,0,0,0.9))">
+      <g stroke="${col}" stroke-width="${th}" stroke-linecap="round">${shapes}</g>
+    </svg>`;
+  }
+
+  function renderOverlay() {
+    renderCrosshair();
+    const layer = document.getElementById('overlayLayer');
+    document.getElementById('wolfBtn').style.opacity = state.wolfAlpha;
+    let html = '';
+    const list = editMode ? [curProfile()] : state.profiles;
+    list.forEach(p => {
+      if (!p || (!editMode && !p.enabled)) return;
+      if (editMode || !state.hideReticles) {
+        p.targets.forEach(t => {
+          html += `<div class="reticle" style="left:${t.x*100}%;top:${t.y*100}%;border-color:${hexCss(t.color)}">${t.label}</div>`;
+        });
+      }
+      const w = p.style === 3 ? p.sz * 1.38 : p.sz;
+      const h = p.style === 3 ? p.sz * 0.66 : p.sz;
+      const r = p.style === 2 ? '14px' : (p.style === 3 ? (h / 2) + 'px' : '50%');
+      const bg = editMode ? 'rgba(43,32,10,0.85)' : (p.style === 4 ? 'rgba(16,13,30,0.14)' : (p.style === 1 ? 'rgba(16,13,30,0.38)' : 'rgba(16,13,30,0.82)'));
+      const bd = editMode ? '#fde047' : hexCss(p.color);
+      const sub = p.mode === 1 ? '1 ครั้ง' : (p.mode === 2 ? 'เริ่มวน' : 'กดค้าง');
+      html += `<div class="trig-btn" style="left:${p.tx*100}%;top:${p.ty*100}%;width:${w}px;height:${h}px;border-radius:${r};background:${bg};border:2px solid ${bd};opacity:${p.alpha};font-size:${Math.max(10,Math.min(13,p.sz*0.16))}px">
+        ${editMode ? 'ย้าย' : p.badge}<small>${editMode ? p.badge : sub}</small>
+      </div>`;
+    });
+    layer.innerHTML = html;
+  }
+
+  function showView(v) {
+    ['btnViewLogin', 'btnViewGame', 'btnViewStudio'].forEach(id => document.getElementById(id).classList.remove('active'));
+    document.getElementById('loginFrame').classList.toggle('show', v === 'login');
+    document.getElementById('studioFrame').classList.toggle('show', v === 'studio');
+    document.getElementById('dock').classList.remove('show');
+    if (v === 'login') document.getElementById('btnViewLogin').classList.add('active');
+    if (v === 'game') document.getElementById('btnViewGame').classList.add('active');
+    if (v === 'studio') { document.getElementById('btnViewStudio').classList.add('active'); pushStudio(); }
+    renderOverlay();
+  }
+
+  function cycleWolfEdge() {
+    edgeIdx = (edgeIdx + 1) % EDGES.length;
+    const screen = document.getElementById('screen');
+    const wb = document.getElementById('wolfBtn');
+    const sw = screen.clientWidth, sh = screen.clientHeight;
+    wb.className = 'wolf-btn snapping ' + EDGES[edgeIdx].cls;
+    document.getElementById('wolfImg').src = EDGES[edgeIdx].src;
+    if (edgeIdx === 0) { wb.style.left = '190px'; wb.style.top = '0px'; }
+    else if (edgeIdx === 1) { wb.style.left = '0px'; wb.style.top = Math.round((sh - 72) / 2) + 'px'; }
+    else { wb.style.left = (sw - 46) + 'px'; wb.style.top = Math.round((sh - 72) / 2) + 'px'; }
+    toggleDock(false);
+  }
+  function positionDock() {
+    const screen = document.getElementById('screen');
+    const wb = document.getElementById('wolfBtn');
+    const dk = document.getElementById('dock');
+    const sw = screen.clientWidth, sh = screen.clientHeight;
+    const dw = 200, dh = 40;
+    const wx = wb.offsetLeft, wy = wb.offsetTop, ww = wb.offsetWidth, wh = wb.offsetHeight;
+    let dx = Math.max(8, Math.min(sw - dw - 8, wx + ww / 2 - dw / 2));
+    let dy = wy + wh + 6;
+    if (edgeIdx === 1) { dx = wx + ww + 6; dy = Math.max(8, Math.min(sh - dh - 8, wy + wh / 2 - dh / 2)); }
+    if (edgeIdx === 2) { dx = Math.max(8, wx - dw - 6); dy = Math.max(8, Math.min(sh - dh - 8, wy + wh / 2 - dh / 2)); }
+    dk.style.left = Math.round(dx) + 'px';
+    dk.style.top = Math.round(dy) + 'px';
+  }
+  function toggleDock(force) {
+    const d = document.getElementById('dock');
+    const next = typeof force === 'boolean' ? force : !d.classList.contains('show');
+    if (next) positionDock();
+    d.classList.toggle('show', next);
+  }
+
+  // Interactive drag + edge auto-snap for Wolf icon (mirrors ROGOverlayUI.m onWolfPan:)
+  (function initWolfDrag() {
+    const wb = document.getElementById('wolfBtn');
+    const screen = document.getElementById('screen');
+    let dragging = false, moved = false, startX = 0, startY = 0, origL = 0, origT = 0;
+
+    wb.addEventListener('pointerdown', e => {
+      dragging = true; moved = false;
+      startX = e.clientX; startY = e.clientY;
+      origL = wb.offsetLeft; origT = wb.offsetTop;
+      wb.setPointerCapture(e.pointerId);
+      wb.classList.remove('snapping');
+      wb.classList.add('dragging');
+    });
+    wb.addEventListener('pointermove', e => {
+      if (!dragging) return;
+      const dx = e.clientX - startX, dy = e.clientY - startY;
+      if (Math.hypot(dx, dy) > 5) {
+        moved = true;
+        toggleDock(false);
+      }
+      if (!moved) return;
+      const sw = screen.clientWidth, sh = screen.clientHeight;
+      const nl = Math.max(0, Math.min(sw - wb.offsetWidth, origL + dx));
+      const nt = Math.max(0, Math.min(sh - wb.offsetHeight, origT + dy));
+      wb.style.left = nl + 'px';
+      wb.style.top = nt + 'px';
+    });
+    function finishDrag(e) {
+      if (!dragging) return;
+      dragging = false;
+      wb.classList.remove('dragging');
+      if (!moved) { toggleDock(); return; }
+      const sw = screen.clientWidth, sh = screen.clientHeight;
+      const cx = wb.offsetLeft + wb.offsetWidth / 2;
+      const cy = wb.offsetTop + wb.offsetHeight / 2;
+      const dTop = cy, dLeft = cx, dRight = sw - cx;
+      wb.classList.add('snapping');
+      if (dTop < 90 && dTop <= dLeft && dTop <= dRight) {
+        edgeIdx = 0;
+        wb.className = 'wolf-btn snapping top';
+        document.getElementById('wolfImg').src = EDGES[0].src;
+        wb.style.left = Math.max(16, Math.min(sw - 88, wb.offsetLeft)) + 'px';
+        wb.style.top = '0px';
+      } else if (dLeft <= dRight) {
+        edgeIdx = 1;
+        wb.className = 'wolf-btn snapping left';
+        document.getElementById('wolfImg').src = EDGES[1].src;
+        wb.style.left = '0px';
+        wb.style.top = Math.max(16, Math.min(sh - 88, wb.offsetTop)) + 'px';
+      } else {
+        edgeIdx = 2;
+        wb.className = 'wolf-btn snapping right';
+        document.getElementById('wolfImg').src = EDGES[2].src;
+        wb.style.left = (sw - 46) + 'px';
+        wb.style.top = Math.max(16, Math.min(sh - 88, wb.offsetTop)) + 'px';
+      }
+    }
+    wb.addEventListener('pointerup', finishDrag);
+    wb.addEventListener('pointercancel', finishDrag);
+  })();
+  function openStudio() { toggleDock(false); showView('studio'); }
+  function toggleEditMode(on) {
+    editMode = on;
+    toggleDock(false);
+    document.getElementById('studioFrame').classList.remove('show');
+    document.getElementById('editPill').classList.toggle('show', on);
+    renderOverlay();
+  }
+
+  document.getElementById('studioFrame').addEventListener('load', pushStudio);
+
+  window.addEventListener('message', ev => {
+    const d = ev.data || {};
+    if (d.__rogLogin && d.msg) {
+      const m = d.msg;
+      const lf = document.getElementById('loginFrame').contentWindow;
+      if (m.action === 'paste' && lf) lf.postMessage({ __iosPaste: 'YORU-DEMO-2026-IOS' }, '*');
+      if (m.action === 'activate') {
+        if (lf) lf.postMessage({ __iosLoginResult: { ok: true, msg: '' } }, '*');
+        setTimeout(() => showView('studio'), 420);
+      }
+      if (m.action === 'openUrl' && m.url) window.open(m.url, '_blank');
+      return;
+    }
+    if (d.__rogStudio && d.msg) {
+      const m = d.msg;
+      const p = curProfile();
+      if (m.action === 'studioReady') { pushStudio(); return; }
+      if (m.action === 'close') { showView('game'); return; }
+      if (m.action === 'enterMoveMode') { toggleEditMode(true); return; }
+      if (m.action === 'selectProfile') { state.activeId = m.pid; }
+      if (m.action === 'toggleEnabled') {
+        const x = state.profiles.find(k => k.id === m.pid);
+        if (x) x.enabled = !!m.enabled;
+      }
+      if (m.action === 'addProfile') {
+        const np = {
+          id: 'prof_' + Date.now(), name: 'โปรไฟล์ #' + (state.profiles.length + 1),
+          badge: 'ปุ่ม ' + (state.profiles.length + 1), enabled: true, mode: 0, gap: 5,
+          tx: 0.62, ty: 0.25, sz: 74, alpha: 0.92, style: 0, color: 0x38BDF8,
+          targets: [{ id: 'p1', label: 'ยิง', color: 0xF59E0B, x: 0.85, y: 0.65 }],
+          steps: [{ type: 0, tid: 'p1', ms: 40 }, { type: 3, ms: 15 }]
+        };
+        state.profiles.push(np); state.activeId = np.id;
+      }
+      if (m.action === 'duplicateProfile' && p) {
+        const cp = JSON.parse(JSON.stringify(p));
+        cp.id = 'prof_' + Date.now(); cp.name += ' (คัดลอก)';
+        cp.tx = Math.min(0.88, p.tx + 0.06); cp.ty = Math.min(0.82, p.ty + 0.06);
+        state.profiles.push(cp); state.activeId = cp.id;
+      }
+      if (m.action === 'renameProfile' && p) {
+        const n = prompt('เปลี่ยนชื่อโปรไฟล์:', p.name);
+        if (n && n.trim()) { p.name = n.trim(); p.badge = n.trim().slice(0, 6); }
+      }
+      if (m.action === 'deleteProfile' && state.profiles.length > 1 && p) {
+        state.profiles = state.profiles.filter(x => x.id !== p.id);
+        state.activeId = state.profiles[0].id;
+      }
+      if (m.action === 'setMode' && p) p.mode = m.mode;
+      if (m.action === 'updateStepMs' && p && p.steps[m.index]) p.steps[m.index].ms = m.durationMs;
+      if (m.action === 'addStep' && p) p.steps.push(m.type === 3 ? { type: 3, ms: 10 } : { type: 0, tid: p.targets[0].id, ms: 30 });
+      if (m.action === 'deleteStep' && p && p.steps.length > 1) p.steps.splice(m.index, 1);
+      if (m.action === 'reorderSteps' && p && m.from !== m.to && m.from >= 0 && m.to >= 0 && m.from < p.steps.length && m.to < p.steps.length) {
+        const [item] = p.steps.splice(m.from, 1);
+        p.steps.splice(m.to, 0, item);
+      }
+      if (m.action === 'setRepeatGap' && p) p.gap = Math.max(1, Math.min(5000, Number(m.value) || 5));
+      if (m.action === 'addTarget' && p && p.targets.length < 4) {
+        const n = p.targets.length + 1;
+        const pal = [0xF59E0B, 0xFF234D, 0x00D8FF, 0x22C55E];
+        p.targets.push({ id: 'p' + n + '_' + Date.now(), label: String(n), color: pal[(n-1)%4], x: Math.max(0.18, 0.78 - n*0.08), y: 0.74 });
+      }
+      if (m.action === 'removeLastTarget' && p && p.targets.length > 1) p.targets.pop();
+      if (m.action === 'setSize' && p) p.sz = m.value;
+      if (m.action === 'setAlpha' && p) p.alpha = m.value;
+      if (m.action === 'setStyle' && p) p.style = m.style;
+      if (m.action === 'setColor' && p) p.color = m.colorHex;
+      if (m.action === 'setWolfAlpha') state.wolfAlpha = m.value;
+      if (m.action === 'setHideReticles') state.hideReticles = !!m.hide;
+      if (m.action === 'setCrosshair' && m.config) state.crosshair = Object.assign({}, state.crosshair, m.config);
+      if (m.action === 'cleanBrowser') {
+        showView('game');
+        const t = document.getElementById('cleanToast');
+        t.textContent = '✓ ล้างแคช คุกกี้ LocalStorage + สุ่ม Browser Fingerprint ใหม่แล้ว (กำลังโหลดเกมใหม่)';
+        t.style.display = 'block';
+        setTimeout(() => { t.style.display = 'none'; }, 3200);
+        return;
+      }
+      if (m.action === 'exportProfile') {
+        const sf = document.getElementById('studioFrame').contentWindow;
+        const toApk = (x) => ({
+          id: x.id, name: x.name, badge: x.badge, enabled: x.enabled, showButton: true,
+          triggerX: x.tx, triggerY: x.ty, sizeDp: x.sz, alpha: x.alpha, color: (0xFF000000 | (x.color & 0xFFFFFF)),
+          buttonStyle: x.style, mode: x.mode === 1 ? 0 : (x.mode === 0 ? 1 : 2), repeatGapMs: x.gap,
+          targets: x.targets.map(t => ({ id: t.id, label: t.label, color: (0xFF000000 | (t.color & 0xFFFFFF)), x: t.x, y: t.y })),
+          steps: x.steps.map(s => ({ type: s.type === 3 ? 'SLEEP' : (s.type === 1 ? 'DOWN' : (s.type === 2 ? 'UP' : 'TAP')), targetId: s.tid || 'p1', durationMs: s.ms }))
+        });
+        const obj = m.all ? { v: 1, type: 'bundle', profiles: state.profiles.map(toApk) } : { v: 1, type: 'profile', profile: toApk(p) };
+        const jsonStr = JSON.stringify(obj);
+        (async () => {
+          let code = jsonStr;
+          try {
+            const cs = new CompressionStream('gzip');
+            const w = cs.writable.getWriter();
+            w.write(new TextEncoder().encode(jsonStr)); w.close();
+            const buf = new Uint8Array(await new Response(cs.readable).arrayBuffer());
+            let bin = ''; buf.forEach(b => bin += String.fromCharCode(b));
+            code = 'ROG1:' + btoa(bin).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+          } catch (e) {}
+          if (navigator.clipboard) navigator.clipboard.writeText(code).catch(() => {});
+          if (sf) sf.postMessage({ __studioExport: { code, all: !!m.all } }, '*');
+        })();
+        return;
+      }
+      if (m.action === 'readClipboard') {
+        const sf = document.getElementById('studioFrame').contentWindow;
+        navigator.clipboard?.readText().then(text => { if (sf) sf.postMessage({ __studioClip: { text } }, '*'); }).catch(() => {});
+        return;
+      }
+      if (m.action === 'importProfile') {
+        const sf = document.getElementById('studioFrame').contentWindow;
+        (async () => {
+          try {
+            let txt = String(m.text || '').trim();
+            if (txt.includes('ROG1:')) {
+              let b64 = txt.slice(txt.indexOf('ROG1:') + 5).replace(/\s+/g, '').replace(/-/g, '+').replace(/_/g, '/');
+              while (b64.length % 4) b64 += '=';
+              const bin = atob(b64); const bytes = new Uint8Array(bin.length);
+              for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+              const ds = new DecompressionStream('gzip');
+              const w = ds.writable.getWriter(); w.write(bytes); w.close();
+              txt = await new Response(ds.readable).text();
+            }
+            const parsed = JSON.parse(txt);
+            const rawList = Array.isArray(parsed) ? parsed : (Array.isArray(parsed.profiles) ? parsed.profiles : (parsed.profile ? [parsed.profile] : [parsed]));
+            const imported = rawList.filter(Boolean).map((o, idx) => {
+              const apkMode = Number(o.mode != null ? o.mode : 1);
+              return {
+                id: 'prof_imp_' + Date.now() + '_' + idx,
+                name: o.name || 'นำเข้า', badge: o.badge || String(o.name || 'นำเข้า').slice(0, 6),
+                enabled: true, mode: apkMode === 0 ? 1 : (apkMode === 2 ? 2 : 0),
+                gap: Number(o.repeatGapMs || o.gap || 5),
+                tx: Number(o.triggerX || o.tx || 0.72), ty: Number(o.triggerY || o.ty || 0.25),
+                sz: Number(o.sizeDp || o.sz || 74), alpha: Number(o.alpha || 0.9),
+                style: Number(o.buttonStyle || o.style || 0), color: Number(o.color || 0xA855F7) & 0xFFFFFF,
+                targets: (o.targets || [{ id: 'p1', label: 'ยิง', color: 0xF59E0B, x: 0.85, y: 0.65 }]).map(t => ({ id: t.id || 'p1', label: t.label || 'ยิง', color: Number(t.color || 0xF59E0B) & 0xFFFFFF, x: Number(t.x || 0.85), y: Number(t.y || 0.65) })),
+                steps: (o.steps || [{ type: 'TAP', targetId: 'p1', durationMs: 40 }]).map(s => ({
+                  type: typeof s.type === 'string' ? ({ TAP: 0, DOWN: 1, UP: 2, SLEEP: 3 }[s.type.toUpperCase()] ?? 0) : Number(s.type || 0),
+                  tid: s.targetId || s.tid || 'p1', ms: Number(s.durationMs || s.ms || 10)
+                }))
+              };
+            });
+            if (!imported.length) throw new Error('ไม่พบข้อมูลโปรไฟล์');
+            state.profiles.push(...imported);
+            state.activeId = imported[0].id;
+            renderOverlay(); pushStudio();
+            if (sf) sf.postMessage({ __studioImport: { ok: true, count: imported.length } }, '*');
+          } catch (e) {
+            if (sf) sf.postMessage({ __studioImport: { ok: false, error: 'โค้ด ROG1: หรือ JSON ไม่ถูกต้อง' } }, '*');
+          }
+        })();
+        return;
+      }
+      if (m.action === 'resetDefaults') location.reload();
+      renderOverlay();
+      pushStudio();
+    }
+  });
+
+  renderOverlay();
+</script>
+</body>
+</html>

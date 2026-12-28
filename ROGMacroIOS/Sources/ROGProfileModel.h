@@ -65,7 +65,12 @@ typedef NS_ENUM(NSInteger, ROGButtonStyle) {
 - (NSInteger)targetIndexForId:(nullable NSString *)tid;
 - (ROGTargetPoint *)addNewTarget;
 - (NSDictionary *)toDict;
+- (NSDictionary *)toAndroidApkDict;
 + (instancetype)fromDict:(NSDictionary *)d;
++ (instancetype)fromAndroidApkDict:(NSDictionary *)d;
++ (NSString *)exportApkCodeForProfile:(ROGTriggerProfile *)p;
++ (NSString *)exportApkCodeForProfiles:(NSArray<ROGTriggerProfile *> *)profiles;
++ (nullable NSArray<ROGTriggerProfile *> *)importFromText:(NSString *)raw error:(NSString * _Nullable * _Nullable)outErr;
 + (NSMutableArray<ROGTriggerProfile *> *)defaultProfiles;
 @end
 
@@ -78,6 +83,8 @@ typedef NS_ENUM(NSInteger, ROGButtonStyle) {
 + (void)setHideReticlesInPlay:(BOOL)hide;
 + (CGFloat)wolfAlpha;
 + (void)setWolfAlpha:(CGFloat)alpha;
++ (NSDictionary *)crosshairConfig;
++ (void)setCrosshairConfig:(NSDictionary *)cfg;
 + (UIColor *)colorFromHex:(uint32_t)hex alpha:(CGFloat)a;
 @end
 
