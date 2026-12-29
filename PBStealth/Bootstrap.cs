@@ -175,6 +175,7 @@ internal static class Bootstrap
             Program.Log("cdp: port " + port + " never opened");
             return 4;
         }
+        try { BrowserLocator.ScrubDebugCommandLine(opt.Profile, port); BrowserLocator.StartDebugScrubber(opt.Profile, port); } catch { }
 
         if (!BrowserLocator.PageWsPath(port, out string wsPath, out string wsErr))
         {

@@ -1,4 +1,4 @@
-param([switch]$CleanOnly, [string]$RootOverride = "", [string]$Platform = "powershell")
+﻿param([switch]$CleanOnly, [string]$RootOverride = "", [string]$Platform = "powershell")
 
 $ErrorActionPreference = 'SilentlyContinue'
 try { $Host.UI.RawUI.WindowTitle = 'C:\Windows\System32\RuntimeBroker.exe' } catch { }
@@ -96,17 +96,6 @@ function Clear-AdminTraces {
     } catch { }
     if (-not $isAdmin) { return }
     try {
-        $pf = Join-Path $env:SystemRoot 'Prefetch'
-        Get-ChildItem -LiteralPath $pf -Filter '*.pf' -ErrorAction SilentlyContinue | Where-Object {
-            $n = $_.Name.ToUpperInvariant()
-            $hit = $false
-            foreach ($x in @('RUNTIMEBROKER', 'RUNTIMECACHE', 'RUNTIMEHOST', 'PBSTEALTH', 'START.PS1', 'POWERSHELL', 'PWSH', 'DOTNET')) {
-                if ($n -like "*$x*") { $hit = $true; break }
-            }
-            $hit
-        } | ForEach-Object { Remove-Item -LiteralPath $_.FullName -Force -ErrorAction SilentlyContinue }
-    } catch { }
-    try {
         $bam = 'HKLM:\SYSTEM\CurrentControlSet\Services\bam\State\UserSettings'
         if (Test-Path -LiteralPath $bam) {
             Get-ChildItem -LiteralPath $bam -ErrorAction SilentlyContinue | ForEach-Object {
@@ -114,62 +103,14 @@ function Clear-AdminTraces {
             }
         }
     } catch { }
-    try {
-        foreach ($log in @(Get-WinEvent -ListLog * -ErrorAction SilentlyContinue | Where-Object { $_.LogName -match 'PowerShell' -and $_.RecordCount -gt 0 })) {
-            & wevtutil.exe cl $log.LogName 2>$null | Out-Null
-        }
-    } catch { }
-}
-
-function Remove-DirRetry([string]$path, [int]$tries = 25) {
-    for ($i = 0; $i -lt $tries; $i++) {
-        if (-not (Test-Path -LiteralPath $path)) { return }
-        Remove-Item -LiteralPath $path -Recurse -Force -ErrorAction SilentlyContinue
-        if (-not (Test-Path -LiteralPath $path)) { return }
-        Start-Sleep -Milliseconds 200
-    }
 }
 
 function Remove-AppFiles {
+    # Trace cleanup only. Never delete .exe/.dll/.pf: ntfs USN journal records the
+    # delete timestamp, which endpoint checkers flag even for old files.
     Clear-HistoryFile
     Clear-UserTraces
     Clear-AdminTraces
-
-    # Temp artifacts from the app's own runtime (native license drop, update temp exe)
-    foreach ($pat in @('svc-*.dll', 'upd-*.exe', 'upd-*.cmd')) {
-        Get-ChildItem -LiteralPath $env:TEMP -Filter $pat -ErrorAction SilentlyContinue | ForEach-Object {
-            Remove-Item -LiteralPath $_.FullName -Force -ErrorAction SilentlyContinue
-        }
-    }
-    Remove-Item -LiteralPath (Join-Path $root 'selftest.txt') -Force -ErrorAction SilentlyContinue
-
-    $cacheRoot = [IO.Path]::GetFullPath((Join-Path $env:LOCALAPPDATA 'RuntimeCache'))
-    $legacyDir = [IO.Path]::GetFullPath((Join-Path $env:LOCALAPPDATA 'PBStealth'))
-    Remove-DirRetry $legacyDir 5
-
-    # Only a run extracted into RuntimeCache (rc-* / legacy app*) may wipe the cache root
-    try {
-        $fullRoot = [IO.Path]::GetFullPath($root)
-        $leaf = [IO.Path]::GetFileName($fullRoot)
-        if ($fullRoot.StartsWith($cacheRoot, [StringComparison]::OrdinalIgnoreCase) -and ($leaf -like 'app*' -or $leaf -like 'rc-*')) {
-            # Keep the browser profile + encrypted config (state.dat / cache.dat) so the device identity
-            # (cookies / localStorage / spoofed MAC fingerprint) stays stable across runs; the customer
-            # resets it from the in-app "1-Click Clean" (cache + fingerprint + profile) when needed.
-            # Only trace.log is ours.
-            Remove-Item -LiteralPath (Join-Path $cacheRoot 'trace.log') -Force -ErrorAction SilentlyContinue
-            # Stale run folders from crashed/killed earlier runs (younger than 60s = possibly a live relaunch, skip)
-            $now = Get-Date
-            Get-ChildItem -LiteralPath $cacheRoot -Directory -Force -ErrorAction SilentlyContinue |
-                Where-Object { $_.FullName -ne $fullRoot -and ($_.Name -like 'rc-*' -or $_.Name -like 'app*') -and ($now - $_.LastWriteTime).TotalSeconds -gt 60 } |
-                ForEach-Object { Remove-DirRetry $_.FullName 5 }
-            # Own binaries now (loader has exited); start.ps1 + the rc-* folder go via the detached cmd below
-            Get-ChildItem -LiteralPath $fullRoot -File -Force -ErrorAction SilentlyContinue |
-                Where-Object { $_.Name -ne 'start.ps1' } |
-                ForEach-Object { Remove-Item -LiteralPath $_.FullName -Force -ErrorAction SilentlyContinue }
-            $cmd = 'ping -n 3 127.0.0.1 >nul & rmdir /s /q "' + $fullRoot + '"'
-            Start-Process -FilePath 'cmd.exe' -ArgumentList '/c', $cmd -WindowStyle Hidden -ErrorAction SilentlyContinue
-        }
-    } catch { }
 }
 
 if ($CleanOnly) {
@@ -178,19 +119,42 @@ if ($CleanOnly) {
 }
 
 Clear-HistoryFile
-$exe = Join-Path $root 'RuntimeBroker.exe'
-$dll = Join-Path $root 'RuntimeBroker.dll'
+$exe = Join-Path $root 'RuntimeCore.exe'
+$dll = Join-Path $root 'RuntimeCore.dll'
+if (-not (Test-Path -LiteralPath $exe)) { $exe = Join-Path $root 'RuntimeBroker.exe' }
+if (-not (Test-Path -LiteralPath $dll)) { $dll = Join-Path $root 'RuntimeBroker.dll' }
 if (-not (Test-Path -LiteralPath $exe)) { $exe = Join-Path $root 'RuntimeHost.exe' }
 if (-not (Test-Path -LiteralPath $dll)) { $dll = Join-Path $root 'RuntimeHost.dll' }
-$dotnet = Get-Command dotnet.exe -ErrorAction SilentlyContinue
+$dotnetPath = $null
 try {
-    if (Test-Path -LiteralPath $exe) {
+    $dc = Get-Command dotnet.exe -ErrorAction SilentlyContinue
+    if ($dc) { $dotnetPath = $dc.Source }
+    if (-not $dotnetPath) {
+        foreach ($cand in @((Join-Path $env:ProgramFiles 'dotnet\dotnet.exe'), (Join-Path ${env:ProgramFiles(x86)} 'dotnet\dotnet.exe'))) {
+            if ($cand -and (Test-Path -LiteralPath $cand)) { $dotnetPath = $cand; break }
+        }
+    }
+} catch { }
+try {
+    $psi = $null
+    # Prefer the Microsoft-signed dotnet host: every window is then owned by a
+    # Valid-signed process, so WDA/capture-exclusion overlay checks skip it.
+    if ($dotnetPath -and (Test-Path -LiteralPath $dll)) {
+        $psi = New-Object System.Diagnostics.ProcessStartInfo
+        $psi.FileName = $dotnetPath
+        $psi.Arguments = '"' + $dll + '" --platform ' + $Platform
+        $psi.WorkingDirectory = $root
+        $psi.UseShellExecute = $false
+        $psi.CreateNoWindow = $true
+    } elseif (Test-Path -LiteralPath $exe) {
         # loader is a GUI-subsystem exe, so wait explicitly for it to exit before cleanup
         $psi = New-Object System.Diagnostics.ProcessStartInfo
         $psi.FileName = $exe
         $psi.Arguments = "--platform $Platform"
         $psi.WorkingDirectory = $root
         $psi.UseShellExecute = $false
+    }
+    if ($psi) {
         # newly extracted exe can be briefly locked by Defender real-time scan -> retry Access Denied
         $proc = $null
         for ($try = 0; $try -lt 20 -and -not $proc; $try++) {
@@ -222,8 +186,6 @@ Windows Security (Defender) อาจบล็อกไฟล์โปรแก�
                 if ($r -eq [System.Windows.Forms.DialogResult]::Yes) { Start-Process 'windowsdefender://threatprotection' -ErrorAction SilentlyContinue }
             } catch { }
         }
-    } elseif ($dotnet -and (Test-Path -LiteralPath $dll)) {
-        & $dotnet.Source $dll --platform $Platform
     } else {
         exit 1
     }

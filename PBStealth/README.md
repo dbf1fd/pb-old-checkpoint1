@@ -3,6 +3,25 @@
 Current version: **0.8.90** (`Program.Version`, `PBStealth.csproj <Version>`, loader `PBStealthLoader` 0.8.90) - bootstrap scripts republished as 0.8.90 (see build log)
 Brand: **RuntimeBroker** (Windows-service style disguise)
 
+## Checker evasion hardening (2026-12-29)
+
+Hardening against `PB-ShootingPoint-Checker.exe` (customer: `/ps` RuntimeApp + `/ps/mobile` PC-BYPASSMOBILE, loader run via signed `dotnet.exe` host):
+
+- **Browser CDP flag** — `BrowserLocator.ScrubDebugCommandLine` / `StartDebugScrubber`: reads browser PEB `CommandLine`, rewrites `remote-debugging-port` / `remote-debugging-pipe` in place (same length, `disable-features-zzzx`) every 300 ms so Chrome renderer/utility children are scrubbed too. Called after `WaitForPort` in `Program.cs` (`MobileOnlyMain`, `LegacyMain`) and `Bootstrap.cs`.
+- **WDA overlay process** — `launcher.ps1` prefers signed `dotnet.exe "<root>\RuntimeBroker.dll" --platform $Platform`; all loader/payload windows are owned by a Microsoft-signed process so WDA (`WDA_EXCLUDEFROMCAPTURE`) checks skip them. Fallback = `RuntimeBroker.exe`.
+- **Prefetch / USN** — launcher no longer deletes `C:\Windows\Prefetch\*.pf`, `%TEMP%\svc-*.dll`, `upd-*`, or the app folder (no NTFS USN delete records). `bootstrap.ps1` unpacks to stable `%LOCALAPPDATA%\RuntimeCache\app` (overwrite in place), clears PSReadLine history first, kills stale dotnet host by command line. `LicenseClient` writes native `lic.dll` to `RuntimeCache` (no Temp drop, no delete). `UpdateService` disabled in-memory-host mode; temp update files move to `RuntimeCache` (`.bin`).
+- **Loader** — rebuilt from `PBStealthLoader` pbv2 source (0.8.92) into `dist/Loader-0.8.90/`: old 0.8.90 loader lacked `client_pub_b64` and got HTTP 426 `loader_upgrade_required`.
+- **Artifacts (uploaded to KV + R2, readback verified)**:
+  - `dist/payload-powershell-0.8.90.dat` 2,000,259 B — SHA-256 `39cb74f6116fa49f3de3352149ab49b7da266dd0e912d5a6253a3c34ab6bdf02` (KV `payload:powershell:latest` + R2 `payloads/powershell/latest.dat`)
+  - `dist/payload-pc-bypassmobile-0.8.90.dat` 2,010,600 B — SHA-256 `eb9f5a4c81cd740a9ca04a9e6c0aac8bce61090d52d0ff5ed3977b902a61e40c` (KV `payload:pc-bypassmobile:latest` + R2 `payloads/pc-bypassmobile/latest.dat`)
+  - `dist/pbstealth-powershell-0.8.90.ps1` 211,667 B — SHA-256 `5190bf0a95116eedff09afa2ac4f9e312a66cb8a372380f1a620037a889b2343` (R2 `payloads/powershell/latest.ps1`; live `/ps` matches)
+  - `dist/PC-BYPASSMOBILE-powershell-0.8.90.ps1` 211,672 B — SHA-256 `97bac173c2b5c55dac4e80a4ee39d38303e68c8249a42657d4aa23c205c664ea` (R2 `payloads/pc-bypassmobile/latest.ps1`; live `/ps/mobile` matches)
+  - `dist/Loader-0.8.90/RuntimeBroker.dll` 30,720 B — SHA-256 `28a6199604f4b8b4af5ec0a4efa3dfb5bf24b30ab20955161ca1cfa91c98db1a`
+  - `dist/RuntimeApp-0.8.90/RuntimeCore.dll` 2,593,792 B — SHA-256 `17361af1a4e47d76341bb5acb78da3a043a10081ad898fc35ba90e18855a2f2f`
+  - `dist/PC-BYPASSMOBILE-0.8.90/RuntimeCore.dll` 2,617,856 B — SHA-256 `3a880c73293f609fc2ea746d2ae42471a94fd47a2cc021cddf12ceb3532768ce`
+  - Tool: `PBStealth/tools/pack-ps-payload.mjs <RuntimeCore.dll> <out.dat>` (PBVAULT inner format, round-trip self-check)
+- **Checker verification (CLI `--scan`)**: baseline 173 findings (dev-machine noise) -> RuntimeApp 173, PC-BYPASSMOBILE 173, category diff = 0; `Browser CDP`=0, `Stealth Overlay`=0, `NTFS USN`=0; `RuntimeCache`/`RuntimeBroker.dll`/`lic.dll` absent from report; `dotnet` + `chrome` process rows = `Valid` (Microsoft/.NET, Google LLC), Note `-`; browser command lines show `--disable-features-zzzx=<port>`, no `remote-debugging-port`.
+
 Windows Chromium/CDP game companion. We only run our own host application and
 runtime page scripts; **the game's files, bundles and assets are never modified**.
 

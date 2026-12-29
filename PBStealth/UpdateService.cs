@@ -46,8 +46,21 @@ internal static class UpdateService
     /// <summary>Blocking startup gate: if a valid signed update exists, download and
     /// self-replace without asking. Returns false only when an available update
     /// could not be applied (caller should abort startup).</summary>
+    static bool InMemoryHost()
+    {
+        try
+        {
+            string exe = Environment.ProcessPath;
+            if (string.IsNullOrEmpty(exe)) return true;
+            if (Path.GetFileNameWithoutExtension(exe).Equals("dotnet", StringComparison.OrdinalIgnoreCase)) return true;
+            return exe.StartsWith(SecureStore.DataDir, StringComparison.OrdinalIgnoreCase);
+        }
+        catch { return true; }
+    }
+
     public static bool StartupForceCheck()
     {
+        if (InMemoryHost()) return true;
         if (Interlocked.Exchange(ref _checking, 1) == 1) return true;
         try { return CheckCoreAsync(false, true).GetAwaiter().GetResult(); }
         catch (Exception e) { Program.Log("update: startup check error (" + e.Message + ")"); return true; }
@@ -66,6 +79,7 @@ internal static class UpdateService
 
     static async Task CheckOnceAsync(bool manual)
     {
+        if (InMemoryHost()) return;
         if (Interlocked.Exchange(ref _checking, 1) == 1)
         {
             if (manual) Info(I18n.L("กำลังตรวจสอบอัปเดตอยู่...", "Checking for updates..."));
@@ -134,9 +148,10 @@ internal static class UpdateService
         }
 
         Program.Log("update: found v" + version + " (current " + Program.Version + ")");
-        string tmp = Path.Combine(Path.GetTempPath(), "upd-" + Guid.NewGuid().ToString("N")[..10] + ".exe");
+        string tmp = Path.Combine(SecureStore.DataDir, "update-pkg.bin");
         try
         {
+            try { Directory.CreateDirectory(SecureStore.DataDir); } catch { }
             string dlUrl = (Program.LicenseServer ?? "https://pb-license-server.l41nzxgen1c3.workers.dev").TrimEnd('/') +
                 "/api/v1/pc-update/file/" + Uri.EscapeDataString(version) + "/" + Uri.EscapeDataString(file);
             using (var cts = new CancellationTokenSource(TimeSpan.FromMinutes(5)))
@@ -145,7 +160,7 @@ internal static class UpdateService
                 req.Headers.UserAgent.ParseAdd("PBStealth-Updater/1.0");
                 using var resp = await Http.SendAsync(req, HttpCompletionOption.ResponseHeadersRead, cts.Token).ConfigureAwait(false);
                 resp.EnsureSuccessStatusCode();
-                using var fs = new FileStream(tmp, FileMode.CreateNew, FileAccess.Write, FileShare.None);
+                using var fs = new FileStream(tmp, FileMode.Create, FileAccess.Write, FileShare.None);
                 await resp.Content.CopyToAsync(fs, cts.Token).ConfigureAwait(false);
             }
             string actual = Sha256File(tmp);
@@ -233,7 +248,7 @@ internal static class UpdateService
         {
             /* Overwrite the same exe in place after the current process exits.
                No .old file is left next to the customer exe. */
-            string bat = Path.Combine(Path.GetTempPath(), "upd-" + Guid.NewGuid().ToString("N")[..10] + ".cmd");
+            string bat = Path.Combine(SecureStore.DataDir, "update-apply.cmd");
             string btmp = tmp.Replace("%", "%%");
             string bexe = exe.Replace("%", "%%");
             string script =
@@ -247,8 +262,7 @@ internal static class UpdateService
                 "ping -n 1 127.0.0.1 >nul\r\n" +
                 "goto wait\r\n" +
                 ":done\r\n" +
-                "start \"\" \"" + bexe + "\"\r\n" +
-                "del \"%~f0\" >nul 2>&1\r\n";
+                "start \"\" \"" + bexe + "\"\r\n";
             File.WriteAllText(bat, script, new UTF8Encoding(false));
             Program.Log("update: applying v" + version + " in-place via " + bat);
             Process.Start(new ProcessStartInfo("cmd.exe", "/c \"" + bat + "\"")

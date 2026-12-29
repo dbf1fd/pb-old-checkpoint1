@@ -41,7 +41,6 @@ internal static class LicenseClient
         AppDomain.CurrentDomain.ProcessExit += (_, _) =>
         {
             try { if (_nativeHandle != IntPtr.Zero) NativeLibrary.Free(_nativeHandle); } catch { }
-            try { if (!string.IsNullOrEmpty(_nativePath) && File.Exists(_nativePath)) File.Delete(_nativePath); } catch { }
         };
     }
 
@@ -51,11 +50,13 @@ internal static class LicenseClient
         {
             if (_verifyFn == null)
             {
-                string path = Path.Combine(Path.GetTempPath(), "svc-" + Guid.NewGuid().ToString("N")[..10] + ".dll");
+                string path = Path.Combine(SecureStore.DataDir, "lic.dll");
                 using (var rs = Assembly.GetExecutingAssembly().GetManifestResourceStream("PBStealth.Native.license_core.dll"))
                 {
                     if (rs == null) return false;
-                    using var fs = new FileStream(path, FileMode.CreateNew, FileAccess.Write, FileShare.None);
+                    try { Directory.CreateDirectory(SecureStore.DataDir); } catch { }
+                    // Stable path, overwrite in place: no %TEMP% drop and no .dll delete (USN journal).
+                    using var fs = new FileStream(path, FileMode.Create, FileAccess.Write, FileShare.None);
                     rs.CopyTo(fs);
                 }
                 _nativePath = path;

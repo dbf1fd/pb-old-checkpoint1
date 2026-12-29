@@ -126,7 +126,7 @@ public static class Program
     public static string BrowserPath = "";
     public static bool MobileBypass = false;
     public static bool ShowFps = true;
-    public static bool UnlockFps = true;
+    public static bool UnlockFps = false;
     public static void SetShowFps(bool visible)
     {
         ShowFps = visible;
@@ -869,7 +869,7 @@ public static class Program
         if (Get("browserPath") is { } bp) BrowserPath = bp ?? "";
         if (Get("mobileBypass") is { } mb) MobileBypass = Truthy(mb);
         if (Get("showFps") is { } sf) ShowFps = Truthy(sf);
-        if (Get("unlockFps") is { } uf) UnlockFps = Truthy(uf);
+        UnlockFps = false;
         if (Get("overlay") is { } ov) SetOverlayVisible(Truthy(ov));
         if (Get("captureGuard") is { } cgv) CaptureGuardEnabled = Truthy(cgv);
         if (Get("remoteHidePcPanel") is { } rhp) RemoteHidePcPanel = Truthy(rhp);
@@ -1261,11 +1261,6 @@ public static class Program
                 string p = Path.Combine(SecureStore.LegacyDir, name);
                 if (File.Exists(p)) { try { File.SetAttributes(p, FileAttributes.Normal); File.Delete(p); } catch { } }
             }
-            string oldNative = Path.Combine(SecureStore.LegacyDir, "native");
-            if (Directory.Exists(oldNative))
-            {
-                try { Directory.Delete(oldNative, true); } catch { }
-            }
             try
             {
                 if (Directory.Exists(SecureStore.LegacyDir) && Directory.GetFileSystemEntries(SecureStore.LegacyDir).Length == 0)
@@ -1275,19 +1270,6 @@ public static class Program
         }
         catch { }
 
-        // clean stale native drops if present
-        try
-        {
-            foreach (var f in Directory.EnumerateFiles(Path.GetTempPath(), "svc-*.dll"))
-            {
-                try
-                {
-                    if ((DateTime.UtcNow - File.GetLastWriteTimeUtc(f)).TotalHours > 6) File.Delete(f);
-                }
-                catch { }
-            }
-        }
-        catch { }
     }
 
     public static void Log(string msg)
@@ -1438,6 +1420,7 @@ public static class Program
         {
             LaunchBrowser(chosen, port, DefaultProfileDir, false, null);
             WaitForPort(port, 25000);
+            try { BrowserLocator.ScrubDebugCommandLine(DefaultProfileDir, port); BrowserLocator.StartDebugScrubber(DefaultProfileDir, port); } catch { }
             var bp = BrowserProcess;
             if (bp != null && !bp.HasExited)
             {
@@ -1887,6 +1870,7 @@ public static class Program
             {
                 LaunchBrowser(browser, port, profile, false, ua);
                 WaitForPort(port, 25000);
+                try { BrowserLocator.ScrubDebugCommandLine(profile, port); BrowserLocator.StartDebugScrubber(profile, port); } catch { }
                 var bp = BrowserProcess;
                 if (bp != null && !bp.HasExited)
                 {
@@ -2003,10 +1987,48 @@ public static class Program
         try { _cdp?.Dispose(); } catch { }
     }
 
+    static long _lastCdpReconnectMs;
+    static readonly object _cdpReconnectLock = new();
+
+    static bool TryReconnectCdp()
+    {
+        if (_cdpPort <= 0) return false;
+        long now = Environment.TickCount64;
+        if (now - Volatile.Read(ref _lastCdpReconnectMs) < 1500) return false;
+        lock (_cdpReconnectLock)
+        {
+            now = Environment.TickCount64;
+            if (_cdp != null && _cdp.Connected) return true;
+            if (now - _lastCdpReconnectMs < 1500) return false;
+            _lastCdpReconnectMs = now;
+            try
+            {
+                var pages = CdpClient.ListTargetsAsync(_cdpPort, 1500).GetAwaiter().GetResult()
+                    .Where(t => t.Type == "page" && !string.IsNullOrEmpty(t.WebSocketUrl)).ToList();
+                var page = pages.FirstOrDefault(t => t.Url != null && (t.Url.Contains("shootingpoint") || t.Url.Contains("pbmobile")))
+                    ?? pages.FirstOrDefault();
+                if (page == null) return false;
+                var next = new CdpClient();
+                next.Log += m => Log(m);
+                next.ConnectAsync(page.WebSocketUrl).GetAwaiter().GetResult();
+                var old = Interlocked.Exchange(ref _cdp, next);
+                try { old?.Dispose(); } catch { }
+                Log("cdp auto-reconnected: " + page.Url);
+                return true;
+            }
+            catch (Exception e)
+            {
+                Log("cdp reconnect failed: " + e.Message);
+                return false;
+            }
+        }
+    }
+
     static string EvalCdp(string js)
     {
-        if (_cdp == null || !_cdp.Connected) throw new InvalidOperationException("cdp down");
-        return _cdp.EvalAsync(js, 1500).GetAwaiter().GetResult();
+        if ((_cdp == null || !_cdp.Connected) && !TryReconnectCdp())
+            throw new InvalidOperationException("cdp down");
+        return _cdp.EvalAsync(js, 2800).GetAwaiter().GetResult();
     }
 
     static Snapshot _latestSnap;
@@ -2030,22 +2052,46 @@ public static class Program
         long lastGuardMon = 0;
         long lastFpsRead = 0;
         int browserFps = -1;
+        long lastGoodSnapMs = 0;
+        Snapshot lastGoodSnap = null;
         var pace = Stopwatch.StartNew();
         while (!_cts.IsCancellationRequested)
         {
             pace.Restart();
             RevalidateIfDue();
             Snapshot snap;
+            bool transientEvalFail = false;
             try
             {
                 string json = null;
                 string evalErr = null;
                 try { json = eval(BuiltinEsp.ShowSkeleton ? Probe.SkeletonJs : Probe.Js); } catch (Exception e0) { evalErr = e0.Message; }
-                snap = evalErr != null ? new Snapshot { Ok = false, Why = "eval: " + evalErr } : Probe.Parse(json);
+                if (evalErr != null)
+                {
+                    transientEvalFail = true;
+                    snap = new Snapshot { Ok = false, Why = "eval: " + evalErr };
+                }
+                else
+                {
+                    snap = Probe.Parse(json);
+                }
             }
             catch (Exception e)
             {
+                transientEvalFail = true;
                 snap = new Snapshot { Ok = false, Why = e.Message };
+            }
+
+            long nowTick = Environment.TickCount64;
+            if (snap.Ok)
+            {
+                lastGoodSnap = snap;
+                lastGoodSnapMs = nowTick;
+            }
+            else if (transientEvalFail && lastGoodSnap != null && nowTick - lastGoodSnapMs < 600)
+            {
+                // Preserve last good snapshot across brief CPU/iGPU stalls so ESP/Aim don't blink out
+                snap = lastGoodSnap;
             }
 
             Status = snap.Ok
@@ -2143,10 +2189,11 @@ public static class Program
             if (snap.Ok)
             {
                 bool activeMatch = snap.Me != null && snap.Actors.Count > 1;
-                int probeFps = activeMatch ? Math.Clamp(browserFps > 0 ? browserFps : 120, 90, 240) : 30;
-                PaceLoop(pace, 1000.0 / probeFps);
+                int probeFps = activeMatch ? Math.Clamp(browserFps > 0 ? browserFps : 60, 24, 144) : 25;
+                if (transientEvalFail) Thread.Sleep(40);
+                else PaceLoop(pace, 1000.0 / probeFps);
             }
-            else Thread.Sleep(300);
+            else Thread.Sleep(200);
         }
     }
 
@@ -2176,7 +2223,7 @@ public static class Program
             {
                 long nowAimGate = Environment.TickCount64;
                 if (BuiltinEsp.AimOn && snap.Ok && !Program.FeaturesLocked && AimHeldNow() &&
-                    nowAimGate - lastAimEval >= 4)
+                    nowAimGate - lastAimEval >= 10)
                 {
                     lastAimEval = nowAimGate;
                     try

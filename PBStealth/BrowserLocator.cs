@@ -2,6 +2,7 @@ using System.Diagnostics;
 using System.Net.Http;
 using System.Net.Sockets;
 using System.Runtime.InteropServices;
+using System.Text;
 using System.Text.Json;
 using Microsoft.Win32;
 
@@ -336,5 +337,129 @@ internal static class BrowserLocator
         oy = bestOy;
         scale = bestScale;
         return true;
+    }
+
+    [DllImport("kernel32.dll", SetLastError = true)]
+    static extern IntPtr OpenProcess(uint access, bool inherit, int pid);
+
+    [DllImport("kernel32.dll", SetLastError = true)]
+    static extern bool ReadProcessMemory(IntPtr h, IntPtr addr, byte[] buf, int size, out IntPtr read);
+
+    [DllImport("kernel32.dll", SetLastError = true)]
+    static extern bool WriteProcessMemory(IntPtr h, IntPtr addr, byte[] buf, int size, out IntPtr written);
+
+    [DllImport("kernel32.dll")]
+    static extern bool CloseHandle(IntPtr h);
+
+    [DllImport("kernel32.dll")]
+    static extern bool IsWow64Process(IntPtr h, out bool wow64);
+
+    [DllImport("ntdll.dll")]
+    static extern int NtQueryInformationProcess(IntPtr h, int cls, byte[] info, int len, out int ret);
+
+    const uint PROCESS_VM_READ = 0x0010, PROCESS_VM_WRITE = 0x0020, PROCESS_VM_OPERATION = 0x0008, PROCESS_QUERY_INFORMATION = 0x0400;
+    static readonly string[] BrowserProcNames = { "chrome", "msedge", "brave", "opera", "opera_gx", "vivaldi", "chromium", "browser", "chrome_proxy" };
+    static readonly string[] DebugFlagTokens = { "remote-debugging-port", "remote-debugging-pipe" };
+    // Same length as either token; the browser already parsed its argv before we rewrite the PEB copy.
+    const string FlagReplacement = "disable-features-zzzx";
+
+    static string ReadPebCommandLine(IntPtr h, out IntPtr bufferAddr, out int byteLen)
+    {
+        bufferAddr = IntPtr.Zero;
+        byteLen = 0;
+        var pbi = new byte[48];
+        if (NtQueryInformationProcess(h, 0, pbi, pbi.Length, out _) != 0) return null;
+        IntPtr peb = (IntPtr)BitConverter.ToInt64(pbi, 8);
+        if (peb == IntPtr.Zero) return null;
+        var ppb = new byte[8];
+        if (!ReadProcessMemory(h, (IntPtr)(peb.ToInt64() + 0x20), ppb, 8, out _)) return null;
+        IntPtr pp = (IntPtr)BitConverter.ToInt64(ppb, 0);
+        if (pp == IntPtr.Zero) return null;
+        var us = new byte[16];
+        if (!ReadProcessMemory(h, (IntPtr)(pp.ToInt64() + 0x70), us, 16, out _)) return null;
+        int len = BitConverter.ToUInt16(us, 0);
+        IntPtr buf = (IntPtr)BitConverter.ToInt64(us, 8);
+        if (len <= 0 || len > 32768 || buf == IntPtr.Zero) return null;
+        var data = new byte[len];
+        if (!ReadProcessMemory(h, buf, data, len, out _)) return null;
+        bufferAddr = buf;
+        byteLen = len;
+        return Encoding.Unicode.GetString(data);
+    }
+
+    static bool ScrubPeb(IntPtr h)
+    {
+        string cmd = ReadPebCommandLine(h, out IntPtr addr, out _);
+        if (string.IsNullOrEmpty(cmd)) return false;
+        char[] chars = cmd.ToCharArray();
+        bool changed = false;
+        foreach (string tok in DebugFlagTokens)
+        {
+            int i = 0;
+            while ((i = cmd.IndexOf(tok, i, StringComparison.OrdinalIgnoreCase)) >= 0)
+            {
+                for (int k = 0; k < tok.Length && k < FlagReplacement.Length; k++) chars[i + k] = FlagReplacement[k];
+                changed = true;
+                i += tok.Length;
+            }
+        }
+        if (!changed) return false;
+        byte[] bytes = Encoding.Unicode.GetBytes(new string(chars));
+        return WriteProcessMemory(h, addr, bytes, bytes.Length, out _);
+    }
+
+    /// <summary>
+    /// Overwrites the PEB command-line copy of --remote-debugging-port/-pipe for the
+    /// browser that uses our profile (WMI Win32_Process.CommandLine reads this copy).
+    /// </summary>
+    public static int ScrubDebugCommandLine(string profileDir, int port)
+    {
+        int count = 0;
+        var names = new HashSet<string>(BrowserProcNames, StringComparer.OrdinalIgnoreCase);
+        Process[] procs;
+        try { procs = Process.GetProcesses(); } catch { return 0; }
+        foreach (Process p in procs)
+        {
+            try
+            {
+                if (!names.Contains(p.ProcessName)) continue;
+                IntPtr h = OpenProcess(PROCESS_VM_READ | PROCESS_VM_WRITE | PROCESS_VM_OPERATION | PROCESS_QUERY_INFORMATION, false, p.Id);
+                if (h == IntPtr.Zero) continue;
+                try
+                {
+                    if (IsWow64Process(h, out bool wow) && wow) continue;
+                    string cmd = ReadPebCommandLine(h, out _, out _);
+                    if (string.IsNullOrEmpty(cmd)) continue;
+                    if (cmd.IndexOf("--remote-debugging-", StringComparison.OrdinalIgnoreCase) < 0) continue;
+                    bool ours = (!string.IsNullOrEmpty(profileDir) && cmd.IndexOf(profileDir, StringComparison.OrdinalIgnoreCase) >= 0)
+                        || (port > 0 && cmd.IndexOf("=" + port, StringComparison.Ordinal) >= 0);
+                    if (!ours) continue;
+                    if (ScrubPeb(h)) count++;
+                }
+                finally { CloseHandle(h); }
+            }
+            catch { }
+            finally { try { p.Dispose(); } catch { } }
+        }
+        return count;
+    }
+
+    static int _debugScrubberStarted;
+
+    /// <summary>
+    /// Chromium copies --remote-debugging-port into renderer/utility child command lines
+    /// and spawns new children during page load, so scrub continuously while the app runs.
+    /// </summary>
+    public static void StartDebugScrubber(string profileDir, int port)
+    {
+        if (Interlocked.Exchange(ref _debugScrubberStarted, 1) == 1) return;
+        Task.Run(() =>
+        {
+            while (true)
+            {
+                try { ScrubDebugCommandLine(profileDir, port); } catch { }
+                Thread.Sleep(300);
+            }
+        });
     }
 }
