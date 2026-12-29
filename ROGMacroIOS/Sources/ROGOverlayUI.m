@@ -109,6 +109,12 @@ typedef NS_ENUM(NSInteger, ROGEdge) {
     UIButton *_wolfBtn;
     UIView *_dockView;
     UIView *_editPill;
+    NSString *_editSelectedPid;
+    UILabel *_editSelLbl;
+    UISlider *_editSizeSlider;
+    UISlider *_editAlphaSlider;
+    UILabel *_editSizeVal;
+    UILabel *_editAlphaVal;
     UIView *_studioBackdrop;
     UIView *_studioPanel;
     WKWebView *_studioWebView;
@@ -368,31 +374,44 @@ typedef NS_ENUM(NSInteger, ROGEdge) {
     if (on) {
         [[ROGMacroEngine shared] stopAll];
         [self teardownStudioPanel];
+        ROGTriggerProfile *act = [self activeProfile];
+        _editSelectedPid = act ? act.pid : (_profiles.firstObject ? _profiles.firstObject.pid : nil);
         [self showEditPill];
+        [self syncEditInspector];
     } else {
         [_editPill removeFromSuperview]; _editPill = nil;
+        _editSelLbl = nil; _editSizeSlider = nil; _editAlphaSlider = nil;
+        _editSizeVal = nil; _editAlphaVal = nil;
         [ROGMacroStore saveProfiles:_profiles];
     }
     [self rebuildTriggersAndReticles];
 }
 
+- (ROGTriggerProfile *)editSelectedProfile {
+    for (ROGTriggerProfile *p in _profiles) {
+        if ([p.pid isEqualToString:_editSelectedPid]) return p;
+    }
+    return [self activeProfile] ?: _profiles.firstObject;
+}
+
 - (void)showEditPill {
     [_editPill removeFromSuperview];
-    CGFloat w = 290, h = 38;
+    CGFloat w = MIN(350, MAX(300, _canvas.bounds.size.width - 24));
+    CGFloat h = 96;
     _editPill = [[UIView alloc] initWithFrame:CGRectMake((_canvas.bounds.size.width - w) * 0.5, 10, w, h)];
     _editPill.backgroundColor = [ROGMacroStore colorFromHex:0x100D1C alpha:0.95];
-    _editPill.layer.cornerRadius = 19;
+    _editPill.layer.cornerRadius = 16;
     _editPill.layer.borderWidth = 1.2;
     _editPill.layer.borderColor = [ROGMacroStore colorFromHex:0xFBBF24 alpha:1.0].CGColor;
 
-    UILabel *lbl = [[UILabel alloc] initWithFrame:CGRectMake(14, 0, 178, h)];
-    lbl.text = @"โหมดย้ายปุ่ม — ลากวางได้";
-    lbl.textColor = [ROGMacroStore colorFromHex:0xFEF08A alpha:1.0];
-    lbl.font = [UIFont boldSystemFontOfSize:11.5];
-    [_editPill addSubview:lbl];
+    _editSelLbl = [[UILabel alloc] initWithFrame:CGRectMake(12, 8, w - 114, 24)];
+    _editSelLbl.text = @"โหมดย้ายปุ่ม — แตะปุ่มเพื่อปรับ";
+    _editSelLbl.textColor = [ROGMacroStore colorFromHex:0xFEF08A alpha:1.0];
+    _editSelLbl.font = [UIFont boldSystemFontOfSize:12];
+    [_editPill addSubview:_editSelLbl];
 
     UIButton *done = [UIButton buttonWithType:UIButtonTypeSystem];
-    done.frame = CGRectMake(196, 5, 86, 28);
+    done.frame = CGRectMake(w - 96, 6, 86, 28);
     [done setTitle:@"ล็อกตำแหน่ง" forState:UIControlStateNormal];
     [done setTitleColor:[ROGMacroStore colorFromHex:0x09070E alpha:1.0] forState:UIControlStateNormal];
     done.titleLabel.font = [UIFont boldSystemFontOfSize:11.5];
@@ -400,7 +419,87 @@ typedef NS_ENUM(NSInteger, ROGEdge) {
     done.layer.cornerRadius = 14;
     [done addTarget:self action:@selector(onEditDone) forControlEvents:UIControlEventTouchUpInside];
     [_editPill addSubview:done];
+
+    UILabel *szLbl = [[UILabel alloc] initWithFrame:CGRectMake(12, 39, 44, 22)];
+    szLbl.text = @"ขนาด";
+    szLbl.textColor = [UIColor colorWithWhite:0.85 alpha:1.0];
+    szLbl.font = [UIFont systemFontOfSize:11 weight:UIFontWeightSemibold];
+    [_editPill addSubview:szLbl];
+
+    _editSizeSlider = [[UISlider alloc] initWithFrame:CGRectMake(56, 36, w - 114, 28)];
+    _editSizeSlider.minimumValue = 36;
+    _editSizeSlider.maximumValue = 120;
+    _editSizeSlider.minimumTrackTintColor = [ROGMacroStore colorFromHex:0x22C55E alpha:1.0];
+    [_editSizeSlider addTarget:self action:@selector(onEditSizeChanged:) forControlEvents:UIControlEventValueChanged];
+    [_editPill addSubview:_editSizeSlider];
+
+    _editSizeVal = [[UILabel alloc] initWithFrame:CGRectMake(w - 54, 39, 44, 22)];
+    _editSizeVal.textColor = UIColor.whiteColor;
+    _editSizeVal.font = [UIFont monospacedDigitSystemFontOfSize:11 weight:UIFontWeightBold];
+    _editSizeVal.textAlignment = NSTextAlignmentRight;
+    [_editPill addSubview:_editSizeVal];
+
+    UILabel *opLbl = [[UILabel alloc] initWithFrame:CGRectMake(12, 67, 44, 22)];
+    opLbl.text = @"โปร่งใส";
+    opLbl.textColor = [UIColor colorWithWhite:0.85 alpha:1.0];
+    opLbl.font = [UIFont systemFontOfSize:11 weight:UIFontWeightSemibold];
+    [_editPill addSubview:opLbl];
+
+    _editAlphaSlider = [[UISlider alloc] initWithFrame:CGRectMake(56, 64, w - 114, 28)];
+    _editAlphaSlider.minimumValue = 0.15;
+    _editAlphaSlider.maximumValue = 1.0;
+    _editAlphaSlider.minimumTrackTintColor = [ROGMacroStore colorFromHex:0x38BDF8 alpha:1.0];
+    [_editAlphaSlider addTarget:self action:@selector(onEditAlphaChanged:) forControlEvents:UIControlEventValueChanged];
+    [_editPill addSubview:_editAlphaSlider];
+
+    _editAlphaVal = [[UILabel alloc] initWithFrame:CGRectMake(w - 54, 67, 44, 22)];
+    _editAlphaVal.textColor = UIColor.whiteColor;
+    _editAlphaVal.font = [UIFont monospacedDigitSystemFontOfSize:11 weight:UIFontWeightBold];
+    _editAlphaVal.textAlignment = NSTextAlignmentRight;
+    [_editPill addSubview:_editAlphaVal];
+
     [_canvas addSubview:_editPill];
+}
+
+- (void)syncEditInspector {
+    ROGTriggerProfile *p = [self editSelectedProfile];
+    if (!p) return;
+    _editSelLbl.text = [NSString stringWithFormat:@"กำลังปรับ: %@", p.name ?: p.badge ?: @""];
+    _editSizeSlider.value = (float)MAX(36, MIN(120, p.sizePt));
+    _editAlphaSlider.value = (float)MAX(0.15, MIN(1.0, p.alpha));
+    _editSizeVal.text = [NSString stringWithFormat:@"%.0f", p.sizePt];
+    _editAlphaVal.text = [NSString stringWithFormat:@"%.0f%%", p.alpha * 100.0];
+}
+
+- (void)onEditSelectTrigger:(UIButton *)btn {
+    if (!_editMode || !btn.accessibilityIdentifier) return;
+    _editSelectedPid = btn.accessibilityIdentifier;
+    [ROGMacroStore setActiveProfileId:_editSelectedPid];
+    [self syncEditInspector];
+    [self rebuildTriggersAndReticles];
+}
+
+- (void)onEditSizeChanged:(UISlider *)sl {
+    ROGTriggerProfile *p = [self editSelectedProfile];
+    if (!p) return;
+    p.sizePt = round(sl.value);
+    _editSizeVal.text = [NSString stringWithFormat:@"%.0f", p.sizePt];
+    UIButton *btn = _triggerBtns[p.pid];
+    if (btn && _canvas) {
+        CGSize sz = _canvas.bounds.size;
+        CGFloat w = (p.buttonStyle == ROGButtonStylePill) ? (p.sizePt * 1.38) : p.sizePt;
+        CGFloat h = (p.buttonStyle == ROGButtonStylePill) ? (p.sizePt * 0.66) : p.sizePt;
+        btn.frame = CGRectMake(p.triggerX * sz.width - w * 0.5, p.triggerY * sz.height - h * 0.5, w, h);
+    }
+    [self refreshTriggerButtonStyles];
+}
+
+- (void)onEditAlphaChanged:(UISlider *)sl {
+    ROGTriggerProfile *p = [self editSelectedProfile];
+    if (!p) return;
+    p.alpha = sl.value;
+    _editAlphaVal.text = [NSString stringWithFormat:@"%.0f%%", p.alpha * 100.0];
+    [self refreshTriggerButtonStyles];
 }
 
 - (void)onEditDone { [self setEditMode:NO]; }
@@ -416,13 +515,14 @@ typedef NS_ENUM(NSInteger, ROGEdge) {
 
     CGSize sz = _canvas.bounds.size;
     BOOL hideRet = [ROGMacroStore hideReticlesInPlay];
-    NSArray<ROGTriggerProfile *> *list = _editMode ? @[ [self activeProfile] ] : _profiles;
+    NSArray<ROGTriggerProfile *> *list = _profiles;
 
     for (ROGTriggerProfile *p in list) {
         if (!p) continue;
         if (!_editMode && !p.enabled) continue;
 
-        if (_editMode || !hideRet) {
+        BOOL showRetForThis = _editMode ? [p.pid isEqualToString:_editSelectedPid] : !hideRet;
+        if (showRetForThis) {
             for (ROGTargetPoint *tp in p.targets) {
                 CGFloat rSz = _editMode ? 48 : 38;
                 UIView *ret = [[UIView alloc] initWithFrame:CGRectMake(tp.x * sz.width - rSz * 0.5, tp.y * sz.height - rSz * 0.5, rSz, rSz)];
@@ -455,6 +555,7 @@ typedef NS_ENUM(NSInteger, ROGEdge) {
         if (_editMode) {
             btn = [UIButton buttonWithType:UIButtonTypeCustom];
             btn.frame = CGRectMake(p.triggerX * sz.width - w * 0.5, p.triggerY * sz.height - h * 0.5, w, h);
+            [btn addTarget:self action:@selector(onEditSelectTrigger:) forControlEvents:UIControlEventTouchUpInside];
             UIPanGestureRecognizer *bp = [[UIPanGestureRecognizer alloc] initWithTarget:self action:@selector(onTriggerPan:)];
             [btn addGestureRecognizer:bp];
         } else {
@@ -492,10 +593,11 @@ typedef NS_ENUM(NSInteger, ROGEdge) {
         UIColor *accent = [ROGMacroStore colorFromHex:p.colorHex alpha:1.0];
 
         if (_editMode) {
-            btn.backgroundColor = [ROGMacroStore colorFromHex:0x2B200A alpha:0.85];
-            btn.layer.borderColor = [ROGMacroStore colorFromHex:0xFDE047 alpha:1.0].CGColor;
-            btn.layer.borderWidth = 2.0;
-            [btn setTitle:[NSString stringWithFormat:@"ย้าย\n%@", p.badge] forState:UIControlStateNormal];
+            BOOL isSelEdit = [p.pid isEqualToString:_editSelectedPid];
+            btn.backgroundColor = isSelEdit ? [ROGMacroStore colorFromHex:0x0F2B1D alpha:0.90] : [ROGMacroStore colorFromHex:0x2B200A alpha:0.85];
+            btn.layer.borderColor = [ROGMacroStore colorFromHex:(isSelEdit ? 0x22C55E : 0xFDE047) alpha:1.0].CGColor;
+            btn.layer.borderWidth = isSelEdit ? 3.0 : 1.8;
+            [btn setTitle:[NSString stringWithFormat:@"%@\n%@", isSelEdit ? @"เลือก" : @"ย้าย", p.badge] forState:UIControlStateNormal];
         } else {
             CGFloat fillA = (p.buttonStyle == ROGButtonStyleGhost) ? 0.14 : (p.buttonStyle == ROGButtonStyleGlass ? 0.35 : 0.78);
             btn.backgroundColor = isRun ? [ROGMacroStore colorFromHex:0xEC4899 alpha:0.88] : [ROGMacroStore colorFromHex:0x100D1E alpha:fillA];

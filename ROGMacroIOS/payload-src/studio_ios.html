@@ -873,48 +873,64 @@
   function renderStage() {
     const tr = L();
     const stage = document.getElementById('stage');
+    const prevStageTop = stage ? stage.scrollTop : 0;
+    const prevTl = stage ? stage.querySelector('.tl-track, .tl-scroll, .timeline') : null;
+    const prevTlLeft = prevTl ? prevTl.scrollLeft : 0;
     const p = curProfile();
     if (!p) { stage.innerHTML = ''; return; }
     const accent = hexCss(p.colorHex);
 
     if (activeTab === 0) {
       const steps = p.steps || [];
+      const tgts = p.targets || [];
       const modeTag = p.mode === 0 ? 'WHILE HOLDING' : (p.mode === 1 ? 'NO REPEAT' : 'TOGGLE LOOP');
-      const tlHtml = steps.map((s, idx) => {
-        const isSel = idx === selStepIdx;
-        const lbl = targetLabel(p, s.targetId);
-        const delX = steps.length > 1 ? `<button class="tl-x" onclick="event.stopPropagation();deleteStepAt(${idx})">×</button>` : '';
-        const dnd = `draggable="true" ondragstart="onDragStart(event,${idx})" ondragover="onDragOver(event)" ondragleave="onDragLeave(event)" ondrop="onDrop(event,${idx})" ondragend="onDragEnd(event)"`;
-        if (s.type === 3) {
-          return `<div class="tl-node sleep ${isSel ? 'sel' : ''}" ${dnd} onclick="selStep(${idx})">
-            ${delX}
-            <div class="ms-box">
-              <input class="ms-input" type="number" min="1" max="10000" value="${s.durationMs}"
-                onclick="event.stopPropagation();selStep(${idx})" onchange="editStepMs(${idx}, this.value)" />
-              <span class="ms-unit">${tr.sleepUnit}</span>
-            </div>
-          </div>`;
-        }
-        if (s.type === 1 || s.type === 2) {
-          return `<div class="tl-node ${isSel ? 'sel' : ''}" ${dnd} onclick="selStep(${idx})">
-            ${delX}
-            <div class="mouse-ico">${mouseSvg(s.type === 1, accent)}<span class="mouse-lbl">${esc(lbl)}</span></div>
-          </div>`;
-        }
-        return `<div class="tl-node ${isSel ? 'sel' : ''}" ${dnd} onclick="selStep(${idx})">
-          ${delX}
-          <div class="mouse-ico">${mouseSvg(true, accent)}<span class="mouse-lbl">${esc(lbl)}</span></div>
-          <div class="ms-box">
-            <input class="ms-input" type="number" min="1" max="10000" value="${s.durationMs}"
-              onclick="event.stopPropagation();selStep(${idx})" onchange="editStepMs(${idx}, this.value)" />
-            <span class="ms-unit">ms</span>
-          </div>
-          <div class="mouse-ico">${mouseSvg(false, accent)}</div>
+      const isScriptView = !!window.__logiScriptMode;
+
+      const listHtml = steps.map((s, idx) => {
+        const typeBadge = s.type === 3
+          ? '<span style="padding:2px 7px;border-radius:6px;background:rgba(245,158,11,.18);color:#fcd34d;font-size:10px;font-weight:700;min-width:56px;text-align:center">⏱ รอ</span>'
+          : (s.type === 1
+            ? '<span style="padding:2px 7px;border-radius:6px;background:rgba(34,197,94,.18);color:#86efac;font-size:10px;font-weight:700;min-width:56px;text-align:center">⬇ กดค้าง</span>'
+            : (s.type === 2
+              ? '<span style="padding:2px 7px;border-radius:6px;background:rgba(239,68,68,.18);color:#fca5a5;font-size:10px;font-weight:700;min-width:56px;text-align:center">⬆ ปล่อย</span>'
+              : '<span style="padding:2px 7px;border-radius:6px;background:rgba(139,92,246,.22);color:#d8b4fe;font-size:10px;font-weight:700;min-width:56px;text-align:center">● แตะ</span>'));
+
+        const tgtOpts = tgts.map((t, ti) =>
+          `<option value="${esc(t.tid)}" ${t.tid === s.targetId ? 'selected' : ''}>จุด ${ti + 1} (${esc(t.label)})</option>`
+        ).join('');
+        const tgtSel = s.type === 3 ? '' :
+          `<select style="background:#0d101d;color:#f1f5f9;border:1px solid rgba(148,163,184,.28);border-radius:7px;padding:3px 6px;font-size:11px;font-weight:700;max-width:118px" onchange="editStepTarget(${idx}, this.value)">${tgtOpts}</select>`;
+
+        const msBox = (s.type === 3 || s.type === 0) ?
+          `<div class="ms-box" style="margin:0;padding:2px 6px"><input class="ms-input" type="number" inputmode="decimal" min="1" max="10000" value="${s.durationMs}" onclick="event.stopPropagation();highlightStepRow(${idx})" onchange="editStepMs(${idx}, this.value)" style="width:46px" /><span class="ms-unit">ms</span></div>` : '';
+
+        const addDelayAfter = s.type !== 3 ?
+          `<button title="เพิ่มดีเลย์ต่อท้าย" style="background:rgba(245,158,11,.15);border:1px solid rgba(245,158,11,.38);color:#fcd34d;border-radius:6px;padding:2px 6px;font-size:10px;font-weight:700" onclick="event.stopPropagation();insertSleepAfter(${idx})">+⏱</button>` : '';
+
+        const delBtn = steps.length > 1 ?
+          `<button style="background:rgba(239,68,68,.16);border:1px solid rgba(239,68,68,.35);color:#fca5a5;border-radius:6px;width:22px;height:22px;font-size:12px;font-weight:700" onclick="event.stopPropagation();deleteStepAt(${idx})">×</button>` : '';
+
+        return `<div class="logi-row" data-ridx="${idx}" style="display:flex;align-items:center;gap:6px;padding:6px 8px;border-radius:9px;background:${idx === selStepIdx ? 'rgba(139,92,246,.16)' : 'rgba(15,18,32,.78)'};border:1px solid ${idx === selStepIdx ? 'rgba(168,85,247,.85)' : 'rgba(148,163,184,.14)'};margin-bottom:5px" onclick="highlightStepRow(${idx})">
+          <span style="font-size:10px;color:#64748b;font-weight:700;min-width:16px">${idx + 1}.</span>
+          ${typeBadge}
+          ${tgtSel}
+          ${msBox}
+          <span style="flex:1"></span>
+          ${addDelayAfter}
+          ${delBtn}
         </div>`;
       }).join('');
 
-      const tgtsHtml = (p.targets || []).map(t =>
-        `<span class="chip tgt" style="border-color:${hexCss(t.colorHex)};color:${hexCss(t.colorHex)}">⊕ ${esc(t.label)}</span>`
+      const scriptText = steps.map(s => {
+        const ti = Math.max(0, tgts.findIndex(t => t.tid === s.targetId)) + 1;
+        if (s.type === 3) return 'Sleep(' + (s.durationMs || 10) + ')';
+        if (s.type === 1) return 'Down(' + ti + ')';
+        if (s.type === 2) return 'Up(' + ti + ')';
+        return 'Tap(' + ti + ', ' + (s.durationMs || 25) + ')';
+      }).join('\n');
+
+      const tgtsHtml = tgts.map((t, ti) =>
+        `<span class="chip tgt" style="border-color:${hexCss(t.colorHex)};color:${hexCss(t.colorHex)}">จุด ${ti + 1}: ${esc(t.label)}</span>`
       ).join('');
 
       stage.innerHTML = `
@@ -925,25 +941,34 @@
               ${tr.tlTitle}
             </span>
             <div style="display:flex;align-items:center;gap:5px">
-              <button class="chip" style="height:22px;padding:0 7px;font-size:9px;border-color:rgba(56,189,248,.5);color:#7dd3fc" onclick="openGuideModal()">${tr.guideBtn}</button>
+              <button class="chip" style="height:22px;padding:0 7px;font-size:9.5px;border-color:rgba(245,158,11,.55);color:#fcd34d" onclick="document.getElementById('rogHelpModal').classList.add('open')">คู่มือ</button>
+              <button class="chip" style="height:22px;padding:0 8px;font-size:9.5px;border-color:${!isScriptView ? '#a855f7' : 'rgba(148,163,184,.3)'};color:${!isScriptView ? '#e9d5ff' : '#94a3b8'}" onclick="window.__logiScriptMode=false;renderStage()">รายการ</button>
+              <button class="chip" style="height:22px;padding:0 8px;font-size:9.5px;border-color:${isScriptView ? '#38bdf8' : 'rgba(148,163,184,.3)'};color:${isScriptView ? '#bae6fd' : '#94a3b8'}" onclick="window.__logiScriptMode=true;renderStage()">สคริปต์ Lua</button>
               <span class="card-badge">${tr.totalMs} ${totalMs(p)} ms</span>
             </div>
           </div>
           <div class="seg-row">
             ${tr.modes.map((m, i) => `<button class="seg-btn ${p.mode === i ? 'active' : ''}" onclick="pickMode(${i})">${m}</button>`).join('')}
           </div>
-          <div class="tl-box">
-            <div class="tl-top">
-              <div class="tl-mode-tag">${modeTag} <span>${tr.tlHint}</span></div>
-              <button class="tl-del-btn" ${steps.length <= 1 ? 'disabled' : ''} onclick="deleteStepAt(selStepIdx)">${tr.delSel}</button>
+          ${isScriptView ? `
+            <div style="margin-top:8px">
+              <div style="font-size:10.5px;color:#94a3b8;margin-bottom:5px">วางโค้ด <b>Logitech Lua</b> (PressMouseButton/PressKey/Sleep) หรือ <b>Down(1) / Sleep(15) / Up(1)</b>:</div>
+              <textarea id="logiScriptTa" rows="7" style="width:100%;background:#090b14;color:#e2e8f0;border:1px solid rgba(148,163,184,.28);border-radius:10px;padding:8px;font-family:monospace;font-size:11.5px;resize:vertical">${esc(scriptText)}</textarea>
+              <div style="display:flex;gap:6px;margin-top:6px;align-items:center">
+                <button class="chip" style="flex:1;justify-content:center;height:30px;background:linear-gradient(135deg,#8b5cf6,#c026d3);border:none;color:#fff;font-weight:700" onclick="applyLogiScript()">แปลงและบันทึกสคริปต์</button>
+              </div>
+              <div id="logiScriptMsg" style="font-size:10.5px;color:#86efac;margin-top:4px"></div>
             </div>
-            <div class="tl-track">
-              ${tlHtml}
-              <button class="tl-add" onclick="addStep(0)">${tr.addTap}</button>
-              <button class="tl-add" onclick="addStep(3)">${tr.addSleep}</button>
-              ${p.mode !== 1 ? `<span class="tl-loop">↻ <input type="number" min="1" max="5000" value="${p.repeatGapMs || 5}" onchange="editRepeatGap(this.value)" />ms</span>` : ''}
+          ` : `
+            <div class="tl-box" style="margin-top:6px">
+              <div style="max-height:210px;overflow-y:auto;padding-right:2px">${listHtml}</div>
+              <div style="display:flex;flex-wrap:wrap;gap:5px;margin-top:8px;align-items:center">
+                <button class="tl-add" style="height:28px;padding:0 10px" onclick="addStep(0)">+ แตะจุด</button>
+                <button class="tl-add" style="height:28px;padding:0 10px" onclick="addStep(3)">+ รอ (ms)</button>
+                ${p.mode !== 1 ? `<span class="tl-loop" style="margin-left:auto">↻ <input type="number" min="1" max="5000" value="${p.repeatGapMs || 5}" onchange="editRepeatGap(this.value)" />ms</span>` : ''}
+              </div>
             </div>
-          </div>
+          `}
         </div>
         <div class="card">
           <div class="card-hdr">
@@ -1102,6 +1127,9 @@
           <button class="chip red" style="height:30px" onclick="confirmRestoreDefaults()">${tr.restoreDef}</button>
         </div>
       </div>`;
+    if (stage && prevStageTop) stage.scrollTop = prevStageTop;
+    const newTl = stage && stage.querySelector('.tl-track, .tl-scroll, .timeline');
+    if (newTl && prevTlLeft) newTl.scrollLeft = prevTlLeft;
   }
 
   function selStep(idx) { selStepIdx = idx; renderStage(); }
@@ -1119,6 +1147,60 @@
     p.repeatGapMs = v;
     send('setRepeatGap', { value: v });
   }
+  function highlightStepRow(idx) {
+    selStepIdx = idx;
+    document.querySelectorAll('.logi-row').forEach(el => {
+      const on = Number(el.getAttribute('data-ridx')) === idx;
+      el.style.borderColor = on ? 'rgba(168,85,247,.85)' : 'rgba(148,163,184,.14)';
+      el.style.background = on ? 'rgba(139,92,246,.16)' : 'rgba(15,18,32,.78)';
+    });
+  }
+  function editStepTarget(idx, tid) {
+    const p = curProfile(); if (!p || !p.steps[idx]) return;
+    p.steps[idx].targetId = tid;
+    send('updateStepTarget', { index: idx, targetId: tid });
+    renderAll();
+  }
+  function insertSleepAfter(idx) {
+    const p = curProfile(); if (!p) return;
+    p.steps.splice(idx + 1, 0, { type: 3, durationMs: 15 });
+    selStepIdx = idx + 1;
+    send('addStep', { type: 3 });
+    if (p.steps.length - 1 !== idx + 1) send('reorderSteps', { from: p.steps.length - 1, to: idx + 1 });
+    renderAll();
+  }
+  function applyLogiScript() {
+    const p = curProfile(); if (!p) return;
+    const ta = document.getElementById('logiScriptTa');
+    const msg = document.getElementById('logiScriptMsg');
+    if (!ta) return;
+    const lines = String(ta.value || '').split(/\r?\n/);
+    const tgts = p.targets || [];
+    const keyMap = { 'mouse:1': 1 };
+    const nextIdx = (k) => { if (!keyMap[k]) keyMap[k] = Object.keys(keyMap).length + 1; return keyMap[k]; };
+    const tidOf = (oneIdx) => (tgts[Math.max(0, Math.min(tgts.length - 1, oneIdx - 1))] || tgts[0] || { tid: 'p1' }).tid;
+    const out = [];
+    for (let raw of lines) {
+      let l = raw.replace(/--.*$/, '').replace(/\/\/.*$/, '').trim().replace(/;$/, '').trim();
+      if (!l) continue;
+      let m;
+      if ((m = l.match(/^(?:sleep|wait|delay)\s*\(\s*(\d+)\s*\)$/i))) out.push({ type: 3, durationMs: Math.max(1, Math.min(10000, +m[1])) });
+      else if ((m = l.match(/^(?:down|press)\s*\(\s*(\d+)\s*\)$/i))) out.push({ type: 1, targetId: tidOf(+m[1]), durationMs: 1 });
+      else if ((m = l.match(/^(?:up|release)\s*\(\s*(\d+)\s*\)$/i))) out.push({ type: 2, targetId: tidOf(+m[1]), durationMs: 1 });
+      else if ((m = l.match(/^tap\s*\(\s*(\d+)(?:\s*,\s*(\d+))?\s*\)$/i))) out.push({ type: 0, targetId: tidOf(+m[1]), durationMs: m[2] ? Math.max(1, +m[2]) : 25 });
+      else if ((m = l.match(/^PressMouseButton\s*\(\s*(\d+)\s*\)$/i))) out.push({ type: 1, targetId: tidOf(nextIdx('mouse:' + m[1])), durationMs: 1 });
+      else if ((m = l.match(/^ReleaseMouseButton\s*\(\s*(\d+)\s*\)$/i))) out.push({ type: 2, targetId: tidOf(nextIdx('mouse:' + m[1])), durationMs: 1 });
+      else if ((m = l.match(/^PressKey\s*\(\s*["']([^"']+)["']\s*\)$/i))) out.push({ type: 1, targetId: tidOf(nextIdx('key:' + m[1].toLowerCase())), durationMs: 1 });
+      else if ((m = l.match(/^ReleaseKey\s*\(\s*["']([^"']+)["']\s*\)$/i))) out.push({ type: 2, targetId: tidOf(nextIdx('key:' + m[1].toLowerCase())), durationMs: 1 });
+      else if ((m = l.match(/^PressAndReleaseKey\s*\(\s*["']([^"']+)["']\s*\)$/i))) out.push({ type: 0, targetId: tidOf(nextIdx('key:' + m[1].toLowerCase())), durationMs: 25 });
+    }
+    if (!out.length) { if (msg) { msg.style.color = '#fca5a5'; msg.textContent = 'ไม่พบคำสั่งมาโครที่รองรับ'; } return; }
+    p.steps = out;
+    send('replaceSteps', { steps: out });
+    if (msg) { msg.style.color = '#86efac'; msg.textContent = 'แปลงสำเร็จ ' + out.length + ' สเต็ป ✓'; }
+    window.__logiScriptMode = false;
+    renderAll();
+  }
   function addStep(type) {
     const p = curProfile(); if (!p) return;
     const tid = (p.targets && p.targets[0]) ? p.targets[0].tid : 'p1';
@@ -1126,6 +1208,9 @@
     selStepIdx = p.steps.length - 1;
     send('addStep', { type });
     renderAll();
+    const st = document.getElementById('stage');
+    const tl = st && st.querySelector('.tl-track, .tl-scroll, .timeline');
+    if (tl) tl.scrollLeft = tl.scrollWidth;
   }
   function deleteStepAt(idx) {
     const p = curProfile(); if (!p || p.steps.length <= 1 || idx < 0 || idx >= p.steps.length) return;
@@ -1237,5 +1322,246 @@
   renderAll();
   send('studioReady');
 </script>
+<style>
+  input[type="number"], input[type="text"], textarea {
+    -webkit-user-select: text !important;
+    user-select: text !important;
+    touch-action: manipulation !important;
+  }
+  #rogMiniPad {
+    position: fixed; right: 12px; bottom: 12px; z-index: 99999;
+    width: 216px;
+    background: rgba(16, 19, 34, 0.96);
+    border: 1px solid rgba(168, 85, 247, 0.55);
+    border-radius: 14px;
+    padding: 8px;
+    box-shadow: 0 12px 36px rgba(0,0,0,0.7);
+    color: #f8fafc;
+    font-family: -apple-system, BlinkMacSystemFont, sans-serif;
+    display: none;
+    touch-action: none;
+  }
+  #rogMiniPad.open { display: block; }
+  .rmp-hdr {
+    display: flex; align-items: center; justify-content: space-between;
+    padding: 2px 4px 6px;
+    cursor: move;
+    font-size: 11px; color: #c4b5fd; font-weight: 700;
+    touch-action: none;
+  }
+  .rmp-x {
+    background: rgba(239,68,68,0.2); border: 1px solid rgba(239,68,68,0.4);
+    color: #fca5a5; border-radius: 6px; width: 22px; height: 22px;
+    font-size: 12px; font-weight: 700; line-height: 1;
+  }
+  .rmp-disp {
+    background: #090b14;
+    border: 1px solid rgba(148,163,184,0.28);
+    border-radius: 8px;
+    padding: 6px 8px;
+    font-size: 18px; font-weight: 800;
+    text-align: right; letter-spacing: 0.5px;
+    margin-bottom: 6px;
+    min-height: 34px;
+    display: flex; align-items: center; justify-content: flex-end;
+    overflow: hidden; white-space: nowrap;
+  }
+  .rmp-cur {
+    display: inline-block; width: 2px; height: 18px;
+    background: #a855f7; margin: 0 1px; vertical-align: middle;
+    animation: rmpBlink 1s step-end infinite;
+  }
+  @keyframes rmpBlink { 50% { opacity: 0; } }
+  .rmp-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 5px; }
+  .rmp-b {
+    height: 32px; border-radius: 8px;
+    border: 1px solid rgba(148,163,184,0.18);
+    background: #1e2438; color: #fff;
+    font-size: 14px; font-weight: 700;
+    touch-action: manipulation;
+  }
+  .rmp-b:active { transform: scale(0.94); background: #2d3654; }
+  .rmp-b.nav { background: rgba(56,189,248,0.18); border-color: rgba(56,189,248,0.4); color: #7dd3fc; font-size: 13px; }
+  .rmp-b.clr { background: rgba(245,158,11,0.18); border-color: rgba(245,158,11,0.4); color: #fcd34d; font-size: 12px; }
+  .rmp-b.ok { background: linear-gradient(135deg,#8b5cf6,#c026d3); border: none; grid-column: span 2; font-size: 13px; }
+</style>
+<div id="rogMiniPad">
+  <div class="rmp-hdr" id="rmpDrag"><span>⠿ กรอกตัวเลข (ลากย้ายได้)</span><button type="button" class="rmp-x" data-act="cancel">✕</button></div>
+  <div class="rmp-disp" id="rmpDisp">0</div>
+  <div class="rmp-grid">
+    <button type="button" class="rmp-b nav" data-act="left">◀</button>
+    <button type="button" class="rmp-b nav" data-act="right">▶</button>
+    <button type="button" class="rmp-b clr" data-act="clr">ล้าง</button>
+    <button type="button" class="rmp-b" data-k="1">1</button>
+    <button type="button" class="rmp-b" data-k="2">2</button>
+    <button type="button" class="rmp-b" data-k="3">3</button>
+    <button type="button" class="rmp-b" data-k="4">4</button>
+    <button type="button" class="rmp-b" data-k="5">5</button>
+    <button type="button" class="rmp-b" data-k="6">6</button>
+    <button type="button" class="rmp-b" data-k="7">7</button>
+    <button type="button" class="rmp-b" data-k="8">8</button>
+    <button type="button" class="rmp-b" data-k="9">9</button>
+    <button type="button" class="rmp-b" data-act="bs">⌫</button>
+    <button type="button" class="rmp-b" data-k="0">0</button>
+    <button type="button" class="rmp-b" data-k=".">.</button>
+    <button type="button" class="rmp-b ok" data-act="ok">ตกลง</button>
+    <button type="button" class="rmp-b clr" data-act="cancel">ปิด</button>
+  </div>
+</div>
+<script>
+(function(){
+  const pad = document.getElementById('rogMiniPad');
+  const disp = document.getElementById('rmpDisp');
+  const dragBar = document.getElementById('rmpDrag');
+  let activeInp = null;
+  let buf = '';
+  let cur = 0;
+
+  function renderDisp() {
+    const a = buf.slice(0, cur), b = buf.slice(cur);
+    const escH = (s) => s.replace(/&/g,'&amp;').replace(/</g,'&lt;');
+    disp.innerHTML = escH(a) + '<span class="rmp-cur"></span>' + escH(b);
+  }
+  function openPad(inp) {
+    const row = inp && inp.closest && inp.closest('.logi-row');
+    if (row && typeof highlightStepRow === 'function') highlightStepRow(Number(row.getAttribute('data-ridx')));
+    activeInp = inp;
+    buf = String(inp.value ?? '');
+    cur = buf.length;
+    renderDisp();
+    pad.classList.add('open');
+    try { inp.blur(); } catch (_) {}
+  }
+  function closePad() {
+    pad.classList.remove('open');
+    activeInp = null;
+  }
+  function commit() {
+    if (!activeInp) return closePad();
+    let v = Number(buf);
+    if (!Number.isFinite(v)) v = Number(activeInp.value) || 0;
+    const mn = activeInp.getAttribute('min'), mx = activeInp.getAttribute('max');
+    if (mn !== null && mn !== '' && v < Number(mn)) v = Number(mn);
+    if (mx !== null && mx !== '' && v > Number(mx)) v = Number(mx);
+    activeInp.value = String(v);
+    activeInp.dispatchEvent(new Event('input', { bubbles: true }));
+    activeInp.dispatchEvent(new Event('change', { bubbles: true }));
+    closePad();
+  }
+
+  pad.querySelectorAll('button').forEach(btn => {
+    btn.addEventListener('click', (e) => {
+      e.preventDefault(); e.stopPropagation();
+      const k = btn.getAttribute('data-k');
+      const act = btn.getAttribute('data-act');
+      if (k !== null) {
+        if (k === '.' && buf.includes('.')) return;
+        buf = buf.slice(0, cur) + k + buf.slice(cur);
+        cur++;
+      } else if (act === 'left') {
+        if (cur > 0) cur--;
+      } else if (act === 'right') {
+        if (cur < buf.length) cur++;
+      } else if (act === 'bs') {
+        if (cur > 0) { buf = buf.slice(0, cur - 1) + buf.slice(cur); cur--; }
+      } else if (act === 'clr') {
+        buf = ''; cur = 0;
+      } else if (act === 'cancel') {
+        return closePad();
+      } else if (act === 'ok') {
+        return commit();
+      }
+      renderDisp();
+    });
+  });
+
+  // Draggable mini-pad (touch + mouse)
+  let dragging = false, sx = 0, sy = 0, ox = 0, oy = 0;
+  function startDrag(cx, cy) {
+    const r = pad.getBoundingClientRect();
+    dragging = true; sx = cx; sy = cy; ox = r.left; oy = r.top;
+    pad.style.right = 'auto'; pad.style.bottom = 'auto';
+    pad.style.left = ox + 'px'; pad.style.top = oy + 'px';
+  }
+  function moveDrag(cx, cy) {
+    if (!dragging) return;
+    const nx = Math.max(4, Math.min(window.innerWidth - pad.offsetWidth - 4, ox + (cx - sx)));
+    const ny = Math.max(4, Math.min(window.innerHeight - pad.offsetHeight - 4, oy + (cy - sy)));
+    pad.style.left = nx + 'px'; pad.style.top = ny + 'px';
+  }
+  dragBar.addEventListener('touchstart', (e) => {
+    if (e.target.closest('button')) return;
+    const t = e.touches[0]; if (t) startDrag(t.clientX, t.clientY);
+  }, { passive: true });
+  document.addEventListener('touchmove', (e) => {
+    if (!dragging) return;
+    const t = e.touches[0]; if (t) { e.preventDefault(); moveDrag(t.clientX, t.clientY); }
+  }, { passive: false });
+  document.addEventListener('touchend', () => { dragging = false; });
+  dragBar.addEventListener('mousedown', (e) => { if (!e.target.closest('button')) startDrag(e.clientX, e.clientY); });
+  document.addEventListener('mousemove', (e) => moveDrag(e.clientX, e.clientY));
+  document.addEventListener('mouseup', () => { dragging = false; });
+
+  document.addEventListener('click', function(e) {
+    const inp = e.target && e.target.closest && e.target.closest('input[type="number"]');
+    if (!inp) return;
+    e.preventDefault(); e.stopPropagation();
+    openPad(inp);
+  }, true);
+})();
+</script>
+<style>
+  #rogHelpModal {
+    position: fixed; inset: 0; z-index: 100000;
+    background: rgba(5, 7, 14, 0.78);
+    backdrop-filter: blur(5px);
+    display: none; align-items: center; justify-content: center;
+    padding: 12px;
+  }
+  #rogHelpModal.open { display: flex; }
+  .rhm-box {
+    width: min(420px, 94vw); max-height: 84vh; overflow-y: auto;
+    background: #121626; border: 1px solid rgba(168,85,247,.5);
+    border-radius: 16px; padding: 14px; color: #e2e8f0;
+    font-size: 12px; line-height: 1.55;
+    box-shadow: 0 20px 60px rgba(0,0,0,.8);
+  }
+  .rhm-h { display:flex; justify-content:space-between; align-items:center; margin-bottom:10px; font-weight:800; font-size:14px; color:#f8fafc; }
+  .rhm-sec { background: rgba(255,255,255,.04); border: 1px solid rgba(148,163,184,.16); border-radius: 10px; padding: 9px 10px; margin-bottom: 8px; }
+  .rhm-sec b { color: #c4b5fd; }
+  .rhm-code { background:#090b14; border-radius:8px; padding:7px 9px; font-family:monospace; font-size:11px; color:#86efac; margin-top:5px; white-space:pre; overflow-x:auto; }
+</style>
+<div id="rogHelpModal" onclick="this.classList.remove('open')">
+  <div class="rhm-box" onclick="event.stopPropagation()">
+    <div class="rhm-h">
+      <span>คู่มือตั้งค่ามาโคร (เข้าใจง่ายใน 1 นาที)</span>
+      <button type="button" class="rmp-x" onclick="document.getElementById('rogHelpModal').classList.remove('open')">✕</button>
+    </div>
+    <div class="rhm-sec">
+      <b>ขั้นที่ 1 — วางจุดบนปุ่มในเกม</b><br>
+      กดปุ่มหมาป่า → เลือก <b>ย้ายปุ่ม</b> แล้วลากวงกลม <b>จุด 1 (ยิง)</b>, <b>จุด 2 (ปุ่มสลับ 3)</b>, <b>จุด 3 (ปุ่มสลับ 1)</b> ไปวางให้ตรงกับปุ่มในเกม จากนั้นกด <b>ล็อกตำแหน่ง</b>
+    </div>
+    <div class="rhm-sec">
+      <b>ขั้นที่ 2 — แก้ไขในโหมด "รายการ" (แนะนำสำหรับมือใหม่)</b><br>
+      • อ่านจากบนลงล่างทีละบรรทัด (1 → 2 → 3...)<br>
+      • <b>● แตะ</b> = กดปุ่มแล้วปล่อยตามเวลา ms<br>
+      • <b>⬇ กดค้าง / ⬆ ปล่อย</b> = กดค้างไว้จนกว่าจะเจอคำสั่งปล่อย<br>
+      • <b>⏱ รอ</b> = หน่วงเวลาก่อนทำบรรทัดถัดไป (1000 ms = 1 วินาที)<br>
+      • กด <b>+⏱</b> ท้ายบรรทัดเพื่อแทรกดีเลย์ทันที · กด <b>×</b> เพื่อลบบรรทัดนั้น<br>
+      • แตะช่องตัวเลข <b>ms</b> จะมีแป้นจิ๋วลากย้ายได้เด้งขึ้นมา (ใช้ ◀ / ▶ เลื่อนเคอร์เซอร์ได้)
+    </div>
+    <div class="rhm-sec">
+      <b>ขั้นที่ 3 — โหมด "สคริปต์ Lua" (แบบ Logitech บนคอม)</b><br>
+      พิมพ์คำสั่งสั้นๆ หรือ <b>ก๊อปโค้ด Logitech G HUB Lua มาวางตรงๆ ได้เลย</b> ระบบจะแปลงให้เองอัตโนมัติ (Mouse 1 = จุด 1, ปุ่ม "3" = จุด 2, ปุ่ม "1" = จุด 3):
+      <div class="rhm-code">Down(1)      -- กดจุด 1 (ยิง) ค้าง
+Sleep(15)    -- รอ 15 ms
+Up(1)        -- ปล่อยจุด 1
+Tap(2, 25)   -- แตะจุด 2 นาน 25 ms
+Sleep(290)   -- รอ 290 ms
+Tap(3, 25)   -- แตะจุด 3 นาน 25 ms</div>
+      เสร็จแล้วกด <b>แปลงและบันทึกสคริปต์</b> ได้ทันที!
+    </div>
+  </div>
+</div>
 </body>
 </html>
