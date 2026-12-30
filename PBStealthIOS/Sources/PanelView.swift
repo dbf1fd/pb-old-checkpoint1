@@ -785,6 +785,9 @@ final class PanelView: UIView {
         addCheck("triggerOn", label: tr("เปิดปุ่ม TRIG ยิงอัตโนมัติ", "Enable TRIG triggerbot"), sub: tr("ยิงเมื่อศัตรูอยู่ในเป้า", "Fires when enemy in crosshair"), def: true) { [weak self] in
             self?.onFloatUpdate?(); self?.onCfg?()
         }
+        addCheck("triggerToggle", label: tr("โหมดกดสลับเปิด/ปิด TRIG (ไม่ต้องกดค้าง)", "TRIG Toggle Mode (no hold)"), sub: tr("แตะปุ่ม TRIG 1 ครั้งเพื่อเปิดค้างไว้ ยิงเองอัตโนมัติ แตะอีกครั้งเพื่อปิด", "Tap TRIG once to keep auto-firing ON, tap again to turn OFF"), def: false) { [weak self] in
+            self?.onFloatUpdate?(); self?.onCfg?()
+        }
         addCheck("nrPulseOn", label: tr("เปิดปุ่ม NORECOIL", "Enable NORECOIL button"), sub: tr("กดค้าง = ยิงเป็นจังหวะ (ปล่อย = หยุด)", "Hold = pulse fire (release = stop)"), def: true) { [weak self] in
             self?.onFloatUpdate?(); self?.onCfg?()
         }

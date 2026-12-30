@@ -72,6 +72,7 @@ final class GameViewController: UIViewController, WKScriptMessageHandler, WKNavi
     private var floatScopeHeld = false
     private var floatNoRecoilHeld = false
     private var floatTrigHeld = false
+    private var floatTrigToggled = false
     private var scopeActiveSent = false
     private var btnSwap: FloatingControlView?
     private var btnScope: FloatingControlView?
@@ -352,10 +353,24 @@ final class GameViewController: UIViewController, WKScriptMessageHandler, WKNavi
             if let u = URL(string: "https://discord.gg/3cHB393Gj4") { UIApplication.shared.open(u) }
         }, for: .touchUpInside)
 
-        [logoRow, brand, verLabel, status, key, go, clear, discord].forEach { stack.addArrangedSubview($0) }
+        let annBox = PaddedLabel()
+        annBox.insets = UIEdgeInsets(top: 8, left: 10, bottom: 8, right: 10)
+        annBox.font = .systemFont(ofSize: 12, weight: .medium)
+        annBox.textColor = rgb(235, 240, 255)
+        annBox.backgroundColor = rgb(59, 130, 246).withAlphaComponent(0.16)
+        annBox.layer.cornerRadius = 10
+        annBox.layer.borderWidth = 0.8
+        annBox.layer.borderColor = rgb(59, 130, 246).withAlphaComponent(0.45).cgColor
+        annBox.layer.masksToBounds = true
+        annBox.numberOfLines = 0
+        annBox.textAlignment = .left
+        annBox.isHidden = true
+
+        [logoRow, brand, verLabel, annBox, status, key, go, clear, discord].forEach { stack.addArrangedSubview($0) }
         keyField = key
         statusLabel = status
         goButton = go
+        fetchPlatformAnnouncement(into: annBox)
 
         let tap = UITapGestureRecognizer(target: self, action: #selector(dismissKeyboard))
         tap.cancelsTouchesInView = false
@@ -364,6 +379,41 @@ final class GameViewController: UIViewController, WKScriptMessageHandler, WKNavi
 
     @objc private func dismissKeyboard() {
         view.endEditing(true)
+    }
+
+    private func fetchPlatformAnnouncement(into box: PaddedLabel) {
+        guard let url = URL(string: License.server + "/api/v1/announcement?platform=ios&t=\(Int(Date().timeIntervalSince1970))") else { return }
+        var req = URLRequest(url: url, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: 5)
+        req.setValue("application/json", forHTTPHeaderField: "Accept")
+        URLSession.shared.dataTask(with: req) { [weak self, weak box] data, resp, _ in
+            guard let self = self, let box = box,
+                  let http = resp as? HTTPURLResponse, (200...299).contains(http.statusCode),
+                  let data = data,
+                  let obj = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+                  (obj["enabled"] as? Bool) == true else { return }
+            let title = (obj["title"] as? String ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+            let msg = (obj["message"] as? String ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+            let kind = (obj["type"] as? String ?? "info").lowercased()
+            guard !title.isEmpty || !msg.isEmpty else { return }
+            let text = title.isEmpty ? msg : (msg.isEmpty ? title : "\(title)\n\(msg)")
+            DispatchQueue.main.async {
+                box.text = text
+                if kind == "danger" {
+                    box.backgroundColor = self.rgb(239, 68, 68).withAlphaComponent(0.18)
+                    box.layer.borderColor = self.rgb(239, 68, 68).withAlphaComponent(0.55).cgColor
+                    box.textColor = self.rgb(254, 226, 226)
+                } else if kind == "warn" {
+                    box.backgroundColor = self.rgb(245, 158, 11).withAlphaComponent(0.18)
+                    box.layer.borderColor = self.rgb(245, 158, 11).withAlphaComponent(0.55).cgColor
+                    box.textColor = self.rgb(254, 243, 199)
+                } else {
+                    box.backgroundColor = self.rgb(59, 130, 246).withAlphaComponent(0.16)
+                    box.layer.borderColor = self.rgb(59, 130, 246).withAlphaComponent(0.45).cgColor
+                    box.textColor = self.rgb(235, 240, 255)
+                }
+                box.isHidden = false
+            }
+        }.resume()
     }
 
     func textFieldShouldReturn(_ textField: UITextField) -> Bool {
@@ -1051,9 +1101,31 @@ final class GameViewController: UIViewController, WKScriptMessageHandler, WKNavi
                               onEnd: { [weak self] in self?.onFabUp("noRecoil") },
                               onCancel: { [weak self] in self?.onFabCancel("noRecoil") })
         btnTrig = makeBtn("TRIG", color: rgb(255, 93, 108), defX: max(20, w - 96), defY: max(150, h * 0.72), keyPrefix: "floatTrig",
-                          onStart: { [weak self] in self?.floatTrigHeld = true; self?.sendGeckoCtrlOnly() },
-                          onEnd: { [weak self] in self?.floatTrigHeld = false; self?.sendGeckoCtrlOnly() },
-                          onCancel: { [weak self] in self?.onFabCancel("trig") })
+                          onStart: { [weak self] in
+                              guard let self = self else { return }
+                              if Prefs.bool("triggerToggle", false) {
+                                  self.floatTrigToggled.toggle()
+                                  self.btnTrig?.alpha = self.floatTrigToggled ? 1.0 : 0.75
+                                  self.btnTrig?.layer.borderWidth = self.floatTrigToggled ? 3.0 : 1.5
+                                  self.btnTrig?.layer.borderColor = (self.floatTrigToggled ? self.rgb(48, 209, 88) : UIColor.white.withAlphaComponent(0.35)).cgColor
+                              } else {
+                                  self.floatTrigHeld = true
+                              }
+                              self.sendGeckoCtrlOnly()
+                          },
+                          onEnd: { [weak self] in
+                              guard let self = self else { return }
+                              if !Prefs.bool("triggerToggle", false) {
+                                  self.floatTrigHeld = false
+                                  self.sendGeckoCtrlOnly()
+                              }
+                          },
+                          onCancel: { [weak self] in
+                              guard let self = self else { return }
+                              if !Prefs.bool("triggerToggle", false) {
+                                  self.onFabCancel("trig")
+                              }
+                          })
         refreshFloatButtons()
     }
 
@@ -1414,7 +1486,7 @@ final class GameViewController: UIViewController, WKScriptMessageHandler, WKNavi
             "scopeOn": scopeActive,
             "scopeOnce": false,
             "scopeOff": scopeOff,
-            "triggerOn": trigEnabled && floatTrigHeld, "trigger": trigEnabled,
+            "triggerOn": trigEnabled && (Prefs.bool("triggerToggle", false) ? floatTrigToggled : floatTrigHeld), "trigger": trigEnabled,
             "noRecoilOn": nrActive,
             "noRecoilOnce": false,
             "nrMs1": max(1, min(500, Prefs.int("noRecoilMs1", 1))),

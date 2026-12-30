@@ -7,13 +7,8 @@ cd "$(dirname "$0")/.."
 
 METHOD="${1:-development}"
 
-# 1. regenerate obfuscated + AES-encrypted webview.bin from PBStealthMobile/js_src and pin its hash
-if [ -d ../PBStealthMobile ]; then
-  ( cd ../PBStealthMobile && node scripts/obfuscate.mjs )
-fi
-node scripts/sync-webview.mjs
-
-# 2. Xcode project
+# 1. Xcode project (runtime payload is fetched remotely from the license server;
+#    no local webview.bin is bundled in the IPA)
 command -v xcodegen >/dev/null 2>&1 || { echo "xcodegen missing: brew install xcodegen"; exit 1; }
 xcodegen generate
 

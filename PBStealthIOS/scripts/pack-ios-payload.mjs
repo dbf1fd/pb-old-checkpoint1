@@ -12,7 +12,7 @@ import { applyIosPollPatch } from "./ios-poll-patch.mjs";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const root = resolve(here, "..", "..");
-const srcPath = resolve(root, "PBStealthGecko", "src-readable", "background.js");
+const srcPath = resolve(root, "serverlicens+discoard", "payload-macro", "src-readable", "background.js");
 const preludePath = resolve(here, "gecko-prelude.js");
 const epiloguePath = resolve(here, "gecko-epilogue.js");
 const buildDir = resolve(root, "PBStealthIOS", "build");
@@ -20,7 +20,7 @@ mkdirSync(buildDir, { recursive: true });
 
 const bgRaw = readFileSync(srcPath, "utf8");
 if (!bgRaw.includes("function probeMain") || !bgRaw.includes("function aimStep") || !bgRaw.includes("function ctrlStep")) {
-  throw new Error("PBStealthGecko/src-readable/background.js missing probeMain/aimStep/ctrlStep");
+  throw new Error("payload-macro/src-readable/background.js missing probeMain/aimStep/ctrlStep");
 }
 const bg = applyIosPollPatch(bgRaw);
 
