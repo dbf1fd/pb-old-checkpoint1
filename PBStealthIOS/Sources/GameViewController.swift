@@ -1,4 +1,4 @@
-import UIKit
+﻿import UIKit
 import WebKit
 import CryptoKit
 import Darwin
@@ -212,7 +212,7 @@ final class GameViewController: UIViewController, WKScriptMessageHandler, WKNavi
         }
         macBar.addSubview(dots)
         let barLbl = UILabel()
-        barLbl.text = "YORUR5R5 · Login"
+        barLbl.text = "YORUR5R5 Â· Login"
         barLbl.font = .systemFont(ofSize: 11, weight: .semibold)
         barLbl.textColor = rgb(152, 152, 159)
         barLbl.translatesAutoresizingMaskIntoConstraints = false
@@ -291,7 +291,7 @@ final class GameViewController: UIViewController, WKScriptMessageHandler, WKNavi
         verLabel.textAlignment = .center
 
         let status = UILabel()
-        status.text = "ใส่คีย์เพื่อยืนยันสิทธิ์ใช้งาน"
+        status.text = "à¹ƒà¸ªà¹ˆà¸„à¸µà¸¢à¹Œà¹€à¸žà¸·à¹ˆà¸­à¸¢à¸·à¸™à¸¢à¸±à¸™à¸ªà¸´à¸—à¸˜à¸´à¹Œà¹ƒà¸Šà¹‰à¸‡à¸²à¸™"
         status.font = .systemFont(ofSize: 13)
         status.textColor = rgb(152, 152, 159)
         status.textAlignment = .center
@@ -314,14 +314,14 @@ final class GameViewController: UIViewController, WKScriptMessageHandler, WKNavi
         let bar = UIToolbar(frame: CGRect(x: 0, y: 0, width: 0, height: 44))
         bar.items = [
             UIBarButtonItem(barButtonSystemItem: .flexibleSpace, target: nil, action: nil),
-            UIBarButtonItem(title: "ซ่อนคีย์บอร์ด", style: .done, target: self, action: #selector(dismissKeyboard)),
+            UIBarButtonItem(title: "à¸‹à¹ˆà¸­à¸™à¸„à¸µà¸¢à¹Œà¸šà¸­à¸£à¹Œà¸”", style: .done, target: self, action: #selector(dismissKeyboard)),
         ]
         bar.sizeToFit()
         key.inputAccessoryView = bar
         key.heightAnchor.constraint(equalToConstant: 44).isActive = true
 
         let go = UIButton(type: .system)
-        go.setTitle("ยืนยันและเข้าสู่เกม", for: .normal)
+        go.setTitle("à¸¢à¸·à¸™à¸¢à¸±à¸™à¹à¸¥à¸°à¹€à¸‚à¹‰à¸²à¸ªà¸¹à¹ˆà¹€à¸à¸¡", for: .normal)
         go.setTitleColor(.white, for: .normal)
         go.titleLabel?.font = .systemFont(ofSize: 15, weight: .bold)
         go.backgroundColor = rgb(10, 132, 255)
@@ -330,7 +330,7 @@ final class GameViewController: UIViewController, WKScriptMessageHandler, WKNavi
         go.addAction(UIAction { [weak self] _ in self?.confirmKey() }, for: .touchUpInside)
 
         let clear = UIButton(type: .system)
-        clear.setTitle("ล้างแคช / ข้อมูลเว็บ (UNBAN BROWSER)", for: .normal)
+        clear.setTitle("à¸¥à¹‰à¸²à¸‡à¹à¸„à¸Š / à¸‚à¹‰à¸­à¸¡à¸¹à¸¥à¹€à¸§à¹‡à¸š (UNBAN BROWSER)", for: .normal)
         clear.setTitleColor(rgb(220, 224, 232), for: .normal)
         clear.titleLabel?.font = .systemFont(ofSize: 12.5, weight: .semibold)
         clear.backgroundColor = UIColor(white: 1.0, alpha: 0.07)
@@ -341,7 +341,7 @@ final class GameViewController: UIViewController, WKScriptMessageHandler, WKNavi
         clear.addAction(UIAction { [weak self] _ in self?.confirmWipe() }, for: .touchUpInside)
 
         let discord = UIButton(type: .system)
-        discord.setTitle("Discord · เข้าร่วมกลุ่ม", for: .normal)
+        discord.setTitle("Discord Â· à¹€à¸‚à¹‰à¸²à¸£à¹ˆà¸§à¸¡à¸à¸¥à¸¸à¹ˆà¸¡", for: .normal)
         discord.setTitleColor(rgb(174, 184, 255), for: .normal)
         discord.titleLabel?.font = .systemFont(ofSize: 12, weight: .bold)
         discord.backgroundColor = rgb(88, 101, 242).withAlphaComponent(0.18)
@@ -399,17 +399,17 @@ final class GameViewController: UIViewController, WKScriptMessageHandler, WKNavi
             DispatchQueue.main.async {
                 box.text = text
                 if kind == "danger" {
-                    box.backgroundColor = self.rgb(239, 68, 68).withAlphaComponent(0.18)
-                    box.layer.borderColor = self.rgb(239, 68, 68).withAlphaComponent(0.55).cgColor
-                    box.textColor = self.rgb(254, 226, 226)
+                    box.backgroundColor = rgb(239, 68, 68).withAlphaComponent(0.18)
+                    box.layer.borderColor = rgb(239, 68, 68).withAlphaComponent(0.55).cgColor
+                    box.textColor = rgb(254, 226, 226)
                 } else if kind == "warn" {
-                    box.backgroundColor = self.rgb(245, 158, 11).withAlphaComponent(0.18)
-                    box.layer.borderColor = self.rgb(245, 158, 11).withAlphaComponent(0.55).cgColor
-                    box.textColor = self.rgb(254, 243, 199)
+                    box.backgroundColor = rgb(245, 158, 11).withAlphaComponent(0.18)
+                    box.layer.borderColor = rgb(245, 158, 11).withAlphaComponent(0.55).cgColor
+                    box.textColor = rgb(254, 243, 199)
                 } else {
-                    box.backgroundColor = self.rgb(59, 130, 246).withAlphaComponent(0.16)
-                    box.layer.borderColor = self.rgb(59, 130, 246).withAlphaComponent(0.45).cgColor
-                    box.textColor = self.rgb(235, 240, 255)
+                    box.backgroundColor = rgb(59, 130, 246).withAlphaComponent(0.16)
+                    box.layer.borderColor = rgb(59, 130, 246).withAlphaComponent(0.45).cgColor
+                    box.textColor = rgb(235, 240, 255)
                 }
                 box.isHidden = false
             }
@@ -426,29 +426,29 @@ final class GameViewController: UIViewController, WKScriptMessageHandler, WKNavi
         view.endEditing(true)
         let k = keyField?.text?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
         if k.isEmpty {
-            statusLabel?.text = "กรุณาใส่คีย์"
+            statusLabel?.text = "à¸à¸£à¸¸à¸“à¸²à¹ƒà¸ªà¹ˆà¸„à¸µà¸¢à¹Œ"
             return
         }
         goButton?.isEnabled = false
-        statusLabel?.text = "กำลังตรวจสอบ..."
+        statusLabel?.text = "à¸à¸³à¸¥à¸±à¸‡à¸•à¸£à¸§à¸ˆà¸ªà¸­à¸š..."
         License.activate(key: k) { [weak self] r in
             guard let self = self else { return }
             if r.ok {
                 guard let raw = Data(base64Encoded: r.assetKeyB64), AssetKeyStore.store(raw) else {
                     self.goButton?.isEnabled = true
-                    self.statusLabel?.text = "บันทึกคีย์ข้อมูลไม่สำเร็จ กรุณาลองใหม่"
+                    self.statusLabel?.text = "à¸šà¸±à¸™à¸—à¸¶à¸à¸„à¸µà¸¢à¹Œà¸‚à¹‰à¸­à¸¡à¸¹à¸¥à¹„à¸¡à¹ˆà¸ªà¸³à¹€à¸£à¹‡à¸ˆ à¸à¸£à¸¸à¸“à¸²à¸¥à¸­à¸‡à¹ƒà¸«à¸¡à¹ˆ"
                     return
                 }
                 self.sessionKey = k
                 Prefs.set("expires", r.expires)
                 Prefs.set("plan", r.plan)
-                self.statusLabel?.text = "กำลังเตรียมระบบ..."
+                self.statusLabel?.text = "à¸à¸³à¸¥à¸±à¸‡à¹€à¸•à¸£à¸µà¸¢à¸¡à¸£à¸°à¸šà¸š..."
                 AssetVault.loadFromRemote(key: k, hwid: License.hwid()) { [weak self] ok, errMsg in
                     guard let self = self else { return }
                     if !ok {
                         self.sessionKey = ""
                         self.goButton?.isEnabled = true
-                        self.statusLabel?.text = errMsg.isEmpty ? "โหลดระบบจากเซิร์ฟเวอร์ไม่สำเร็จ" : errMsg
+                        self.statusLabel?.text = errMsg.isEmpty ? "à¹‚à¸«à¸¥à¸”à¸£à¸°à¸šà¸šà¸ˆà¸²à¸à¹€à¸‹à¸´à¸£à¹Œà¸Ÿà¹€à¸§à¸­à¸£à¹Œà¹„à¸¡à¹ˆà¸ªà¸³à¹€à¸£à¹‡à¸ˆ" : errMsg
                         return
                     }
                     DispatchQueue.global().async {
@@ -469,14 +469,14 @@ final class GameViewController: UIViewController, WKScriptMessageHandler, WKNavi
 
     private func confirmWipe() {
         let ac = UIAlertController(
-            title: "ล้างแคช / ข้อมูลทั้งหมด",
-            message: "ล้างคุกกี้ ข้อมูลเว็บ (localStorage/IndexedDB) แคช และประวัติ ข้อมูลที่ล้างแล้วกู้คืนไม่ได้ และเกมจะกลับไปหน้าแรก",
+            title: "à¸¥à¹‰à¸²à¸‡à¹à¸„à¸Š / à¸‚à¹‰à¸­à¸¡à¸¹à¸¥à¸—à¸±à¹‰à¸‡à¸«à¸¡à¸”",
+            message: "à¸¥à¹‰à¸²à¸‡à¸„à¸¸à¸à¸à¸µà¹‰ à¸‚à¹‰à¸­à¸¡à¸¹à¸¥à¹€à¸§à¹‡à¸š (localStorage/IndexedDB) à¹à¸„à¸Š à¹à¸¥à¸°à¸›à¸£à¸°à¸§à¸±à¸•à¸´ à¸‚à¹‰à¸­à¸¡à¸¹à¸¥à¸—à¸µà¹ˆà¸¥à¹‰à¸²à¸‡à¹à¸¥à¹‰à¸§à¸à¸¹à¹‰à¸„à¸·à¸™à¹„à¸¡à¹ˆà¹„à¸”à¹‰ à¹à¸¥à¸°à¹€à¸à¸¡à¸ˆà¸°à¸à¸¥à¸±à¸šà¹„à¸›à¸«à¸™à¹‰à¸²à¹à¸£à¸",
             preferredStyle: .alert)
-        ac.addAction(UIAlertAction(title: "ตกลง", style: .default) { [weak self] _ in
+        ac.addAction(UIAlertAction(title: "à¸•à¸à¸¥à¸‡", style: .default) { [weak self] _ in
             self?.wipeAllWebData()
-            self?.statusLabel?.text = "ล้างข้อมูลแล้ว"
+            self?.statusLabel?.text = "à¸¥à¹‰à¸²à¸‡à¸‚à¹‰à¸­à¸¡à¸¹à¸¥à¹à¸¥à¹‰à¸§"
         })
-        ac.addAction(UIAlertAction(title: "ปิด", style: .cancel))
+        ac.addAction(UIAlertAction(title: "à¸›à¸´à¸”", style: .cancel))
         present(ac, animated: true)
     }
 
@@ -671,9 +671,9 @@ final class GameViewController: UIViewController, WKScriptMessageHandler, WKNavi
         overlay = ov
         root.addSubview(ov)
 
-        // guard status badge (top-left) — same as Android
+        // guard status badge (top-left) â€” same as Android
         let gb = PaddedLabel()
-        gb.text = "Shield: กำลังตรวจสอบ..."
+        gb.text = "Shield: à¸à¸³à¸¥à¸±à¸‡à¸•à¸£à¸§à¸ˆà¸ªà¸­à¸š..."
         gb.font = .systemFont(ofSize: 11)
         gb.textColor = rgb(170, 210, 230)
         gb.backgroundColor = UIColor(red: 10.0 / 255.0, green: 14.0 / 255.0, blue: 20.0 / 255.0, alpha: 0.67)
@@ -733,7 +733,7 @@ final class GameViewController: UIViewController, WKScriptMessageHandler, WKNavi
         detail.isHidden = true
 
         let exitBtn = UIButton(type: .system)
-        exitBtn.setTitle("ออกจากแอป", for: .normal)
+        exitBtn.setTitle("à¸­à¸­à¸à¸ˆà¸²à¸à¹à¸­à¸›", for: .normal)
         exitBtn.setTitleColor(.white, for: .normal)
         exitBtn.titleLabel?.font = .systemFont(ofSize: 15, weight: .bold)
         exitBtn.backgroundColor = rgb(255, 69, 58)
@@ -773,9 +773,9 @@ final class GameViewController: UIViewController, WKScriptMessageHandler, WKNavi
         guardGateEpoch += 1
         let epoch = guardGateEpoch
         let en = Prefs.string("lang", "th") == "en"
-        guardGateTitle?.text = en ? "Preparing system..." : "กำลังเตรียมระบบ..."
+        guardGateTitle?.text = en ? "Preparing system..." : "à¸à¸³à¸¥à¸±à¸‡à¹€à¸•à¸£à¸µà¸¢à¸¡à¸£à¸°à¸šà¸š..."
         guardGateTitle?.textColor = rgb(64, 156, 255)
-        guardGateBody?.text = en ? "Please wait — verifying security before play." : "กรุณารอสักครู่ กำลังตรวจสอบความปลอดภัยก่อนเข้าเล่น"
+        guardGateBody?.text = en ? "Please wait â€” verifying security before play." : "à¸à¸£à¸¸à¸“à¸²à¸£à¸­à¸ªà¸±à¸à¸„à¸£à¸¹à¹ˆ à¸à¸³à¸¥à¸±à¸‡à¸•à¸£à¸§à¸ˆà¸ªà¸­à¸šà¸„à¸§à¸²à¸¡à¸›à¸¥à¸­à¸”à¸ à¸±à¸¢à¸à¹ˆà¸­à¸™à¹€à¸‚à¹‰à¸²à¹€à¸¥à¹ˆà¸™"
         guardGateDetail?.text = ""
         guardGateDetail?.isHidden = true
         guardGateExitBtn?.isHidden = true
@@ -879,7 +879,7 @@ final class GameViewController: UIViewController, WKScriptMessageHandler, WKNavi
             gLogo.backgroundColor = rgb(10, 132, 255)
         }
         let gLbl = UILabel()
-        gLbl.text = "เมนู"
+        gLbl.text = "à¹€à¸¡à¸™à¸¹"
         gLbl.font = .systemFont(ofSize: 13, weight: .bold)
         gLbl.textColor = rgb(245, 245, 247)
         let gDot = UIView()
@@ -965,7 +965,7 @@ final class GameViewController: UIViewController, WKScriptMessageHandler, WKNavi
         let spacer = UIView()
         topRow.addArrangedSubview(spacer)
         let done = UIButton(type: .system)
-        done.setTitle("เสร็จสิ้น ✓", for: .normal)
+        done.setTitle("à¹€à¸ªà¸£à¹‡à¸ˆà¸ªà¸´à¹‰à¸™ âœ“", for: .normal)
         done.setTitleColor(.black, for: .normal)
         done.titleLabel?.font = .systemFont(ofSize: 10.5, weight: .bold)
         done.backgroundColor = rgb(48, 209, 88)
@@ -986,7 +986,7 @@ final class GameViewController: UIViewController, WKScriptMessageHandler, WKNavi
             guard let self = self else { return }
             let v = Int(sSl.value.rounded())
             Prefs.set("float_\(self.editSel)_size", v)
-            sLbl.text = "ขนาด \(v)pt"
+            sLbl.text = "à¸‚à¸™à¸²à¸” \(v)pt"
             self.refreshFloatButtons()
         }, for: .valueChanged)
         let r1 = UIStackView(arrangedSubviews: [sLbl, sSl])
@@ -1004,7 +1004,7 @@ final class GameViewController: UIViewController, WKScriptMessageHandler, WKNavi
             guard let self = self else { return }
             let v = Int(aSl.value.rounded())
             Prefs.set("float_\(self.editSel)_alpha", v)
-            aLbl.text = "ความใส \(v)%"
+            aLbl.text = "à¸„à¸§à¸²à¸¡à¹ƒà¸ª \(v)%"
             self.refreshFloatButtons()
         }, for: .valueChanged)
         let r2 = UIStackView(arrangedSubviews: [aLbl, aSl])
@@ -1058,8 +1058,8 @@ final class GameViewController: UIViewController, WKScriptMessageHandler, WKNavi
         let al = Prefs.int("float_\(editSel)_alpha", 92)
         editSizeSlider?.value = Float(sz)
         editAlphaSlider?.value = Float(al)
-        editSizeLbl?.text = "ขนาด \(sz)pt"
-        editAlphaLbl?.text = "ความใส \(al)%"
+        editSizeLbl?.text = "à¸‚à¸™à¸²à¸” \(sz)pt"
+        editAlphaLbl?.text = "à¸„à¸§à¸²à¸¡à¹ƒà¸ª \(al)%"
     }
 
     private func buildFloatButtons(root: UIView, below: UIView) {
@@ -1107,7 +1107,7 @@ final class GameViewController: UIViewController, WKScriptMessageHandler, WKNavi
                                   self.floatTrigToggled.toggle()
                                   self.btnTrig?.alpha = self.floatTrigToggled ? 1.0 : 0.75
                                   self.btnTrig?.layer.borderWidth = self.floatTrigToggled ? 3.0 : 1.5
-                                  self.btnTrig?.layer.borderColor = (self.floatTrigToggled ? self.rgb(48, 209, 88) : UIColor.white.withAlphaComponent(0.35)).cgColor
+                                  self.btnTrig?.layer.borderColor = (self.floatTrigToggled ? rgb(48, 209, 88) : UIColor.white.withAlphaComponent(0.35)).cgColor
                               } else {
                                   self.floatTrigHeld = true
                               }
@@ -1394,7 +1394,7 @@ final class GameViewController: UIViewController, WKScriptMessageHandler, WKNavi
             let name = o["msg"] as? String ?? ""
             if geckoMode {
                 if GuardPolicy.isApproved(name) {
-                    DispatchQueue.main.async { [weak self] in self?.guardBadge?.text = "Shield: กำลังตรวจสอบ..." }
+                    DispatchQueue.main.async { [weak self] in self?.guardBadge?.text = "Shield: à¸à¸³à¸¥à¸±à¸‡à¸•à¸£à¸§à¸ˆà¸ªà¸­à¸š..." }
                     verifyGuardContent(name, attempt: 0)
                 } else {
                     blockGuardUpdate(name, "")
@@ -1585,7 +1585,7 @@ final class GameViewController: UIViewController, WKScriptMessageHandler, WKNavi
         DispatchQueue.main.async { [weak self] in
             guard let self = self else { return }
             let en = Prefs.string("lang", "th") == "en"
-            let txt = en ? "Shield: Active" : "Shield: ป้องกันพร้อมใช้งาน"
+            let txt = en ? "Shield: Active" : "Shield: à¸›à¹‰à¸­à¸‡à¸à¸±à¸™à¸žà¸£à¹‰à¸­à¸¡à¹ƒà¸Šà¹‰à¸‡à¸²à¸™"
             self.guardBadge?.text = txt
             self.guardBadge?.textColor = rgb(120, 240, 150)
             self.panel?.guardStatusText = txt
@@ -1619,7 +1619,7 @@ final class GameViewController: UIViewController, WKScriptMessageHandler, WKNavi
     }
 
     private func handleLicenseLost(_ message: String) {
-        let msg = message.isEmpty ? "เซสชันหมดอายุ กรุณาใส่คีย์ใหม่" : message
+        let msg = message.isEmpty ? "à¹€à¸‹à¸ªà¸Šà¸±à¸™à¸«à¸¡à¸”à¸­à¸²à¸¢à¸¸ à¸à¸£à¸¸à¸“à¸²à¹ƒà¸ªà¹ˆà¸„à¸µà¸¢à¹Œà¹ƒà¸«à¸¡à¹ˆ" : message
         sessionKey = ""
         heartbeatBusy = false
         AssetVault.clear()
@@ -1651,7 +1651,7 @@ final class GameViewController: UIViewController, WKScriptMessageHandler, WKNavi
         if guardBlocked { return }
         DispatchQueue.main.async { [weak self] in
             guard let self = self else { return }
-            self.guardBadge?.text = "Shield: กำลังอัปเดต..."
+            self.guardBadge?.text = "Shield: à¸à¸³à¸¥à¸±à¸‡à¸­à¸±à¸›à¹€à¸”à¸•..."
             self.overlay?.update("")
             self.prefetchedGuardFile = ""
             self.prefetchedGuardSha = ""
@@ -1712,7 +1712,7 @@ final class GameViewController: UIViewController, WKScriptMessageHandler, WKNavi
                     self.guardRefreshing = false
                     if ok && GuardPolicy.isApproved(candidate) {
                         self.guardBlocked = false
-                        self.guardBadge?.text = "Shield: กำลังอัปเดต..."
+                        self.guardBadge?.text = "Shield: à¸à¸³à¸¥à¸±à¸‡à¸­à¸±à¸›à¹€à¸”à¸•..."
                         self.overlay?.update("")
                         self.prefetchedGuardFile = ""
                         self.prefetchedGuardSha = ""
@@ -1773,21 +1773,21 @@ final class GameViewController: UIViewController, WKScriptMessageHandler, WKNavi
         card.addSubview(bar)
 
         let t1 = UILabel()
-        t1.text = "ไม่สามารถเข้าเล่นเกมได้ชั่วคราว"
+        t1.text = "à¹„à¸¡à¹ˆà¸ªà¸²à¸¡à¸²à¸£à¸–à¹€à¸‚à¹‰à¸²à¹€à¸¥à¹ˆà¸™à¹€à¸à¸¡à¹„à¸”à¹‰à¸Šà¸±à¹ˆà¸§à¸„à¸£à¸²à¸§"
         t1.font = .systemFont(ofSize: 20, weight: .semibold)
         t1.textColor = .white
         t1.textAlignment = .center
         t1.numberOfLines = 0
 
         let t2 = UILabel()
-        t2.text = "ระบบหยุดให้บริการชั่วคราวเพื่อตรวจสอบความปลอดภัย\nกรุณาอย่าหลีกเลี่ยง และรอประกาศอัปเดตจากแอดมิน"
+        t2.text = "à¸£à¸°à¸šà¸šà¸«à¸¢à¸¸à¸”à¹ƒà¸«à¹‰à¸šà¸£à¸´à¸à¸²à¸£à¸Šà¸±à¹ˆà¸§à¸„à¸£à¸²à¸§à¹€à¸žà¸·à¹ˆà¸­à¸•à¸£à¸§à¸ˆà¸ªà¸­à¸šà¸„à¸§à¸²à¸¡à¸›à¸¥à¸­à¸”à¸ à¸±à¸¢\nà¸à¸£à¸¸à¸“à¸²à¸­à¸¢à¹ˆà¸²à¸«à¸¥à¸µà¸à¹€à¸¥à¸µà¹ˆà¸¢à¸‡ à¹à¸¥à¸°à¸£à¸­à¸›à¸£à¸°à¸à¸²à¸¨à¸­à¸±à¸›à¹€à¸”à¸•à¸ˆà¸²à¸à¹à¸­à¸”à¸¡à¸´à¸™"
         t2.font = .systemFont(ofSize: 14)
         t2.textColor = rgb(184, 192, 208)
         t2.textAlignment = .center
         t2.numberOfLines = 0
 
         let t3 = UILabel()
-        t3.text = "ตัวตรวจของเกมมีอัปเดต / กรุณาแจ้งแอดมินหรือเข้าเกมใหม่อีกครั้ง"
+        t3.text = "à¸•à¸±à¸§à¸•à¸£à¸§à¸ˆà¸‚à¸­à¸‡à¹€à¸à¸¡à¸¡à¸µà¸­à¸±à¸›à¹€à¸”à¸• / à¸à¸£à¸¸à¸“à¸²à¹à¸ˆà¹‰à¸‡à¹à¸­à¸”à¸¡à¸´à¸™à¸«à¸£à¸·à¸­à¹€à¸‚à¹‰à¸²à¹€à¸à¸¡à¹ƒà¸«à¸¡à¹ˆà¸­à¸µà¸à¸„à¸£à¸±à¹‰à¸‡"
         t3.font = .monospacedSystemFont(ofSize: 12, weight: .regular)
         t3.textColor = rgb(138, 147, 166)
         t3.textAlignment = .center
@@ -1801,7 +1801,7 @@ final class GameViewController: UIViewController, WKScriptMessageHandler, WKNavi
         card.addSubview(stack)
 
         let btn = UIButton(type: .system)
-        btn.setTitle("ปิด", for: .normal)
+        btn.setTitle("à¸›à¸´à¸”", for: .normal)
         btn.setTitleColor(.white, for: .normal)
         btn.titleLabel?.font = .systemFont(ofSize: 15, weight: .semibold)
         btn.backgroundColor = rgb(35, 41, 54)
@@ -1889,7 +1889,7 @@ final class GameViewController: UIViewController, WKScriptMessageHandler, WKNavi
         ])
 
         let bar = UIButton(type: .system)
-        bar.setTitle("✕ ปิด / Close", for: .normal)
+        bar.setTitle("âœ• à¸›à¸´à¸” / Close", for: .normal)
         bar.setTitleColor(.white, for: .normal)
         bar.titleLabel?.font = .systemFont(ofSize: 14, weight: .bold)
         bar.backgroundColor = UIColor.black.withAlphaComponent(0.65)
@@ -1951,7 +1951,7 @@ final class GameViewController: UIViewController, WKScriptMessageHandler, WKNavi
         }
 
         // subframes (Cloudflare Turnstile challenges.cloudflare.com, OAuth widgets) are
-        // never host-filtered — Android's shouldOverrideUrlLoading also only sees main frames
+        // never host-filtered â€” Android's shouldOverrideUrlLoading also only sees main frames
         if navigationAction.targetFrame?.isMainFrame == false { decisionHandler(.allow); return }
         guard let host = url.host?.lowercased() else { decisionHandler(.cancel); return }
         if isDiscordHost(host), startDiscordAuthSession(url: url) {
