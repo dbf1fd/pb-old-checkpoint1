@@ -24,6 +24,7 @@ import android.widget.ScrollView;
 import android.widget.TextView;
 import android.widget.Toast;
 
+import org.mozilla.geckoview.AllowOrDeny;
 import org.mozilla.geckoview.GeckoResult;
 import org.mozilla.geckoview.GeckoRuntime;
 import org.mozilla.geckoview.GeckoRuntimeSettings;
@@ -33,6 +34,8 @@ import org.mozilla.geckoview.GeckoSession.PromptDelegate.PromptResponse;
 import org.mozilla.geckoview.GeckoSessionSettings;
 import org.mozilla.geckoview.GeckoView;
 import org.mozilla.geckoview.StorageController;
+import org.mozilla.geckoview.WebExtension;
+import org.mozilla.geckoview.WebExtensionController;
 
 /**
  * All-in-One ShootingPoint Browser (Mozilla GeckoView) + 100% Full ROGMacroOverlay TriggerOverlayManager Studio.
@@ -41,6 +44,7 @@ import org.mozilla.geckoview.StorageController;
  * - Zero X-Requested-With / Zero '; wv)' / Zero JS injection.
  */
 public class MainActivity extends Activity {
+
     private static final String GAME_URL = "https://shootingpoint.xyz";
     private static final int COL_VIOLET = 0xFFA855F7;
     private static final int COL_MAGENTA = 0xFFEC4899;
@@ -71,6 +75,39 @@ public class MainActivity extends Activity {
             }
         }
     });
+
+    private void installUaBridgeThenLoad() {
+        try {
+            if (sharedRuntime == null) { loadGame(); return; }
+            final WebExtensionController wec = sharedRuntime.getWebExtensionController();
+            if (wec == null) { loadGame(); return; }
+            try {
+                wec.setPromptDelegate(new WebExtensionController.PromptDelegate() {
+                    @Override public GeckoResult<WebExtension.PermissionPromptResponse> onInstallPromptRequest(
+                            WebExtension ext, String[] permissions, String[] hostPermissions, String[] origins) {
+                        return GeckoResult.fromValue(new WebExtension.PermissionPromptResponse(true, true, true));
+                    }
+                    @Override public GeckoResult<AllowOrDeny> onUpdatePrompt(
+                            WebExtension ext, String[] permissions, String[] hostPermissions, String[] origins) {
+                        return GeckoResult.fromValue(AllowOrDeny.ALLOW);
+                    }
+                    @Override public GeckoResult<AllowOrDeny> onOptionalPrompt(
+                            WebExtension ext, String[] permissions, String[] hostPermissions, String[] origins) {
+                        return GeckoResult.fromValue(AllowOrDeny.ALLOW);
+                    }
+                });
+            } catch (Throwable ignored) {}
+            GeckoResult<WebExtension> res = wec.installBuiltIn("resource://android/assets/pbgecko_ext/");
+            if (res == null) { loadGame(); return; }
+            res.accept(we -> runOnUiThread(this::loadGame), err -> runOnUiThread(this::loadGame));
+        } catch (Throwable t) {
+            loadGame();
+        }
+    }
+
+    private void loadGame() {
+        try { if (geckoSession != null) geckoSession.loadUri(GAME_URL); } catch (Throwable ignored) {}
+    }
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -130,7 +167,7 @@ public class MainActivity extends Activity {
         installPermissionDelegate(geckoSession);
         geckoSession.open(sharedRuntime);
         geckoView.setSession(geckoSession);
-        geckoSession.loadUri(GAME_URL);
+        installUaBridgeThenLoad();
         applyMaxRefreshRate();
 
         crosshairView = new CrosshairOverlayView(this);
@@ -161,6 +198,7 @@ public class MainActivity extends Activity {
         GestureMacroExecutor execShim = new GestureMacroExecutor(macroRunner);
         TouchBridgeClient bridgeShim = new TouchBridgeClient(macroRunner, geckoView);
         aiAimbot = new AiAimbotEngine(this, macroRunner, geckoView);
+        macroRunner.setGameFireListener(aiAimbot::setGameFireHeld);
         AiFovOverlayView aiFovView = new AiFovOverlayView(this);
         rootFrame.addView(aiFovView, rootFrame.indexOfChild(licenseOverlay),
                 new FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT));

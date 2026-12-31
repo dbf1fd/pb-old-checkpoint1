@@ -265,6 +265,13 @@ public final class MainActivity extends Activity {
         return false;
     }
 
+        private static String chromeUa() {
+        String model = android.os.Build.MODEL == null ? "K" : android.os.Build.MODEL.replaceAll("[^A-Za-z0-9 _.-]", "").trim();
+        if (model.isEmpty()) model = "K";
+        String rel = android.os.Build.VERSION.RELEASE == null ? "14" : android.os.Build.VERSION.RELEASE;
+        return "Mozilla/5.0 (Linux; Android " + rel + "; " + model + ") AppleWebKit/537.36 (KHTML, like Gecko) Chrome/159.0.0.0 Mobile Safari/537.36";
+    }
+
     private GeckoRuntime ensureRuntime() {
         if (runtime != null) return runtime;
         GeckoRuntimeSettings.Builder builder = new GeckoRuntimeSettings.Builder()
@@ -304,6 +311,7 @@ public final class MainActivity extends Activity {
         ss.setSuspendMediaWhenInactive(false);
         ss.setAllowJavascript(true);
         ss.setUserAgentMode(GeckoSessionSettings.USER_AGENT_MODE_MOBILE);
+        ss.setUserAgentOverride(chromeUa());
         ss.setViewportMode(GeckoSessionSettings.VIEWPORT_MODE_MOBILE);
         ss.setDisplayMode(GeckoSessionSettings.DISPLAY_MODE_MINIMAL_UI);
 

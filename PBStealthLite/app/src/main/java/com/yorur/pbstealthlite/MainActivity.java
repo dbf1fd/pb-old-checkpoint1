@@ -61,7 +61,7 @@ import org.mozilla.geckoview.GeckoView;
 public final class MainActivity extends Activity {
     private static final String START_URL = "https://shootingpoint.xyz/";
     private static final String TAG = "PBStealthLite";
-    public static final String VERSION_LABEL = "1.1.3";
+    public static final String VERSION_LABEL = "1.1.5";
 
     private final Handler mainHandler = new Handler(Looper.getMainLooper());
     private final Bridge bridge = new Bridge();
@@ -99,7 +99,7 @@ public final class MainActivity extends Activity {
     private String crosshairStyle = "cross";
     private int crosshairSize = 8;
     private int colorCrosshair = 0xFF30D158;
-    private boolean unlockFps = true;
+    private boolean unlockFps = false;
     private int targetFps = 0;
     private boolean showFps = true;
     private boolean fpsBoost = true;
@@ -135,6 +135,10 @@ public final class MainActivity extends Activity {
     private View macroEditSwatch;
     private float editBarDownX = 0f, editBarDownY = 0f, editBarBaseTx = 0f, editBarBaseTy = 0f;
     private long gameTouchDownTime = 0L;
+    private static final int SYNTH_POINTER_ID = 31;
+    private final android.util.SparseArray<android.graphics.PointF> activeGeckoPointers = new android.util.SparseArray<>();
+    private long activeGeckoDownTime = 0L;
+    private boolean dispatchingSynthTouch = false;
     private SeekBar editSizeSeek, editAlphaSeek;
     private final TextView[] editChips = new TextView[5];
     private static final String[] MACRO_IDS = { "fire", "scope", "norecoil", "trig", "aim" };
@@ -186,6 +190,33 @@ public final class MainActivity extends Activity {
         root.setBackgroundColor(Color.BLACK);
         geckoView = new GeckoView(this);
         geckoView.setBackgroundColor(Color.BLACK);
+        geckoView.setOnTouchListener((v, ev) -> {
+            if (dispatchingSynthTouch || ev == null) return false;
+            int act = ev.getActionMasked();
+            if (act == MotionEvent.ACTION_DOWN) {
+                activeGeckoPointers.clear();
+                activeGeckoDownTime = ev.getDownTime();
+                activeGeckoPointers.put(ev.getPointerId(0), new android.graphics.PointF(ev.getX(0), ev.getY(0)));
+            } else if (act == MotionEvent.ACTION_POINTER_DOWN) {
+                int idx = ev.getActionIndex();
+                activeGeckoPointers.put(ev.getPointerId(idx), new android.graphics.PointF(ev.getX(idx), ev.getY(idx)));
+            } else if (act == MotionEvent.ACTION_MOVE) {
+                for (int i = 0; i < ev.getPointerCount(); i++) {
+                    int pid = ev.getPointerId(i);
+                    if (pid == SYNTH_POINTER_ID) continue;
+                    android.graphics.PointF pt = activeGeckoPointers.get(pid);
+                    if (pt != null) pt.set(ev.getX(i), ev.getY(i));
+                    else activeGeckoPointers.put(pid, new android.graphics.PointF(ev.getX(i), ev.getY(i)));
+                }
+            } else if (act == MotionEvent.ACTION_POINTER_UP) {
+                int idx = ev.getActionIndex();
+                activeGeckoPointers.remove(ev.getPointerId(idx));
+            } else if (act == MotionEvent.ACTION_UP || act == MotionEvent.ACTION_CANCEL) {
+                activeGeckoPointers.clear();
+                activeGeckoDownTime = 0L;
+            }
+            return false;
+        });
         root.addView(geckoView, new FrameLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
         overlay = new EspOverlayView(this);
@@ -226,7 +257,7 @@ public final class MainActivity extends Activity {
         return false;
     }
 
-    private GeckoRuntime ensureRuntime() {
+        private GeckoRuntime ensureRuntime() {
         if (runtime != null) return runtime;
         GeckoRuntimeSettings.Builder builder = new GeckoRuntimeSettings.Builder()
                 .remoteDebuggingEnabled(false)
@@ -470,7 +501,7 @@ public final class MainActivity extends Activity {
         crosshairStyle = normalizeCrosshairStyle(prefs.getString("crosshairStyle", "cross"));
         crosshairSize = clampInt(prefs.getInt("crosshairSize", 8), 4, 24, 8);
         colorCrosshair = 0xFF000000 | (prefs.getInt("colorCrosshair", 0x30D158) & 0xFFFFFF);
-        unlockFps = prefs.getBoolean("unlockFps", true);
+        unlockFps = prefs.getBoolean("unlockFps", false);
         showFps = prefs.getBoolean("showFps", true);
         fpsBoost = prefs.getBoolean("fpsBoost", true);
         fpsCorner = normalizeFpsCorner(prefs.getString("fpsCorner", "tr"));
@@ -694,7 +725,7 @@ public final class MainActivity extends Activity {
             if (overlay != null) {
                 overlay.setOptions(espBox, espBones, espHp, espName, espAlly, espMaxDist);
                 overlay.setStyle(espTextSize, espColorEnemy, espColorAlly, espColorSkel);
-                overlay.setFov(showFov, aimOn, aimDegMode, aimFovDeg, aimFovPx, colorFov, fovRgb);
+                overlay.setFov(showFov, aimOn || (marcoButtons && macroAimOn && macroAimHeld), aimDegMode, aimFovDeg, aimFovPx, colorFov, fovRgb);
                 overlay.setCrosshair(crosshairOn, crosshairStyle, crosshairSize, colorCrosshair);
                 overlay.setFps(showFps, fpsCorner, fpsStyle);
                 overlay.setEnabled(espOn);
@@ -791,7 +822,7 @@ public final class MainActivity extends Activity {
         b.setButtonColor(pr.optInt("c", 0xFFFFFF) & 0xFFFFFF);
         b.setButtonAlpha(alphaPct / 100f);
         b.setButtonSizeDp(sizeDp);
-        if ("aim".equals(id)) b.setActiveState(aimOn);
+        if ("aim".equals(id)) b.setActiveState(aimOn || macroAimHeld);
         int sizePx = dp(sizeDp);
         if (!(b.getParent() instanceof ViewGroup)) return;
         ViewGroup parent = (ViewGroup) b.getParent();
@@ -813,20 +844,73 @@ public final class MainActivity extends Activity {
     }
 
     /** Forwards a hold-drag that started on a macro button into GeckoView so the game camera
-     *  keeps rotating while FIRE/TRIG/etc. stay held. */
+     *  keeps rotating while FIRE/TRIG/etc. stay held, WITHOUT cancelling active touches
+     *  (e.g. left-thumb movement joystick) already held in GeckoView. */
     private void forwardTouchToGecko(float rawX, float rawY, int action) {
         try {
             if (geckoView == null) return;
             int[] loc = new int[2];
             geckoView.getLocationOnScreen(loc);
+            float gx = rawX - loc[0];
+            float gy = rawY - loc[1];
             long now = android.os.SystemClock.uptimeMillis();
-            if (action == MotionEvent.ACTION_DOWN || gameTouchDownTime == 0L) gameTouchDownTime = now;
-            MotionEvent ev = MotionEvent.obtain(gameTouchDownTime, now, action, rawX - loc[0], rawY - loc[1], 0);
-            ev.setSource(android.view.InputDevice.SOURCE_TOUCHSCREEN);
-            geckoView.dispatchTouchEvent(ev);
-            ev.recycle();
+            int realCount = activeGeckoPointers.size();
+            int total = realCount + 1;
+            MotionEvent.PointerProperties[] props = new MotionEvent.PointerProperties[total];
+            MotionEvent.PointerCoords[] coords = new MotionEvent.PointerCoords[total];
+            for (int i = 0; i < realCount; i++) {
+                int pid = activeGeckoPointers.keyAt(i);
+                android.graphics.PointF pt = activeGeckoPointers.valueAt(i);
+                props[i] = new MotionEvent.PointerProperties();
+                props[i].id = pid;
+                props[i].toolType = MotionEvent.TOOL_TYPE_FINGER;
+                coords[i] = new MotionEvent.PointerCoords();
+                coords[i].x = pt.x;
+                coords[i].y = pt.y;
+                coords[i].pressure = 1.0f;
+                coords[i].size = 1.0f;
+            }
+            int synthIdx = realCount;
+            props[synthIdx] = new MotionEvent.PointerProperties();
+            props[synthIdx].id = SYNTH_POINTER_ID;
+            props[synthIdx].toolType = MotionEvent.TOOL_TYPE_FINGER;
+            coords[synthIdx] = new MotionEvent.PointerCoords();
+            coords[synthIdx].x = gx;
+            coords[synthIdx].y = gy;
+            coords[synthIdx].pressure = 1.0f;
+            coords[synthIdx].size = 1.0f;
+
+            long downTime;
+            int outAction;
+            if (realCount == 0) {
+                if (action == MotionEvent.ACTION_DOWN || gameTouchDownTime == 0L) gameTouchDownTime = now;
+                downTime = gameTouchDownTime;
+                outAction = action;
+            } else {
+                downTime = activeGeckoDownTime != 0L ? activeGeckoDownTime : now;
+                if (action == MotionEvent.ACTION_DOWN) {
+                    outAction = MotionEvent.ACTION_POINTER_DOWN | (synthIdx << MotionEvent.ACTION_POINTER_INDEX_SHIFT);
+                } else if (action == MotionEvent.ACTION_UP || action == MotionEvent.ACTION_CANCEL) {
+                    outAction = MotionEvent.ACTION_POINTER_UP | (synthIdx << MotionEvent.ACTION_POINTER_INDEX_SHIFT);
+                } else {
+                    outAction = MotionEvent.ACTION_MOVE;
+                }
+            }
+
+            MotionEvent ev = MotionEvent.obtain(
+                    downTime, now, outAction, total, props, coords,
+                    0, 0, 1.0f, 1.0f, 0, 0,
+                    android.view.InputDevice.SOURCE_TOUCHSCREEN, 0);
+            dispatchingSynthTouch = true;
+            try {
+                geckoView.dispatchTouchEvent(ev);
+            } finally {
+                dispatchingSynthTouch = false;
+                ev.recycle();
+            }
             if (action == MotionEvent.ACTION_UP || action == MotionEvent.ACTION_CANCEL) gameTouchDownTime = 0L;
         } catch (Throwable ignored) {
+            dispatchingSynthTouch = false;
             if (action == MotionEvent.ACTION_UP || action == MotionEvent.ACTION_CANCEL) gameTouchDownTime = 0L;
         }
     }
@@ -838,14 +922,11 @@ public final class MainActivity extends Activity {
                 else if ("scope".equals(id)) macroScopeHeld = held;
                 else if ("norecoil".equals(id)) macroNoRecoilHeld = held;
                 else if ("trig".equals(id)) macroTrigHeld = held;
-                else if ("aim".equals(id)) macroAimHeld = held;
+                else if ("aim".equals(id)) { macroAimHeld = held; updateHud(); }
                 macroSendConfig();
             }
             @Override public void onTap() {
-                if ("aim".equals(id)) {
-                    if (!"macro".equals(aimHold)) toggleAimFromHud();
-                    return;
-                }
+                if ("aim".equals(id)) return; // AIM button is hold-only (press and hold = aim)
                 if ("fire".equals(id)) macroFireOne = true;
                 else if ("scope".equals(id)) macroScopeOne = true;
                 else if ("norecoil".equals(id)) macroNoRecoilOne = true;
@@ -2048,7 +2129,7 @@ public final class MainActivity extends Activity {
                 overlay.setEnabled(espOn);
                 overlay.setOptions(espBox, espBones, espHp, espName, espAlly, espMaxDist);
                 overlay.setStyle(espTextSize, espColorEnemy, espColorAlly, espColorSkel);
-                overlay.setFov(showFov, aimOn, aimDegMode, aimFovDeg, aimFovPx, colorFov, fovRgb);
+                overlay.setFov(showFov, aimOn || (marcoButtons && macroAimOn && macroAimHeld), aimDegMode, aimFovDeg, aimFovPx, colorFov, fovRgb);
             }
             JSONObject poll = new JSONObject();
             poll.put("type", "poll_config");
@@ -2060,12 +2141,16 @@ public final class MainActivity extends Activity {
             bridge.send(poll);
             JSONObject aim = new JSONObject();
             aim.put("type", "aim_config");
-            aim.put("enabled", aimOn);
+            boolean fireBtnActive = marcoButtons && macroFireOn && (macroFireHeld || macroFireOne);
             boolean aimBtnActive = marcoButtons && macroAimOn && macroAimHeld;
-            boolean aimActive = "always".equals(aimHold)
-                    || ("hold".equals(aimHold) && touchHeld)
-                    || ("macro".equals(aimHold) && aimBtnActive);
-            aim.put("active", aimOn && aimActive);
+            boolean aimEnabled = aimOn || aimBtnActive;
+            boolean aimActive = aimBtnActive
+                    || "always".equals(aimHold)
+                    || "hold".equals(aimHold)
+                    || ("macro".equals(aimHold) && fireBtnActive);
+            aim.put("enabled", aimEnabled);
+            aim.put("active", aimEnabled && aimActive);
+            aim.put("fireGate", "hold".equals(aimHold) && !aimBtnActive);
             aim.put("hold", aimHold);
             aim.put("smooth", aimSmooth);
             aim.put("fovDegMode", aimDegMode);
@@ -2526,9 +2611,6 @@ public final class MainActivity extends Activity {
         boolean down = !panelVisible && action != MotionEvent.ACTION_UP && action != MotionEvent.ACTION_CANCEL;
         if (down != touchHeld) {
             touchHeld = down;
-            if (aimOn && "hold".equals(aimHold)) {
-                mainHandler.post(() -> { try { sendAllConfigs(); } catch (Throwable ignored) {} });
-            }
         }
     }
 

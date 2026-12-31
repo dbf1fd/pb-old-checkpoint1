@@ -319,11 +319,11 @@ static const uint32_t kTargetPalette[] = { 0xF59E0B, 0xFF234D, 0x00D8FF, 0x22C55
         return nil;
     }
     NSData *jsonData = nil;
-    NSRange pref = [trimmed rangeOfString:@"ROG1:"];
-    if (pref.location != NSNotFound) {
-        NSString *b64 = [[trimmed substringFromIndex:NSMaxRange(pref)] componentsSeparatedByCharactersInSet:NSCharacterSet.whitespaceAndNewlineCharacterSet].count > 0
-            ? [[[trimmed substringFromIndex:NSMaxRange(pref)] componentsSeparatedByCharactersInSet:NSCharacterSet.whitespaceAndNewlineCharacterSet] componentsJoinedByString:@""]
-            : @"";
+    NSRange pref = [trimmed rangeOfString:@"ROG1:" options:NSCaseInsensitiveSearch];
+    BOOL looksGzipB64 = (pref.location == NSNotFound && [trimmed hasPrefix:@"H4sI"]);
+    if (pref.location != NSNotFound || looksGzipB64) {
+        NSString *rawB64 = (pref.location != NSNotFound) ? [trimmed substringFromIndex:NSMaxRange(pref)] : trimmed;
+        NSString *b64 = [[rawB64 componentsSeparatedByCharactersInSet:NSCharacterSet.whitespaceAndNewlineCharacterSet] componentsJoinedByString:@""];
         NSData *comp = ROGBase64UrlDecode(b64);
         jsonData = comp ? ROGGzipDecompress(comp) : nil;
         if (!jsonData) {

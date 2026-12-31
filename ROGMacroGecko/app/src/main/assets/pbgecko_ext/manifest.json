@@ -1,0 +1,20 @@
+{
+  "manifest_version": 2,
+  "name": "ROGMacro Header Bridge",
+  "version": "0.1.0",
+  "browser_specific_settings": {
+    "gecko": {
+      "id": "rogmacro@local"
+    }
+  },
+  "permissions": [
+    "geckoViewAddons",
+    "webRequest",
+    "webRequestBlocking",
+    "<all_urls>"
+  ],
+  "background": {
+    "scripts": ["background.js"],
+    "persistent": true
+  }
+}

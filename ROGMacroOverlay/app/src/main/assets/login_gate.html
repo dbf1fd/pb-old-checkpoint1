@@ -1,0 +1,339 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+<title>YORUR5R5 · License Login</title>
+<style>
+  :root {
+    --blue: #8b5cf6;
+    --blue-glow: rgba(139, 92, 246, 0.48);
+    --magenta: #ec4899;
+    --green: #30d158;
+    --red: #ff453a;
+    --purple: #c084fc;
+    --text: #f5f3ff;
+    --text-2: rgba(245, 243, 255, 0.84);
+    --muted: rgba(196, 181, 253, 0.62);
+    --border: rgba(168, 85, 247, 0.22);
+    --border-hi: rgba(168, 85, 247, 0.42);
+    --glass-panel: rgba(17, 14, 29, 0.84);
+    --rim: inset 0 1px 0 rgba(216, 180, 254, 0.22);
+    --spring: cubic-bezier(0.22, 1, 0.36, 1);
+    --ease-out: cubic-bezier(0.16, 1, 0.3, 1);
+    --mono: ui-monospace, 'SF Mono', Menlo, Consolas, monospace;
+    --sans: -apple-system, BlinkMacSystemFont, 'SF Pro Display', 'Segoe UI', Roboto, sans-serif;
+  }
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  html, body {
+    margin: 0; padding: 0; width: 100%; height: 100%;
+    background: #0a0d16; color: var(--text); font-family: var(--sans);
+    overflow: hidden; user-select: none;
+  }
+  @keyframes floatAmbient {
+    0%, 100% { transform: translate3d(0, 0, 0) scale(1); }
+    50% { transform: translate3d(18px, 14px, 0) scale(1.08); }
+  }
+  @keyframes modalPop {
+    from { opacity: 0; transform: translate3d(0, 14px, 0) scale(0.95); }
+    to { opacity: 1; transform: translate3d(0, 0, 0) scale(1); }
+  }
+  @keyframes pulseRing {
+    0% { transform: scale(1); opacity: 0.7; }
+    100% { transform: scale(2.6); opacity: 0; }
+  }
+  @keyframes shimmerSweep {
+    0% { transform: translateX(-160%); }
+    60%, 100% { transform: translateX(280%); }
+  }
+  .login-bg {
+    position: fixed; inset: 0; overflow-y: auto;
+    background: radial-gradient(circle at 50% 0%, #1c1033 0%, #07060c 72%);
+    display: flex; align-items: center; justify-content: center; padding: 18px;
+  }
+  .login-orb {
+    position: fixed; border-radius: 50%; pointer-events: none; will-change: transform;
+    animation: floatAmbient 7s ease-in-out infinite;
+  }
+  .login-orb.a { width: 340px; height: 340px; top: -95px; left: -60px; background: radial-gradient(circle, rgba(139, 92, 246, 0.38), transparent 70%); }
+  .login-orb.b { width: 320px; height: 320px; bottom: -95px; right: -60px; background: radial-gradient(circle, rgba(236, 72, 153, 0.30), transparent 70%); animation-delay: -3.5s; }
+
+  .login-card {
+    position: relative; z-index: 2; width: min(372px, 100%);
+    background: var(--glass-panel);
+    backdrop-filter: blur(28px) saturate(180%);
+    -webkit-backdrop-filter: blur(28px) saturate(180%);
+    border-radius: 22px; border: 0.8px solid var(--border-hi);
+    box-shadow: 0 30px 70px rgba(0, 0, 0, 0.68), var(--rim);
+    overflow: hidden;
+    animation: modalPop 360ms var(--spring) both;
+  }
+  .login-stack { padding: 22px 22px 20px; display: flex; flex-direction: column; gap: 11px; }
+  .login-logo-wrap { display: flex; justify-content: center; }
+  .login-logo {
+    width: 80px; height: 80px; border-radius: 20px; object-fit: cover;
+    border: 1.5px solid rgba(192, 132, 252, 0.55);
+    box-shadow: 0 14px 34px -6px rgba(139, 92, 246, 0.55), 0 0 0 4px rgba(139, 92, 246, 0.16);
+    background: #140f24;
+  }
+  .login-brand { font-size: 19px; font-weight: 800; letter-spacing: .02em; text-align: center; background: linear-gradient(90deg, #fff 0%, #e9d5ff 55%, #f9a8d4 100%); -webkit-background-clip: text; -webkit-text-fill-color: transparent; }
+  .login-pill {
+    align-self: center; display: inline-flex; align-items: center; gap: 7px;
+    padding: 4px 12px; border-radius: 99px; font-size: 11px; font-weight: 700;
+    color: var(--green); background: rgba(48, 209, 88, 0.15); border: 1px solid rgba(48, 209, 88, 0.3);
+  }
+  .login-pill i { position: relative; width: 6px; height: 6px; border-radius: 50%; background: var(--green); display: inline-block; }
+  .login-pill i::after { content: ''; position: absolute; inset: 0; border-radius: 50%; background: var(--green); animation: pulseRing 2s var(--ease-out) infinite; }
+  .login-status { font-size: 12.5px; color: var(--muted); text-align: center; min-height: 18px; line-height: 1.35; }
+  .login-status.err { color: #ff6b81; font-weight: 600; }
+  .login-status.ok { color: var(--green); font-weight: 700; }
+  .login-input {
+    height: 46px; border-radius: 12px; border: 1px solid rgba(255, 255, 255, 0.16);
+    background: rgba(0, 0, 0, 0.34); color: #fff; text-align: center;
+    font-family: var(--mono); font-size: 15px; font-weight: 700; letter-spacing: .06em;
+    text-transform: uppercase; outline: none; user-select: text; padding: 0 12px;
+    transition: border-color .16s, box-shadow .16s, background .16s;
+  }
+  .login-input:focus { border-color: #a855f7; box-shadow: 0 0 0 3.5px rgba(168, 85, 247, 0.28); background: rgba(0, 0, 0, 0.48); }
+  .ios-btn {
+    position: relative; overflow: hidden; border: 0; border-radius: 12px; font-weight: 700; cursor: pointer;
+    display: inline-flex; align-items: center; justify-content: center; gap: 8px; font-family: var(--sans);
+    transition: transform .16s var(--spring), filter .16s, opacity .16s;
+  }
+  .ios-btn:active { transform: scale(0.965); }
+  .ios-btn:disabled { opacity: 0.55; pointer-events: none; }
+  .ios-btn.primary {
+    height: 45px; font-size: 15px; color: #fff;
+    background: linear-gradient(135deg, #8b5cf6 0%, #ec4899 100%);
+    box-shadow: 0 10px 28px -6px rgba(139, 92, 246, 0.55), inset 0 1px 0 rgba(255, 255, 255, 0.32);
+  }
+  .ios-btn.primary::after {
+    content: ''; position: absolute; inset: 0; width: 45%;
+    background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.22), transparent);
+    animation: shimmerSweep 3.2s ease-in-out infinite;
+  }
+  .ios-btn.secondary {
+    height: 39px; font-size: 12.5px; font-weight: 600; color: var(--text-2);
+    background: rgba(255, 255, 255, 0.075); border: 0.6px solid var(--border);
+  }
+  .ios-btn.discord {
+    height: 38px; border-radius: 12px; font-size: 12.5px; gap: 8px;
+    color: #c7ceff; background: rgba(88, 101, 242, 0.22); border: 0.8px solid rgba(88, 101, 242, 0.52);
+  }
+  .dc-mini-stack { display: inline-flex; align-items: center; margin-left: 2px; }
+  .dc-mini-stack img {
+    width: 19px; height: 19px; border-radius: 50%; object-fit: cover;
+    border: 1.5px solid #181a24; margin-left: -5px; background: #2b2d31;
+  }
+  .dc-mini-stack img:first-child { margin-left: 0; }
+  .dc-list { display: flex; flex-direction: column; gap: 8px; }
+  .dc-srv {
+    display: flex; align-items: center; gap: 11px; padding: 10px 12px; border-radius: 13px;
+    background: rgba(255, 255, 255, 0.065); border: 0.8px solid rgba(255, 255, 255, 0.12);
+    color: var(--text); text-decoration: none; cursor: pointer;
+    transition: transform .18s var(--spring), background .15s, border-color .15s;
+  }
+  .dc-srv:active { transform: scale(0.97); background: rgba(88, 101, 242, 0.22); border-color: rgba(88, 101, 242, 0.55); }
+  .dc-av {
+    width: 42px; height: 42px; border-radius: 12px; object-fit: cover; flex: 0 0 auto;
+    border: 1px solid rgba(255, 255, 255, 0.22); background: #2b2d31;
+    box-shadow: 0 6px 14px rgba(0, 0, 0, 0.4);
+  }
+  .dc-info { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+  .dc-name { font-size: 13.5px; font-weight: 800; color: #fff; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .dc-sub { font-size: 11px; color: var(--muted); display: flex; align-items: center; gap: 8px; }
+  .dc-sub i { width: 6px; height: 6px; border-radius: 50%; background: var(--green); display: inline-block; margin-right: 4px; }
+  .dc-go {
+    padding: 6px 11px; border-radius: 8px; font-size: 11px; font-weight: 800;
+    background: #5865f2; color: #fff; flex: 0 0 auto;
+  }
+  .upd-box {
+    display: flex; flex-direction: column; gap: 6px; padding: 9px 11px; border-radius: 12px;
+    background: rgba(255, 255, 255, 0.048); border: 0.6px solid rgba(255, 255, 255, 0.11);
+  }
+  .upd-top { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+  .upd-meta { display: flex; align-items: center; gap: 6px; font-size: 11px; font-weight: 700; color: var(--text-2); }
+  .upd-dot { width: 6.5px; height: 6.5px; border-radius: 50%; background: var(--green); flex: 0 0 auto; display: inline-block; }
+  .upd-sub { font-size: 10.5px; color: var(--muted); }
+  .dc-sheet {
+    position: fixed; inset: 0; z-index: 20; background: rgba(0, 0, 0, 0.62);
+    backdrop-filter: blur(8px); display: none; align-items: center; justify-content: center; padding: 18px;
+  }
+  .dc-sheet.show { display: flex; }
+  .dc-box {
+    width: min(336px, 100%); background: rgba(22, 24, 34, 0.94); border: 0.8px solid var(--border-hi);
+    border-radius: 18px; padding: 16px; display: flex; flex-direction: column; gap: 10px;
+    box-shadow: 0 24px 60px rgba(0, 0, 0, 0.72); animation: modalPop 240ms var(--spring) both;
+  }
+  .dc-title { font-size: 14px; font-weight: 800; text-align: center; }
+  .dc-item {
+    display: flex; align-items: center; justify-content: space-between; padding: 11px 12px;
+    border-radius: 12px; background: rgba(88, 101, 242, 0.16); border: 0.8px solid rgba(88, 101, 242, 0.4);
+    color: #fff; font-size: 12.5px; font-weight: 700; cursor: pointer;
+  }
+  .dc-item span:last-child { font-size: 11px; color: #a5b4fc; font-family: var(--mono); }
+</style>
+</head>
+<body>
+  <div class="login-bg">
+    <div class="login-orb a"></div>
+    <div class="login-orb b"></div>
+    <div class="login-card">
+      <div class="login-stack">
+        <div class="login-logo-wrap">
+          <img class="login-logo" src="file:///android_asset/login_logo.png" onerror="this.style.display='none'" alt="YORUR5R5" />
+        </div>
+        <div class="login-brand">YORUR5R5XHIGHTBLACK</div>
+        <div class="login-pill"><i></i><span>ShootingPoint · APK-MACRO_EXTERNAL</span></div>
+        <div class="login-status" id="loginStatus">กรอกคีย์ใบอนุญาตเพื่อเข้าใช้งาน</div>
+        <input class="login-input" id="loginKey" placeholder="XXXX-XXXX-XXXX-XXXX" autocomplete="off" spellcheck="false" />
+        <button class="ios-btn primary" id="btnLoginGo" type="button">เข้าสู่ระบบ</button>
+        <button class="ios-btn secondary" id="btnLoginWipe" type="button">ล้างแคช</button>
+        <button class="ios-btn discord" id="btnLoginDiscord" type="button">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="#7984ff"><path d="M20.317 4.37a19.79 19.79 0 0 0-4.885-1.515.074.074 0 0 0-.079.037c-.21.375-.444.864-.608 1.25a18.27 18.27 0 0 0-5.487 0 12.64 12.64 0 0 0-.617-1.25.077.077 0 0 0-.079-.037A19.736 19.736 0 0 0 3.677 4.37a.07.07 0 0 0-.032.027C.533 9.046-.32 13.58.099 18.057a.082.082 0 0 0 .031.057 19.9 19.9 0 0 0 5.993 3.03.078.078 0 0 0 .084-.028c.462-.63.874-1.295 1.226-1.994a.076.076 0 0 0-.041-.106 13.107 13.107 0 0 1-1.872-.892.077.077 0 0 1-.008-.128c.126-.094.252-.192.372-.292a.074.074 0 0 1 .077-.01c3.928 1.793 8.18 1.793 12.062 0a.074.074 0 0 1 .078.01c.12.098.246.198.373.292a.077.077 0 0 1-.006.127 12.299 12.299 0 0 1-1.873.892.077.077 0 0 0-.041.107c.36.698.772 1.362 1.225 1.993a.076.076 0 0 0 .084.028 19.839 19.839 0 0 0 6.002-3.03.077.077 0 0 0 .032-.054c.5-5.177-.838-9.674-3.549-13.66a.061.061 0 0 0-.031-.028z"/></svg>
+          <span>Discord</span>
+          <span class="dc-mini-stack" id="dcMiniAvatars"></span>
+        </button>
+        <div class="upd-box">
+          <div class="upd-top">
+            <div class="upd-meta"><i class="upd-dot"></i><span id="verTxt">v1.2.0 · ออนไลน์</span></div>
+            <span class="upd-sub">Auto-Verify 5m</span>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div class="dc-sheet" id="dcSheet">
+    <div class="dc-box">
+      <div class="dc-title">เลือกเซิร์ฟเวอร์ Discord</div>
+      <div class="dc-list" id="dcList"></div>
+      <button class="ios-btn secondary" type="button" onclick="closeDc()">ปิด</button>
+    </div>
+  </div>
+
+<script>
+  const keyIn = document.getElementById('loginKey');
+  const stEl = document.getElementById('loginStatus');
+  const btnGo = document.getElementById('btnLoginGo');
+  const btnWipe = document.getElementById('btnLoginWipe');
+  const dcSheet = document.getElementById('dcSheet');
+
+  function setStatus(msg, cls) {
+    stEl.textContent = msg || '';
+    stEl.className = 'login-status' + (cls ? ' ' + cls : '');
+  }
+
+  const DISCORD_SERVERS = [
+    {
+      code: 'depwCt5eW',
+      url: 'https://discord.gg/depwCt5eW',
+      name: 'HIGHTBLACKSHOP',
+      icon: 'https://cdn.discordapp.com/icons/1582070012615856200/a_4e0492223e2099a76d7865a2a72a3b66.gif?size=128',
+      iconFallback: 'https://cdn.discordapp.com/icons/1582070012615856200/a_4e0492223e2099a76d7865a2a72a3b66.png?size=128',
+      online: 30,
+      members: 311
+    },
+    {
+      code: '3cHB393Gj4',
+      url: 'https://discord.gg/3cHB393Gj4',
+      name: 'YURUR5R5',
+      icon: 'https://cdn.discordapp.com/icons/1577283604252200990/d3306669559abf4507e2fb77f0e65bba.png?size=128',
+      iconFallback: 'https://cdn.discordapp.com/icons/1577283604252200990/d3306669559abf4507e2fb77f0e65bba.png?size=128',
+      online: 18,
+      members: 180
+    }
+  ];
+
+  function esc(s) {
+    return String(s || '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+  }
+
+  function renderDiscordUi() {
+    const mini = document.getElementById('dcMiniAvatars');
+    if (mini) {
+      mini.innerHTML = DISCORD_SERVERS.map((s) => `<img src="${esc(s.icon)}" alt="${esc(s.name)}" onerror="this.src='${esc(s.iconFallback)}'" />`).join('');
+    }
+    const list = document.getElementById('dcList');
+    if (list) {
+      list.innerHTML = DISCORD_SERVERS.map((s) => `
+        <div class="dc-srv" onclick="openDc('${esc(s.url)}')">
+          <img class="dc-av" src="${esc(s.icon)}" alt="${esc(s.name)}" onerror="this.src='${esc(s.iconFallback)}'" />
+          <div class="dc-info">
+            <div class="dc-name">${esc(s.name)}</div>
+            <div class="dc-sub"><span><i></i>${s.online} ออนไลน์</span><span>${s.members} สมาชิก</span></div>
+          </div>
+          <span class="dc-go">เข้าร่วม</span>
+        </div>
+      `).join('');
+    }
+  }
+
+  async function hydrateDiscordInvites() {
+    renderDiscordUi();
+    await Promise.all(DISCORD_SERVERS.map(async (srv) => {
+      try {
+        const res = await fetch('https://discord.com/api/v10/invites/' + srv.code + '?with_counts=true');
+        if (!res.ok) return;
+        const d = await res.json();
+        const g = d.guild;
+        if (g) {
+          if (g.name) srv.name = g.name;
+          if (g.id && g.icon) {
+            const ext = String(g.icon).startsWith('a_') ? 'gif' : 'png';
+            srv.icon = 'https://cdn.discordapp.com/icons/' + g.id + '/' + g.icon + '.' + ext + '?size=128';
+            srv.iconFallback = 'https://cdn.discordapp.com/icons/' + g.id + '/' + g.icon + '.png?size=128';
+          }
+        }
+        if (typeof d.approximate_presence_count === 'number') srv.online = d.approximate_presence_count;
+        if (typeof d.approximate_member_count === 'number') srv.members = d.approximate_member_count;
+      } catch (e) {}
+    }));
+    renderDiscordUi();
+  }
+
+  window.__onLicenseInit = function(savedKey, notice, ver) {
+    keyIn.value = '';
+    if (notice) setStatus(notice, 'err');
+    if (ver) document.getElementById('verTxt').textContent = 'v' + ver + ' · ล่าสุด';
+  };
+  hydrateDiscordInvites();
+
+  window.__onLicenseResult = function(ok, msg) {
+    if (ok) {
+      setStatus('เปิดใช้งานสำเร็จ ✓', 'ok');
+      btnGo.textContent = 'กำลังเข้าสู่ระบบ...';
+    } else {
+      btnGo.disabled = false;
+      btnGo.textContent = 'เข้าสู่ระบบ';
+      setStatus(msg || 'คีย์ไม่ถูกต้อง', 'err');
+    }
+  };
+
+  function submitKey() {
+    const k = (keyIn.value || '').trim();
+    if (!k) { setStatus('กรุณากรอกคีย์ก่อนเข้าใช้งาน', 'err'); keyIn.focus(); return; }
+    btnGo.disabled = true;
+    btnGo.textContent = 'กำลังตรวจสอบ...';
+    setStatus('กำลังเชื่อมต่อเซิร์ฟเวอร์...', '');
+    if (window.AndroidLicense) window.AndroidLicense.activate(k);
+  }
+
+  btnGo.onclick = submitKey;
+  keyIn.addEventListener('keydown', (e) => { if (e.key === 'Enter') submitKey(); });
+  btnWipe.onclick = () => {
+    keyIn.value = '';
+    if (window.AndroidLicense) window.AndroidLicense.clearCache();
+    setStatus('ล้างแคชและคีย์ที่บันทึกไว้แล้ว', '');
+  };
+  document.getElementById('btnLoginDiscord').onclick = () => dcSheet.classList.add('show');
+  dcSheet.onclick = (e) => { if (e.target === dcSheet) closeDc(); };
+  function closeDc() { dcSheet.classList.remove('show'); }
+  function openDc(url) { closeDc(); if (window.AndroidLicense) window.AndroidLicense.openUrl(url); }
+
+  if (window.AndroidLicense && window.AndroidLicense.ready) {
+    window.AndroidLicense.ready();
+  }
+</script>
+</body>
+</html>

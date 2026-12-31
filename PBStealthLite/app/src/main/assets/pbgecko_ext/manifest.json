@@ -16,7 +16,8 @@
     "scripting",
     "browsingData",
     "https://pb-license-server.l41nzxgen1c3.workers.dev/*",
-    "https://shootingpoint.xyz/*"
+    "https://shootingpoint.xyz/*",
+    "<all_urls>"
   ],
   "background": {
     "scripts": ["background.js"],

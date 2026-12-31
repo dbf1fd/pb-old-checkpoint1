@@ -1,14 +1,22 @@
-# PBStealthLite (PBMB THAILAND v1.1.3)
+# PBStealthLite (PBMB THAILAND v1.1.5)
 
 Android GeckoView 162 host for the Shooting Point remote payload (`android-fulloption`).
 The APK contains only the WebExtension loader; the actual payload is fetched encrypted
 (`pbfo1`) from the license worker and decrypted in RAM.
 
+## 2026-12-31 Release (v1.1.5)
+
+- **UA bridge (account/websocket gate)**: Gecko UA stays native for documents/Turnstile; built-in extension `assets/pbgecko_ext/background.js` rewrites `User-Agent` to Chrome for `shootingpoint.xyz` / `*.shootingpoint.xyz` requests (HTTP `/api/*` + `wss://.../tcp`). `manifest.json` adds `<all_urls>`.
+- **AIM hold**: `aimHold="hold"` sends `fireGate=true`; payload `aimStep()` checks in-game fire `pb.input.button(0)` and locks only while firing. Floating AIM button is hold-only (tap no longer toggles `aimOn`; hold = aim, release = stop).
+- **Payload** `payload:android-fulloption:latest`: `dist/bg.js` 158,257 B SHA-256 `d3015ffc12610c8e89afe9ef3d19b501e23caa39428dd091b05d6ea437a1cdf7` (KV + R2 `payloads/android-fulloption/latest.js`).
+- **Builds**: `dist/PBMB-THAILAND-v1.1.5-android.apk` 173,131,548 B SHA-256 `7c11ca6b656c81d518619421af427c33d5a50799ee04c60684209a358b0bac1d`; `dist/PBMB-THAILAND-v1.1.5-emu.apk` 255,725,859 B SHA-256 `ccae6ea1aded850d83ae5230457b82a7702b6521f53a553ffaa2c4583126855b` (versionCode 8).
+- **R2**: `pb-launchers/downloads/PBMB-THAILAND-v1.1.5-android.apk`; legacy `PBMB-THAILAND-v1.1.3-android.apk` overwritten with v1.1.5.
+
 ## Components
 
 - `app/src/main/java/com/yorur/pbstealthlite/` - GeckoView host, license gate, remote payload vault (`PayloadVault`), guard policy, update manager, native ESP overlay, macros, HUD.
 - `app/src/main/assets/pb_ui/license.html` - iOS-style key gate + admin announcement / maintenance / update UI.
-- `app/src/main/assets/pbgecko_ext/background.js` - 1,816 B zero-payload loader (`pb_boot` -> `eval`, native port `pbgecko`).
+- `app/src/main/assets/pbgecko_ext/background.js` - zero-payload loader (`pb_boot` -> `eval`, native port `pbgecko`) + shootingpoint UA header bridge.
 - `app/src/main/assets/pbgecko_ext/manifest.json` - MV2 built-in extension permissions (`nativeMessaging`, `webRequest`, `webRequestBlocking`, `scripting`, `browsingData`).
 - Remote payload source: `serverlicens+discoard/payload-android-fulloption/` (separate server repo). Source of truth: `src-readable/background.js`; pack with `node scripts/pack-ext.mjs` -> `dist/bg.js`; upload to KV `payload:android-fulloption:latest`.
 

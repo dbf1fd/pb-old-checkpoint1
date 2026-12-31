@@ -1002,6 +1002,17 @@ typedef NS_ENUM(NSInteger, ROGEdge) {
         }
         return;
     }
+    if ([action isEqualToString:@"updateStepTarget"]) {
+        ROGTriggerProfile *cur = [self activeProfile];
+        NSInteger idx = [body[@"index"] integerValue];
+        NSString *tid = [body[@"targetId"] isKindOfClass:NSString.class] ? body[@"targetId"] : @"";
+        if (cur && idx >= 0 && idx < (NSInteger)cur.steps.count && tid.length > 0) {
+            cur.steps[idx].targetId = tid;
+            [ROGMacroStore saveProfiles:_profiles];
+            [self pushStudioState];
+        }
+        return;
+    }
     if ([action isEqualToString:@"updateStepMs"]) {
         ROGTriggerProfile *cur = [self activeProfile];
         NSInteger idx = [body[@"index"] integerValue];
@@ -1048,6 +1059,20 @@ typedef NS_ENUM(NSInteger, ROGEdge) {
         if (cur) {
             cur.repeatGapMs = MAX(1, MIN(5000, [body[@"value"] integerValue]));
             [ROGMacroStore saveProfiles:_profiles];
+        }
+        return;
+    }
+    if ([action isEqualToString:@"renameTarget"]) {
+        ROGTriggerProfile *cur = [self activeProfile];
+        NSString *tid = [body[@"tid"] isKindOfClass:NSString.class] ? body[@"tid"] : @"";
+        NSString *lbl = [body[@"label"] isKindOfClass:NSString.class] ? [body[@"label"] stringByTrimmingCharactersInSet:NSCharacterSet.whitespaceAndNewlineCharacterSet] : @"";
+        if (cur && tid.length > 0 && lbl.length > 0) {
+            for (ROGTargetPoint *tp in cur.targets) {
+                if ([tp.tid isEqualToString:tid]) { tp.label = lbl; break; }
+            }
+            [ROGMacroStore saveProfiles:_profiles];
+            [self rebuildTriggersAndReticles];
+            [self pushStudioState];
         }
         return;
     }

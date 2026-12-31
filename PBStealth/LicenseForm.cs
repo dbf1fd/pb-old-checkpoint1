@@ -37,6 +37,36 @@ public sealed class LicenseForm : Form
     public bool WasActivated => _activated;
     public string KeyText => _key?.Text?.Trim() ?? "";
 
+    [System.Runtime.InteropServices.DllImport("user32.dll")]
+    static extern bool SetWindowPos(IntPtr hWnd, IntPtr hWndInsertAfter, int X, int Y, int cx, int cy, uint uFlags);
+    [System.Runtime.InteropServices.DllImport("user32.dll")]
+    static extern bool SetForegroundWindow(IntPtr hWnd);
+
+    void ForcePopTopMost()
+    {
+        try
+        {
+            TopMost = true;
+            SetWindowPos(Handle, new IntPtr(-1), 0, 0, 0, 0, 0x0001 | 0x0002 | 0x0040);
+            BringToFront();
+            Activate();
+            SetForegroundWindow(Handle);
+        }
+        catch { }
+    }
+
+    protected override void OnShown(EventArgs e)
+    {
+        base.OnShown(e);
+        ForcePopTopMost();
+    }
+
+    protected override void OnVisibleChanged(EventArgs e)
+    {
+        base.OnVisibleChanged(e);
+        if (Visible && IsHandleCreated) ForcePopTopMost();
+    }
+
     public LicenseForm(bool browserOnly = false)
     {
         CaptureGuard.Attach(this);

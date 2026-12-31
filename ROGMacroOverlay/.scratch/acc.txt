@@ -1,0 +1,8 @@
+﻿Total number of currently running services:0
+ACCESSIBILITY MANAGER (dumpsys accessibility)
+
+User state[attributes:{id=0, currentUser=true, touchExplorationEnabled=false, displayMagnificationEnabled=false, navBarMagnificationEnabled=false, autoclickEnabled=false}
+           services:{Service[label=BstCommandProcessor, feedbackType[FEEDBACK_GENERIC], capabilities=1, eventTypes=[TYPE_WINDOW_STATE_CHANGED, TYPE_VIEW_SCROLLED, TYPE_WINDOWS_CHANGED], notificationTimeout=100]}]
+
+Window[AccessibilityWindowInfo[title=null, id=43, type=TYPE_SYSTEM, layer=1, bounds=Rect(0, 0 - 1920, 24), focused=false, active=false, pictureInPicture=false, hasParent=false, isAnchored=false, hasChildren=false]],
+Window[AccessibilityWindowInfo[title=ROG Trigger & Macro, id=199, type=TYPE_APPLICATION, layer=0, bounds=Rect(0, 0 - 1920, 1080), focused=true, active=true, pictureInPicture=false, hasParent=false, isAnchored=false, hasChildren=false]]

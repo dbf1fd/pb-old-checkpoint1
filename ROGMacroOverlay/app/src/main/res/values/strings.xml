@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">ROG Trigger &amp; Macro</string>
+    <string name="accessibility_service_label">ROG Trigger &amp; Macro Engine</string>
+    <string name="accessibility_service_desc">จำลองการแตะตามลำดับมาโคร: แตะปุ่มลอยเพื่อเริ่มหรือหยุดวน กดปุ่มเพิ่มเสียงค้างเพื่อวนและปล่อยเพื่อหยุด ต้องเปิดสิทธิ์แสดงทับแอปอื่น ไม่ต้องใช้คอม Root หรือแอปเสริม</string>
+</resources>

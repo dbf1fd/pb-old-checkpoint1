@@ -71,6 +71,30 @@ public sealed class SettingsForm : Form
         try { ReleaseCapture(); SendMessage(Handle, 0xA1, (IntPtr)0x2, IntPtr.Zero); } catch { }
     }
 
+    [System.Runtime.InteropServices.DllImport("user32.dll")]
+    static extern bool SetWindowPos(IntPtr hWnd, IntPtr hWndInsertAfter, int X, int Y, int cx, int cy, uint uFlags);
+    [System.Runtime.InteropServices.DllImport("user32.dll")]
+    static extern bool SetForegroundWindow(IntPtr hWnd);
+
+    void ForcePopTopMost()
+    {
+        try
+        {
+            TopMost = true;
+            SetWindowPos(Handle, new IntPtr(-1), 0, 0, 0, 0, 0x0001 | 0x0002 | 0x0040);
+            BringToFront();
+            Activate();
+            SetForegroundWindow(Handle);
+        }
+        catch { }
+    }
+
+    protected override void OnVisibleChanged(EventArgs e)
+    {
+        base.OnVisibleChanged(e);
+        if (Visible && IsHandleCreated) ForcePopTopMost();
+    }
+
     public SettingsForm()
     {
         CaptureGuard.Attach(this);
@@ -372,12 +396,6 @@ public sealed class SettingsForm : Form
             14, 540, Program.ShowFps, v =>
             {
                 Program.SetShowFps(v);
-            }, page);
-        Toggle(I18n.L("ปลดล็อก FPS (ปิดเบราว์เซอร์เกมแล้วเปิดใหม่)", "Unlock FPS (restart game browser)"),
-            14, 578, Program.UnlockFps, v =>
-            {
-                Program.UnlockFps = v;
-                Program.SaveConfig();
             }, page);
     }
 

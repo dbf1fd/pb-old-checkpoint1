@@ -1,0 +1,25 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net8.0-windows</TargetFramework>
+    <UseWindowsForms>true</UseWindowsForms>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>disable</Nullable>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <RootNamespace>PBStealth</RootNamespace>
+    <AssemblyName>PBStealth</AssemblyName>
+    <Version>0.8.37</Version>
+    <SatelliteResourceLanguages>en</SatelliteResourceLanguages>
+  </PropertyGroup>
+  <ItemGroup>
+    <!-- keep plugin sources / nested project obj out of the main assembly -->
+    <Compile Remove="plugins\**\*.cs" />
+    <EmbeddedResource Include="brand.png" />
+    <EmbeddedResource Include="..\native\license_core\target\release\pbstealth_license_core.dll">
+      <LogicalName>PBStealth.Native.license_core.dll</LogicalName>
+    </EmbeddedResource>
+    <None Update="config.json">
+      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+    </None>
+  </ItemGroup>
+</Project>

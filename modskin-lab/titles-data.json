@@ -1,0 +1,1653 @@
+{
+ "generated": "2026-12-21T20:40:31.866Z",
+ "titles": [
+  {
+   "id": 1,
+   "set": 1,
+   "slot": 1,
+   "classId": 1,
+   "apply": 0,
+   "rank": 1,
+   "ribbon": 1,
+   "ensign": 0,
+   "medal": 0,
+   "master": 0,
+   "req1": 0,
+   "req2": 0,
+   "plus": [
+    {
+     "th": "พลังกระโดด +0.02",
+     "code": "JUMP_PLUS_1",
+     "raw": "Jump_Ability_Plus_1",
+     "value": 0.02
+    }
+   ],
+   "minus": [],
+   "add": [],
+   "weapon": []
+  },
+  {
+   "id": 2,
+   "set": 2,
+   "slot": 1,
+   "classId": 1,
+   "apply": 0,
+   "rank": 2,
+   "ribbon": 2,
+   "ensign": 0,
+   "medal": 0,
+   "master": 0,
+   "req1": 1,
+   "req2": 0,
+   "plus": [
+    {
+     "th": "ความคล่องตัว/ออกตัว -0.15",
+     "code": "AGILITY_PLUS_1",
+     "raw": "AddSpeed_Ability_Plus_1",
+     "value": -0.15
+    }
+   ],
+   "minus": [],
+   "add": [],
+   "weapon": []
+  },
+  {
+   "id": 3,
+   "set": 3,
+   "slot": 1,
+   "classId": 1,
+   "apply": 0,
+   "rank": 3,
+   "ribbon": 3,
+   "ensign": 0,
+   "medal": 0,
+   "master": 0,
+   "req1": 2,
+   "req2": 0,
+   "plus": [
+    {
+     "th": "พลังกระโดด +0.04",
+     "code": "JUMP_PLUS_2",
+     "raw": "Jump_Ability_Plus_2",
+     "value": 0.04
+    },
+    {
+     "th": "ลดดาเมจตอนล้ม 50%",
+     "code": "FALLDOWN_DAMAGE_REDUCE_1",
+     "raw": "FallDown_Damage_Reduce_1",
+     "value": 0.5
+    }
+   ],
+   "minus": [],
+   "add": [],
+   "weapon": []
+  },
+  {
+   "id": 4,
+   "set": 4,
+   "slot": 1,
+   "classId": 1,
+   "apply": 0,
+   "rank": 4,
+   "ribbon": 4,
+   "ensign": 0,
+   "medal": 0,
+   "master": 0,
+   "req1": 3,
+   "req2": 0,
+   "plus": [
+    {
+     "th": "ความคล่องตัว/ออกตัว -0.3",
+     "code": "AGILITY_PLUS_2",
+     "raw": "AddSpeed_Ability_Plus_2",
+     "value": -0.3
+    },
+    {
+     "th": "ลดดาเมจตอนล้ม 50%",
+     "code": "FALLDOWN_DAMAGE_REDUCE_1",
+     "raw": "FallDown_Damage_Reduce_1",
+     "value": 0.5
+    }
+   ],
+   "minus": [],
+   "add": [],
+   "weapon": []
+  },
+  {
+   "id": 5,
+   "set": 5,
+   "slot": 2,
+   "classId": 2,
+   "apply": 1,
+   "rank": 5,
+   "ribbon": 0,
+   "ensign": 2,
+   "medal": 0,
+   "master": 1,
+   "req1": 4,
+   "req2": 0,
+   "plus": [
+    {
+     "th": "ควบคุมแรงสะท้อนปืน -4",
+     "code": "WEAPON_REACTION_CONTROL_PLUS_1",
+     "raw": "Weapon_Reaction_Control_Plus_1",
+     "value": -4
+    }
+   ],
+   "minus": [
+    {
+     "th": "DPD Rate +10",
+     "code": "DPD_RATE_MINUS_1",
+     "raw": "DPD_Rate_Minus_1",
+     "value": 10
+    }
+   ],
+   "add": [
+    "ปลดช่องสวมฉายา ช่องที่ 2"
+   ],
+   "weapon": []
+  },
+  {
+   "id": 6,
+   "set": 6,
+   "slot": 2,
+   "classId": 4,
+   "apply": 2,
+   "rank": 5,
+   "ribbon": 0,
+   "ensign": 2,
+   "medal": 0,
+   "master": 2,
+   "req1": 4,
+   "req2": 0,
+   "plus": [
+    {
+     "th": "DPD Rate -10",
+     "code": "DPD_RATE_PLUS_1",
+     "raw": "DPD_Rate_Plus_1",
+     "value": -10
+    }
+   ],
+   "minus": [
+    {
+     "th": "ความเร็วการยิง (ช่วงยิง 0.001 วิ)",
+     "code": "FIRE_SPEED_MINUS_1",
+     "raw": "Fire_Speed_Minus_1",
+     "value": 0.001
+    }
+   ],
+   "add": [
+    "ปลดช่องสวมฉายา ช่องที่ 2"
+   ],
+   "weapon": []
+  },
+  {
+   "id": 7,
+   "set": 7,
+   "slot": 2,
+   "classId": 6,
+   "apply": 3,
+   "rank": 5,
+   "ribbon": 0,
+   "ensign": 2,
+   "medal": 0,
+   "master": 1,
+   "req1": 4,
+   "req2": 0,
+   "plus": [
+    {
+     "th": "ความเร็วการยิง (ช่วงยิง -0.001 วิ)",
+     "code": "FIRE_SPEED_PLUS_1",
+     "raw": "Fire_Speed_Plus_1",
+     "value": -0.001
+    }
+   ],
+   "minus": [
+    {
+     "th": "แรงสะท้อนปืน +4",
+     "code": "WEAPON_REACTION_CONTROL_MINUS_1",
+     "raw": "Weapon_Reaction_Control_Minus_1",
+     "value": 4
+    }
+   ],
+   "add": [
+    "ปลดช่องสวมฉายา ช่องที่ 2"
+   ],
+   "weapon": []
+  },
+  {
+   "id": 8,
+   "set": 8,
+   "slot": 2,
+   "classId": 2,
+   "apply": 1,
+   "rank": 8,
+   "ribbon": 0,
+   "ensign": 3,
+   "medal": 0,
+   "master": 1,
+   "req1": 5,
+   "req2": 0,
+   "plus": [
+    {
+     "th": "ควบคุมแรงสะท้อนปืน -4",
+     "code": "WEAPON_REACTION_CONTROL_PLUS_1",
+     "raw": "Weapon_Reaction_Control_Plus_1",
+     "value": -4
+    }
+   ],
+   "minus": [],
+   "add": [
+    "ปลดอาวุธ Authority (รหัส 220)"
+   ],
+   "weapon": [
+    {
+     "group": 3,
+     "eff": {
+      "th": "ความเร็วเคลื่อนที่ +16",
+      "code": "SPEED_PLUS_4",
+      "raw": "Move_Speed_Plus_4",
+      "value": 16
+     }
+    }
+   ]
+  },
+  {
+   "id": 9,
+   "set": 15,
+   "slot": 2,
+   "classId": 2,
+   "apply": 1,
+   "rank": 12,
+   "ribbon": 0,
+   "ensign": 0,
+   "medal": 6,
+   "master": 2,
+   "req1": 8,
+   "req2": 0,
+   "plus": [
+    {
+     "th": "ควบคุมแรงสะท้อนปืน -6",
+     "code": "WEAPON_REACTION_CONTROL_PLUS_2",
+     "raw": "Weapon_Reaction_Control_Plus_2",
+     "value": -6
+    }
+   ],
+   "minus": [
+    {
+     "th": "DPD Rate +20",
+     "code": "DPD_RATE_MINUS_2",
+     "raw": "DPD_Rate_Minus_2",
+     "value": 20
+    }
+   ],
+   "add": [],
+   "weapon": []
+  },
+  {
+   "id": 10,
+   "set": 22,
+   "slot": 2,
+   "classId": 2,
+   "apply": 1,
+   "rank": 17,
+   "ribbon": 0,
+   "ensign": 0,
+   "medal": 14,
+   "master": 4,
+   "req1": 9,
+   "req2": 0,
+   "plus": [
+    {
+     "th": "ควบคุมแรงสะท้อนปืน -6",
+     "code": "WEAPON_REACTION_CONTROL_PLUS_2",
+     "raw": "Weapon_Reaction_Control_Plus_2",
+     "value": -6
+    }
+   ],
+   "minus": [
+    {
+     "th": "DPD Rate +10",
+     "code": "DPD_RATE_MINUS_1",
+     "raw": "DPD_Rate_Minus_1",
+     "value": 10
+    }
+   ],
+   "add": [
+    "ปลดอาวุธ Authority (รหัส 220)"
+   ],
+   "weapon": [
+    {
+     "group": 3,
+     "eff": {
+      "th": "ความเร็วเคลื่อนที่ +12",
+      "code": "SPEED_PLUS_3",
+      "raw": "Move_Speed_Plus_3",
+      "value": 12
+     }
+    }
+   ]
+  },
+  {
+   "id": 11,
+   "set": 29,
+   "slot": 3,
+   "classId": 2,
+   "apply": 1,
+   "rank": 21,
+   "ribbon": 0,
+   "ensign": 0,
+   "medal": 13,
+   "master": 3,
+   "req1": 10,
+   "req2": 28,
+   "plus": [
+    {
+     "th": "ควบคุมแรงสะท้อนปืน -8",
+     "code": "WEAPON_REACTION_CONTROL_PLUS_3",
+     "raw": "Weapon_Reaction_Control_Plus_3",
+     "value": -8
+    }
+   ],
+   "minus": [
+    {
+     "th": "DPD Rate +30",
+     "code": "DPD_RATE_MINUS_3",
+     "raw": "DPD_Rate_Minus_3",
+     "value": 30
+    }
+   ],
+   "add": [
+    "ปลดช่องสวมฉายา ช่องที่ 3"
+   ],
+   "weapon": []
+  },
+  {
+   "id": 12,
+   "set": 33,
+   "slot": 3,
+   "classId": 2,
+   "apply": 1,
+   "rank": 26,
+   "ribbon": 0,
+   "ensign": 0,
+   "medal": 21,
+   "master": 6,
+   "req1": 11,
+   "req2": 0,
+   "plus": [
+    {
+     "th": "ควบคุมแรงสะท้อนปืน -8",
+     "code": "WEAPON_REACTION_CONTROL_PLUS_3",
+     "raw": "Weapon_Reaction_Control_Plus_3",
+     "value": -8
+    }
+   ],
+   "minus": [
+    {
+     "th": "DPD Rate +20",
+     "code": "DPD_RATE_MINUS_2",
+     "raw": "DPD_Rate_Minus_2",
+     "value": 20
+    }
+   ],
+   "add": [
+    "ปลดอาวุธ Authority (รหัส 220)",
+    "ปลดอาวุธ Authority (รหัส 220)"
+   ],
+   "weapon": [
+    {
+     "group": 3,
+     "eff": {
+      "th": "ความเร็วเคลื่อนที่ +4",
+      "code": "SPEED_PLUS_5",
+      "raw": "Move_Speed_Plus_5",
+      "value": 4
+     }
+    },
+    {
+     "group": 3,
+     "eff": {
+      "th": "ระยะยิง +5",
+      "code": "RANGE_PLUS_1",
+      "raw": "Fire_Range_Plus_1",
+      "value": 5
+     }
+    }
+   ]
+  },
+  {
+   "id": 13,
+   "set": 39,
+   "slot": 3,
+   "classId": 2,
+   "apply": 1,
+   "rank": 31,
+   "ribbon": 0,
+   "ensign": 0,
+   "medal": 26,
+   "master": 7,
+   "req1": 11,
+   "req2": 0,
+   "plus": [
+    {
+     "th": "ควบคุมแรงสะท้อนปืน -10",
+     "code": "WEAPON_REACTION_CONTROL_PLUS_4",
+     "raw": "Weapon_Reaction_Control_Plus_4",
+     "value": -10
+    }
+   ],
+   "minus": [
+    {
+     "th": "DPD Rate +40",
+     "code": "DPD_RATE_MINUS_4",
+     "raw": "DPD_Rate_Minus_4",
+     "value": 40
+    }
+   ],
+   "add": [
+    "ปลดหมวกเบเรต์"
+   ],
+   "weapon": []
+  },
+  {
+   "id": 14,
+   "set": 10,
+   "slot": 2,
+   "classId": 4,
+   "apply": 2,
+   "rank": 8,
+   "ribbon": 0,
+   "ensign": 9,
+   "medal": 0,
+   "master": 4,
+   "req1": 6,
+   "req2": 0,
+   "plus": [
+    {
+     "th": "DPD Rate -10",
+     "code": "DPD_RATE_PLUS_1",
+     "raw": "DPD_Rate_Plus_1",
+     "value": -10
+    }
+   ],
+   "minus": [],
+   "add": [
+    "ปลดอาวุธ Authority (รหัส 220)"
+   ],
+   "weapon": [
+    {
+     "group": 5,
+     "eff": {
+      "th": "ความเร็วการยิง (ช่วงยิง -0.001 วิ)",
+      "code": "FIRE_SPEED_PLUS_1",
+      "raw": "Fire_Speed_Plus_1",
+      "value": -0.001
+     }
+    }
+   ]
+  },
+  {
+   "id": 15,
+   "set": 17,
+   "slot": 2,
+   "classId": 4,
+   "apply": 2,
+   "rank": 12,
+   "ribbon": 0,
+   "ensign": 8,
+   "medal": 0,
+   "master": 2,
+   "req1": 14,
+   "req2": 0,
+   "plus": [
+    {
+     "th": "DPD Rate -20",
+     "code": "DPD_RATE_PLUS_2",
+     "raw": "DPD_Rate_Plus_2",
+     "value": -20
+    }
+   ],
+   "minus": [
+    {
+     "th": "ความเร็วการยิง (ช่วงยิง 0.002 วิ)",
+     "code": "FIRE_SPEED_MINUS_2",
+     "raw": "Fire_Speed_Minus_2",
+     "value": 0.002
+    }
+   ],
+   "add": [],
+   "weapon": []
+  },
+  {
+   "id": 16,
+   "set": 24,
+   "slot": 2,
+   "classId": 4,
+   "apply": 2,
+   "rank": 17,
+   "ribbon": 0,
+   "ensign": 0,
+   "medal": 14,
+   "master": 4,
+   "req1": 15,
+   "req2": 0,
+   "plus": [
+    {
+     "th": "DPD Rate -20",
+     "code": "DPD_RATE_PLUS_2",
+     "raw": "DPD_Rate_Plus_2",
+     "value": -20
+    }
+   ],
+   "minus": [
+    {
+     "th": "ความเร็วการยิง (ช่วงยิง 0.001 วิ)",
+     "code": "FIRE_SPEED_MINUS_1",
+     "raw": "Fire_Speed_Minus_1",
+     "value": 0.001
+    }
+   ],
+   "add": [
+    "ปลดอาวุธ Authority (รหัส 220)"
+   ],
+   "weapon": [
+    {
+     "group": 5,
+     "eff": {
+      "th": "ความเร็วการยิง (ช่วงยิง -0.002 วิ)",
+      "code": "FIRE_SPEED_PLUS_2",
+      "raw": "Fire_Speed_Plus_2",
+      "value": -0.002
+     }
+    }
+   ]
+  },
+  {
+   "id": 17,
+   "set": 30,
+   "slot": 3,
+   "classId": 4,
+   "apply": 2,
+   "rank": 21,
+   "ribbon": 0,
+   "ensign": 0,
+   "medal": 13,
+   "master": 3,
+   "req1": 16,
+   "req2": 32,
+   "plus": [
+    {
+     "th": "DPD Rate -30",
+     "code": "DPD_RATE_PLUS_3",
+     "raw": "DPD_Rate_Plus_3",
+     "value": -30
+    }
+   ],
+   "minus": [
+    {
+     "th": "ความเร็วการยิง (ช่วงยิง 0.003 วิ)",
+     "code": "FIRE_SPEED_MINUS_3",
+     "raw": "Fire_Speed_Minus_3",
+     "value": 0.003
+    }
+   ],
+   "add": [
+    "ปลดช่องสวมฉายา ช่องที่ 3"
+   ],
+   "weapon": []
+  },
+  {
+   "id": 18,
+   "set": 35,
+   "slot": 2,
+   "classId": 4,
+   "apply": 2,
+   "rank": 26,
+   "ribbon": 0,
+   "ensign": 0,
+   "medal": 21,
+   "master": 6,
+   "req1": 17,
+   "req2": 0,
+   "plus": [
+    {
+     "th": "DPD Rate -30",
+     "code": "DPD_RATE_PLUS_3",
+     "raw": "DPD_Rate_Plus_3",
+     "value": -30
+    }
+   ],
+   "minus": [
+    {
+     "th": "ความเร็วการยิง (ช่วงยิง 0.002 วิ)",
+     "code": "FIRE_SPEED_MINUS_2",
+     "raw": "Fire_Speed_Minus_2",
+     "value": 0.002
+    }
+   ],
+   "add": [
+    "ปลดอาวุธ Authority (รหัส 220)"
+   ],
+   "weapon": [
+    {
+     "group": 5,
+     "eff": {
+      "th": "ความเร็วเคลื่อนที่ (Ability) +15%",
+      "code": "SPEED_PLUS_5",
+      "raw": "Move_Ability_Plus_5",
+      "value": 0.15
+     }
+    }
+   ]
+  },
+  {
+   "id": 19,
+   "set": 40,
+   "slot": 3,
+   "classId": 4,
+   "apply": 2,
+   "rank": 31,
+   "ribbon": 0,
+   "ensign": 0,
+   "medal": 26,
+   "master": 3,
+   "req1": 18,
+   "req2": 0,
+   "plus": [
+    {
+     "th": "DPD Rate -40",
+     "code": "DPD_RATE_PLUS_4",
+     "raw": "DPD_Rate_Plus_4",
+     "value": -40
+    }
+   ],
+   "minus": [
+    {
+     "th": "ความเร็วการยิง (ช่วงยิง 0.004 วิ)",
+     "code": "FIRE_SPEED_MINUS_4",
+     "raw": "Fire_Speed_Minus_4",
+     "value": 0.004
+    }
+   ],
+   "add": [
+    "ปลดหมวกเบเรต์"
+   ],
+   "weapon": []
+  },
+  {
+   "id": 20,
+   "set": 12,
+   "slot": 2,
+   "classId": 6,
+   "apply": 3,
+   "rank": 8,
+   "ribbon": 0,
+   "ensign": 6,
+   "medal": 0,
+   "master": 1,
+   "req1": 7,
+   "req2": 0,
+   "plus": [
+    {
+     "th": "ความเร็วการยิง (ช่วงยิง -0.001 วิ)",
+     "code": "FIRE_SPEED_PLUS_1",
+     "raw": "Fire_Speed_Plus_1",
+     "value": -0.001
+    }
+   ],
+   "minus": [],
+   "add": [
+    "ปลดอาวุธ Authority (รหัส 220)",
+    "ปลดอาวุธ Authority (รหัส 220)"
+   ],
+   "weapon": [
+    {
+     "group": 4,
+     "eff": {
+      "th": "ความเร็วการยิง (ช่วงยิง -0.002 วิ)",
+      "code": "FIRE_SPEED_PLUS_2",
+      "raw": "Fire_Speed_Plus_2",
+      "value": -0.002
+     }
+    },
+    {
+     "group": 4,
+     "eff": {
+      "th": "ความเร็วการยิง (ช่วงยิง -0.004 วิ)",
+      "code": "FIRE_SPEED_PLUS_4",
+      "raw": "Fire_Speed_Plus_4",
+      "value": -0.004
+     }
+    }
+   ]
+  },
+  {
+   "id": 21,
+   "set": 19,
+   "slot": 2,
+   "classId": 6,
+   "apply": 3,
+   "rank": 12,
+   "ribbon": 0,
+   "ensign": 0,
+   "medal": 20,
+   "master": 2,
+   "req1": 20,
+   "req2": 0,
+   "plus": [
+    {
+     "th": "ความเร็วการยิง (ช่วงยิง -0.002 วิ)",
+     "code": "FIRE_SPEED_PLUS_2",
+     "raw": "Fire_Speed_Plus_2",
+     "value": -0.002
+    }
+   ],
+   "minus": [
+    {
+     "th": "แรงสะท้อนปืน +6",
+     "code": "WEAPON_REACTION_CONTROL_MINUS_2",
+     "raw": "Weapon_Reaction_Control_Minus_2",
+     "value": 6
+    }
+   ],
+   "add": [],
+   "weapon": []
+  },
+  {
+   "id": 22,
+   "set": 26,
+   "slot": 2,
+   "classId": 6,
+   "apply": 3,
+   "rank": 17,
+   "ribbon": 0,
+   "ensign": 0,
+   "medal": 20,
+   "master": 4,
+   "req1": 21,
+   "req2": 0,
+   "plus": [
+    {
+     "th": "ความเร็วการยิง (ช่วงยิง -0.002 วิ)",
+     "code": "FIRE_SPEED_PLUS_2",
+     "raw": "Fire_Speed_Plus_2",
+     "value": -0.002
+    }
+   ],
+   "minus": [
+    {
+     "th": "แรงสะท้อนปืน +4",
+     "code": "WEAPON_REACTION_CONTROL_MINUS_1",
+     "raw": "Weapon_Reaction_Control_Minus_1",
+     "value": 4
+    }
+   ],
+   "add": [
+    "ปลดอาวุธ Authority (รหัส 220)"
+   ],
+   "weapon": [
+    {
+     "group": 4,
+     "eff": {
+      "th": "ความเร็วเคลื่อนที่ +4",
+      "code": "SPEED_PLUS_1",
+      "raw": "Move_Speed_Plus_1",
+      "value": 4
+     }
+    },
+    {
+     "group": 4,
+     "eff": {
+      "th": "เวลารีโหลด 0",
+      "code": "RELOAD_PLUS_3",
+      "raw": "Reload_Time_Reduce_3",
+      "value": 0
+     }
+    }
+   ]
+  },
+  {
+   "id": 23,
+   "set": 31,
+   "slot": 3,
+   "classId": 6,
+   "apply": 3,
+   "rank": 21,
+   "ribbon": 0,
+   "ensign": 13,
+   "medal": 23,
+   "master": 21,
+   "req1": 22,
+   "req2": 42,
+   "plus": [
+    {
+     "th": "ความเร็วการยิง (ช่วงยิง -0.003 วิ)",
+     "code": "FIRE_SPEED_PLUS_3",
+     "raw": "Fire_Speed_Plus_3",
+     "value": -0.003
+    }
+   ],
+   "minus": [
+    {
+     "th": "แรงสะท้อนปืน +8",
+     "code": "WEAPON_REACTION_CONTROL_MINUS_3",
+     "raw": "Weapon_Reaction_Control_Minus_3",
+     "value": 8
+    }
+   ],
+   "add": [
+    "ปลดช่องสวมฉายา ช่องที่ 3"
+   ],
+   "weapon": []
+  },
+  {
+   "id": 24,
+   "set": 37,
+   "slot": 3,
+   "classId": 6,
+   "apply": 3,
+   "rank": 26,
+   "ribbon": 0,
+   "ensign": 0,
+   "medal": 28,
+   "master": 6,
+   "req1": 23,
+   "req2": 0,
+   "plus": [
+    {
+     "th": "ความเร็วการยิง (ช่วงยิง -0.003 วิ)",
+     "code": "FIRE_SPEED_PLUS_3",
+     "raw": "Fire_Speed_Plus_3",
+     "value": -0.003
+    }
+   ],
+   "minus": [
+    {
+     "th": "แรงสะท้อนปืน +6",
+     "code": "WEAPON_REACTION_CONTROL_MINUS_2",
+     "raw": "Weapon_Reaction_Control_Minus_2",
+     "value": 6
+    }
+   ],
+   "add": [],
+   "weapon": [
+    {
+     "group": 4,
+     "eff": {
+      "th": "ความเร็วเคลื่อนที่ +12",
+      "code": "SPEED_PLUS_3",
+      "raw": "Move_Speed_Plus_3",
+      "value": 12
+     }
+    }
+   ]
+  },
+  {
+   "id": 25,
+   "set": 42,
+   "slot": 3,
+   "classId": 6,
+   "apply": 3,
+   "rank": 31,
+   "ribbon": 0,
+   "ensign": 0,
+   "medal": 28,
+   "master": 7,
+   "req1": 24,
+   "req2": 0,
+   "plus": [
+    {
+     "th": "ความเร็วการยิง (ช่วงยิง -0.004 วิ)",
+     "code": "FIRE_SPEED_PLUS_4",
+     "raw": "Fire_Speed_Plus_4",
+     "value": -0.004
+    }
+   ],
+   "minus": [
+    {
+     "th": "แรงสะท้อนปืน +10",
+     "code": "WEAPON_REACTION_CONTROL_MINUS_4",
+     "raw": "Weapon_Reaction_Control_Minus_4",
+     "value": 10
+    }
+   ],
+   "add": [
+    "ปลดหมวกเบเรต์"
+   ],
+   "weapon": []
+  },
+  {
+   "id": 26,
+   "set": 9,
+   "slot": 2,
+   "classId": 3,
+   "apply": 4,
+   "rank": 8,
+   "ribbon": 0,
+   "ensign": 6,
+   "medal": 1,
+   "master": 0,
+   "req1": 5,
+   "req2": 0,
+   "plus": [
+    {
+     "th": "ความเร็วเคลื่อนที่ (Ability) +5%",
+     "code": "SPEED_PLUS_1",
+     "raw": "Move_Ability_Plus_1",
+     "value": 0.05
+    }
+   ],
+   "minus": [
+    {
+     "th": "จังหวะกระสุนนัดแรก +0.05",
+     "code": "FIRST_SHOT_MINUS_1",
+     "raw": "First_Shot_Rate_Minus_1",
+     "value": 0.05
+    }
+   ],
+   "add": [
+    "ปลดอาวุธ Authority (รหัส 220)"
+   ],
+   "weapon": [
+    {
+     "group": 15,
+     "eff": {
+      "th": "ความเร็วเคลื่อนที่ (Ability) +5%",
+      "code": "SPEED_PLUS_1",
+      "raw": "Move_Ability_Plus_1",
+      "value": 0.05
+     }
+    }
+   ]
+  },
+  {
+   "id": 27,
+   "set": 16,
+   "slot": 2,
+   "classId": 3,
+   "apply": 4,
+   "rank": 12,
+   "ribbon": 0,
+   "ensign": 0,
+   "medal": 6,
+   "master": 0,
+   "req1": 26,
+   "req2": 0,
+   "plus": [
+    {
+     "th": "ความเร็วเคลื่อนที่ (Ability) +5%",
+     "code": "SPEED_PLUS_1",
+     "raw": "Move_Ability_Plus_1",
+     "value": 0.05
+    }
+   ],
+   "minus": [],
+   "add": [],
+   "weapon": []
+  },
+  {
+   "id": 28,
+   "set": 23,
+   "slot": 2,
+   "classId": 3,
+   "apply": 4,
+   "rank": 17,
+   "ribbon": 0,
+   "ensign": 3,
+   "medal": 14,
+   "master": 0,
+   "req1": 27,
+   "req2": 0,
+   "plus": [
+    {
+     "th": "ความเร็วเคลื่อนที่ (Ability) +10%",
+     "code": "SPEED_PLUS_2",
+     "raw": "Move_Ability_Plus_2",
+     "value": 0.1
+    }
+   ],
+   "minus": [
+    {
+     "th": "จังหวะกระสุนนัดแรก +0.1",
+     "code": "FIRST_SHOT_MINUS_2",
+     "raw": "First_Shot_Rate_Minus_2",
+     "value": 0.1
+    }
+   ],
+   "add": [
+    "ปลดอาวุธ Authority (รหัส 220)"
+   ],
+   "weapon": [
+    {
+     "group": 1,
+     "eff": {
+      "th": "ความเร็วเคลื่อนที่ (Ability) +20%",
+      "code": "SPEED_PLUS_4",
+      "raw": "Move_Ability_Plus_4",
+      "value": 0.2
+     }
+    },
+    {
+     "group": 1,
+     "eff": {
+      "th": "ความเร็วเคลื่อนที่ +16",
+      "code": "SPEED_PLUS_4",
+      "raw": "Move_Speed_Plus_4",
+      "value": 16
+     }
+    }
+   ]
+  },
+  {
+   "id": 29,
+   "set": 34,
+   "slot": 2,
+   "classId": 3,
+   "apply": 4,
+   "rank": 31,
+   "ribbon": 0,
+   "ensign": 0,
+   "medal": 12,
+   "master": 6,
+   "req1": 28,
+   "req2": 0,
+   "plus": [
+    {
+     "th": "ความเร็วเคลื่อนที่ (Ability) +10%",
+     "code": "SPEED_PLUS_2",
+     "raw": "Move_Ability_Plus_2",
+     "value": 0.1
+    }
+   ],
+   "minus": [],
+   "add": [
+    "ปลดอาวุธ Authority (รหัส 220)"
+   ],
+   "weapon": [
+    {
+     "group": 1,
+     "eff": {
+      "th": "ความเร็วการยิง (ช่วงยิง -0.002 วิ)",
+      "code": "FIRE_SPEED_PLUS_2",
+      "raw": "Fire_Speed_Plus_2",
+      "value": -0.002
+     }
+    }
+   ]
+  },
+  {
+   "id": 30,
+   "set": 11,
+   "slot": 2,
+   "classId": 5,
+   "apply": 5,
+   "rank": 8,
+   "ribbon": 0,
+   "ensign": 9,
+   "medal": 0,
+   "master": 1,
+   "req1": 6,
+   "req2": 0,
+   "plus": [
+    {
+     "th": "ความคลาดของเป้า (Hit Rate ดีขึ้น) -5",
+     "code": "HIT_RATE_PLUS_1",
+     "raw": "Target_Declnation_Reduce_1",
+     "value": -5
+    }
+   ],
+   "minus": [
+    {
+     "th": "ความเร็วเคลื่อนที่ (Ability) -0.05",
+     "code": "SPEED_MINUS_1",
+     "raw": "Move_Ability_Minus_1",
+     "value": -0.05
+    }
+   ],
+   "add": [
+    "ปลดอาวุธ Authority (รหัส 220)"
+   ],
+   "weapon": [
+    {
+     "group": 13,
+     "eff": {
+      "th": "ความเร็วเคลื่อนที่ (Ability) +5%",
+      "code": "SPEED_PLUS_1",
+      "raw": "Move_Ability_Plus_1",
+      "value": 0.05
+     }
+    }
+   ]
+  },
+  {
+   "id": 31,
+   "set": 18,
+   "slot": 2,
+   "classId": 5,
+   "apply": 5,
+   "rank": 12,
+   "ribbon": 0,
+   "ensign": 0,
+   "medal": 6,
+   "master": 2,
+   "req1": 30,
+   "req2": 0,
+   "plus": [
+    {
+     "th": "ความคลาดของเป้า (Hit Rate ดีขึ้น) -5",
+     "code": "HIT_RATE_PLUS_1",
+     "raw": "Target_Declnation_Reduce_1",
+     "value": -5
+    }
+   ],
+   "minus": [],
+   "add": [],
+   "weapon": [
+    {
+     "group": 2,
+     "eff": {
+      "th": "ความเร็วการยิง (ช่วงยิง -0.005 วิ)",
+      "code": "FIRE_SPEED_PLUS_5",
+      "raw": "Fire_Speed_Plus_5",
+      "value": -0.005
+     }
+    }
+   ]
+  },
+  {
+   "id": 32,
+   "set": 25,
+   "slot": 2,
+   "classId": 5,
+   "apply": 5,
+   "rank": 17,
+   "ribbon": 0,
+   "ensign": 0,
+   "medal": 14,
+   "master": 3,
+   "req1": 31,
+   "req2": 0,
+   "plus": [
+    {
+     "th": "ความคลาดของเป้า (Hit Rate ดีขึ้น) -7",
+     "code": "HIT_RATE_PLUS_2",
+     "raw": "Target_Declnation_Reduce_2",
+     "value": -7
+    }
+   ],
+   "minus": [
+    {
+     "th": "ความเร็วเคลื่อนที่ (Ability) -0.1",
+     "code": "SPEED_MINUS_2",
+     "raw": "Move_Ability_Minus_2",
+     "value": -0.1
+    }
+   ],
+   "add": [
+    "ปลดอาวุธ Authority (รหัส 220)"
+   ],
+   "weapon": [
+    {
+     "group": 14,
+     "eff": {
+      "th": "ความเร็วเคลื่อนที่ (Ability) +5%",
+      "code": "SPEED_PLUS_1",
+      "raw": "Move_Ability_Plus_1",
+      "value": 0.05
+     }
+    }
+   ]
+  },
+  {
+   "id": 33,
+   "set": 36,
+   "slot": 2,
+   "classId": 5,
+   "apply": 5,
+   "rank": 26,
+   "ribbon": 0,
+   "ensign": 0,
+   "medal": 12,
+   "master": 4,
+   "req1": 32,
+   "req2": 0,
+   "plus": [
+    {
+     "th": "ความคลาดของเป้า (Hit Rate ดีขึ้น) -7",
+     "code": "HIT_RATE_PLUS_2",
+     "raw": "Target_Declnation_Reduce_2",
+     "value": -7
+    }
+   ],
+   "minus": [
+    {
+     "th": "ความเร็วเคลื่อนที่ (Ability) -0.05",
+     "code": "SPEED_MINUS_1",
+     "raw": "Move_Ability_Minus_1",
+     "value": -0.05
+    }
+   ],
+   "add": [
+    "ปลดอาวุธ Authority (รหัส 220)"
+   ],
+   "weapon": [
+    {
+     "group": 14,
+     "eff": {
+      "th": "ความเร็วเคลื่อนที่ (Ability) +10%",
+      "code": "SPEED_PLUS_2",
+      "raw": "Move_Ability_Plus_2",
+      "value": 0.1
+     }
+    },
+    {
+     "group": 2,
+     "eff": {
+      "th": "ความเร็วเคลื่อนที่ +4",
+      "code": "SPEED_PLUS_1",
+      "raw": "Move_Speed_Plus_1",
+      "value": 4
+     }
+    }
+   ]
+  },
+  {
+   "id": 34,
+   "set": 41,
+   "slot": 2,
+   "classId": 5,
+   "apply": 5,
+   "rank": 31,
+   "ribbon": 0,
+   "ensign": 0,
+   "medal": 14,
+   "master": 6,
+   "req1": 33,
+   "req2": 0,
+   "plus": [
+    {
+     "th": "ความคลาดของเป้า (Hit Rate ดีขึ้น) -9",
+     "code": "HIT_RATE_PLUS_3",
+     "raw": "Target_Declnation_Reduce_3",
+     "value": -9
+    }
+   ],
+   "minus": [
+    {
+     "th": "ความเร็วเคลื่อนที่ (Ability) -0.15",
+     "code": "SPEED_MINUS_3",
+     "raw": "Move_Ability_Minus_3",
+     "value": -0.15
+    }
+   ],
+   "add": [
+    "ปลดหมวกเบเรต์"
+   ],
+   "weapon": []
+  },
+  {
+   "id": 35,
+   "set": 13,
+   "slot": 2,
+   "classId": 8,
+   "apply": 6,
+   "rank": 8,
+   "ribbon": 0,
+   "ensign": 6,
+   "medal": 0,
+   "master": 1,
+   "req1": 7,
+   "req2": 0,
+   "plus": [
+    {
+     "th": "จังหวะกระสุนนัดแรก -0.05",
+     "code": "FIRST_SHOT_PLUS_1",
+     "raw": "First_Shot_Rate_Plus_1",
+     "value": -0.05
+    }
+   ],
+   "minus": [
+    {
+     "th": "ความคลาดของเป้าเพิ่มขึ้น (Hit Rate แย่ลง) 5",
+     "code": "HIT_RATE_MINUS_1",
+     "raw": "Target_Declination_Increase_1",
+     "value": 5
+    }
+   ],
+   "add": [
+    "ปลดอาวุธ Authority (รหัส 220)"
+   ],
+   "weapon": [
+    {
+     "group": 6,
+     "eff": {
+      "th": "ความเร็วเคลื่อนที่ (Ability) +20%",
+      "code": "SPEED_PLUS_4",
+      "raw": "Move_Ability_Plus_4",
+      "value": 0.2
+     }
+    }
+   ]
+  },
+  {
+   "id": 36,
+   "set": 20,
+   "slot": 2,
+   "classId": 8,
+   "apply": 6,
+   "rank": 12,
+   "ribbon": 0,
+   "ensign": 0,
+   "medal": 8,
+   "master": 2,
+   "req1": 35,
+   "req2": 0,
+   "plus": [
+    {
+     "th": "จังหวะกระสุนนัดแรก -0.05",
+     "code": "FIRST_SHOT_PLUS_1",
+     "raw": "First_Shot_Rate_Plus_1",
+     "value": -0.05
+    }
+   ],
+   "minus": [],
+   "add": [],
+   "weapon": []
+  },
+  {
+   "id": 37,
+   "set": 27,
+   "slot": 2,
+   "classId": 8,
+   "apply": 6,
+   "rank": 17,
+   "ribbon": 0,
+   "ensign": 10,
+   "medal": 0,
+   "master": 4,
+   "req1": 36,
+   "req2": 0,
+   "plus": [
+    {
+     "th": "จังหวะกระสุนนัดแรก -0.1",
+     "code": "FIRST_SHOT_PLUS_2",
+     "raw": "First_Shot_Rate_Plus_2",
+     "value": -0.1
+    }
+   ],
+   "minus": [
+    {
+     "th": "ความคลาดของเป้าเพิ่มขึ้น (Hit Rate แย่ลง) 7",
+     "code": "HIT_RATE_MINUS_2",
+     "raw": "Target_Declination_Increase_2",
+     "value": 7
+    }
+   ],
+   "add": [
+    "ปลดอาวุธ Authority (รหัส 220)"
+   ],
+   "weapon": [
+    {
+     "group": 6,
+     "eff": {
+      "th": "ความเร็วเคลื่อนที่ (Ability) +15%",
+      "code": "SPEED_PLUS_3",
+      "raw": "Move_Ability_Plus_3",
+      "value": 0.15
+     }
+    }
+   ]
+  },
+  {
+   "id": 38,
+   "set": 38,
+   "slot": 2,
+   "classId": 8,
+   "apply": 6,
+   "rank": 26,
+   "ribbon": 0,
+   "ensign": 13,
+   "medal": 0,
+   "master": 5,
+   "req1": 37,
+   "req2": 0,
+   "plus": [
+    {
+     "th": "จังหวะกระสุนนัดแรก -0.1",
+     "code": "FIRST_SHOT_PLUS_2",
+     "raw": "First_Shot_Rate_Plus_2",
+     "value": -0.1
+    }
+   ],
+   "minus": [
+    {
+     "th": "ความคลาดของเป้าเพิ่มขึ้น (Hit Rate แย่ลง) 5",
+     "code": "HIT_RATE_MINUS_1",
+     "raw": "Target_Declination_Increase_1",
+     "value": 5
+    }
+   ],
+   "add": [],
+   "weapon": [
+    {
+     "group": 6,
+     "eff": {
+      "th": "ความเร็วการยิง (ช่วงยิง -0.005 วิ)",
+      "code": "FIRE_SPEED_PLUS_5",
+      "raw": "Fire_Speed_Plus_5",
+      "value": -0.005
+     }
+    }
+   ]
+  },
+  {
+   "id": 39,
+   "set": 43,
+   "slot": 2,
+   "classId": 8,
+   "apply": 6,
+   "rank": 31,
+   "ribbon": 0,
+   "ensign": 0,
+   "medal": 15,
+   "master": 6,
+   "req1": 38,
+   "req2": 0,
+   "plus": [
+    {
+     "th": "จังหวะกระสุนนัดแรก -0.15",
+     "code": "FIRST_SHOT_PLUS_3",
+     "raw": "First_Shot_Rate_Plus_3",
+     "value": -0.15
+    }
+   ],
+   "minus": [
+    {
+     "th": "ความคลาดของเป้าเพิ่มขึ้น (Hit Rate แย่ลง) 9",
+     "code": "HIT_RATE_MINUS_3",
+     "raw": "Target_Declination_Increase_3",
+     "value": 9
+    }
+   ],
+   "add": [
+    "ปลดหมวกเบเรต์"
+   ],
+   "weapon": []
+  },
+  {
+   "id": 40,
+   "set": 14,
+   "slot": 2,
+   "classId": 7,
+   "apply": 7,
+   "rank": 8,
+   "ribbon": 0,
+   "ensign": 0,
+   "medal": 6,
+   "master": 1,
+   "req1": 7,
+   "req2": 0,
+   "plus": [
+    {
+     "th": "ความเร็วขว้าง +5",
+     "code": "THROWING_PLAS_1",
+     "raw": "Throw_Speed_Plus_1",
+     "value": 5
+    }
+   ],
+   "minus": [],
+   "add": [
+    "ปลดอาวุธ Authority (รหัส 220)"
+   ],
+   "weapon": [
+    {
+     "group": 7,
+     "eff": {
+      "th": "ความเร็วเคลื่อนที่ (Ability) +20%",
+      "code": "SPEED_PLUS_4",
+      "raw": "Move_Ability_Plus_4",
+      "value": 0.2
+     }
+    }
+   ]
+  },
+  {
+   "id": 41,
+   "set": 21,
+   "slot": 2,
+   "classId": 7,
+   "apply": 7,
+   "rank": 12,
+   "ribbon": 0,
+   "ensign": 0,
+   "medal": 7,
+   "master": 2,
+   "req1": 40,
+   "req2": 0,
+   "plus": [
+    {
+     "th": "เวลาระเบิด -0.15 วิ",
+     "code": "EXPLOSION_TIME_MINUS_1",
+     "raw": "Bomb_Time_Reduce_1",
+     "value": -0.15
+    }
+   ],
+   "minus": [],
+   "add": [],
+   "weapon": []
+  },
+  {
+   "id": 42,
+   "set": 28,
+   "slot": 2,
+   "classId": 7,
+   "apply": 7,
+   "rank": 17,
+   "ribbon": 0,
+   "ensign": 20,
+   "medal": 0,
+   "master": 3,
+   "req1": 41,
+   "req2": 0,
+   "plus": [
+    {
+     "th": "รัศมีระเบิด +0.7",
+     "code": "EXPLOSION_RANGE_PLUS_1",
+     "raw": "Bomb_Range_Plus_1",
+     "value": 0.7
+    }
+   ],
+   "minus": [],
+   "add": [
+    "ปลดอาวุธ Authority (รหัส 220)"
+   ],
+   "weapon": [
+    {
+     "group": 7,
+     "eff": {
+      "th": "ความเร็วเคลื่อนที่ (Ability) +15%",
+      "code": "SPEED_PLUS_5",
+      "raw": "Move_Ability_Plus_5",
+      "value": 0.15
+     }
+    },
+    {
+     "group": 7,
+     "eff": {
+      "th": "ความเร็วการยิง (ช่วงยิง -0.003 วิ)",
+      "code": "FIRE_SPEED_PLUS_3",
+      "raw": "Fire_Speed_Plus_3",
+      "value": -0.003
+     }
+    }
+   ]
+  },
+  {
+   "id": 43,
+   "set": 32,
+   "slot": 3,
+   "classId": 7,
+   "apply": 7,
+   "rank": 21,
+   "ribbon": 0,
+   "ensign": 12,
+   "medal": 0,
+   "master": 5,
+   "req1": 42,
+   "req2": 0,
+   "plus": [
+    {
+     "th": "ความเร็วขว้าง +5",
+     "code": "THROWING_PLAS_1",
+     "raw": "Throw_Speed_Plus_1",
+     "value": 5
+    },
+    {
+     "th": "รัศมีระเบิด +0.7",
+     "code": "EXPLOSION_RANGE_PLUS_1",
+     "raw": "Bomb_Range_Plus_1",
+     "value": 0.7
+    }
+   ],
+   "minus": [],
+   "add": [
+    "ปลดช่องสวมฉายา ช่องที่ 3"
+   ],
+   "weapon": []
+  },
+  {
+   "id": 44,
+   "set": 44,
+   "slot": 3,
+   "classId": 7,
+   "apply": 7,
+   "rank": 31,
+   "ribbon": 0,
+   "ensign": 0,
+   "medal": 15,
+   "master": 6,
+   "req1": 43,
+   "req2": 0,
+   "plus": [
+    {
+     "th": "เวลาระเบิด -0.15 วิ",
+     "code": "EXPLOSION_TIME_MINUS_1",
+     "raw": "Bomb_Time_Reduce_1",
+     "value": -0.15
+    },
+    {
+     "th": "รัศมีระเบิด +0.7",
+     "code": "EXPLOSION_RANGE_PLUS_1",
+     "raw": "Bomb_Range_Plus_1",
+     "value": 0.7
+    }
+   ],
+   "minus": [],
+   "add": [
+    "ปลดไอเทมพิเศษ (GET_SOMETHING)"
+   ],
+   "weapon": []
+  }
+ ]
+}

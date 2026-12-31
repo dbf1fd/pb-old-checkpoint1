@@ -217,6 +217,12 @@ function gate(src) {
     if (hits.length) return fail(name + " edit inside attested fn: " + hits.join(","));
   }
 
+  // 5b) loop anti-cheat structural guard (fail-closed if new GuardBeat/ClockWatch loops appear)
+  const guardBeatCount = (src.match(/GuardBeat/g) || []).length;
+  const clockWatchCount = (src.match(/ClockWatch/g) || []).length;
+  if (guardBeatCount > 2) return fail("unexpected GuardBeat loop expansion: count=" + guardBeatCount);
+  if (clockWatchCount > 1) return fail("unexpected ClockWatch loop expansion: count=" + clockWatchCount);
+
   // apply exact patched source
   let s = src.replace(ALLOW_NEEDLE, ALLOW_REPLACE);
   s = s.slice(0, flag.eq + 1) + "!0" + s.slice(flag.end);
@@ -285,11 +291,32 @@ async function uploadPolicy(jsonText, dry) {
     "X-GitHub-Api-Version": "2022-11-28",
     "User-Agent": "PBStealth-guard-watch",
   };
+  let rel = null;
   const relRes = await fetch("https://api.github.com/repos/" + RELEASE_REPO + "/releases/latest", {
     headers: ghHeaders, signal: AbortSignal.timeout(15000),
   });
-  if (!relRes.ok) die("resolve latest release failed: HTTP " + relRes.status);
-  const rel = await relRes.json();
+  if (relRes.ok) {
+    rel = await relRes.json();
+  } else if (relRes.status === 404) {
+    log("releases/latest returned 404; falling back to /releases list");
+    const listRes = await fetch("https://api.github.com/repos/" + RELEASE_REPO + "/releases?per_page=10", {
+      headers: ghHeaders, signal: AbortSignal.timeout(15000),
+    });
+    if (!listRes.ok) die("resolve releases list failed: HTTP " + listRes.status);
+    const list = await listRes.json();
+    rel = (Array.isArray(list) ? list : []).find((r) => r && !r.draft) || (Array.isArray(list) ? list[0] : null);
+    if (!rel) die("no releases found in " + RELEASE_REPO);
+    try {
+      await fetch("https://api.github.com/repos/" + RELEASE_REPO + "/releases/" + rel.id, {
+        method: "PATCH",
+        headers: { ...ghHeaders, "Content-Type": "application/json" },
+        body: JSON.stringify({ draft: false, prerelease: false, make_latest: "true" }),
+        signal: AbortSignal.timeout(15000),
+      });
+    } catch {}
+  } else {
+    die("resolve latest release failed: HTTP " + relRes.status);
+  }
   const old = (rel.assets || []).find((a) => a.name === ASSET_NAME);
   let oldBody = null;
   if (old && old.url) {

@@ -1,0 +1,2662 @@
+{
+ "kind": "shotguns",
+ "source": "PB-ESP-FRIEND items.js",
+ "count": 295,
+ "items": [
+  {
+   "slug": "sea3123_870mcs",
+   "name": "870MCS",
+   "itemId": 106001,
+   "cls": "Shotgun",
+   "family": "870MCS",
+   "path": "/assets/weapons/models/sea3123_870mcs.glb",
+   "icon": "/assets/ui/sea3123/icons/weapons/106001.png"
+  },
+  {
+   "slug": "sea3123_870mcs_se",
+   "name": "870MCS SE",
+   "itemId": 106002,
+   "cls": "Shotgun",
+   "family": "870MCS",
+   "path": "/assets/weapons/models/sea3123_870mcs_se.glb",
+   "icon": "/assets/ui/sea3123/icons/weapons/106002.png"
+  },
+  {
+   "slug": "sea3123_870mcs_sl",
+   "name": "870MCS SL",
+   "itemId": 106008,
+   "cls": "Shotgun",
+   "family": "870MCS",
+   "path": "/assets/weapons/models/sea3123_870mcs_sl.glb",
+   "icon": "/assets/ui/sea3123/icons/weapons/106008.png"
+  },
+  {
+   "slug": "sea3123_870mcs_talos",
+   "name": "870MCS Talos",
+   "itemId": 106095,
+   "cls": "Shotgun",
+   "family": "870MCS",
+   "path": "/assets/weapons/models/sea3123_870mcs_talos.glb",
+   "icon": "/assets/ui/sea3123/icons/weapons/106095.png"
+  },
+  {
+   "slug": "sea3123_bb_sf_shotgun",
+   "name": "BB Sf Shotgun",
+   "itemId": 106115,
+   "cls": "Shotgun",
+   "family": "BB",
+   "path": "/assets/weapons/models/sea3123_bb_sf_shotgun.glb",
+   "icon": "/assets/ui/sea3123/icons/weapons/106115.png"
+  },
+  {
+   "slug": "sea3123_cerberus_shotgun",
+   "name": "Cerberus Shotgun",
+   "itemId": 135001,
+   "cls": "Shotgun",
+   "family": "Cerberus Shotgun",
+   "path": "/assets/weapons/models/sea3123_cerberus_shotgun.glb",
+   "icon": "/assets/ui/sea3123/icons/weapons/135001.png"
+  },
+  {
+   "slug": "sea3123_cerberus_shotgun_archer",
+   "name": "Cerberus Shotgun Archer",
+   "itemId": 135010,
+   "cls": "Shotgun",
+   "family": "Cerberus Shotgun",
+   "path": "/assets/weapons/models/sea3123_cerberus_shotgun_archer.glb",
+   "icon": "/assets/ui/sea3123/icons/weapons/135010.png"
+  },
+  {
+   "slug": "sea3123_cerberus_shotgun_firedragon",
+   "name": "Cerberus Shotgun Firedragon",
+   "itemId": 135004,
+   "cls": "Shotgun",
+   "family": "Cerberus Shotgun",
+   "path": "/assets/weapons/models/sea3123_cerberus_shotgun_firedragon.glb",
+   "icon": "/assets/ui/sea3123/icons/weapons/135004.png"
+  },
+  {
+   "slug": "sea3123_cerberus_shotgun_gorgeous",
+   "name": "Cerberus Shotgun Gorgeous",
+   "itemId": 135002,
+   "cls": "Shotgun",
+   "family": "Cerberus Shotgun",
+   "path": "/assets/weapons/models/sea3123_cerberus_shotgun_gorgeous.glb",
+   "icon": "/assets/ui/sea3123/icons/weapons/135002.png"
+  },
+  {
+   "slug": "sea3123_cerberus_shotgun_kemerde",
+   "name": "Cerberus Shotgun Kemerde",
+   "itemId": 135003,
+   "cls": "Shotgun",
+   "family": "Cerberus Shotgun",
+   "path": "/assets/weapons/models/sea3123_cerberus_shotgun_kemerde.glb",
+   "icon": "/assets/ui/sea3123/icons/weapons/135003.png"
+  },
+  {
+   "slug": "sea3123_cerberus_shotgun_lebaran2018",
+   "name": "Cerberus Shotgun Lebaran2018",
+   "itemId": 135006,
+   "cls": "Shotgun",
+   "family": "Cerberus Shotgun",
+   "path": "/assets/weapons/models/sea3123_cerberus_shotgun_lebaran2018.glb",
+   "icon": "/assets/ui/sea3123/icons/weapons/135006.png"
+  },
+  {
+   "slug": "sea3123_cerberus_shotgun_milkyway",
+   "name": "Cerberus Shotgun Milkyway",
+   "itemId": 135007,
+   "cls": "Shotgun",
+   "family": "Cerberus Shotgun",
+   "path": "/assets/weapons/models/sea3123_cerberus_shotgun_milkyway.glb",
+   "icon": "/assets/ui/sea3123/icons/weapons/135007.png"
+  },
+  {
+   "slug": "sea3123_cerberus_shotgun_mouse",
+   "name": "Cerberus Shotgun Mouse",
+   "itemId": 135008,
+   "cls": "Shotgun",
+   "family": "Cerberus Shotgun",
+   "path": "/assets/weapons/models/sea3123_cerberus_shotgun_mouse.glb",
+   "icon": "/assets/ui/sea3123/icons/weapons/135008.png"
+  },
+  {
+   "slug": "sea3123_cerberus_shotgun_xmas2017",
+   "name": "Cerberus Shotgun XMAS2017",
+   "itemId": 135005,
+   "cls": "Shotgun",
+   "family": "Cerberus Shotgun",
+   "path": "/assets/weapons/models/sea3123_cerberus_shotgun_xmas2017.glb",
+   "icon": "/assets/ui/sea3123/icons/weapons/135005.png"
+  },
+  {
+   "slug": "sea3123_cerberus_shotgun_zodiac",
+   "name": "Cerberus Shotgun Zodiac",
+   "itemId": 135009,
+   "cls": "Shotgun",
+   "family": "Cerberus Shotgun",
+   "path": "/assets/weapons/models/sea3123_cerberus_shotgun_zodiac.glb",
+   "icon": "/assets/ui/sea3123/icons/weapons/135009.png"
+  },
+  {
+   "slug": "sea3123_christmas2016_canegun",
+   "name": "Christmas 2016 Canegun",
+   "itemId": 103313,
+   "cls": "Shotgun",
+   "family": "Christmas 2016",
+   "path": "/assets/weapons/models/sea3123_christmas2016_canegun.glb",
+   "icon": "/assets/ui/sea3123/icons/weapons/103313.png"
+  },
+  {
+   "slug": "sea3123_christmas2016_caneshotgun",
+   "name": "Christmas 2016 Caneshotgun",
+   "itemId": 106087,
+   "cls": "Shotgun",
+   "family": "Christmas 2016",
+   "path": "/assets/weapons/models/sea3123_christmas2016_caneshotgun.glb",
+   "icon": "/assets/ui/sea3123/icons/weapons/106087.png"
+  },
+  {
+   "slug": "sea3123_kel_tec_ksg_15",
+   "name": "Kel-Tec TEC-9 Ksg 15",
+   "itemId": 106020,
+   "cls": "Shotgun",
+   "family": "Kel-Tec",
+   "path": "/assets/weapons/models/sea3123_kel_tec_ksg_15.glb",
+   "icon": "/assets/ui/sea3123/icons/weapons/106020.png"
+  },
+  {
+   "slug": "sea3123_kel_tec_ksg_15_gsl_2014",
+   "name": "Kel-Tec TEC-9 Ksg 15 GSL 2014",
+   "itemId": 106036,
+   "cls": "Shotgun",
+   "family": "Kel-Tec",
+   "path": "/assets/weapons/models/sea3123_kel_tec_ksg_15_gsl_2014.glb",
+   "icon": "/assets/ui/sea3123/icons/weapons/106036.png"
+  },
+  {
+   "slug": "sea3123_m1014",
+   "name": "M1014",
+   "itemId": 106319,
+   "cls": "Shotgun",
+   "family": "M1014",
+   "path": "/assets/weapons/models/sea3123_m1014.glb",
+   "icon": "/assets/ui/sea3123/icons/weapons/106319.png"
+  },
+  {
+   "slug": "sea3123_m1014_gold",
+   "name": "M1014 Gold",
+   "itemId": 106321,
+   "cls": "Shotgun",
+   "family": "M1014",
+   "path": "/assets/weapons/models/sea3123_m1014_gold.glb",
+   "icon": "/assets/ui/sea3123/icons/weapons/106321.png"
+  },
+  {
+   "slug": "sea3123_m1014_silver",
+   "name": "M1014 Silver",
+   "itemId": 106320,
+   "cls": "Shotgun",
+   "family": "M1014",
+   "path": "/assets/weapons/models/sea3123_m1014_silver.glb",
+   "icon": "/assets/ui/sea3123/icons/weapons/106320.png"
+  },
+  {
+   "slug": "sea3123_m1887",
+   "name": "M1887",
+   "itemId": 106005,
+   "cls": "Shotgun",
+   "family": "M1887",
+   "path": "/assets/weapons/models/sea3123_m1887.glb",
+   "icon": "/assets/ui/sea3123/icons/weapons/106005.png"
+  },
+  {
+   "slug": "sea3123_m1887_10anniv",
+   "name": "M1887 10th Anniversary",
+   "itemId": 106182,
+   "cls": "Shotgun",
+   "family": "M1887",
+   "path": "/assets/weapons/models/sea3123_m1887_10anniv.glb",
+   "icon": "/assets/ui/sea3123/icons/weapons/106182.png"
+  },
+  {
+   "slug": "sea3123_m1887_17th_anniversary",
+   "name": "M1887 17th Anniversary",
+   "itemId": 106340,
+   "cls": "Shotgun",
+   "family": "M1887",
+   "path": "/assets/weapons/models/sea3123_m1887_17th_anniversary.glb",
+   "icon": "/assets/ui/sea3123/icons/weapons/106340.png"
+  },
+  {
+   "slug": "sea3123_m1887_1st_garena",
+   "name": "M1887 1st Garena",
+   "itemId": 106033,
+   "cls": "Shotgun",
+   "family": "M1887",
+   "path": "/assets/weapons/models/sea3123_m1887_1st_garena.glb",
+   "icon": "/assets/ui/sea3123/icons/weapons/106033.png"
+  },
+  {
+   "slug": "sea3123_m1887_2023anniv",
+   "name": "M1887 2023 Anniversary",
+   "itemId": 106263,
+   "cls": "Shotgun",
+   "family": "M1887",
+   "path": "/assets/weapons/models/sea3123_m1887_2023anniv.glb",
+   "icon": "/assets/ui/sea3123/icons/weapons/106263.png"
+  },
+  {
+   "slug": "sea3123_m1887_3rd_anniv_2018",
+   "name": "M1887 3rd Anniversary 2018",
+   "itemId": 106151,
+   "cls": "Shotgun",
+   "family": "M1887",
+   "path": "/assets/weapons/models/sea3123_m1887_3rd_anniv_2018.glb",
+   "icon": "/assets/ui/sea3123/icons/weapons/106151.png"
+  },
+  {
+   "slug": "sea3123_m1887_aerostrikecorps",
+   "name": "M1887 Aerostrikecorps",
+   "itemId": 106317,
+   "cls": "Shotgun",
+   "family": "M1887",
+   "path": "/assets/weapons/models/sea3123_m1887_aerostrikecorps.glb",
+   "icon": "/assets/ui/sea3123/icons/weapons/106317.png"
+  },
+  {
+   "slug": "sea3123_m1887_aquarium",
+   "name": "M1887 Aquarium",
+   "itemId": 106186,
+   "cls": "Shotgun",
+   "family": "M1887",
+   "path": "/assets/weapons/models/sea3123_m1887_aquarium.glb",
+   "icon": "/assets/ui/sea3123/icons/weapons/106186.png"
+  },
+  {
+   "slug": "sea3123_m1887_arcade",
+   "name": "M1887 Arcade",
+   "itemId": 106152,
+   "cls": "Shotgun",
+   "family": "M1887",
+   "path": "/assets/weapons/models/sea3123_m1887_arcade.glb",
+   "icon": "/assets/ui/sea3123/icons/weapons/106152.png"
+  },
+  {
+   "slug": "sea3123_m1887_arena_deluxe",
+   "name": "M1887 Arena Deluxe",
+   "itemId": 106064,
+   "cls": "Shotgun",
+   "family": "M1887",
+   "path": "/assets/weapons/models/sea3123_m1887_arena_deluxe.glb",
+   "icon": "/assets/ui/sea3123/icons/weapons/106064.png"
+  },
+  {
+   "slug": "sea3123_m1887_arena_normal",
+   "name": "M1887 Arena Normal",
+   "itemId": 106063,
+   "cls": "Shotgun",
+   "family": "M1887",
+   "path": "/assets/weapons/models/sea3123_m1887_arena_normal.glb",
+   "icon": "/assets/ui/sea3123/icons/weapons/106063.png"
+  },
+  {
+   "slug": "sea3123_m1887_beach",
+   "name": "M1887 Beach",
+   "itemId": 106099,
+   "cls": "Shotgun",
+   "family": "M1887",
+   "path": "/assets/weapons/models/sea3123_m1887_beach.glb",
+   "icon": "/assets/ui/sea3123/icons/weapons/106099.png"
+  },
+  {
+   "slug": "sea3123_m1887_beast",
+   "name": "M1887 Beast",
+   "itemId": 106067,
+   "cls": "Shotgun",
+   "family": "M1887",
+   "path": "/assets/weapons/models/sea3123_m1887_beast.glb",
+   "icon": "/assets/ui/sea3123/icons/weapons/106067.png"
+  },
+  {
+   "slug": "sea3123_m1887_beyond",
+   "name": "M1887 Beyond",
+   "itemId": 106090,
+   "cls": "Shotgun",
+   "family": "M1887",
+   "path": "/assets/weapons/models/sea3123_m1887_beyond.glb",
+   "icon": "/assets/ui/sea3123/icons/weapons/106090.png"
+  },
+  {
+   "slug": "sea3123_m1887_blackcat",
+   "name": "M1887 Blackcat",
+   "itemId": 106172,
+   "cls": "Shotgun",
+   "family": "M1887",
+   "path": "/assets/weapons/models/sea3123_m1887_blackcat.glb",
+   "icon": "/assets/ui/sea3123/icons/weapons/106172.png"
+  },
+  {
+   "slug": "sea3123_m1887_bloody",
+   "name": "M1887 Bloody",
+   "itemId": 106030,
+   "cls": "Shotgun",
+   "family": "M1887",
+   "path": "/assets/weapons/models/sea3123_m1887_bloody.glb",
+   "icon": "/assets/ui/sea3123/icons/weapons/106030.png"
+  },
+  {
+   "slug": "sea3123_m1887_bog_basic",
+   "name": "M1887 Bog Basic",
+   "itemId": 106173,
+   "cls": "Shotgun",
+   "family": "M1887",
+   "path": "/assets/weapons/models/sea3123_m1887_bog_basic.glb",
+   "icon": "/assets/ui/sea3123/icons/weapons/106173.png"
+  },
+  {
+   "slug": "sea3123_m1887_bog_deluxe",
+   "name": "M1887 Bog Deluxe",
+   "itemId": 106174,
+   "cls": "Shotgun",
+   "family": "M1887",
+   "path": "/assets/weapons/models/sea3123_m1887_bog_deluxe.glb",
+   "icon": "/assets/ui/sea3123/icons/weapons/106174.png"
+  },
+  {
+   "slug": "sea3123_m1887_brazuca",
+   "name": "M1887 Brazuca",
+   "itemId": 106037,
+   "cls": "Shotgun",
+   "family": "M1887",
+   "path": "/assets/weapons/models/sea3123_m1887_brazuca.glb",
+   "icon": "/assets/ui/sea3123/icons/weapons/106037.png"
+  },
+  {
+   "slug": "sea3123_m1887_bull",
+   "name": "M1887 Bull",
+   "itemId": 106222,
+   "cls": "Shotgun",
+   "family": "M1887",
+   "path": "/assets/weapons/models/sea3123_m1887_bull.glb",
+   "icon": "/assets/ui/sea3123/icons/weapons/106222.png"
+  },
+  {
+   "slug": "sea3123_m1887_champion",
+   "name": "M1887 Champion",
+   "itemId": 106275,
+   "cls": "Shotgun",
+   "family": "M1887",
+   "path": "/assets/weapons/models/sea3123_m1887_champion.glb",
+   "icon": "/assets/ui/sea3123/icons/weapons/106275.png"
+  },
+  {
+   "slug": "sea3123_m1887_chicano",
+   "name": "M1887 Chicano",
+   "itemId": 106098,
+   "cls": "Shotgun",
+   "family": "M1887",
+   "path": "/assets/weapons/models/sea3123_m1887_chicano.glb",
+   "icon": "/assets/ui/sea3123/icons/weapons/106098.png"
+  },
+  {
+   "slug": "sea3123_m1887_comic",
+   "name": "M1887 Comic",
+   "itemId": 106101,
+   "cls": "Shotgun",
+   "family": "M1887",
+   "path": "/assets/weapons/models/sea3123_m1887_comic.glb",
+   "icon": "/assets/ui/sea3123/icons/weapons/106101.png"
+  },
+  {
+   "slug": "sea3123_m1887_crimson_esport",
+   "name": "M1887 Crimson Esport",
+   "itemId": 106188,
+   "cls": "Shotgun",
+   "family": "M1887",
+   "path": "/assets/weapons/models/sea3123_m1887_crimson_esport.glb",
+   "icon": "/assets/ui/sea3123/icons/weapons/106188.png"
+  },
+  {
+   "slug": "sea3123_m1887_crow",
+   "name": "M1887 Crow",
+   "itemId": 106220,
+   "cls": "Shotgun",
+   "family": "M1887",
+   "path": "/assets/weapons/models/sea3123_m1887_crow.glb",
+   "icon": "/assets/ui/sea3123/icons/weapons/106220.png"
+  },
+  {
+   "slug": "sea3123_m1887_cupid",
+   "name": "M1887 Cupid",
+   "itemId": 106065,
+   "cls": "Shotgun",
+   "family": "M1887",
+   "path": "/assets/weapons/models/sea3123_m1887_cupid.glb",
+   "icon": "/assets/ui/sea3123/icons/weapons/106065.png"
+  },
+  {
+   "slug": "sea3123_m1887_cursedvalentine",
+   "name": "M1887 Cursedvalentine",
+   "itemId": 106093,
+   "cls": "Shotgun",
+   "family": "M1887",
+   "path": "/assets/weapons/models/sea3123_m1887_cursedvalentine.glb",
+   "icon": "/assets/ui/sea3123/icons/weapons/106093.png"
+  },
+  {
+   "slug": "sea3123_m1887_cyberpunk_basic",
+   "name": "M1887 Cyberpunk Basic",
+   "itemId": 106203,
+   "cls": "Shotgun",
+   "family": "M1887",
+   "path": "/assets/weapons/models/sea3123_m1887_cyberpunk_basic.glb",
+   "icon": "/assets/ui/sea3123/icons/weapons/106203.png"
+  },
+  {
+   "slug": "sea3123_m1887_cyberpunk_deluxe",
+   "name": "M1887 Cyberpunk Deluxe",
+   "itemId": 106204,
+   "cls": "Shotgun",
+   "family": "M1887",
+   "path": "/assets/weapons/models/sea3123_m1887_cyberpunk_deluxe.glb",
+   "icon": "/assets/ui/sea3123/icons/weapons/106204.png"
+  },
+  {
+   "slug": "sea3123_m1887_darkcrystal",
+   "name": "M1887 Darkcrystal",
+   "itemId": 106234,
+   "cls": "Shotgun",
+   "family": "M1887",
+   "path": "/assets/weapons/models/sea3123_m1887_darkcrystal.glb",
+   "icon": "/assets/ui/sea3123/icons/weapons/106234.png"
+  },
+  {
+   "slug": "sea3123_m1887_darksteel",
+   "name": "M1887 Darksteel",
+   "itemId": 106080,
+   "cls": "Shotgun",
+   "family": "M1887",
+   "path": "/assets/weapons/models/sea3123_m1887_darksteel.glb",
+   "icon": "/assets/ui/sea3123/icons/weapons/106080.png"
+  },
+  {
+   "slug": "sea3123_m1887_dayak",
+   "name": "M1887 Dayak",
+   "itemId": 106194,
+   "cls": "Shotgun",
+   "family": "M1887",
+   "path": "/assets/weapons/models/sea3123_m1887_dayak.glb",
+   "icon": "/assets/ui/sea3123/icons/weapons/106194.png"
+  },
+  {
+   "slug": "sea3123_m1887_deadlyhydra",
+   "name": "M1887 Deadly Hydra",
+   "itemId": 106309,
+   "cls": "Shotgun",
+   "family": "M1887",
+   "path": "/assets/weapons/models/sea3123_m1887_deadlyhydra.glb",
+   "icon": "/assets/ui/sea3123/icons/weapons/106309.png"
+  },
+  {
+   "slug": "sea3123_m1887_demonhunter",
+   "name": "M1887 Demonhunter",
+   "itemId": 106165,
+   "cls": "Shotgun",
+   "family": "M1887",
+   "path": "/assets/weapons/models/sea3123_m1887_demonhunter.glb",
+   "icon": "/assets/ui/sea3123/icons/weapons/106165.png"
+  },
+  {
+   "slug": "sea3123_m1887_devil",
+   "name": "M1887 Devil",
+   "itemId": 106219,
+   "cls": "Shotgun",
+   "family": "M1887",
+   "path": "/assets/weapons/models/sea3123_m1887_devil.glb",
+   "icon": "/assets/ui/sea3123/icons/weapons/106219.png"
+  },
+  {
+   "slug": "sea3123_m1887_digital",
+   "name": "M1887 Digital",
+   "itemId": 106144,
+   "cls": "Shotgun",
+   "family": "M1887",
+   "path": "/assets/weapons/models/sea3123_m1887_digital.glb",
+   "icon": "/assets/ui/sea3123/icons/weapons/106144.png"
+  },
+  {
+   "slug": "sea3123_m1887_dolphin",
+   "name": "M1887 Dolphin",
+   "itemId": 106072,
+   "cls": "Shotgun",
+   "family": "M1887",
+   "path": "/assets/weapons/models/sea3123_m1887_dolphin.glb",
+   "icon": "/assets/ui/sea3123/icons/weapons/106072.png"
+  },
+  {
+   "slug": "sea3123_m1887_dragon",
+   "name": "M1887 Dragon",
+   "itemId": 106070,
+   "cls": "Shotgun",
+   "family": "M1887",
+   "path": "/assets/weapons/models/sea3123_m1887_dragon.glb",
+   "icon": "/assets/ui/sea3123/icons/weapons/106070.png"
+  },
+  {
+   "slug": "sea3123_m1887_element_fire",
+   "name": "M1887 Element Fire",
+   "itemId": 106249,
+   "cls": "Shotgun",
+   "family": "M1887",
+   "path": "/assets/weapons/models/sea3123_m1887_element_fire.glb",
+   "icon": "/assets/ui/sea3123/icons/weapons/106249.png"
+  },
+  {
+   "slug": "sea3123_m1887_element_light",
+   "name": "M1887 Element Light",
+   "itemId": 106258,
+   "cls": "Shotgun",
+   "family": "M1887",
+   "path": "/assets/weapons/models/sea3123_m1887_element_light.glb",
+   "icon": "/assets/ui/sea3123/icons/weapons/106258.png"
+  },
+  {
+   "slug": "sea3123_m1887_element_nature",
+   "name": "M1887 Element Nature",
+   "itemId": 106259,
+   "cls": "Shotgun",
+   "family": "M1887",
+   "path": "/assets/weapons/models/sea3123_m1887_element_nature.glb",
+   "icon": "/assets/ui/sea3123/icons/weapons/106259.png"
+  },
+  {
+   "slug": "sea3123_m1887_element_water",
+   "name": "M1887 Element Water",
+   "itemId": 106246,
+   "cls": "Shotgun",
+   "family": "M1887",
+   "path": "/assets/weapons/models/sea3123_m1887_element_water.glb",
+   "icon": "/assets/ui/sea3123/icons/weapons/106246.png"
+  },
+  {
+   "slug": "sea3123_m1887_erawan",
+   "name": "M1887 Erawan",
+   "itemId": 106244,
+   "cls": "Shotgun",
+   "family": "M1887",
+   "path": "/assets/weapons/models/sea3123_m1887_erawan.glb",
+   "icon": "/assets/ui/sea3123/icons/weapons/106244.png"
+  },
+  {
+   "slug": "sea3123_m1887_executor",
+   "name": "M1887 Executor",
+   "itemId": 106200,
+   "cls": "Shotgun",
+   "family": "M1887",
+   "path": "/assets/weapons/models/sea3123_m1887_executor.glb",
+   "icon": "/assets/ui/sea3123/icons/weapons/106200.png"
+  },
+  {
+   "slug": "sea3123_m1887_flower_songkran2",
+   "name": "M1887 Flower Songkran2",
+   "itemId": 106224,
+   "cls": "Shotgun",
+   "family": "M1887",
+   "path": "/assets/weapons/models/sea3123_m1887_flower_songkran2.glb",
+   "icon": "/assets/ui/sea3123/icons/weapons/106224.png"
+  },
+  {
+   "slug": "sea3123_m1887_freedom",
+   "name": "M1887 Freedom",
+   "itemId": 106122,
+   "cls": "Shotgun",
+   "family": "M1887",
+   "path": "/assets/weapons/models/sea3123_m1887_freedom.glb",
+   "icon": "/assets/ui/sea3123/icons/weapons/106122.png"
+  },
+  {
+   "slug": "sea3123_m1887_fruit",
+   "name": "M1887 Fruit",
+   "itemId": 106233,
+   "cls": "Shotgun",
+   "family": "M1887",
+   "path": "/assets/weapons/models/sea3123_m1887_fruit.glb",
+   "icon": "/assets/ui/sea3123/icons/weapons/106233.png"
+  },
+  {
+   "slug": "sea3123_m1887_gls",
+   "name": "M1887 Gls",
+   "itemId": 106185,
+   "cls": "Shotgun",
+   "family": "M1887",
+   "path": "/assets/weapons/models/sea3123_m1887_gls.glb",
+   "icon": "/assets/ui/sea3123/icons/weapons/106185.png"
+  },
+  {
+   "slug": "sea3123_m1887_gold",
+   "name": "M1887 Gold",
+   "itemId": 106059,
+   "cls": "Shotgun",
+   "family": "M1887",
+   "path": "/assets/weapons/models/sea3123_m1887_gold.glb",
+   "icon": "/assets/ui/sea3123/icons/weapons/106059.png"
+  },
+  {
+   "slug": "sea3123_m1887_gorgeous",
+   "name": "M1887 Gorgeous",
+   "itemId": 106083,
+   "cls": "Shotgun",
+   "family": "M1887",
+   "path": "/assets/weapons/models/sea3123_m1887_gorgeous.glb",
+   "icon": "/assets/ui/sea3123/icons/weapons/106083.png"
+  },
+  {
+   "slug": "sea3123_m1887_green",
+   "name": "M1887 Green",
+   "itemId": 106102,
+   "cls": "Shotgun",
+   "family": "M1887",
+   "path": "/assets/weapons/models/sea3123_m1887_green.glb",
+   "icon": "/assets/ui/sea3123/icons/weapons/106102.png"
+  },
+  {
+   "slug": "sea3123_m1887_grs3",
+   "name": "M1887 GRS3",
+   "itemId": 106066,
+   "cls": "Shotgun",
+   "family": "M1887",
+   "path": "/assets/weapons/models/sea3123_m1887_grs3.glb",
+   "icon": "/assets/ui/sea3123/icons/weapons/106066.png"
+  },
+  {
+   "slug": "sea3123_m1887_gsl2015",
+   "name": "M1887 GSL2015",
+   "itemId": 106049,
+   "cls": "Shotgun",
+   "family": "M1887",
+   "path": "/assets/weapons/models/sea3123_m1887_gsl2015.glb",
+   "icon": "/assets/ui/sea3123/icons/weapons/106049.png"
+  },
+  {
+   "slug": "sea3123_m1887_gsl2017",
+   "name": "M1887 GSL2017",
+   "itemId": 106096,
+   "cls": "Shotgun",
+   "family": "M1887",
+   "path": "/assets/weapons/models/sea3123_m1887_gsl2017.glb",
+   "icon": "/assets/ui/sea3123/icons/weapons/106096.png"
+  },
+  {
+   "slug": "sea3123_m1887_gsl2018",
+   "name": "M1887 GSL2018",
+   "itemId": 106147,
+   "cls": "Shotgun",
+   "family": "M1887",
+   "path": "/assets/weapons/models/sea3123_m1887_gsl2018.glb",
+   "icon": "/assets/ui/sea3123/icons/weapons/106147.png"
+  },
+  {
+   "slug": "sea3123_m1887_gunzeed",
+   "name": "M1887 Gunzeed",
+   "itemId": 106171,
+   "cls": "Shotgun",
+   "family": "M1887",
+   "path": "/assets/weapons/models/sea3123_m1887_gunzeed.glb",
+   "icon": "/assets/ui/sea3123/icons/weapons/106171.png"
+  },
+  {
+   "slug": "sea3123_m1887_hari_pahlawan",
+   "name": "M1887 Hari Pahlawan",
+   "itemId": 106086,
+   "cls": "Shotgun",
+   "family": "M1887",
+   "path": "/assets/weapons/models/sea3123_m1887_hari_pahlawan.glb",
+   "icon": "/assets/ui/sea3123/icons/weapons/106086.png"
+  },
+  {
+   "slug": "sea3123_m1887_heartvalentine",
+   "name": "M1887 Heartvalentine",
+   "itemId": 106140,
+   "cls": "Shotgun",
+   "family": "M1887",
+   "path": "/assets/weapons/models/sea3123_m1887_heartvalentine.glb",
+   "icon": "/assets/ui/sea3123/icons/weapons/106140.png"
+  },
+  {
+   "slug": "sea3123_m1887_hygiene",
+   "name": "M1887 Hygiene",
+   "itemId": 106216,
+   "cls": "Shotgun",
+   "family": "M1887",
+   "path": "/assets/weapons/models/sea3123_m1887_hygiene.glb",
+   "icon": "/assets/ui/sea3123/icons/weapons/106216.png"
+  },
+  {
+   "slug": "sea3123_m1887_id_1stanni",
+   "name": "M1887 ID 1stanni",
+   "itemId": 106071,
+   "cls": "Shotgun",
+   "family": "M1887",
+   "path": "/assets/weapons/models/sea3123_m1887_id_1stanni.glb",
+   "icon": "/assets/ui/sea3123/icons/weapons/106071.png"
+  },
+  {
+   "slug": "sea3123_m1887_id_2stanni",
+   "name": "M1887 ID 2stanni",
+   "itemId": 106109,
+   "cls": "Shotgun",
+   "family": "M1887",
+   "path": "/assets/weapons/models/sea3123_m1887_id_2stanni.glb",
+   "icon": "/assets/ui/sea3123/icons/weapons/106109.png"
+  },
+  {
+   "slug": "sea3123_m1887_kambing",
+   "name": "M1887 Kambing",
+   "itemId": 106226,
+   "cls": "Shotgun",
+   "family": "M1887",
+   "path": "/assets/weapons/models/sea3123_m1887_kambing.glb",
+   "icon": "/assets/ui/sea3123/icons/weapons/106226.png"
+  },
+  {
+   "slug": "sea3123_m1887_kareem",
+   "name": "M1887 Kareem",
+   "itemId": 106110,
+   "cls": "Shotgun",
+   "family": "M1887",
+   "path": "/assets/weapons/models/sea3123_m1887_kareem.glb",
+   "icon": "/assets/ui/sea3123/icons/weapons/106110.png"
+  },
+  {
+   "slug": "sea3123_m1887_kemerde",
+   "name": "M1887 Kemerde",
+   "itemId": 106117,
+   "cls": "Shotgun",
+   "family": "M1887",
+   "path": "/assets/weapons/models/sea3123_m1887_kemerde.glb",
+   "icon": "/assets/ui/sea3123/icons/weapons/106117.png"
+  },
+  {
+   "slug": "sea3123_m1887_komodo",
+   "name": "M1887 Komodo",
+   "itemId": 106176,
+   "cls": "Shotgun",
+   "family": "M1887",
+   "path": "/assets/weapons/models/sea3123_m1887_komodo.glb",
+   "icon": "/assets/ui/sea3123/icons/weapons/106176.png"
+  },
+  {
+   "slug": "sea3123_m1887_latin_championship2",
+   "name": "M1887 Latin Championship2",
+   "itemId": 106155,
+   "cls": "Shotgun",
+   "family": "M1887",
+   "path": "/assets/weapons/models/sea3123_m1887_latin_championship2.glb",
+   "icon": "/assets/ui/sea3123/icons/weapons/106155.png"
+  },
+  {
+   "slug": "sea3123_m1887_latin9",
+   "name": "M1887 LATIN9",
+   "itemId": 106198,
+   "cls": "Shotgun",
+   "family": "M1887",
+   "path": "/assets/weapons/models/sea3123_m1887_latin9.glb",
+   "icon": "/assets/ui/sea3123/icons/weapons/106198.png"
+  },
+  {
+   "slug": "sea3123_m1887_lebaran2016",
+   "name": "M1887 Lebaran2016",
+   "itemId": 106074,
+   "cls": "Shotgun",
+   "family": "M1887",
+   "path": "/assets/weapons/models/sea3123_m1887_lebaran2016.glb",
+   "icon": "/assets/ui/sea3123/icons/weapons/106074.png"
+  },
+  {
+   "slug": "sea3123_m1887_lebaran2017",
+   "name": "M1887 Lebaran2017",
+   "itemId": 106105,
+   "cls": "Shotgun",
+   "family": "M1887",
+   "path": "/assets/weapons/models/sea3123_m1887_lebaran2017.glb",
+   "icon": "/assets/ui/sea3123/icons/weapons/106105.png"
+  },
+  {
+   "slug": "sea3123_m1887_liberty",
+   "name": "M1887 Liberty",
+   "itemId": 106077,
+   "cls": "Shotgun",
+   "family": "M1887",
+   "path": "/assets/weapons/models/sea3123_m1887_liberty.glb",
+   "icon": "/assets/ui/sea3123/icons/weapons/106077.png"
+  },
+  {
+   "slug": "sea3123_m1887_lightning",
+   "name": "M1887 Lightning",
+   "itemId": 106089,
+   "cls": "Shotgun",
+   "family": "M1887",
+   "path": "/assets/weapons/models/sea3123_m1887_lightning.glb",
+   "icon": "/assets/ui/sea3123/icons/weapons/106089.png"
+  },
+  {
+   "slug": "sea3123_m1887_lion_heart",
+   "name": "M1887 Lion Heart",
+   "itemId": 106041,
+   "cls": "Shotgun",
+   "family": "M1887",
+   "path": "/assets/weapons/models/sea3123_m1887_lion_heart.glb",
+   "icon": "/assets/ui/sea3123/icons/weapons/106041.png"
+  },
+  {
+   "slug": "sea3123_m1887_lovely_valentine",
+   "name": "M1887 Lovely Valentine",
+   "itemId": 106175,
+   "cls": "Shotgun",
+   "family": "M1887",
+   "path": "/assets/weapons/models/sea3123_m1887_lovely_valentine.glb",
+   "icon": "/assets/ui/sea3123/icons/weapons/106175.png"
+  },
+  {
+   "slug": "sea3123_m1887_luxuryvalentine",
+   "name": "M1887 Luxuryvalentine",
+   "itemId": 106223,
+   "cls": "Shotgun",
+   "family": "M1887",
+   "path": "/assets/weapons/models/sea3123_m1887_luxuryvalentine.glb",
+   "icon": "/assets/ui/sea3123/icons/weapons/106223.png"
+  },
+  {
+   "slug": "sea3123_m1887_lycan",
+   "name": "M1887 Lycan",
+   "itemId": 106177,
+   "cls": "Shotgun",
+   "family": "M1887",
+   "path": "/assets/weapons/models/sea3123_m1887_lycan.glb",
+   "icon": "/assets/ui/sea3123/icons/weapons/106177.png"
+  },
+  {
+   "slug": "sea3123_m1887_mech",
+   "name": "M1887 Mech",
+   "itemId": 106056,
+   "cls": "Shotgun",
+   "family": "M1887",
+   "path": "/assets/weapons/models/sea3123_m1887_mech.glb",
+   "icon": "/assets/ui/sea3123/icons/weapons/106056.png"
+  },
+  {
+   "slug": "sea3123_m1887_medical",
+   "name": "M1887 Medical",
+   "itemId": 106060,
+   "cls": "Shotgun",
+   "family": "M1887",
+   "path": "/assets/weapons/models/sea3123_m1887_medical.glb",
+   "icon": "/assets/ui/sea3123/icons/weapons/106060.png"
+  },
+  {
+   "slug": "sea3123_m1887_mermaid",
+   "name": "M1887 Mermaid",
+   "itemId": 106215,
+   "cls": "Shotgun",
+   "family": "M1887",
+   "path": "/assets/weapons/models/sea3123_m1887_mermaid.glb",
+   "icon": "/assets/ui/sea3123/icons/weapons/106215.png"
+  },
+  {
+   "slug": "sea3123_m1887_mubarak",
+   "name": "M1887 Mubarak",
+   "itemId": 106225,
+   "cls": "Shotgun",
+   "family": "M1887",
+   "path": "/assets/weapons/models/sea3123_m1887_mubarak.glb",
+   "icon": "/assets/ui/sea3123/icons/weapons/106225.png"
+  },
+  {
+   "slug": "sea3123_m1887_mystic",
+   "name": "M1887 Mystic",
+   "itemId": 106085,
+   "cls": "Shotgun",
+   "family": "M1887",
+   "path": "/assets/weapons/models/sea3123_m1887_mystic.glb",
+   "icon": "/assets/ui/sea3123/icons/weapons/106085.png"
+  },
+  {
+   "slug": "sea3123_m1887_naga",
+   "name": "M1887 Naga",
+   "itemId": 106100,
+   "cls": "Shotgun",
+   "family": "M1887",
+   "path": "/assets/weapons/models/sea3123_m1887_naga.glb",
+   "icon": "/assets/ui/sea3123/icons/weapons/106100.png"
+  },
+  {
+   "slug": "sea3123_m1887_nagi_basic",
+   "name": "M1887 Nagi Basic",
+   "itemId": 106106,
+   "cls": "Shotgun",
+   "family": "M1887",
+   "path": "/assets/weapons/models/sea3123_m1887_nagi_basic.glb",
+   "icon": "/assets/ui/sea3123/icons/weapons/106106.png"
+  },
+  {
+   "slug": "sea3123_m1887_nagi_deluxe",
+   "name": "M1887 Nagi Deluxe",
+   "itemId": 106107,
+   "cls": "Shotgun",
+   "family": "M1887",
+   "path": "/assets/weapons/models/sea3123_m1887_nagi_deluxe.glb",
+   "icon": "/assets/ui/sea3123/icons/weapons/106107.png"
+  },
+  {
+   "slug": "sea3123_m1887_nc2020_1",
+   "name": "M1887 NC2020 1",
+   "itemId": 106211,
+   "cls": "Shotgun",
+   "family": "M1887",
+   "path": "/assets/weapons/models/sea3123_m1887_nc2020_1.glb",
+   "icon": "/assets/ui/sea3123/icons/weapons/106211.png"
+  },
+  {
+   "slug": "sea3123_m1887_newborn2016",
+   "name": "M1887 Newborn2016",
+   "itemId": 106076,
+   "cls": "Shotgun",
+   "family": "M1887",
+   "path": "/assets/weapons/models/sea3123_m1887_newborn2016.glb",
+   "icon": "/assets/ui/sea3123/icons/weapons/106076.png"
+  },
+  {
+   "slug": "sea3123_m1887_newyear2022",
+   "name": "M1887 Newyear2022",
+   "itemId": 106243,
+   "cls": "Shotgun",
+   "family": "M1887",
+   "path": "/assets/weapons/models/sea3123_m1887_newyear2022.glb",
+   "icon": "/assets/ui/sea3123/icons/weapons/106243.png"
+  },
+  {
+   "slug": "sea3123_m1887_nusantara",
+   "name": "M1887 Nusantara",
+   "itemId": 106141,
+   "cls": "Shotgun",
+   "family": "M1887",
+   "path": "/assets/weapons/models/sea3123_m1887_nusantara.glb",
+   "icon": "/assets/ui/sea3123/icons/weapons/106141.png"
+  },
+  {
+   "slug": "sea3123_m1887_obsidian",
+   "name": "M1887 Obsidian",
+   "itemId": 106062,
+   "cls": "Shotgun",
+   "family": "M1887",
+   "path": "/assets/weapons/models/sea3123_m1887_obsidian.glb",
+   "icon": "/assets/ui/sea3123/icons/weapons/106062.png"
+  },
+  {
+   "slug": "sea3123_m1887_oni",
+   "name": "M1887 Oni",
+   "itemId": 106160,
+   "cls": "Shotgun",
+   "family": "M1887",
+   "path": "/assets/weapons/models/sea3123_m1887_oni.glb",
+   "icon": "/assets/ui/sea3123/icons/weapons/106160.png"
+  },
+  {
+   "slug": "sea3123_m1887_ottoman",
+   "name": "M1887 Ottoman",
+   "itemId": 106116,
+   "cls": "Shotgun",
+   "family": "M1887",
+   "path": "/assets/weapons/models/sea3123_m1887_ottoman.glb",
+   "icon": "/assets/ui/sea3123/icons/weapons/106116.png"
+  },
+  {
+   "slug": "sea3123_m1887_outbreak",
+   "name": "M1887 Outbreak",
+   "itemId": 106353,
+   "cls": "Shotgun",
+   "family": "M1887",
+   "path": "/assets/weapons/models/sea3123_m1887_outbreak.glb",
+   "icon": "/assets/ui/sea3123/icons/weapons/106353.png"
+  },
+  {
+   "slug": "sea3123_m1887_pandora",
+   "name": "M1887 Pandora",
+   "itemId": 106138,
+   "cls": "Shotgun",
+   "family": "M1887",
+   "path": "/assets/weapons/models/sea3123_m1887_pandora.glb",
+   "icon": "/assets/ui/sea3123/icons/weapons/106138.png"
+  },
+  {
+   "slug": "sea3123_m1887_pbbr_ix",
+   "name": "M1887 Pbbr Ix",
+   "itemId": 106192,
+   "cls": "Shotgun",
+   "family": "M1887",
+   "path": "/assets/weapons/models/sea3123_m1887_pbbr_ix.glb",
+   "icon": "/assets/ui/sea3123/icons/weapons/106192.png"
+  },
+  {
+   "slug": "sea3123_m1887_pbgc",
+   "name": "M1887 Pbgc",
+   "itemId": 106068,
+   "cls": "Shotgun",
+   "family": "M1887",
+   "path": "/assets/weapons/models/sea3123_m1887_pbgc.glb",
+   "icon": "/assets/ui/sea3123/icons/weapons/106068.png"
+  },
+  {
+   "slug": "sea3123_m1887_pbgc2017",
+   "name": "M1887 PBGC2017",
+   "itemId": 106094,
+   "cls": "Shotgun",
+   "family": "M1887",
+   "path": "/assets/weapons/models/sea3123_m1887_pbgc2017.glb",
+   "icon": "/assets/ui/sea3123/icons/weapons/106094.png"
+  },
+  {
+   "slug": "sea3123_m1887_pbic2014",
+   "name": "M1887 PBIC2014",
+   "itemId": 106038,
+   "cls": "Shotgun",
+   "family": "M1887",
+   "path": "/assets/weapons/models/sea3123_m1887_pbic2014.glb",
+   "icon": "/assets/ui/sea3123/icons/weapons/106038.png"
+  },
+  {
+   "slug": "sea3123_m1887_pbic2015",
+   "name": "M1887 PBIC2015",
+   "itemId": 106058,
+   "cls": "Shotgun",
+   "family": "M1887",
+   "path": "/assets/weapons/models/sea3123_m1887_pbic2015.glb",
+   "icon": "/assets/ui/sea3123/icons/weapons/106058.png"
+  },
+  {
+   "slug": "sea3123_m1887_pbic2016",
+   "name": "M1887 PBIC2016",
+   "itemId": 106078,
+   "cls": "Shotgun",
+   "family": "M1887",
+   "path": "/assets/weapons/models/sea3123_m1887_pbic2016.glb",
+   "icon": "/assets/ui/sea3123/icons/weapons/106078.png"
+  },
+  {
+   "slug": "sea3123_m1887_pbic2017",
+   "name": "M1887 PBIC2017",
+   "itemId": 106119,
+   "cls": "Shotgun",
+   "family": "M1887",
+   "path": "/assets/weapons/models/sea3123_m1887_pbic2017.glb",
+   "icon": "/assets/ui/sea3123/icons/weapons/106119.png"
+  },
+  {
+   "slug": "sea3123_m1887_pbic2018",
+   "name": "M1887 PBIC2018",
+   "itemId": 106163,
+   "cls": "Shotgun",
+   "family": "M1887",
+   "path": "/assets/weapons/models/sea3123_m1887_pbic2018.glb",
+   "icon": "/assets/ui/sea3123/icons/weapons/106163.png"
+  },
+  {
+   "slug": "sea3123_m1887_pbic2019",
+   "name": "M1887 PBIC2019",
+   "itemId": 106197,
+   "cls": "Shotgun",
+   "family": "M1887",
+   "path": "/assets/weapons/models/sea3123_m1887_pbic2019.glb",
+   "icon": "/assets/ui/sea3123/icons/weapons/106197.png"
+  },
+  {
+   "slug": "sea3123_m1887_pbic2023",
+   "name": "M1887 PBIC2023",
+   "itemId": 106256,
+   "cls": "Shotgun",
+   "family": "M1887",
+   "path": "/assets/weapons/models/sea3123_m1887_pbic2023.glb",
+   "icon": "/assets/ui/sea3123/icons/weapons/106256.png"
+  },
+  {
+   "slug": "sea3123_m1887_pbic2024_neon",
+   "name": "M1887 PBIC2024 Neon",
+   "itemId": 106271,
+   "cls": "Shotgun",
+   "family": "M1887",
+   "path": "/assets/weapons/models/sea3123_m1887_pbic2024_neon.glb",
+   "icon": "/assets/ui/sea3123/icons/weapons/106271.png"
+  },
+  {
+   "slug": "sea3123_m1887_pbiwc2019",
+   "name": "M1887 PBIWC2019",
+   "itemId": 106181,
+   "cls": "Shotgun",
+   "family": "M1887",
+   "path": "/assets/weapons/models/sea3123_m1887_pbiwc2019.glb",
+   "icon": "/assets/ui/sea3123/icons/weapons/106181.png"
+  },
+  {
+   "slug": "sea3123_m1887_pbjoc2020",
+   "name": "M1887 PBJOC2020",
+   "itemId": 106207,
+   "cls": "Shotgun",
+   "family": "M1887",
+   "path": "/assets/weapons/models/sea3123_m1887_pbjoc2020.glb",
+   "icon": "/assets/ui/sea3123/icons/weapons/106207.png"
+  },
+  {
+   "slug": "sea3123_m1887_pblc2019",
+   "name": "M1887 PBLC2019",
+   "itemId": 106178,
+   "cls": "Shotgun",
+   "family": "M1887",
+   "path": "/assets/weapons/models/sea3123_m1887_pblc2019.glb",
+   "icon": "/assets/ui/sea3123/icons/weapons/106178.png"
+  },
+  {
+   "slug": "sea3123_m1887_pblc2019_id",
+   "name": "M1887 PBLC2019 ID",
+   "itemId": 106196,
+   "cls": "Shotgun",
+   "family": "M1887",
+   "path": "/assets/weapons/models/sea3123_m1887_pblc2019_id.glb",
+   "icon": "/assets/ui/sea3123/icons/weapons/106196.png"
+  },
+  {
+   "slug": "sea3123_m1887_pbnc",
+   "name": "M1887 PBNC",
+   "itemId": 106027,
+   "cls": "Shotgun",
+   "family": "M1887",
+   "path": "/assets/weapons/models/sea3123_m1887_pbnc.glb",
+   "icon": "/assets/ui/sea3123/icons/weapons/106027.png"
+  },
+  {
+   "slug": "sea3123_m1887_pbnc2015",
+   "name": "M1887 PBNC2015",
+   "itemId": 106053,
+   "cls": "Shotgun",
+   "family": "M1887",
+   "path": "/assets/weapons/models/sea3123_m1887_pbnc2015.glb",
+   "icon": "/assets/ui/sea3123/icons/weapons/106053.png"
+  },
+  {
+   "slug": "sea3123_m1887_pbnc2016",
+   "name": "M1887 PBNC2016",
+   "itemId": 106081,
+   "cls": "Shotgun",
+   "family": "M1887",
+   "path": "/assets/weapons/models/sea3123_m1887_pbnc2016.glb",
+   "icon": "/assets/ui/sea3123/icons/weapons/106081.png"
+  },
+  {
+   "slug": "sea3123_m1887_pbnc2017",
+   "name": "M1887 PBNC2017",
+   "itemId": 106113,
+   "cls": "Shotgun",
+   "family": "M1887",
+   "path": "/assets/weapons/models/sea3123_m1887_pbnc2017.glb",
+   "icon": "/assets/ui/sea3123/icons/weapons/106113.png"
+  },
+  {
+   "slug": "sea3123_m1887_pbnc2019",
+   "name": "M1887 PBNC2019",
+   "itemId": 106195,
+   "cls": "Shotgun",
+   "family": "M1887",
+   "path": "/assets/weapons/models/sea3123_m1887_pbnc2019.glb",
+   "icon": "/assets/ui/sea3123/icons/weapons/106195.png"
+  },
+  {
+   "slug": "sea3123_m1887_pbnc5",
+   "name": "M1887 PBNC5",
+   "itemId": 106035,
+   "cls": "Shotgun",
+   "family": "M1887",
+   "path": "/assets/weapons/models/sea3123_m1887_pbnc5.glb",
+   "icon": "/assets/ui/sea3123/icons/weapons/106035.png"
+  },
+  {
+   "slug": "sea3123_m1887_pboc2020",
+   "name": "M1887 PBOC2020",
+   "itemId": 106205,
+   "cls": "Shotgun",
+   "family": "M1887",
+   "path": "/assets/weapons/models/sea3123_m1887_pboc2020.glb",
+   "icon": "/assets/ui/sea3123/icons/weapons/106205.png"
+  },
+  {
+   "slug": "sea3123_m1887_pbtc2015",
+   "name": "M1887 PBTC2015",
+   "itemId": 106055,
+   "cls": "Shotgun",
+   "family": "M1887",
+   "path": "/assets/weapons/models/sea3123_m1887_pbtc2015.glb",
+   "icon": "/assets/ui/sea3123/icons/weapons/106055.png"
+  },
+  {
+   "slug": "sea3123_m1887_pbtc2016",
+   "name": "M1887 PBTC2016",
+   "itemId": 106079,
+   "cls": "Shotgun",
+   "family": "M1887",
+   "path": "/assets/weapons/models/sea3123_m1887_pbtc2016.glb",
+   "icon": "/assets/ui/sea3123/icons/weapons/106079.png"
+  },
+  {
+   "slug": "sea3123_m1887_pbtc2017",
+   "name": "M1887 PBTC2017",
+   "itemId": 106112,
+   "cls": "Shotgun",
+   "family": "M1887",
+   "path": "/assets/weapons/models/sea3123_m1887_pbtc2017.glb",
+   "icon": "/assets/ui/sea3123/icons/weapons/106112.png"
+  },
+  {
+   "slug": "sea3123_m1887_pbtc2018",
+   "name": "M1887 PBTC2018",
+   "itemId": 106159,
+   "cls": "Shotgun",
+   "family": "M1887",
+   "path": "/assets/weapons/models/sea3123_m1887_pbtc2018.glb",
+   "icon": "/assets/ui/sea3123/icons/weapons/106159.png"
+  },
+  {
+   "slug": "sea3123_m1887_pbwc2017",
+   "name": "M1887 PBWC2017",
+   "itemId": 106103,
+   "cls": "Shotgun",
+   "family": "M1887",
+   "path": "/assets/weapons/models/sea3123_m1887_pbwc2017.glb",
+   "icon": "/assets/ui/sea3123/icons/weapons/106103.png"
+  },
+  {
+   "slug": "sea3123_m1887_pbwc2018",
+   "name": "M1887 PBWC2018",
+   "itemId": 106146,
+   "cls": "Shotgun",
+   "family": "M1887",
+   "path": "/assets/weapons/models/sea3123_m1887_pbwc2018.glb",
+   "icon": "/assets/ui/sea3123/icons/weapons/106146.png"
+  },
+  {
+   "slug": "sea3123_m1887_pbwc2019",
+   "name": "M1887 PBWC2019",
+   "itemId": 106180,
+   "cls": "Shotgun",
+   "family": "M1887",
+   "path": "/assets/weapons/models/sea3123_m1887_pbwc2019.glb",
+   "icon": "/assets/ui/sea3123/icons/weapons/106180.png"
+  },
+  {
+   "slug": "sea3123_m1887_peacock",
+   "name": "M1887 Peacock",
+   "itemId": 106355,
+   "cls": "Shotgun",
+   "family": "M1887",
+   "path": "/assets/weapons/models/sea3123_m1887_peacock.glb",
+   "icon": "/assets/ui/sea3123/icons/weapons/106355.png"
+  },
+  {
+   "slug": "sea3123_m1887_pinkypig",
+   "name": "M1887 Pinkypig",
+   "itemId": 106187,
+   "cls": "Shotgun",
+   "family": "M1887",
+   "path": "/assets/weapons/models/sea3123_m1887_pinkypig.glb",
+   "icon": "/assets/ui/sea3123/icons/weapons/106187.png"
+  },
+  {
+   "slug": "sea3123_m1887_racing",
+   "name": "M1887 Racing",
+   "itemId": 106227,
+   "cls": "Shotgun",
+   "family": "M1887",
+   "path": "/assets/weapons/models/sea3123_m1887_racing.glb",
+   "icon": "/assets/ui/sea3123/icons/weapons/106227.png"
+  },
+  {
+   "slug": "sea3123_m1887_ramazan2018",
+   "name": "M1887 Ramazan2018",
+   "itemId": 106148,
+   "cls": "Shotgun",
+   "family": "M1887",
+   "path": "/assets/weapons/models/sea3123_m1887_ramazan2018.glb",
+   "icon": "/assets/ui/sea3123/icons/weapons/106148.png"
+  },
+  {
+   "slug": "sea3123_m1887_redbackspider",
+   "name": "M1887 Redbackspider",
+   "itemId": 106268,
+   "cls": "Shotgun",
+   "family": "M1887",
+   "path": "/assets/weapons/models/sea3123_m1887_redbackspider.glb",
+   "icon": "/assets/ui/sea3123/icons/weapons/106268.png"
+  },
+  {
+   "slug": "sea3123_m1887_redstar_basic",
+   "name": "M1887 Redstar Basic",
+   "itemId": 106190,
+   "cls": "Shotgun",
+   "family": "M1887",
+   "path": "/assets/weapons/models/sea3123_m1887_redstar_basic.glb",
+   "icon": "/assets/ui/sea3123/icons/weapons/106190.png"
+  },
+  {
+   "slug": "sea3123_m1887_redstar_deluxe",
+   "name": "M1887 Redstar Deluxe",
+   "itemId": 106191,
+   "cls": "Shotgun",
+   "family": "M1887",
+   "path": "/assets/weapons/models/sea3123_m1887_redstar_deluxe.glb",
+   "icon": "/assets/ui/sea3123/icons/weapons/106191.png"
+  },
+  {
+   "slug": "sea3123_m1887_renegade",
+   "name": "M1887 Renegade",
+   "itemId": 106097,
+   "cls": "Shotgun",
+   "family": "M1887",
+   "path": "/assets/weapons/models/sea3123_m1887_renegade.glb",
+   "icon": "/assets/ui/sea3123/icons/weapons/106097.png"
+  },
+  {
+   "slug": "sea3123_m1887_renegade2",
+   "name": "M1887 Renegade2",
+   "itemId": 106156,
+   "cls": "Shotgun",
+   "family": "M1887",
+   "path": "/assets/weapons/models/sea3123_m1887_renegade2.glb",
+   "icon": "/assets/ui/sea3123/icons/weapons/106156.png"
+  },
+  {
+   "slug": "sea3123_m1887_sacrificeday",
+   "name": "M1887 Sacrificeday",
+   "itemId": 106162,
+   "cls": "Shotgun",
+   "family": "M1887",
+   "path": "/assets/weapons/models/sea3123_m1887_sacrificeday.glb",
+   "icon": "/assets/ui/sea3123/icons/weapons/106162.png"
+  },
+  {
+   "slug": "sea3123_m1887_samurai_girl",
+   "name": "M1887 Samurai Girl",
+   "itemId": 106267,
+   "cls": "Shotgun",
+   "family": "M1887",
+   "path": "/assets/weapons/models/sea3123_m1887_samurai_girl.glb",
+   "icon": "/assets/ui/sea3123/icons/weapons/106267.png"
+  },
+  {
+   "slug": "sea3123_m1887_se",
+   "name": "M1887 SE",
+   "itemId": 106010,
+   "cls": "Shotgun",
+   "family": "M1887",
+   "path": "/assets/weapons/models/sea3123_m1887_se.glb",
+   "icon": "/assets/ui/sea3123/icons/weapons/106010.png"
+  },
+  {
+   "slug": "sea3123_m1887_serpent",
+   "name": "M1887 Serpent",
+   "itemId": 106318,
+   "cls": "Shotgun",
+   "family": "M1887",
+   "path": "/assets/weapons/models/sea3123_m1887_serpent.glb",
+   "icon": "/assets/ui/sea3123/icons/weapons/106318.png"
+  },
+  {
+   "slug": "sea3123_m1887_skeleton",
+   "name": "M1887 Skeleton",
+   "itemId": 106069,
+   "cls": "Shotgun",
+   "family": "M1887",
+   "path": "/assets/weapons/models/sea3123_m1887_skeleton.glb",
+   "icon": "/assets/ui/sea3123/icons/weapons/106069.png"
+  },
+  {
+   "slug": "sea3123_m1887_sl",
+   "name": "M1887 SL",
+   "itemId": 106021,
+   "cls": "Shotgun",
+   "family": "M1887",
+   "path": "/assets/weapons/models/sea3123_m1887_sl.glb",
+   "icon": "/assets/ui/sea3123/icons/weapons/106021.png"
+  },
+  {
+   "slug": "sea3123_m1887_sniper",
+   "name": "M1887 Sniper",
+   "itemId": 106286,
+   "cls": "Shotgun",
+   "family": "M1887",
+   "path": "/assets/weapons/models/sea3123_m1887_sniper.glb",
+   "icon": "/assets/ui/sea3123/icons/weapons/106286.png"
+  },
+  {
+   "slug": "sea3123_m1887_songkran2024",
+   "name": "M1887 Songkran2024",
+   "itemId": 106279,
+   "cls": "Shotgun",
+   "family": "M1887",
+   "path": "/assets/weapons/models/sea3123_m1887_songkran2024.glb",
+   "icon": "/assets/ui/sea3123/icons/weapons/106279.png"
+  },
+  {
+   "slug": "sea3123_m1887_songkran2026",
+   "name": "M1887 Songkran2026",
+   "itemId": 106345,
+   "cls": "Shotgun",
+   "family": "M1887",
+   "path": "/assets/weapons/models/sea3123_m1887_songkran2026.glb",
+   "icon": "/assets/ui/sea3123/icons/weapons/106345.png"
+  },
+  {
+   "slug": "sea3123_m1887_sorceress",
+   "name": "M1887 Sorceress",
+   "itemId": 106250,
+   "cls": "Shotgun",
+   "family": "M1887",
+   "path": "/assets/weapons/models/sea3123_m1887_sorceress.glb",
+   "icon": "/assets/ui/sea3123/icons/weapons/106250.png"
+  },
+  {
+   "slug": "sea3123_m1887_spider",
+   "name": "M1887 Spider",
+   "itemId": 106189,
+   "cls": "Shotgun",
+   "family": "M1887",
+   "path": "/assets/weapons/models/sea3123_m1887_spider.glb",
+   "icon": "/assets/ui/sea3123/icons/weapons/106189.png"
+  },
+  {
+   "slug": "sea3123_m1887_spring2024",
+   "name": "M1887 SPRING2024",
+   "itemId": 106280,
+   "cls": "Shotgun",
+   "family": "M1887",
+   "path": "/assets/weapons/models/sea3123_m1887_spring2024.glb",
+   "icon": "/assets/ui/sea3123/icons/weapons/106280.png"
+  },
+  {
+   "slug": "sea3123_m1887_steam",
+   "name": "M1887 Steam",
+   "itemId": 106061,
+   "cls": "Shotgun",
+   "family": "M1887",
+   "path": "/assets/weapons/models/sea3123_m1887_steam.glb",
+   "icon": "/assets/ui/sea3123/icons/weapons/106061.png"
+  },
+  {
+   "slug": "sea3123_m1887_summer",
+   "name": "M1887 Summer",
+   "itemId": 106052,
+   "cls": "Shotgun",
+   "family": "M1887",
+   "path": "/assets/weapons/models/sea3123_m1887_summer.glb",
+   "icon": "/assets/ui/sea3123/icons/weapons/106052.png"
+  },
+  {
+   "slug": "sea3123_m1887_summer2026",
+   "name": "M1887 SUMMER2026",
+   "itemId": 106357,
+   "cls": "Shotgun",
+   "family": "M1887",
+   "path": "/assets/weapons/models/sea3123_m1887_summer2026.glb",
+   "icon": "/assets/ui/sea3123/icons/weapons/106357.png"
+  },
+  {
+   "slug": "sea3123_m1887_supreme",
+   "name": "M1887 Supreme",
+   "itemId": 106082,
+   "cls": "Shotgun",
+   "family": "M1887",
+   "path": "/assets/weapons/models/sea3123_m1887_supreme.glb",
+   "icon": "/assets/ui/sea3123/icons/weapons/106082.png"
+  },
+  {
+   "slug": "sea3123_m1887_surfing",
+   "name": "M1887 Surfing",
+   "itemId": 106153,
+   "cls": "Shotgun",
+   "family": "M1887",
+   "path": "/assets/weapons/models/sea3123_m1887_surfing.glb",
+   "icon": "/assets/ui/sea3123/icons/weapons/106153.png"
+  },
+  {
+   "slug": "sea3123_m1887_sweetvalentine",
+   "name": "M1887 Sweetvalentine",
+   "itemId": 106206,
+   "cls": "Shotgun",
+   "family": "M1887",
+   "path": "/assets/weapons/models/sea3123_m1887_sweetvalentine.glb",
+   "icon": "/assets/ui/sea3123/icons/weapons/106206.png"
+  },
+  {
+   "slug": "sea3123_m1887_vacance2017",
+   "name": "M1887 Vacance2017",
+   "itemId": 106111,
+   "cls": "Shotgun",
+   "family": "M1887",
+   "path": "/assets/weapons/models/sea3123_m1887_vacance2017.glb",
+   "icon": "/assets/ui/sea3123/icons/weapons/106111.png"
+  },
+  {
+   "slug": "sea3123_m1887_viper",
+   "name": "M1887 Viper",
+   "itemId": 106161,
+   "cls": "Shotgun",
+   "family": "M1887",
+   "path": "/assets/weapons/models/sea3123_m1887_viper.glb",
+   "icon": "/assets/ui/sea3123/icons/weapons/106161.png"
+  },
+  {
+   "slug": "sea3123_m1887_w_grs",
+   "name": "M1887 W GRS",
+   "itemId": 106026,
+   "cls": "Shotgun",
+   "family": "M1887",
+   "path": "/assets/weapons/models/sea3123_m1887_w_grs.glb",
+   "icon": "/assets/ui/sea3123/icons/weapons/106026.png"
+  },
+  {
+   "slug": "sea3123_m1887_w_grs_ev",
+   "name": "M1887 W GRS Ev",
+   "itemId": 106028,
+   "cls": "Shotgun",
+   "family": "M1887",
+   "path": "/assets/weapons/models/sea3123_m1887_w_grs_ev.glb",
+   "icon": "/assets/ui/sea3123/icons/weapons/106028.png"
+  },
+  {
+   "slug": "sea3123_m1887_whocares_basic",
+   "name": "M1887 Whocares Basic",
+   "itemId": 106342,
+   "cls": "Shotgun",
+   "family": "M1887",
+   "path": "/assets/weapons/models/sea3123_m1887_whocares_basic.glb",
+   "icon": "/assets/ui/sea3123/icons/weapons/106342.png"
+  },
+  {
+   "slug": "sea3123_m1887_whocares_deluxe",
+   "name": "M1887 Whocares Deluxe",
+   "itemId": 106343,
+   "cls": "Shotgun",
+   "family": "M1887",
+   "path": "/assets/weapons/models/sea3123_m1887_whocares_deluxe.glb",
+   "icon": "/assets/ui/sea3123/icons/weapons/106343.png"
+  },
+  {
+   "slug": "sea3123_m1887_woody",
+   "name": "M1887 Woody",
+   "itemId": 106075,
+   "cls": "Shotgun",
+   "family": "M1887",
+   "path": "/assets/weapons/models/sea3123_m1887_woody.glb",
+   "icon": "/assets/ui/sea3123/icons/weapons/106075.png"
+  },
+  {
+   "slug": "sea3123_m1887_x_mas2018",
+   "name": "M1887 X MAS2018",
+   "itemId": 106170,
+   "cls": "Shotgun",
+   "family": "M1887",
+   "path": "/assets/weapons/models/sea3123_m1887_x_mas2018.glb",
+   "icon": "/assets/ui/sea3123/icons/weapons/106170.png"
+  },
+  {
+   "slug": "sea3123_m1887_x_mas2019",
+   "name": "M1887 X MAS2019",
+   "itemId": 106201,
+   "cls": "Shotgun",
+   "family": "M1887",
+   "path": "/assets/weapons/models/sea3123_m1887_x_mas2019.glb",
+   "icon": "/assets/ui/sea3123/icons/weapons/106201.png"
+  },
+  {
+   "slug": "sea3123_m1887_x_mas2020",
+   "name": "M1887 X MAS2020",
+   "itemId": 106221,
+   "cls": "Shotgun",
+   "family": "M1887",
+   "path": "/assets/weapons/models/sea3123_m1887_x_mas2020.glb",
+   "icon": "/assets/ui/sea3123/icons/weapons/106221.png"
+  },
+  {
+   "slug": "sea3123_m1887_xmas2017",
+   "name": "M1887 XMAS2017",
+   "itemId": 106124,
+   "cls": "Shotgun",
+   "family": "M1887",
+   "path": "/assets/weapons/models/sea3123_m1887_xmas2017.glb",
+   "icon": "/assets/ui/sea3123/icons/weapons/106124.png"
+  },
+  {
+   "slug": "sea3123_m1887_zepetto",
+   "name": "M1887 Zepetto",
+   "itemId": 106139,
+   "cls": "Shotgun",
+   "family": "M1887",
+   "path": "/assets/weapons/models/sea3123_m1887_zepetto.glb",
+   "icon": "/assets/ui/sea3123/icons/weapons/106139.png"
+  },
+  {
+   "slug": "sea3123_saiga",
+   "name": "Saiga",
+   "itemId": 106260,
+   "cls": "Shotgun",
+   "family": "Saiga",
+   "path": "/assets/weapons/models/sea3123_saiga.glb",
+   "icon": "/assets/ui/sea3123/icons/weapons/106260.png"
+  },
+  {
+   "slug": "sea3123_saiga_aoexe_basic",
+   "name": "Saiga Aoexe Basic",
+   "itemId": 106289,
+   "cls": "Shotgun",
+   "family": "Saiga",
+   "path": "/assets/weapons/models/sea3123_saiga_aoexe_basic.glb",
+   "icon": "/assets/ui/sea3123/icons/weapons/106289.png"
+  },
+  {
+   "slug": "sea3123_saiga_aoexe_deluxe",
+   "name": "Saiga Aoexe Deluxe",
+   "itemId": 106290,
+   "cls": "Shotgun",
+   "family": "Saiga",
+   "path": "/assets/weapons/models/sea3123_saiga_aoexe_deluxe.glb",
+   "icon": "/assets/ui/sea3123/icons/weapons/106290.png"
+  },
+  {
+   "slug": "sea3123_saiga_blacktortoise",
+   "name": "Saiga Blacktortoise",
+   "itemId": 106232,
+   "cls": "Shotgun",
+   "family": "Saiga",
+   "path": "/assets/weapons/models/sea3123_saiga_blacktortoise.glb",
+   "icon": "/assets/ui/sea3123/icons/weapons/106232.png"
+  },
+  {
+   "slug": "sea3123_saiga_cqb",
+   "name": "Saiga Cqb",
+   "itemId": 106272,
+   "cls": "Shotgun",
+   "family": "Saiga",
+   "path": "/assets/weapons/models/sea3123_saiga_cqb.glb",
+   "icon": "/assets/ui/sea3123/icons/weapons/106272.png"
+  },
+  {
+   "slug": "sea3123_saiga_cqb_ace",
+   "name": "Saiga Cqb ACE",
+   "itemId": 106295,
+   "cls": "Shotgun",
+   "family": "Saiga",
+   "path": "/assets/weapons/models/sea3123_saiga_cqb_ace.glb",
+   "icon": "/assets/ui/sea3123/icons/weapons/106295.png"
+  },
+  {
+   "slug": "sea3123_saiga_cqb_astel",
+   "name": "Saiga Cqb Astel",
+   "itemId": 106312,
+   "cls": "Shotgun",
+   "family": "Saiga",
+   "path": "/assets/weapons/models/sea3123_saiga_cqb_astel.glb",
+   "icon": "/assets/ui/sea3123/icons/weapons/106312.png"
+  },
+  {
+   "slug": "sea3123_saiga_cqb_deep_sea",
+   "name": "Saiga Cqb Deep Sea",
+   "itemId": 106326,
+   "cls": "Shotgun",
+   "family": "Saiga",
+   "path": "/assets/weapons/models/sea3123_saiga_cqb_deep_sea.glb",
+   "icon": "/assets/ui/sea3123/icons/weapons/106326.png"
+  },
+  {
+   "slug": "sea3123_saiga_cqb_easter2026",
+   "name": "Saiga Cqb EASTER2026",
+   "itemId": 106344,
+   "cls": "Shotgun",
+   "family": "Saiga",
+   "path": "/assets/weapons/models/sea3123_saiga_cqb_easter2026.glb",
+   "icon": "/assets/ui/sea3123/icons/weapons/106344.png"
+  },
+  {
+   "slug": "sea3123_saiga_cqb_gold",
+   "name": "Saiga Cqb Gold",
+   "itemId": 106274,
+   "cls": "Shotgun",
+   "family": "Saiga",
+   "path": "/assets/weapons/models/sea3123_saiga_cqb_gold.glb",
+   "icon": "/assets/ui/sea3123/icons/weapons/106274.png"
+  },
+  {
+   "slug": "sea3123_saiga_cqb_honeybee",
+   "name": "Saiga Cqb Honeybee",
+   "itemId": 106356,
+   "cls": "Shotgun",
+   "family": "Saiga",
+   "path": "/assets/weapons/models/sea3123_saiga_cqb_honeybee.glb",
+   "icon": "/assets/ui/sea3123/icons/weapons/106356.png"
+  },
+  {
+   "slug": "sea3123_saiga_cqb_milktea",
+   "name": "Saiga Cqb Milktea",
+   "itemId": 106358,
+   "cls": "Shotgun",
+   "family": "Saiga",
+   "path": "/assets/weapons/models/sea3123_saiga_cqb_milktea.glb",
+   "icon": "/assets/ui/sea3123/icons/weapons/106358.png"
+  },
+  {
+   "slug": "sea3123_saiga_cqb_newyear2026",
+   "name": "Saiga Cqb Newyear2026",
+   "itemId": 106339,
+   "cls": "Shotgun",
+   "family": "Saiga",
+   "path": "/assets/weapons/models/sea3123_saiga_cqb_newyear2026.glb",
+   "icon": "/assets/ui/sea3123/icons/weapons/106339.png"
+  },
+  {
+   "slug": "sea3123_saiga_cqb_night_vision",
+   "name": "Saiga Cqb Night Vision",
+   "itemId": 106276,
+   "cls": "Shotgun",
+   "family": "Saiga",
+   "path": "/assets/weapons/models/sea3123_saiga_cqb_night_vision.glb",
+   "icon": "/assets/ui/sea3123/icons/weapons/106276.png"
+  },
+  {
+   "slug": "sea3123_saiga_cqb_pbic2026",
+   "name": "Saiga Cqb PBIC2026",
+   "itemId": 106338,
+   "cls": "Shotgun",
+   "family": "Saiga",
+   "path": "/assets/weapons/models/sea3123_saiga_cqb_pbic2026.glb",
+   "icon": "/assets/ui/sea3123/icons/weapons/106338.png"
+  },
+  {
+   "slug": "sea3123_saiga_cqb_pbnc2025",
+   "name": "Saiga Cqb PBNC2025",
+   "itemId": 106330,
+   "cls": "Shotgun",
+   "family": "Saiga",
+   "path": "/assets/weapons/models/sea3123_saiga_cqb_pbnc2025.glb",
+   "icon": "/assets/ui/sea3123/icons/weapons/106330.png"
+  },
+  {
+   "slug": "sea3123_saiga_cqb_peacock",
+   "name": "Saiga Cqb Peacock",
+   "itemId": 106354,
+   "cls": "Shotgun",
+   "family": "Saiga",
+   "path": "/assets/weapons/models/sea3123_saiga_cqb_peacock.glb",
+   "icon": "/assets/ui/sea3123/icons/weapons/106354.png"
+  },
+  {
+   "slug": "sea3123_saiga_cqb_silver",
+   "name": "Saiga Cqb Silver",
+   "itemId": 106273,
+   "cls": "Shotgun",
+   "family": "Saiga",
+   "path": "/assets/weapons/models/sea3123_saiga_cqb_silver.glb",
+   "icon": "/assets/ui/sea3123/icons/weapons/106273.png"
+  },
+  {
+   "slug": "sea3123_saiga_cqb_squid_game_2024",
+   "name": "Saiga Cqb Squid Game 2024",
+   "itemId": 106291,
+   "cls": "Shotgun",
+   "family": "Saiga",
+   "path": "/assets/weapons/models/sea3123_saiga_cqb_squid_game_2024.glb",
+   "icon": "/assets/ui/sea3123/icons/weapons/106291.png"
+  },
+  {
+   "slug": "sea3123_saiga_cqb_summer2024",
+   "name": "Saiga Cqb SUMMER2024",
+   "itemId": 106285,
+   "cls": "Shotgun",
+   "family": "Saiga",
+   "path": "/assets/weapons/models/sea3123_saiga_cqb_summer2024.glb",
+   "icon": "/assets/ui/sea3123/icons/weapons/106285.png"
+  },
+  {
+   "slug": "sea3123_saiga_cqb_trionda",
+   "name": "Saiga Cqb Trionda",
+   "itemId": 106352,
+   "cls": "Shotgun",
+   "family": "Saiga",
+   "path": "/assets/weapons/models/sea3123_saiga_cqb_trionda.glb",
+   "icon": "/assets/ui/sea3123/icons/weapons/106352.png"
+  },
+  {
+   "slug": "sea3123_saiga_cqb_wildarena",
+   "name": "Saiga Cqb Wildarena",
+   "itemId": 106349,
+   "cls": "Shotgun",
+   "family": "Saiga",
+   "path": "/assets/weapons/models/sea3123_saiga_cqb_wildarena.glb",
+   "icon": "/assets/ui/sea3123/icons/weapons/106349.png"
+  },
+  {
+   "slug": "sea3123_saiga_cqb_x_mas2024",
+   "name": "Saiga Cqb X MAS2024",
+   "itemId": 106292,
+   "cls": "Shotgun",
+   "family": "Saiga",
+   "path": "/assets/weapons/models/sea3123_saiga_cqb_x_mas2024.glb",
+   "icon": "/assets/ui/sea3123/icons/weapons/106292.png"
+  },
+  {
+   "slug": "sea3123_saiga_gold",
+   "name": "Saiga Gold",
+   "itemId": 106262,
+   "cls": "Shotgun",
+   "family": "Saiga",
+   "path": "/assets/weapons/models/sea3123_saiga_gold.glb",
+   "icon": "/assets/ui/sea3123/icons/weapons/106262.png"
+  },
+  {
+   "slug": "sea3123_saiga_silver",
+   "name": "Saiga Silver",
+   "itemId": 106261,
+   "cls": "Shotgun",
+   "family": "Saiga",
+   "path": "/assets/weapons/models/sea3123_saiga_silver.glb",
+   "icon": "/assets/ui/sea3123/icons/weapons/106261.png"
+  },
+  {
+   "slug": "sea3123_saiga_spring2024",
+   "name": "Saiga SPRING2024",
+   "itemId": 106281,
+   "cls": "Shotgun",
+   "family": "Saiga",
+   "path": "/assets/weapons/models/sea3123_saiga_spring2024.glb",
+   "icon": "/assets/ui/sea3123/icons/weapons/106281.png"
+  },
+  {
+   "slug": "sea3123_saiga_x_mas2025",
+   "name": "Saiga X MAS2025",
+   "itemId": 106331,
+   "cls": "Shotgun",
+   "family": "Saiga",
+   "path": "/assets/weapons/models/sea3123_saiga_x_mas2025.glb",
+   "icon": "/assets/ui/sea3123/icons/weapons/106331.png"
+  },
+  {
+   "slug": "sea3123_spas_15_bluediamond",
+   "name": "SPAS 15 Bluediamond",
+   "itemId": 106073,
+   "cls": "Shotgun",
+   "family": "SPAS",
+   "path": "/assets/weapons/models/sea3123_spas_15_bluediamond.glb",
+   "icon": "/assets/ui/sea3123/icons/weapons/106073.png"
+  },
+  {
+   "slug": "sea3123_spas_15_pbsc2013",
+   "name": "SPAS 15 PBSC2013",
+   "itemId": 106029,
+   "cls": "Shotgun",
+   "family": "SPAS",
+   "path": "/assets/weapons/models/sea3123_spas_15_pbsc2013.glb",
+   "icon": "/assets/ui/sea3123/icons/weapons/106029.png"
+  },
+  {
+   "slug": "sea3123_spas_15_pbsc2013_nonlogo",
+   "name": "SPAS 15 PBSC2013 Nonlogo",
+   "itemId": 106040,
+   "cls": "Shotgun",
+   "family": "SPAS",
+   "path": "/assets/weapons/models/sea3123_spas_15_pbsc2013_nonlogo.glb",
+   "icon": "/assets/ui/sea3123/icons/weapons/106040.png"
+  },
+  {
+   "slug": "sea3123_spas_15_zepetto",
+   "name": "SPAS 15 Zepetto",
+   "itemId": 106167,
+   "cls": "Shotgun",
+   "family": "SPAS",
+   "path": "/assets/weapons/models/sea3123_spas_15_zepetto.glb",
+   "icon": "/assets/ui/sea3123/icons/weapons/106167.png"
+  },
+  {
+   "slug": "sea3123_spas_d_hunter",
+   "name": "SPAS D Hunter",
+   "itemId": 106248,
+   "cls": "Shotgun",
+   "family": "SPAS",
+   "path": "/assets/weapons/models/sea3123_spas_d_hunter.glb",
+   "icon": "/assets/ui/sea3123/icons/weapons/106248.png"
+  },
+  {
+   "slug": "sea3123_spas15",
+   "name": "SPAS-15",
+   "itemId": 106003,
+   "cls": "Shotgun",
+   "family": "SPAS-15",
+   "path": "/assets/weapons/models/sea3123_spas15.glb",
+   "icon": "/assets/ui/sea3123/icons/weapons/106003.png"
+  },
+  {
+   "slug": "sea3123_spas15_bhinneka",
+   "name": "SPAS-15 Bhinneka",
+   "itemId": 106158,
+   "cls": "Shotgun",
+   "family": "SPAS-15",
+   "path": "/assets/weapons/models/sea3123_spas15_bhinneka.glb",
+   "icon": "/assets/ui/sea3123/icons/weapons/106158.png"
+  },
+  {
+   "slug": "sea3123_spas15_elite",
+   "name": "SPAS-15 Elite",
+   "itemId": 106032,
+   "cls": "Shotgun",
+   "family": "SPAS-15",
+   "path": "/assets/weapons/models/sea3123_spas15_elite.glb",
+   "icon": "/assets/ui/sea3123/icons/weapons/106032.png"
+  },
+  {
+   "slug": "sea3123_spas15_fire",
+   "name": "SPAS-15 Fire",
+   "itemId": 106092,
+   "cls": "Shotgun",
+   "family": "SPAS-15",
+   "path": "/assets/weapons/models/sea3123_spas15_fire.glb",
+   "icon": "/assets/ui/sea3123/icons/weapons/106092.png"
+  },
+  {
+   "slug": "sea3123_spas15_msc",
+   "name": "SPAS-15 Msc",
+   "itemId": 106018,
+   "cls": "Shotgun",
+   "family": "SPAS-15",
+   "path": "/assets/weapons/models/sea3123_spas15_msc.glb",
+   "icon": "/assets/ui/sea3123/icons/weapons/106018.png"
+  },
+  {
+   "slug": "sea3123_spas15_msc_tactical",
+   "name": "SPAS-15 Msc Tactical",
+   "itemId": 106265,
+   "cls": "Shotgun",
+   "family": "SPAS-15",
+   "path": "/assets/weapons/models/sea3123_spas15_msc_tactical.glb",
+   "icon": "/assets/ui/sea3123/icons/weapons/106265.png"
+  },
+  {
+   "slug": "sea3123_spas15_pbnc6",
+   "name": "SPAS-15 PBNC6",
+   "itemId": 106050,
+   "cls": "Shotgun",
+   "family": "SPAS-15",
+   "path": "/assets/weapons/models/sea3123_spas15_pbnc6.glb",
+   "icon": "/assets/ui/sea3123/icons/weapons/106050.png"
+  },
+  {
+   "slug": "sea3123_spas15_shark",
+   "name": "SPAS-15 Shark",
+   "itemId": 106179,
+   "cls": "Shotgun",
+   "family": "SPAS-15",
+   "path": "/assets/weapons/models/sea3123_spas15_shark.glb",
+   "icon": "/assets/ui/sea3123/icons/weapons/106179.png"
+  },
+  {
+   "slug": "sea3123_spas15_silver",
+   "name": "SPAS-15 Silver",
+   "itemId": 106006,
+   "cls": "Shotgun",
+   "family": "SPAS-15",
+   "path": "/assets/weapons/models/sea3123_spas15_silver.glb",
+   "icon": "/assets/ui/sea3123/icons/weapons/106006.png"
+  },
+  {
+   "slug": "sea3123_supershorty870",
+   "name": "Super Shorty 870",
+   "itemId": 230001,
+   "cls": "Shotgun",
+   "family": "Super Shorty 870",
+   "path": "/assets/weapons/models/sea3123_supershorty870.glb",
+   "icon": "/assets/ui/sea3123/icons/weapons/230001.png"
+  },
+  {
+   "slug": "sea3123_supershorty870_ace",
+   "name": "Super Shorty 870 ACE",
+   "itemId": 230002,
+   "cls": "Shotgun",
+   "family": "Super Shorty 870",
+   "path": "/assets/weapons/models/sea3123_supershorty870_ace.glb",
+   "icon": "/assets/ui/sea3123/icons/weapons/230002.png"
+  },
+  {
+   "slug": "sea3123_uts_15",
+   "name": "UTS 15",
+   "itemId": 106039,
+   "cls": "Shotgun",
+   "family": "UTS",
+   "path": "/assets/weapons/models/sea3123_uts_15.glb",
+   "icon": "/assets/ui/sea3123/icons/weapons/106039.png"
+  },
+  {
+   "slug": "sea3123_uts_15_3rd_anniv_2018",
+   "name": "UTS 15 3rd Anniversary 2018",
+   "itemId": 106150,
+   "cls": "Shotgun",
+   "family": "UTS",
+   "path": "/assets/weapons/models/sea3123_uts_15_3rd_anniv_2018.glb",
+   "icon": "/assets/ui/sea3123/icons/weapons/106150.png"
+  },
+  {
+   "slug": "sea3123_uts_15_angel",
+   "name": "UTS 15 Angel",
+   "itemId": 106218,
+   "cls": "Shotgun",
+   "family": "UTS",
+   "path": "/assets/weapons/models/sea3123_uts_15_angel.glb",
+   "icon": "/assets/ui/sea3123/icons/weapons/106218.png"
+  },
+  {
+   "slug": "sea3123_uts_15_gold",
+   "name": "UTS 15 Gold",
+   "itemId": 106048,
+   "cls": "Shotgun",
+   "family": "UTS",
+   "path": "/assets/weapons/models/sea3123_uts_15_gold.glb",
+   "icon": "/assets/ui/sea3123/icons/weapons/106048.png"
+  },
+  {
+   "slug": "sea3123_uts_15_newborn2017",
+   "name": "UTS 15 Newborn2017",
+   "itemId": 106114,
+   "cls": "Shotgun",
+   "family": "UTS",
+   "path": "/assets/weapons/models/sea3123_uts_15_newborn2017.glb",
+   "icon": "/assets/ui/sea3123/icons/weapons/106114.png"
+  },
+  {
+   "slug": "sea3123_uts_15_recamo",
+   "name": "UTS 15 ReCamo",
+   "itemId": 106247,
+   "cls": "Shotgun",
+   "family": "UTS",
+   "path": "/assets/weapons/models/sea3123_uts_15_recamo.glb",
+   "icon": "/assets/ui/sea3123/icons/weapons/106247.png"
+  },
+  {
+   "slug": "sea3123_uts_15_zepetto",
+   "name": "UTS 15 Zepetto",
+   "itemId": 106168,
+   "cls": "Shotgun",
+   "family": "UTS",
+   "path": "/assets/weapons/models/sea3123_uts_15_zepetto.glb",
+   "icon": "/assets/ui/sea3123/icons/weapons/106168.png"
+  },
+  {
+   "slug": "sea3123_zombie_slayer_2023anniv",
+   "name": "Zombie Slayer 2023 Anniversary",
+   "itemId": 106264,
+   "cls": "Shotgun",
+   "family": "Zombie Slayer",
+   "path": "/assets/weapons/models/sea3123_zombie_slayer_2023anniv.glb",
+   "icon": "/assets/ui/sea3123/icons/weapons/106264.png"
+  },
+  {
+   "slug": "sea3123_zombie_slayer_2024anniversary",
+   "name": "Zombie Slayer 2024 Anniversary",
+   "itemId": 106269,
+   "cls": "Shotgun",
+   "family": "Zombie Slayer",
+   "path": "/assets/weapons/models/sea3123_zombie_slayer_2024anniversary.glb",
+   "icon": "/assets/ui/sea3123/icons/weapons/106269.png"
+  },
+  {
+   "slug": "sea3123_zombie_slayer_alien",
+   "name": "Zombie Slayer Alien",
+   "itemId": 106283,
+   "cls": "Shotgun",
+   "family": "Zombie Slayer",
+   "path": "/assets/weapons/models/sea3123_zombie_slayer_alien.glb",
+   "icon": "/assets/ui/sea3123/icons/weapons/106283.png"
+  },
+  {
+   "slug": "sea3123_zombie_slayer_arcade",
+   "name": "Zombie Slayer Arcade",
+   "itemId": 106307,
+   "cls": "Shotgun",
+   "family": "Zombie Slayer",
+   "path": "/assets/weapons/models/sea3123_zombie_slayer_arcade.glb",
+   "icon": "/assets/ui/sea3123/icons/weapons/106307.png"
+  },
+  {
+   "slug": "sea3123_zombie_slayer_barong",
+   "name": "Zombie Slayer Barong",
+   "itemId": 106302,
+   "cls": "Shotgun",
+   "family": "Zombie Slayer",
+   "path": "/assets/weapons/models/sea3123_zombie_slayer_barong.glb",
+   "icon": "/assets/ui/sea3123/icons/weapons/106302.png"
+  },
+  {
+   "slug": "sea3123_zombie_slayer_biohazard_basic",
+   "name": "Zombie Slayer Biohazard Basic",
+   "itemId": 106209,
+   "cls": "Shotgun",
+   "family": "Zombie Slayer",
+   "path": "/assets/weapons/models/sea3123_zombie_slayer_biohazard_basic.glb",
+   "icon": "/assets/ui/sea3123/icons/weapons/106209.png"
+  },
+  {
+   "slug": "sea3123_zombie_slayer_biohazard_deluxe",
+   "name": "Zombie Slayer Biohazard Deluxe",
+   "itemId": 106210,
+   "cls": "Shotgun",
+   "family": "Zombie Slayer",
+   "path": "/assets/weapons/models/sea3123_zombie_slayer_biohazard_deluxe.glb",
+   "icon": "/assets/ui/sea3123/icons/weapons/106210.png"
+  },
+  {
+   "slug": "sea3123_zombie_slayer_biohazard2_basic",
+   "name": "Zombie Slayer Biohazard2 Basic",
+   "itemId": 106252,
+   "cls": "Shotgun",
+   "family": "Zombie Slayer",
+   "path": "/assets/weapons/models/sea3123_zombie_slayer_biohazard2_basic.glb",
+   "icon": "/assets/ui/sea3123/icons/weapons/106252.png"
+  },
+  {
+   "slug": "sea3123_zombie_slayer_biohazard2_deluxe",
+   "name": "Zombie Slayer Biohazard2 Deluxe",
+   "itemId": 106253,
+   "cls": "Shotgun",
+   "family": "Zombie Slayer",
+   "path": "/assets/weapons/models/sea3123_zombie_slayer_biohazard2_deluxe.glb",
+   "icon": "/assets/ui/sea3123/icons/weapons/106253.png"
+  },
+  {
+   "slug": "sea3123_zombie_slayer_bloodmoon",
+   "name": "Zombie Slayer Bloodmoon",
+   "itemId": 106199,
+   "cls": "Shotgun",
+   "family": "Zombie Slayer",
+   "path": "/assets/weapons/models/sea3123_zombie_slayer_bloodmoon.glb",
+   "icon": "/assets/ui/sea3123/icons/weapons/106199.png"
+  },
+  {
+   "slug": "sea3123_zombie_slayer_bolt",
+   "name": "Zombie Slayer Bolt",
+   "itemId": 106270,
+   "cls": "Shotgun",
+   "family": "Zombie Slayer",
+   "path": "/assets/weapons/models/sea3123_zombie_slayer_bolt.glb",
+   "icon": "/assets/ui/sea3123/icons/weapons/106270.png"
+  },
+  {
+   "slug": "sea3123_zombie_slayer_butterfly",
+   "name": "Zombie Slayer Butterfly",
+   "itemId": 106300,
+   "cls": "Shotgun",
+   "family": "Zombie Slayer",
+   "path": "/assets/weapons/models/sea3123_zombie_slayer_butterfly.glb",
+   "icon": "/assets/ui/sea3123/icons/weapons/106300.png"
+  },
+  {
+   "slug": "sea3123_zombie_slayer_comic",
+   "name": "Zombie Slayer Comic",
+   "itemId": 106313,
+   "cls": "Shotgun",
+   "family": "Zombie Slayer",
+   "path": "/assets/weapons/models/sea3123_zombie_slayer_comic.glb",
+   "icon": "/assets/ui/sea3123/icons/weapons/106313.png"
+  },
+  {
+   "slug": "sea3123_zombie_slayer_crow",
+   "name": "Zombie Slayer Crow",
+   "itemId": 106288,
+   "cls": "Shotgun",
+   "family": "Zombie Slayer",
+   "path": "/assets/weapons/models/sea3123_zombie_slayer_crow.glb",
+   "icon": "/assets/ui/sea3123/icons/weapons/106288.png"
+  },
+  {
+   "slug": "sea3123_zombie_slayer_cupid2",
+   "name": "Zombie Slayer CUPID2",
+   "itemId": 106245,
+   "cls": "Shotgun",
+   "family": "Zombie Slayer",
+   "path": "/assets/weapons/models/sea3123_zombie_slayer_cupid2.glb",
+   "icon": "/assets/ui/sea3123/icons/weapons/106245.png"
+  },
+  {
+   "slug": "sea3123_zombie_slayer_demonhunter",
+   "name": "Zombie Slayer Demonhunter",
+   "itemId": 106166,
+   "cls": "Shotgun",
+   "family": "Zombie Slayer",
+   "path": "/assets/weapons/models/sea3123_zombie_slayer_demonhunter.glb",
+   "icon": "/assets/ui/sea3123/icons/weapons/106166.png"
+  },
+  {
+   "slug": "sea3123_zombie_slayer_drakkhun",
+   "name": "Zombie Slayer Drakkhun",
+   "itemId": 106284,
+   "cls": "Shotgun",
+   "family": "Zombie Slayer",
+   "path": "/assets/weapons/models/sea3123_zombie_slayer_drakkhun.glb",
+   "icon": "/assets/ui/sea3123/icons/weapons/106284.png"
+  },
+  {
+   "slug": "sea3123_zombie_slayer_element_fire",
+   "name": "Zombie Slayer Element Fire",
+   "itemId": 106304,
+   "cls": "Shotgun",
+   "family": "Zombie Slayer",
+   "path": "/assets/weapons/models/sea3123_zombie_slayer_element_fire.glb",
+   "icon": "/assets/ui/sea3123/icons/weapons/106304.png"
+  },
+  {
+   "slug": "sea3123_zombie_slayer_element_nature",
+   "name": "Zombie Slayer Element Nature",
+   "itemId": 106306,
+   "cls": "Shotgun",
+   "family": "Zombie Slayer",
+   "path": "/assets/weapons/models/sea3123_zombie_slayer_element_nature.glb",
+   "icon": "/assets/ui/sea3123/icons/weapons/106306.png"
+  },
+  {
+   "slug": "sea3123_zombie_slayer_emerald",
+   "name": "Zombie Slayer Emerald",
+   "itemId": 106329,
+   "cls": "Shotgun",
+   "family": "Zombie Slayer",
+   "path": "/assets/weapons/models/sea3123_zombie_slayer_emerald.glb",
+   "icon": "/assets/ui/sea3123/icons/weapons/106329.png"
+  },
+  {
+   "slug": "sea3123_zombie_slayer_flower_songkran",
+   "name": "Zombie Slayer Flower Songkran",
+   "itemId": 106208,
+   "cls": "Shotgun",
+   "family": "Zombie Slayer",
+   "path": "/assets/weapons/models/sea3123_zombie_slayer_flower_songkran.glb",
+   "icon": "/assets/ui/sea3123/icons/weapons/106208.png"
+  },
+  {
+   "slug": "sea3123_zombie_slayer_ghosthouse",
+   "name": "Zombie Slayer Ghosthouse",
+   "itemId": 106157,
+   "cls": "Shotgun",
+   "family": "Zombie Slayer",
+   "path": "/assets/weapons/models/sea3123_zombie_slayer_ghosthouse.glb",
+   "icon": "/assets/ui/sea3123/icons/weapons/106157.png"
+  },
+  {
+   "slug": "sea3123_zombie_slayer_goldenphoenix",
+   "name": "Zombie Slayer Goldenphoenix",
+   "itemId": 106231,
+   "cls": "Shotgun",
+   "family": "Zombie Slayer",
+   "path": "/assets/weapons/models/sea3123_zombie_slayer_goldenphoenix.glb",
+   "icon": "/assets/ui/sea3123/icons/weapons/106231.png"
+  },
+  {
+   "slug": "sea3123_zombie_slayer_goldenwing",
+   "name": "Zombie Slayer Goldenwing",
+   "itemId": 106350,
+   "cls": "Shotgun",
+   "family": "Zombie Slayer",
+   "path": "/assets/weapons/models/sea3123_zombie_slayer_goldenwing.glb",
+   "icon": "/assets/ui/sea3123/icons/weapons/106350.png"
+  },
+  {
+   "slug": "sea3123_zombie_slayer_graduation",
+   "name": "Zombie Slayer Graduation",
+   "itemId": 106142,
+   "cls": "Shotgun",
+   "family": "Zombie Slayer",
+   "path": "/assets/weapons/models/sea3123_zombie_slayer_graduation.glb",
+   "icon": "/assets/ui/sea3123/icons/weapons/106142.png"
+  },
+  {
+   "slug": "sea3123_zombie_slayer_graffiti",
+   "name": "Zombie Slayer Graffiti",
+   "itemId": 106359,
+   "cls": "Shotgun",
+   "family": "Zombie Slayer",
+   "path": "/assets/weapons/models/sea3123_zombie_slayer_graffiti.glb",
+   "icon": "/assets/ui/sea3123/icons/weapons/106359.png"
+  },
+  {
+   "slug": "sea3123_zombie_slayer_halloween2018",
+   "name": "Zombie Slayer Halloween2018",
+   "itemId": 106164,
+   "cls": "Shotgun",
+   "family": "Zombie Slayer",
+   "path": "/assets/weapons/models/sea3123_zombie_slayer_halloween2018.glb",
+   "icon": "/assets/ui/sea3123/icons/weapons/106164.png"
+  },
+  {
+   "slug": "sea3123_zombie_slayer_halloween2019",
+   "name": "Zombie Slayer Halloween2019",
+   "itemId": 106193,
+   "cls": "Shotgun",
+   "family": "Zombie Slayer",
+   "path": "/assets/weapons/models/sea3123_zombie_slayer_halloween2019.glb",
+   "icon": "/assets/ui/sea3123/icons/weapons/106193.png"
+  },
+  {
+   "slug": "sea3123_zombie_slayer_halloween2021",
+   "name": "Zombie Slayer Halloween2021",
+   "itemId": 106235,
+   "cls": "Shotgun",
+   "family": "Zombie Slayer",
+   "path": "/assets/weapons/models/sea3123_zombie_slayer_halloween2021.glb",
+   "icon": "/assets/ui/sea3123/icons/weapons/106235.png"
+  },
+  {
+   "slug": "sea3123_zombie_slayer_halloween2024",
+   "name": "Zombie Slayer Halloween2024",
+   "itemId": 106287,
+   "cls": "Shotgun",
+   "family": "Zombie Slayer",
+   "path": "/assets/weapons/models/sea3123_zombie_slayer_halloween2024.glb",
+   "icon": "/assets/ui/sea3123/icons/weapons/106287.png"
+  },
+  {
+   "slug": "sea3123_zombie_slayer_halloween2025",
+   "name": "Zombie Slayer Halloween2025",
+   "itemId": 106323,
+   "cls": "Shotgun",
+   "family": "Zombie Slayer",
+   "path": "/assets/weapons/models/sea3123_zombie_slayer_halloween2025.glb",
+   "icon": "/assets/ui/sea3123/icons/weapons/106323.png"
+  },
+  {
+   "slug": "sea3123_zombie_slayer_hieroglyph",
+   "name": "Zombie Slayer Hieroglyph",
+   "itemId": 106341,
+   "cls": "Shotgun",
+   "family": "Zombie Slayer",
+   "path": "/assets/weapons/models/sea3123_zombie_slayer_hieroglyph.glb",
+   "icon": "/assets/ui/sea3123/icons/weapons/106341.png"
+  },
+  {
+   "slug": "sea3123_zombie_slayer_hilal",
+   "name": "Zombie Slayer Hilal",
+   "itemId": 106303,
+   "cls": "Shotgun",
+   "family": "Zombie Slayer",
+   "path": "/assets/weapons/models/sea3123_zombie_slayer_hilal.glb",
+   "icon": "/assets/ui/sea3123/icons/weapons/106303.png"
+  },
+  {
+   "slug": "sea3123_zombie_slayer_ice",
+   "name": "Zombie Slayer Ice",
+   "itemId": 106088,
+   "cls": "Shotgun",
+   "family": "Zombie Slayer",
+   "path": "/assets/weapons/models/sea3123_zombie_slayer_ice.glb",
+   "icon": "/assets/ui/sea3123/icons/weapons/106088.png"
+  },
+  {
+   "slug": "sea3123_zombie_slayer_id_2stanni",
+   "name": "Zombie Slayer ID 2stanni",
+   "itemId": 106108,
+   "cls": "Shotgun",
+   "family": "Zombie Slayer",
+   "path": "/assets/weapons/models/sea3123_zombie_slayer_id_2stanni.glb",
+   "icon": "/assets/ui/sea3123/icons/weapons/106108.png"
+  },
+  {
+   "slug": "sea3123_zombie_slayer_knight",
+   "name": "Zombie Slayer Knight",
+   "itemId": 106257,
+   "cls": "Shotgun",
+   "family": "Zombie Slayer",
+   "path": "/assets/weapons/models/sea3123_zombie_slayer_knight.glb",
+   "icon": "/assets/ui/sea3123/icons/weapons/106257.png"
+  },
+  {
+   "slug": "sea3123_zombie_slayer_latin7",
+   "name": "Zombie Slayer LATIN7",
+   "itemId": 106121,
+   "cls": "Shotgun",
+   "family": "Zombie Slayer",
+   "path": "/assets/weapons/models/sea3123_zombie_slayer_latin7.glb",
+   "icon": "/assets/ui/sea3123/icons/weapons/106121.png"
+  },
+  {
+   "slug": "sea3123_zombie_slayer_lotus",
+   "name": "Zombie Slayer Lotus",
+   "itemId": 106314,
+   "cls": "Shotgun",
+   "family": "Zombie Slayer",
+   "path": "/assets/weapons/models/sea3123_zombie_slayer_lotus.glb",
+   "icon": "/assets/ui/sea3123/icons/weapons/106314.png"
+  },
+  {
+   "slug": "sea3123_zombie_slayer_maze",
+   "name": "Zombie Slayer Maze",
+   "itemId": 106145,
+   "cls": "Shotgun",
+   "family": "Zombie Slayer",
+   "path": "/assets/weapons/models/sea3123_zombie_slayer_maze.glb",
+   "icon": "/assets/ui/sea3123/icons/weapons/106145.png"
+  },
+  {
+   "slug": "sea3123_zombie_slayer_mecha",
+   "name": "Zombie Slayer Mecha",
+   "itemId": 106294,
+   "cls": "Shotgun",
+   "family": "Zombie Slayer",
+   "path": "/assets/weapons/models/sea3123_zombie_slayer_mecha.glb",
+   "icon": "/assets/ui/sea3123/icons/weapons/106294.png"
+  },
+  {
+   "slug": "sea3123_zombie_slayer_nc2020_1",
+   "name": "Zombie Slayer NC2020 1",
+   "itemId": 106212,
+   "cls": "Shotgun",
+   "family": "Zombie Slayer",
+   "path": "/assets/weapons/models/sea3123_zombie_slayer_nc2020_1.glb",
+   "icon": "/assets/ui/sea3123/icons/weapons/106212.png"
+  },
+  {
+   "slug": "sea3123_zombie_slayer_ninja",
+   "name": "Zombie Slayer Ninja",
+   "itemId": 106282,
+   "cls": "Shotgun",
+   "family": "Zombie Slayer",
+   "path": "/assets/weapons/models/sea3123_zombie_slayer_ninja.glb",
+   "icon": "/assets/ui/sea3123/icons/weapons/106282.png"
+  },
+  {
+   "slug": "sea3123_zombie_slayer_orangutan",
+   "name": "Zombie Slayer Orangutan",
+   "itemId": 106315,
+   "cls": "Shotgun",
+   "family": "Zombie Slayer",
+   "path": "/assets/weapons/models/sea3123_zombie_slayer_orangutan.glb",
+   "icon": "/assets/ui/sea3123/icons/weapons/106315.png"
+  },
+  {
+   "slug": "sea3123_zombie_slayer_pa_basic",
+   "name": "Zombie Slayer Pa Basic",
+   "itemId": 106183,
+   "cls": "Shotgun",
+   "family": "Zombie Slayer",
+   "path": "/assets/weapons/models/sea3123_zombie_slayer_pa_basic.glb",
+   "icon": "/assets/ui/sea3123/icons/weapons/106183.png"
+  },
+  {
+   "slug": "sea3123_zombie_slayer_pa_deluxe",
+   "name": "Zombie Slayer Pa Deluxe",
+   "itemId": 106184,
+   "cls": "Shotgun",
+   "family": "Zombie Slayer",
+   "path": "/assets/weapons/models/sea3123_zombie_slayer_pa_deluxe.glb",
+   "icon": "/assets/ui/sea3123/icons/weapons/106184.png"
+  },
+  {
+   "slug": "sea3123_zombie_slayer_pbnc2025_xv",
+   "name": "Zombie Slayer PBNC2025 Xv",
+   "itemId": 106293,
+   "cls": "Shotgun",
+   "family": "Zombie Slayer",
+   "path": "/assets/weapons/models/sea3123_zombie_slayer_pbnc2025_xv.glb",
+   "icon": "/assets/ui/sea3123/icons/weapons/106293.png"
+  },
+  {
+   "slug": "sea3123_zombie_slayer_pbnc2026_xvi",
+   "name": "Zombie Slayer PBNC2026 Xvi",
+   "itemId": 106332,
+   "cls": "Shotgun",
+   "family": "Zombie Slayer",
+   "path": "/assets/weapons/models/sea3123_zombie_slayer_pbnc2026_xvi.glb",
+   "icon": "/assets/ui/sea3123/icons/weapons/106332.png"
+  },
+  {
+   "slug": "sea3123_zombie_slayer_pbsea2025",
+   "name": "Zombie Slayer PBSEA2025",
+   "itemId": 106324,
+   "cls": "Shotgun",
+   "family": "Zombie Slayer",
+   "path": "/assets/weapons/models/sea3123_zombie_slayer_pbsea2025.glb",
+   "icon": "/assets/ui/sea3123/icons/weapons/106324.png"
+  },
+  {
+   "slug": "sea3123_zombie_slayer_persian",
+   "name": "Zombie Slayer Persian",
+   "itemId": 106311,
+   "cls": "Shotgun",
+   "family": "Zombie Slayer",
+   "path": "/assets/weapons/models/sea3123_zombie_slayer_persian.glb",
+   "icon": "/assets/ui/sea3123/icons/weapons/106311.png"
+  },
+  {
+   "slug": "sea3123_zombie_slayer_popcorn",
+   "name": "Zombie Slayer Popcorn",
+   "itemId": 106310,
+   "cls": "Shotgun",
+   "family": "Zombie Slayer",
+   "path": "/assets/weapons/models/sea3123_zombie_slayer_popcorn.glb",
+   "icon": "/assets/ui/sea3123/icons/weapons/106310.png"
+  },
+  {
+   "slug": "sea3123_zombie_slayer_ramadan20_basic",
+   "name": "Zombie Slayer Ramadan20 Basic",
+   "itemId": 106213,
+   "cls": "Shotgun",
+   "family": "Zombie Slayer",
+   "path": "/assets/weapons/models/sea3123_zombie_slayer_ramadan20_basic.glb",
+   "icon": "/assets/ui/sea3123/icons/weapons/106213.png"
+  },
+  {
+   "slug": "sea3123_zombie_slayer_ramadan20_deluxe",
+   "name": "Zombie Slayer Ramadan20 Deluxe",
+   "itemId": 106214,
+   "cls": "Shotgun",
+   "family": "Zombie Slayer",
+   "path": "/assets/weapons/models/sea3123_zombie_slayer_ramadan20_deluxe.glb",
+   "icon": "/assets/ui/sea3123/icons/weapons/106214.png"
+  },
+  {
+   "slug": "sea3123_zombie_slayer_snowfall_sovereign",
+   "name": "Zombie Slayer Snowfall Sovereign",
+   "itemId": 106328,
+   "cls": "Shotgun",
+   "family": "Zombie Slayer",
+   "path": "/assets/weapons/models/sea3123_zombie_slayer_snowfall_sovereign.glb",
+   "icon": "/assets/ui/sea3123/icons/weapons/106328.png"
+  },
+  {
+   "slug": "sea3123_zombie_slayer_songkran2026",
+   "name": "Zombie Slayer Songkran2026",
+   "itemId": 106346,
+   "cls": "Shotgun",
+   "family": "Zombie Slayer",
+   "path": "/assets/weapons/models/sea3123_zombie_slayer_songkran2026.glb",
+   "icon": "/assets/ui/sea3123/icons/weapons/106346.png"
+  },
+  {
+   "slug": "sea3123_zombie_slayer_summer2023",
+   "name": "Zombie Slayer SUMMER2023",
+   "itemId": 106266,
+   "cls": "Shotgun",
+   "family": "Zombie Slayer",
+   "path": "/assets/weapons/models/sea3123_zombie_slayer_summer2023.glb",
+   "icon": "/assets/ui/sea3123/icons/weapons/106266.png"
+  },
+  {
+   "slug": "sea3123_zombie_slayer_sweetbee",
+   "name": "Zombie Slayer Sweetbee",
+   "itemId": 106217,
+   "cls": "Shotgun",
+   "family": "Zombie Slayer",
+   "path": "/assets/weapons/models/sea3123_zombie_slayer_sweetbee.glb",
+   "icon": "/assets/ui/sea3123/icons/weapons/106217.png"
+  },
+  {
+   "slug": "sea3123_zombie_slayer_t_rex2025",
+   "name": "Zombie Slayer T REX2025",
+   "itemId": 106305,
+   "cls": "Shotgun",
+   "family": "Zombie Slayer",
+   "path": "/assets/weapons/models/sea3123_zombie_slayer_t_rex2025.glb",
+   "icon": "/assets/ui/sea3123/icons/weapons/106305.png"
+  },
+  {
+   "slug": "sea3123_zombie_slayer_tarantula",
+   "name": "Zombie Slayer Tarantula",
+   "itemId": 106336,
+   "cls": "Shotgun",
+   "family": "Zombie Slayer",
+   "path": "/assets/weapons/models/sea3123_zombie_slayer_tarantula.glb",
+   "icon": "/assets/ui/sea3123/icons/weapons/106336.png"
+  },
+  {
+   "slug": "sea3123_zombie_slayer_trionda",
+   "name": "Zombie Slayer Trionda",
+   "itemId": 106351,
+   "cls": "Shotgun",
+   "family": "Zombie Slayer",
+   "path": "/assets/weapons/models/sea3123_zombie_slayer_trionda.glb",
+   "icon": "/assets/ui/sea3123/icons/weapons/106351.png"
+  },
+  {
+   "slug": "sea3123_zombie_slayer_unix_paradise",
+   "name": "Zombie Slayer Unix Paradise",
+   "itemId": 106308,
+   "cls": "Shotgun",
+   "family": "Zombie Slayer",
+   "path": "/assets/weapons/models/sea3123_zombie_slayer_unix_paradise.glb",
+   "icon": "/assets/ui/sea3123/icons/weapons/106308.png"
+  },
+  {
+   "slug": "sea3123_zombie_slayer_wraith",
+   "name": "Zombie Slayer Wraith",
+   "itemId": 106327,
+   "cls": "Shotgun",
+   "family": "Zombie Slayer",
+   "path": "/assets/weapons/models/sea3123_zombie_slayer_wraith.glb",
+   "icon": "/assets/ui/sea3123/icons/weapons/106327.png"
+  },
+  {
+   "slug": "sea3123_zombie_slayer_zepetto",
+   "name": "Zombie Slayer Zepetto",
+   "itemId": 106169,
+   "cls": "Shotgun",
+   "family": "Zombie Slayer",
+   "path": "/assets/weapons/models/sea3123_zombie_slayer_zepetto.glb",
+   "icon": "/assets/ui/sea3123/icons/weapons/106169.png"
+  },
+  {
+   "slug": "sea3123_zombieslayer",
+   "name": "Zombieslayer",
+   "itemId": 106042,
+   "cls": "Shotgun",
+   "family": "Zombieslayer",
+   "path": "/assets/weapons/models/sea3123_zombieslayer.glb",
+   "icon": "/assets/ui/sea3123/icons/weapons/106042.png"
+  }
+ ]
+}

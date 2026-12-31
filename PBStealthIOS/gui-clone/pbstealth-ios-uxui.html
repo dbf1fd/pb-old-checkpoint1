@@ -1,0 +1,2443 @@
+<!doctype html>
+<html lang="th">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>PBStealthIOS v1.8.5 — macOS / iOS Liquid Spring GUI</title>
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.2/css/all.min.css" crossorigin="anonymous" referrerpolicy="no-referrer" />
+  <style>
+    :root {
+      --blue: #0a84ff;
+      --blue-glow: rgba(10, 132, 255, 0.42);
+      --indigo: #5e5ce6;
+      --green: #30d158;
+      --green-glow: rgba(48, 209, 88, 0.36);
+      --red: #ff453a;
+      --orange: #ff9f0a;
+      --cyan: #32d7ff;
+      --purple: #bf5af2;
+      --pink: #ff375f;
+      --yellow: #ffd60a;
+
+      --text: #f5f5f7;
+      --text-2: rgba(245, 245, 247, 0.84);
+      --muted: #9898a0;
+
+      --glass-panel: linear-gradient(180deg, rgba(255, 255, 255, 0.085) 0%, rgba(255, 255, 255, 0.02) 120px, rgba(255, 255, 255, 0) 100%), rgba(24, 25, 31, 0.78);
+      --glass-rail: linear-gradient(180deg, rgba(255, 255, 255, 0.04), rgba(0, 0, 0, 0.14)), rgba(16, 17, 22, 0.62);
+      --glass-row: linear-gradient(180deg, rgba(255, 255, 255, 0.072), rgba(255, 255, 255, 0.038));
+      --glass-row-hover: linear-gradient(180deg, rgba(255, 255, 255, 0.105), rgba(255, 255, 255, 0.055));
+      --border: rgba(255, 255, 255, 0.12);
+      --border-hi: rgba(255, 255, 255, 0.22);
+      --rim: inset 0 1px 0 rgba(255, 255, 255, 0.16);
+      --spring: cubic-bezier(0.22, 1.08, 0.36, 1);
+      --ease-out: cubic-bezier(0.16, 1, 0.3, 1);
+      --font: -apple-system, BlinkMacSystemFont, "SF Pro Display", "SF Pro Text", "Inter", "Segoe UI", "Noto Sans Thai", sans-serif;
+      --mono: ui-monospace, "SF Mono", "JetBrains Mono", Menlo, Consolas, monospace;
+    }
+
+    * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; user-select: none; }
+    html, body { height: 100%; margin: 0; padding: 0; font-family: var(--font); background: #05060a; color: var(--text); overflow: hidden; -webkit-font-smoothing: antialiased; }
+
+    /* ========== Outer Showcase Stage ========== */
+    .stage {
+      height: 100%; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 14px; padding: 14px;
+      background:
+        radial-gradient(740px 380px at 18% 12%, rgba(10, 132, 255, 0.18), transparent 64%),
+        radial-gradient(640px 360px at 84% 86%, rgba(191, 90, 242, 0.16), transparent 64%),
+        radial-gradient(rgba(255, 255, 255, 0.045) 1px, transparent 1px),
+        #05060a;
+      background-size: auto, auto, 22px 22px, auto;
+    }
+
+    .toolbar {
+      display: flex; align-items: center; gap: 6px; flex-wrap: wrap; justify-content: center;
+      padding: 6px 10px; border-radius: 16px;
+      background: rgba(20, 22, 30, 0.82);
+      backdrop-filter: blur(20px) saturate(160%);
+      -webkit-backdrop-filter: blur(20px) saturate(160%);
+      border: 1px solid rgba(255, 255, 255, 0.13);
+      box-shadow: 0 14px 36px rgba(0, 0, 0, 0.52), var(--rim);
+    }
+    .tb-brand {
+      display: inline-flex; align-items: center; gap: 7px;
+      font-size: 11px; font-weight: 800; color: var(--text); padding: 0 8px 0 4px; letter-spacing: .04em;
+    }
+    .tb-brand i {
+      width: 7px; height: 7px; border-radius: 50%; background: var(--green);
+      box-shadow: 0 0 10px var(--green);
+    }
+    .tb-fps {
+      font-family: var(--mono); font-size: 10.5px; font-weight: 700; color: var(--green);
+      padding: 4px 8px; border-radius: 8px; background: rgba(48, 209, 88, 0.12);
+      border: 1px solid rgba(48, 209, 88, 0.28); font-variant-numeric: tabular-nums;
+    }
+    .tb-btn {
+      border: 1px solid rgba(255, 255, 255, 0.11); background: rgba(255, 255, 255, 0.055);
+      color: var(--text-2); font-size: 11.5px; font-weight: 600; padding: 6px 11px; border-radius: 10px; cursor: pointer;
+      transition: background .16s var(--ease-out), border-color .16s var(--ease-out), color .16s, transform .14s var(--spring);
+    }
+    .tb-btn:hover { background: rgba(255, 255, 255, 0.12); color: #fff; transform: translate3d(0, -1px, 0); }
+    .tb-btn:active { transform: scale(0.95); }
+    .tb-btn.active {
+      background: linear-gradient(135deg, var(--blue), var(--indigo));
+      border-color: rgba(255, 255, 255, 0.22); color: #fff;
+      box-shadow: 0 6px 18px -4px var(--blue-glow), inset 0 1px 0 rgba(255, 255, 255, 0.28);
+    }
+    .tb-sep { width: 1px; height: 18px; background: rgba(255, 255, 255, 0.13); margin: 0 2px; }
+
+    /* ========== iPhone Titanium Shell ========== */
+    .phone-frame {
+      position: relative; border-radius: 48px; padding: 11px;
+      background: linear-gradient(145deg, #3c404d 0%, #1c1e26 42%, #2f333e 100%);
+      box-shadow:
+        0 38px 100px rgba(0, 0, 0, 0.84),
+        0 0 0 1px rgba(255, 255, 255, 0.14),
+        inset 0 1px 1px rgba(255, 255, 255, 0.32),
+        inset 0 -1px 2px rgba(0, 0, 0, 0.65);
+      transition: width .42s var(--spring), height .42s var(--spring);
+      max-width: calc(100vw - 24px); max-height: calc(100vh - 96px);
+    }
+    .phone-frame.landscape { width: min(900px, calc(100vw - 28px)); height: min(444px, calc(100vh - 102px)); }
+    .phone-frame.portrait { width: min(414px, calc(100vw - 28px)); height: min(824px, calc(100vh - 102px)); }
+
+    .screen {
+      position: relative; width: 100%; height: 100%;
+      border-radius: 38px; overflow: hidden; background: #0a0c13;
+      box-shadow: inset 0 0 0 1px rgba(0, 0, 0, 0.9);
+    }
+    .dynamic-island {
+      position: absolute; z-index: 80; pointer-events: none; background: #000;
+      border-radius: 99px; box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.06);
+      transition: width .35s var(--spring), height .35s var(--spring);
+    }
+    .phone-frame.portrait .dynamic-island { top: 11px; left: 50%; transform: translateX(-50%); width: 112px; height: 28px; }
+    .phone-frame.landscape .dynamic-island { left: 11px; top: 50%; transform: translateY(-50%); width: 24px; height: 108px; }
+    .hidden { display: none !important; }
+
+    /* ========== Keyframes (100% GPU transform/opacity) ========== */
+    @keyframes fadeSlideUp {
+      from { opacity: 0; transform: translate3d(0, 12px, 0) scale(0.985); }
+      to { opacity: 1; transform: translate3d(0, 0, 0) scale(1); }
+    }
+    @keyframes modalPop {
+      from { opacity: 0; transform: translate3d(0, 16px, 0) scale(0.92); }
+      to { opacity: 1; transform: translate3d(0, 0, 0) scale(1); }
+    }
+    @keyframes pulseRing {
+      0% { transform: scale(1); opacity: 0.78; }
+      75% { transform: scale(2.5); opacity: 0; }
+      100% { transform: scale(2.5); opacity: 0; }
+    }
+    @keyframes spinSlow { to { transform: rotate(360deg); } }
+    @keyframes floatAmbient {
+      0%, 100% { transform: translate3d(0, 0, 0) scale(1); }
+      50% { transform: translate3d(14px, -10px, 0) scale(1.06); }
+    }
+    @keyframes shimmerSweep {
+      0% { transform: translate3d(-120%, 0, 0); }
+      100% { transform: translate3d(220%, 0, 0); }
+    }
+
+    /* ========== 1. LOGIN GATE (macOS Sequoia Frosted Window) ========== */
+    .login-bg {
+      position: absolute; inset: 0; overflow: hidden;
+      background: #0a0d16;
+      display: flex; align-items: center; justify-content: center; padding: 20px;
+    }
+    .login-orb {
+      position: absolute; border-radius: 50%; pointer-events: none; will-change: transform;
+      animation: floatAmbient 7s ease-in-out infinite;
+    }
+    .login-orb.a { width: 320px; height: 320px; top: -90px; left: -60px; background: radial-gradient(circle, rgba(10, 132, 255, 0.34), transparent 70%); }
+    .login-orb.b { width: 300px; height: 300px; bottom: -90px; right: -60px; background: radial-gradient(circle, rgba(191, 90, 242, 0.28), transparent 70%); animation-delay: -3.5s; }
+
+    .login-card {
+      position: relative; z-index: 2; width: min(368px, 100%);
+      background: var(--glass-panel);
+      backdrop-filter: blur(28px) saturate(180%);
+      -webkit-backdrop-filter: blur(28px) saturate(180%);
+      border-radius: 22px; border: 0.8px solid var(--border-hi);
+      box-shadow: 0 30px 70px rgba(0, 0, 0, 0.68), var(--rim);
+      overflow: hidden;
+      animation: modalPop 360ms var(--spring) both;
+    }
+    .mac-bar {
+      height: 38px; background: rgba(255, 255, 255, 0.04); border-bottom: 0.5px solid rgba(255, 255, 255, 0.08);
+      display: flex; align-items: center; justify-content: space-between; padding: 0 14px;
+    }
+    .mac-dots { display: flex; gap: 7.5px; }
+    .mac-dots button {
+      width: 12px; height: 12px; border-radius: 50%; border: 0; padding: 0; cursor: pointer;
+      display: grid; place-items: center; font-size: 8.5px; font-weight: 900; color: transparent;
+      transition: color .12s, transform .14s var(--spring);
+    }
+    .mac-dots:hover button { color: rgba(0, 0, 0, 0.65); }
+    .mac-dots button:active { transform: scale(0.86); }
+    .mac-bar span { font-size: 11px; font-weight: 600; color: var(--muted); letter-spacing: .01em; }
+    .login-stack { padding: 22px 22px 20px; display: flex; flex-direction: column; gap: 11px; }
+    .login-logo-wrap { display: flex; justify-content: center; }
+    .login-logo {
+      width: 78px; height: 78px; border-radius: 20px; object-fit: cover;
+      border: 1.5px solid rgba(255, 255, 255, 0.25);
+      box-shadow: 0 14px 32px -6px var(--blue-glow), 0 0 0 4px rgba(10, 132, 255, 0.12);
+      transition: transform .3s var(--spring);
+    }
+    .login-logo:hover { transform: scale(1.06) rotate(-2deg); }
+    .login-brand { font-size: 21px; font-weight: 800; letter-spacing: -.03em; text-align: center; }
+    .login-pill {
+      align-self: center; display: inline-flex; align-items: center; gap: 6px;
+      padding: 4px 11px; border-radius: 99px; font-size: 11px; font-weight: 700;
+      color: var(--green); background: rgba(48, 209, 88, 0.15); border: 1px solid rgba(48, 209, 88, 0.3);
+    }
+    .login-pill i { position: relative; width: 6px; height: 6px; border-radius: 50%; background: var(--green); }
+    .login-pill i::after { content: ''; position: absolute; inset: 0; border-radius: 50%; background: var(--green); animation: pulseRing 2s var(--ease-out) infinite; }
+    .login-status { font-size: 12.5px; color: var(--muted); text-align: center; min-height: 18px; }
+    .login-input {
+      height: 45px; border-radius: 12px; border: 1px solid rgba(255, 255, 255, 0.15);
+      background: rgba(0, 0, 0, 0.32); color: #fff; text-align: center;
+      font-family: var(--mono); font-size: 15px; font-weight: 700; letter-spacing: .06em;
+      text-transform: uppercase; outline: none; user-select: text;
+      transition: border-color .16s, box-shadow .16s, background .16s;
+    }
+    .login-input:focus { border-color: var(--blue); box-shadow: 0 0 0 3.5px rgba(10, 132, 255, 0.25); background: rgba(0, 0, 0, 0.45); }
+    .ios-btn {
+      position: relative; overflow: hidden; border: 0; border-radius: 12px; font-weight: 700; cursor: pointer;
+      display: inline-flex; align-items: center; justify-content: center; gap: 6px;
+      transition: transform .16s var(--spring), filter .16s, box-shadow .2s;
+    }
+    .ios-btn:hover { transform: translate3d(0, -1px, 0); filter: brightness(1.08); }
+    .ios-btn:active { transform: scale(0.965); }
+    .ios-btn.primary {
+      height: 45px; font-size: 15px; color: #fff;
+      background: linear-gradient(135deg, #0a84ff 0%, #5e5ce6 100%);
+      box-shadow: 0 10px 26px -6px var(--blue-glow), inset 0 1px 0 rgba(255, 255, 255, 0.32);
+    }
+    .ios-btn.primary::after {
+      content: ''; position: absolute; inset: 0; width: 45%;
+      background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.22), transparent);
+      animation: shimmerSweep 3.2s ease-in-out infinite;
+    }
+    .ios-btn.secondary {
+      height: 39px; font-size: 12px; font-weight: 600; color: var(--text-2);
+      background: rgba(255, 255, 255, 0.075); border: 0.6px solid var(--border);
+    }
+    .ios-btn.discord {
+      height: 36px; border-radius: 12px; font-size: 12.5px; gap: 8px;
+      color: #c7ceff; background: rgba(88, 101, 242, 0.22); border: 0.8px solid rgba(88, 101, 242, 0.52);
+    }
+    .ios-btn.discord i { font-size: 15px; color: #7984ff; }
+    .dc-mini-stack { display: inline-flex; align-items: center; margin-left: 2px; }
+    .dc-mini-stack img {
+      width: 18px; height: 18px; border-radius: 50%; object-fit: cover;
+      border: 1.5px solid #181a24; margin-left: -5px; background: #2b2d31;
+    }
+    .dc-mini-stack img:first-child { margin-left: 0; }
+
+    /* Login Update + Auto-Update Strip */
+    .upd-box {
+      display: flex; flex-direction: column; gap: 7px; padding: 9px 11px; border-radius: 12px;
+      background: rgba(255, 255, 255, 0.048); border: 0.6px solid rgba(255, 255, 255, 0.11);
+    }
+    .upd-top { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+    .upd-meta { display: flex; align-items: center; gap: 6px; min-width: 0; font-size: 11px; font-weight: 700; color: var(--text-2); }
+    .upd-dot { width: 6.5px; height: 6.5px; border-radius: 50%; background: var(--green); flex: 0 0 auto; }
+    .upd-dot.checking { background: var(--blue); animation: pulseRing 1s infinite; }
+    .upd-dot.avail { background: var(--orange); box-shadow: 0 0 8px var(--orange); }
+    .upd-actions { display: flex; align-items: center; gap: 6px; }
+    .upd-chk-btn {
+      border: 0.6px solid rgba(255, 255, 255, 0.14); background: rgba(255, 255, 255, 0.08);
+      color: var(--text); font-size: 10.5px; font-weight: 700; padding: 4px 8px; border-radius: 8px;
+      cursor: pointer; display: inline-flex; align-items: center; gap: 5px;
+      transition: background .14s, transform .14s var(--spring);
+    }
+    .upd-chk-btn:hover { background: rgba(255, 255, 255, 0.14); }
+    .upd-chk-btn:active { transform: scale(0.95); }
+    .upd-chk-btn.spin i { animation: spinSlow .8s linear infinite; }
+    .upd-auto-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding-top: 6px; border-top: 0.5px solid rgba(255, 255, 255, 0.08); }
+    .upd-auto-row span { font-size: 11px; font-weight: 600; color: var(--muted); }
+    .ios-sw.sm { width: 36px; height: 21px; }
+    .ios-sw.sm::after { width: 17px; height: 17px; }
+    .ios-sw.sm:checked::after { transform: translate3d(15px, 0, 0); }
+    .ios-sw.sm:active::after { width: 21px; }
+    .ios-sw.sm:checked:active::after { transform: translate3d(11px, 0, 0); width: 21px; }
+    .upd-prog-wrap { display: flex; flex-direction: column; gap: 5px; }
+    .upd-track { height: 5px; width: 100%; border-radius: 99px; background: rgba(255, 255, 255, 0.12); overflow: hidden; }
+    .upd-fill { height: 100%; width: 100%; border-radius: 99px; background: linear-gradient(90deg, var(--blue), var(--cyan)); transform-origin: left center; transform: scaleX(0); transition: transform .18s var(--ease-out); }
+    .upd-prog-txt { display: flex; justify-content: space-between; font-size: 10.5px; font-weight: 700; color: #5ac8fa; font-family: var(--mono); }
+
+    /* Discord Server Picker Cards inside Modal */
+    .dc-list { display: flex; flex-direction: column; gap: 8px; }
+    .dc-srv {
+      display: flex; align-items: center; gap: 11px; padding: 10px 12px; border-radius: 13px;
+      background: rgba(255, 255, 255, 0.065); border: 0.8px solid rgba(255, 255, 255, 0.12);
+      color: var(--text); text-decoration: none;
+      transition: transform .18s var(--spring), background .15s, border-color .15s;
+    }
+    .dc-srv:hover { transform: translate3d(0, -2px, 0); background: rgba(88, 101, 242, 0.20); border-color: rgba(88, 101, 242, 0.55); }
+    .dc-srv:active { transform: scale(0.97); }
+    .dc-av {
+      width: 42px; height: 42px; border-radius: 12px; object-fit: cover; flex: 0 0 auto;
+      border: 1px solid rgba(255, 255, 255, 0.22); background: #2b2d31;
+      box-shadow: 0 6px 14px rgba(0, 0, 0, 0.4);
+    }
+    .dc-info { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+    .dc-name { font-size: 13.5px; font-weight: 800; color: #fff; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .dc-sub { font-size: 11px; color: var(--muted); display: flex; align-items: center; gap: 8px; }
+    .dc-sub i { width: 6px; height: 6px; border-radius: 50%; background: var(--green); display: inline-block; margin-right: 4px; }
+    .dc-go {
+      padding: 5px 10px; border-radius: 8px; font-size: 11px; font-weight: 800;
+      background: #5865f2; color: #fff; flex: 0 0 auto;
+    }
+
+    /* ========== 2. IN-GAME + ESP CANVAS ========== */
+    .game-root { position: absolute; inset: 0; background: #090c14; overflow: hidden; }
+    #espCanvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
+
+    /* Shield Status Pill (Green = Active, Red = Inactive/Stopped) */
+    .guard-badge {
+      position: absolute; top: 11px; left: 44px; z-index: 20;
+      display: inline-flex; align-items: center; gap: 7px;
+      padding: 6px 12px; border-radius: 10px; font-size: 11px; font-weight: 700;
+      color: #bde7ff; background: rgba(12, 16, 26, 0.72);
+      backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px);
+      border: 0.6px solid rgba(48, 209, 88, 0.34);
+      box-shadow: 0 6px 18px rgba(0, 0, 0, 0.35);
+      cursor: pointer;
+      transition: opacity .22s var(--ease-out), transform .22s var(--spring), background .2s, border-color .2s, color .2s;
+    }
+    .guard-badge i { position: relative; width: 6.5px; height: 6.5px; border-radius: 50%; background: var(--green); }
+    .guard-badge i::after { content: ''; position: absolute; inset: 0; border-radius: 50%; background: var(--green); animation: pulseRing 2.2s var(--ease-out) infinite; }
+    .guard-badge.off {
+      color: #ff8a84;
+      background: rgba(255, 69, 58, 0.20);
+      border-color: rgba(255, 69, 58, 0.68);
+      box-shadow: 0 6px 20px rgba(255, 69, 58, 0.28);
+    }
+    .guard-badge.off i, .guard-badge.off i::after { background: var(--red); }
+
+    /* 3-Finger Tap Visual Ripple (GPU transform/opacity) */
+    @keyframes fingerRipple {
+      0% { transform: translate3d(-50%, -50%, 0) scale(0.35); opacity: 0.95; }
+      100% { transform: translate3d(-50%, -50%, 0) scale(2.25); opacity: 0; }
+    }
+    .finger-ripple {
+      position: absolute; z-index: 68; pointer-events: none;
+      width: 44px; height: 44px; border-radius: 50%;
+      border: 2px solid rgba(50, 215, 255, 0.9);
+      background: radial-gradient(circle, rgba(10, 132, 255, 0.42), rgba(10, 132, 255, 0) 70%);
+      box-shadow: 0 0 18px rgba(10, 132, 255, 0.55);
+      animation: fingerRipple 440ms var(--ease-out) forwards;
+    }
+
+    /* Floating Circular Control Buttons (with spring press & glow) */
+    .float-btn {
+      position: absolute; z-index: 25; border-radius: 50%;
+      display: flex; align-items: center; justify-content: center;
+      font-weight: 800; letter-spacing: .02em; color: #f2fcff;
+      background: radial-gradient(circle at 30% 25%, rgba(255, 255, 255, 0.14), rgba(14, 19, 28, 0.84) 70%);
+      border: 1.8px solid var(--fb-col, #32d7ff);
+      box-shadow: 0 8px 22px rgba(0, 0, 0, 0.48), inset 0 1px 0 rgba(255, 255, 255, 0.2);
+      cursor: pointer; touch-action: none; will-change: transform;
+      transition: transform .16s var(--spring), background .12s, box-shadow .16s, border-color .14s;
+    }
+    .float-btn:hover { transform: scale(1.06); }
+    .float-btn.holding {
+      transform: scale(0.92);
+      background: var(--fb-col); border-color: #fff;
+      box-shadow: 0 0 28px var(--fb-col), inset 0 1px 0 rgba(255, 255, 255, 0.45);
+    }
+    .float-btn.holding::after {
+      content: ''; position: absolute; top: 13%; right: 13%;
+      width: 7px; height: 7px; border-radius: 50%; background: #fff;
+      box-shadow: 0 0 10px #fff;
+    }
+    .float-btn.edit {
+      background: rgba(34, 42, 60, 0.88); border: 2.2px solid var(--yellow); cursor: move;
+    }
+    .float-btn.edit.selected {
+      box-shadow: 0 0 0 4px rgba(10, 132, 255, 0.48), 0 10px 26px rgba(0, 0, 0, 0.55);
+      transform: scale(1.07);
+    }
+
+    /* Button Edit Bar (Compact, No Name Chips, Fully Draggable) */
+    .edit-bar {
+      position: absolute; left: 50%; top: 100%; z-index: 50;
+      width: 266px; padding: 8px 11px 9px; border-radius: 16px;
+      background: rgba(22, 24, 32, 0.90);
+      backdrop-filter: blur(22px) saturate(170%); -webkit-backdrop-filter: blur(22px) saturate(170%);
+      border: 1px solid rgba(10, 132, 255, 0.55);
+      box-shadow: 0 18px 44px rgba(0, 0, 0, 0.65), var(--rim);
+      display: flex; flex-direction: column; gap: 6px; cursor: grab; touch-action: none;
+    }
+    .edit-bar:active { cursor: grabbing; }
+    .edit-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+    .edit-grip {
+      width: 38px; height: 4px; border-radius: 99px;
+      background: rgba(255, 255, 255, 0.30); margin-left: 2px;
+    }
+    .edit-done {
+      margin-left: auto; border: 0; border-radius: 7px; padding: 4px 10px;
+      font-size: 10.5px; font-weight: 800; background: var(--green); color: #041309; cursor: pointer;
+      box-shadow: 0 4px 12px -2px var(--green-glow);
+    }
+    .edit-sl-row { display: flex; align-items: center; gap: 8px; }
+    .edit-sl-row span { font-family: var(--mono); font-size: 10.5px; font-weight: 700; color: var(--blue); min-width: 72px; }
+
+    /* ========== 3. LIQUID GLASS macOS / iOS 7-TAB PANEL (Spring-Driven) ========== */
+    .scrim {
+      position: absolute; inset: 0; z-index: 30;
+      background: rgba(4, 6, 12, 0.22); opacity: 0; pointer-events: none;
+      transition: opacity .24s var(--ease-out);
+    }
+    .scrim.open { opacity: 1; pointer-events: auto; }
+
+    .panel {
+      position: absolute; z-index: 40;
+      width: 520px; height: 372px; left: 0; top: 0;
+      border-radius: 20px;
+      background: var(--glass-panel);
+      backdrop-filter: blur(30px) saturate(185%);
+      -webkit-backdrop-filter: blur(30px) saturate(185%);
+      border: 0.8px solid var(--border-hi);
+      box-shadow:
+        0 28px 76px -10px rgba(0, 0, 0, 0.72),
+        0 0 0 0.5px rgba(255, 255, 255, 0.08),
+        var(--rim);
+      display: flex; flex-direction: column; overflow: hidden;
+      will-change: transform, opacity;
+      transform-origin: center center;
+    }
+    .panel::before {
+      content: ''; position: absolute; left: 16%; right: 16%; top: 0; height: 1.5px; z-index: 5; pointer-events: none;
+      background: linear-gradient(90deg, transparent, rgba(10, 132, 255, 0.85), rgba(191, 90, 242, 0.8), transparent);
+    }
+    .panel.dragging {
+      box-shadow: 0 38px 96px -8px rgba(0, 0, 0, 0.84), 0 0 0 1px rgba(10, 132, 255, 0.35), var(--rim);
+    }
+
+    .panel-hdr {
+      position: relative; overflow: hidden;
+      height: 54px; flex: 0 0 auto;
+      background: #0d0f17;
+      border-bottom: 0.5px solid rgba(255, 255, 255, 0.14);
+      display: flex; align-items: center; justify-content: flex-end; gap: 10px; padding: 0 13px; cursor: grab;
+    }
+    .panel-hdr:active { cursor: grabbing; }
+    .panel-hdr-bg {
+      position: absolute; inset: 0; width: 100%; height: 100%;
+      object-fit: cover; object-position: center; pointer-events: none; z-index: 0;
+    }
+    .panel-hdr::after {
+      content: ''; position: absolute; inset: 0; pointer-events: none; z-index: 1;
+      background: linear-gradient(90deg, rgba(10, 12, 18, 0.12) 0%, rgba(10, 12, 18, 0.04) 76%, rgba(10, 12, 18, 0.72) 100%);
+    }
+    .panel-hdr .panel-close { position: relative; z-index: 2; }
+    .sys-brand-row { display: flex; align-items: center; gap: 10px; }
+    .sys-brand-logo {
+      width: 34px; height: 34px; border-radius: 10px; object-fit: cover; flex: 0 0 auto;
+      border: 1px solid rgba(255, 255, 255, 0.22); box-shadow: 0 4px 14px -3px var(--blue-glow);
+    }
+    .sys-meta-pills { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; margin-left: auto; }
+    .plat-badge {
+      display: inline-flex; align-items: center; gap: 5px;
+      padding: 3.5px 9px; border-radius: 99px; font-size: 10.5px; font-weight: 800;
+      color: #f5f5f7; background: rgba(255, 255, 255, 0.11); border: 0.8px solid rgba(255, 255, 255, 0.22);
+    }
+    .plat-badge img { width: 13px; height: 13px; object-fit: contain; filter: invert(1) brightness(1.08); }
+    .ver-badge {
+      padding: 3.5px 8px; border-radius: 99px; font-family: var(--mono); font-size: 10.5px; font-weight: 800;
+      color: #5ac8fa; background: rgba(10, 132, 255, 0.16); border: 0.8px solid rgba(10, 132, 255, 0.36);
+    }
+    .panel-close {
+      width: 28px; height: 28px; border-radius: 9px; font-size: 13px; font-weight: 800;
+      color: var(--red); background: rgba(255, 69, 58, 0.16); border: 0.8px solid rgba(255, 69, 58, 0.38);
+      cursor: pointer; display: grid; place-items: center;
+      transition: transform .16s var(--spring), background .15s;
+    }
+    .panel-close:hover { background: rgba(255, 69, 58, 0.28); transform: scale(1.08); }
+    .panel-close:active { transform: scale(0.92); }
+
+    .panel-body { flex: 1; min-height: 0; display: flex; }
+
+    /* Left Sidebar Rail with Spring-Gliding Active Pill */
+    .panel-rail {
+      width: 108px; flex: 0 0 auto; background: var(--glass-rail);
+      border-right: 0.5px solid rgba(255, 255, 255, 0.10);
+      display: flex; flex-direction: column; padding: 8px 7px; gap: 5px;
+    }
+    .rail-tabs { position: relative; flex: 1; overflow-y: auto; display: flex; flex-direction: column; gap: 3px; }
+    .rail-tabs::-webkit-scrollbar, .panel-scroll::-webkit-scrollbar { width: 0; height: 0; }
+    .rail-indicator {
+      position: absolute; left: 0; right: 0; top: 0; height: 31px; border-radius: 9px;
+      background: linear-gradient(135deg, rgba(10, 132, 255, 0.95), rgba(94, 92, 230, 0.92));
+      box-shadow: 0 6px 16px -4px var(--blue-glow), inset 0 1px 0 rgba(255, 255, 255, 0.32);
+      pointer-events: none; will-change: transform; z-index: 0;
+    }
+    .tab-btn {
+      position: relative; z-index: 1; height: 31px;
+      width: 100%; border: 0; border-radius: 9px; padding: 0 9px;
+      display: flex; align-items: center; gap: 7px;
+      font-size: 11.5px; font-weight: 700; letter-spacing: -.01em;
+      background: transparent; color: var(--muted); cursor: pointer;
+      transition: color .16s, transform .14s var(--spring);
+    }
+    .tab-btn svg { width: 13px; height: 13px; flex: 0 0 auto; stroke: currentColor; fill: none; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; opacity: .82; }
+    .tab-btn:hover { color: var(--text); }
+    .tab-btn:active { transform: scale(0.96); }
+    .tab-btn.active { color: #fff; }
+    .tab-btn.active svg { opacity: 1; }
+
+    .rail-foot-btn {
+      height: 28px; width: 100%; border-radius: 9px; font-size: 11px; font-weight: 700; cursor: pointer;
+      display: inline-flex; align-items: center; justify-content: center; gap: 5px;
+      transition: transform .15s var(--spring), filter .15s;
+    }
+    .rail-foot-btn:active { transform: scale(0.95); }
+    .rail-lang { background: rgba(255, 255, 255, 0.075); color: var(--text); border: 0.5px solid var(--border); }
+    .rail-exit { background: rgba(255, 69, 58, 0.16); color: var(--red); border: 0.5px solid rgba(255, 69, 58, 0.34); }
+
+    /* Content Area with Staggered Spring Cards */
+    .panel-scroll { flex: 1; min-width: 0; overflow-y: auto; padding: 11px 13px 16px; scroll-behavior: smooth; }
+    .panel-content { display: flex; flex-direction: column; gap: 8px; }
+    .sec-hdr {
+      font-size: 10px; font-weight: 800; color: var(--muted); letter-spacing: .07em;
+      text-transform: uppercase; margin: 3px 0 0 2px;
+      animation: fadeSlideUp 220ms var(--spring) both;
+    }
+    .row-box {
+      display: flex; flex-direction: column; gap: 7px; padding: 9px 11px;
+      background: var(--glass-row); border-radius: 12px; border: 0.6px solid var(--border);
+      box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.06);
+      transition: background .16s, border-color .16s, transform .18s var(--spring);
+      animation: fadeSlideUp 280ms var(--spring) both;
+      animation-delay: calc(var(--stagger, 0) * 18ms);
+    }
+    .row-box:hover { background: var(--glass-row-hover); border-color: rgba(255, 255, 255, 0.18); }
+
+    .chk-row { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+    .chk-txt { min-width: 0; flex: 1; display: flex; flex-direction: column; gap: 1.5px; }
+    .chk-lbl { font-size: 13px; font-weight: 600; color: var(--text); letter-spacing: -.01em; }
+    .chk-sub { font-size: 10.5px; color: var(--muted); line-height: 1.35; }
+
+    /* Authentic Tactile iOS UISwitch (thumb stretches on press!) */
+    .ios-sw {
+      position: relative; width: 44px; height: 26px; flex: 0 0 auto;
+      appearance: none; -webkit-appearance: none;
+      background: rgba(120, 120, 128, 0.36); border-radius: 99px; cursor: pointer;
+      transition: background .22s var(--ease-out), box-shadow .22s; outline: none; margin: 0;
+    }
+    .ios-sw::after {
+      content: ''; position: absolute; top: 2px; left: 2px; width: 22px; height: 22px;
+      border-radius: 99px; background: #fff;
+      box-shadow: 0 2px 6px rgba(0, 0, 0, 0.36);
+      transition: transform .26s var(--spring), width .16s var(--ease-out), left .26s var(--spring);
+    }
+    .ios-sw:active::after { width: 26px; }
+    .ios-sw:checked { background: var(--green); box-shadow: 0 0 14px -2px var(--green-glow); }
+    .ios-sw:checked::after { transform: translate3d(18px, 0, 0); }
+    .ios-sw:checked:active::after { transform: translate3d(14px, 0, 0); width: 26px; }
+
+    /* Native macOS / iOS Custom Range Slider */
+    .sl-top { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+    .sl-lbl { font-size: 12.5px; font-weight: 600; color: var(--text); }
+    .sl-val {
+      border: 0.5px solid rgba(10, 132, 255, 0.28); border-radius: 7px; padding: 3px 8px; cursor: pointer;
+      background: rgba(10, 132, 255, 0.14); color: #5ac8fa;
+      font-family: var(--mono); font-size: 11.5px; font-weight: 700; font-variant-numeric: tabular-nums;
+      transition: transform .16s var(--spring), background .15s;
+    }
+    .sl-val:hover { background: rgba(10, 132, 255, 0.25); transform: scale(1.05); }
+    .sl-val.bump { transform: scale(1.1); background: rgba(10, 132, 255, 0.3); }
+
+    .ios-range {
+      -webkit-appearance: none; appearance: none; width: 100%; height: 5px; border-radius: 99px;
+      background: linear-gradient(90deg, var(--blue) var(--pct, 50%), rgba(255, 255, 255, 0.16) var(--pct, 50%));
+      outline: none; cursor: pointer; margin: 5px 0 3px;
+    }
+    .ios-range::-webkit-slider-thumb {
+      -webkit-appearance: none; appearance: none; width: 18px; height: 18px; border-radius: 50%;
+      background: #fff; border: 0.5px solid rgba(0, 0, 0, 0.12);
+      box-shadow: 0 3px 10px rgba(0, 0, 0, 0.45), 0 0 0 2px rgba(10, 132, 255, 0.25);
+      transition: transform .18s var(--spring), box-shadow .18s;
+    }
+    .ios-range:hover::-webkit-slider-thumb { transform: scale(1.14); }
+    .ios-range:active::-webkit-slider-thumb { transform: scale(1.24); box-shadow: 0 4px 14px rgba(10, 132, 255, 0.55), 0 0 0 4px rgba(10, 132, 255, 0.25); }
+
+    /* iOS UISegmentedControl with Sliding Glass Thumb */
+    .chips-lbl { font-size: 11.5px; font-weight: 600; color: var(--muted); }
+    .chips-row {
+      position: relative; display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; gap: 3px;
+      padding: 3px; border-radius: 10px; background: rgba(0, 0, 0, 0.28); border: 0.5px solid rgba(255, 255, 255, 0.08);
+    }
+    .chip-thumb {
+      position: absolute; top: 3px; bottom: 3px; left: 3px; border-radius: 7.5px;
+      background: linear-gradient(135deg, var(--blue), var(--indigo));
+      box-shadow: 0 4px 12px -2px var(--blue-glow), inset 0 1px 0 rgba(255, 255, 255, 0.3);
+      pointer-events: none; transition: transform .28s var(--spring), width .28s var(--spring);
+    }
+    .chip-btn {
+      position: relative; z-index: 1; border: 0; border-radius: 7.5px; padding: 6.5px 8px;
+      font-size: 12px; font-weight: 600; background: transparent; color: var(--muted); cursor: pointer;
+      transition: color .16s;
+    }
+    .chip-btn.active { color: #fff; }
+
+    /* Dropdown button */
+    .dd-btn {
+      width: 100%; border: 0.5px solid rgba(255, 255, 255, 0.10); border-radius: 9px; padding: 8px 11px;
+      background: rgba(255, 255, 255, 0.075); color: var(--text);
+      font-size: 13px; font-weight: 600; text-align: left; cursor: pointer;
+      display: flex; align-items: center; justify-content: space-between;
+      transition: background .15s, border-color .15s, transform .14s var(--spring);
+    }
+    .dd-btn:hover { background: rgba(255, 255, 255, 0.12); border-color: rgba(255, 255, 255, 0.2); }
+    .dd-btn:active { transform: scale(0.985); }
+    .dd-btn::after { content: '⌄'; color: var(--muted); font-size: 13px; transform: translateY(-2px); }
+
+    /* Crosshair Style Picker & FPS Preset Grid */
+    .xh-grid { display: grid; grid-template-columns: repeat(5, 1fr); gap: 5px; }
+    .fps-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 5px; }
+    .fps-pill {
+      padding: 7px 4px; border-radius: 9px; cursor: pointer;
+      background: rgba(255, 255, 255, 0.06); border: 0.6px solid rgba(255, 255, 255, 0.11);
+      color: var(--muted); font-family: var(--mono); font-size: 11.5px; font-weight: 800;
+      transition: background .15s, border-color .15s, color .15s, transform .14s var(--spring);
+    }
+    .fps-pill:hover { background: rgba(255, 255, 255, 0.12); color: var(--text); }
+    .fps-pill:active { transform: scale(0.95); }
+    .fps-pill.active {
+      background: linear-gradient(135deg, var(--blue), var(--indigo));
+      border-color: rgba(255, 255, 255, 0.28); color: #fff;
+      box-shadow: 0 5px 14px -3px var(--blue-glow), inset 0 1px 0 rgba(255, 255, 255, 0.28);
+    }
+    .xh-btn {
+      display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px;
+      padding: 7px 4px; border-radius: 9px; cursor: pointer;
+      background: rgba(255, 255, 255, 0.06); border: 0.6px solid rgba(255, 255, 255, 0.11);
+      color: var(--muted); font-size: 9.5px; font-weight: 700;
+      transition: background .15s, border-color .15s, color .15s, transform .14s var(--spring);
+    }
+    .xh-btn:hover { background: rgba(255, 255, 255, 0.12); color: var(--text); }
+    .xh-btn:active { transform: scale(0.94); }
+    .xh-btn.active {
+      background: linear-gradient(135deg, rgba(10, 132, 255, 0.28), rgba(94, 92, 230, 0.28));
+      border-color: rgba(10, 132, 255, 0.72); color: #fff;
+      box-shadow: 0 4px 12px -3px var(--blue-glow);
+    }
+    .xh-btn svg { width: 18px; height: 18px; stroke: currentColor; fill: none; stroke-width: 1.8; stroke-linecap: round; }
+
+    /* Color swatches */
+    .swatch-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+    .swatch-cell { display: flex; flex-direction: column; align-items: center; gap: 5px; }
+    .swatch-btn {
+      width: 48px; height: 28px; border-radius: 9px;
+      border: 1.4px solid rgba(255, 255, 255, 0.38); cursor: pointer;
+      box-shadow: 0 6px 14px -4px rgba(0, 0, 0, 0.55);
+      transition: transform .2s var(--spring), box-shadow .2s;
+    }
+    .swatch-btn:hover { transform: scale(1.12) translate3d(0, -1px, 0); }
+    .swatch-btn:active { transform: scale(0.94); }
+    .swatch-cell span { font-size: 11px; font-weight: 600; color: var(--muted); }
+
+    /* Compact Feature Pill Grid */
+    .toggle-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; }
+    .toggle-grid > .pill-toggle:last-child:nth-child(odd) { grid-column: 1 / -1; }
+    .pill-toggle {
+      display: flex; align-items: center; justify-content: space-between; gap: 6px;
+      padding: 8px 10px; border-radius: 10px; cursor: pointer;
+      background: rgba(255, 255, 255, 0.055); border: 0.6px solid rgba(255, 255, 255, 0.10);
+      color: var(--muted); font-size: 12px; font-weight: 600; text-align: left;
+      transition: background .16s, border-color .16s, color .16s, transform .15s var(--spring);
+    }
+    .pill-toggle:hover { background: rgba(255, 255, 255, 0.095); color: var(--text); }
+    .pill-toggle:active { transform: scale(0.96); }
+    .pill-toggle.on {
+      background: rgba(10, 132, 255, 0.18); border-color: rgba(10, 132, 255, 0.45); color: #fff;
+      box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.12);
+    }
+    .pt-left { display: inline-flex; align-items: center; gap: 7px; min-width: 0; }
+    .pt-left svg { width: 13px; height: 13px; flex: 0 0 auto; stroke: currentColor; fill: none; stroke-width: 1.9; stroke-linecap: round; stroke-linejoin: round; opacity: .82; }
+    .pill-toggle.on .pt-left svg { stroke: #5ac8fa; opacity: 1; }
+    .pill-toggle .pt-dot {
+      width: 8px; height: 8px; border-radius: 50%; flex: 0 0 auto;
+      background: rgba(255, 255, 255, 0.22); transition: background .16s, box-shadow .16s;
+    }
+    .pill-toggle.on .pt-dot { background: var(--green); box-shadow: 0 0 8px var(--green); }
+
+    /* Grouped Card Divider & Compact Header */
+    .card-div { height: 0.5px; background: rgba(255, 255, 255, 0.09); margin: 2px 0; }
+    .sub-reveal {
+      display: flex; flex-direction: column; gap: 7px; padding-top: 7px;
+      border-top: 0.5px solid rgba(255, 255, 255, 0.09);
+      animation: fadeSlideUp 200ms var(--spring) both;
+    }
+    .inline-bar { display: flex; align-items: center; gap: 6px; }
+    .mini-ico-btn {
+      width: 32px; height: 32px; flex: 0 0 auto; border-radius: 9px;
+      border: 0.6px solid var(--border); background: rgba(255, 255, 255, 0.08);
+      color: var(--text); font-size: 13px; font-weight: 700; cursor: pointer;
+      display: grid; place-items: center; transition: transform .14s var(--spring), background .14s;
+    }
+    .mini-ico-btn:hover { background: rgba(255, 255, 255, 0.15); }
+    .mini-ico-btn:active { transform: scale(0.92); }
+    .mini-ico-btn.red { background: rgba(255, 69, 58, 0.18); border-color: rgba(255, 69, 58, 0.36); color: var(--red); }
+
+    /* Tactical Anatomical Hitbox Map (Replaces stick figure) */
+    .hitbox-layout { display: grid; grid-template-columns: 162px minmax(0, 1fr); gap: 10px; align-items: center; }
+    .hb-stage {
+      position: relative; display: flex; align-items: center; justify-content: center;
+      padding: 8px 4px; border-radius: 12px;
+      background: radial-gradient(120px 140px at 50% 42%, rgba(10, 132, 255, 0.14), rgba(6, 9, 16, 0.72) 72%);
+      border: 0.6px solid rgba(255, 255, 255, 0.10);
+    }
+    .hb-svg { width: 146px; height: 224px; display: block; overflow: visible; }
+    .hb-zone {
+      cursor: pointer; transition: fill .18s, stroke .18s, opacity .18s, filter .18s;
+    }
+    .hb-zone.allow { fill: rgba(48, 209, 88, 0.24); stroke: rgba(48, 209, 88, 0.88); stroke-width: 1.3; }
+    .hb-zone.allow:hover { fill: rgba(48, 209, 88, 0.44); filter: drop-shadow(0 0 6px rgba(48, 209, 88, 0.65)); }
+    .hb-zone.block { fill: rgba(255, 69, 58, 0.24); stroke: rgba(255, 69, 58, 0.90); stroke-width: 1.3; stroke-dasharray: 3 2; }
+    .hb-zone.block:hover { fill: rgba(255, 69, 58, 0.44); filter: drop-shadow(0 0 6px rgba(255, 69, 58, 0.65)); }
+    .hb-node { pointer-events: none; transition: fill .16s; }
+    .hb-side { display: flex; flex-direction: column; gap: 7px; min-width: 0; }
+    .hb-stat { display: flex; align-items: center; justify-content: space-between; font-size: 11px; font-weight: 700; color: var(--text-2); }
+    .hb-stat b { color: #5ac8fa; font-family: var(--mono); }
+    .hb-presets { display: flex; flex-wrap: wrap; gap: 4px; }
+    .hb-pre {
+      border: 0.6px solid rgba(255, 255, 255, 0.13); background: rgba(255, 255, 255, 0.07);
+      color: var(--text-2); font-size: 10.5px; font-weight: 700; padding: 4px 8px; border-radius: 7px; cursor: pointer;
+      transition: background .14s, color .14s, transform .14s var(--spring);
+    }
+    .hb-pre:hover { background: rgba(10, 132, 255, 0.22); color: #fff; border-color: rgba(10, 132, 255, 0.45); }
+    .hb-pre:active { transform: scale(0.95); }
+    .hb-pills { display: flex; flex-wrap: wrap; gap: 4px; }
+    .hb-pill {
+      display: inline-flex; align-items: center; gap: 4px; padding: 3.5px 7px; border-radius: 7px;
+      font-size: 10.5px; font-weight: 700; cursor: pointer; border: 0.6px solid transparent;
+      transition: transform .14s var(--spring), background .14s;
+    }
+    .hb-pill:active { transform: scale(0.94); }
+    .hb-pill.allow { background: rgba(48, 209, 88, 0.15); border-color: rgba(48, 209, 88, 0.34); color: #6ef094; }
+    .hb-pill.block { background: rgba(255, 69, 58, 0.15); border-color: rgba(255, 69, 58, 0.36); color: #ff857e; text-decoration: line-through; }
+    .hb-legend { font-size: 10px; color: var(--muted); display: flex; align-items: center; gap: 10px; }
+    .hb-legend i { width: 7px; height: 7px; border-radius: 50%; display: inline-block; margin-right: 4px; }
+    @media (max-width: 480px) { .hitbox-layout { grid-template-columns: 1fr; } }
+
+    /* Action & Info rows */
+    .act-btn {
+      width: 100%; border: 0; border-radius: 10px; padding: 9px 11px;
+      font-size: 12.5px; font-weight: 700; color: #fff; cursor: pointer;
+      background: linear-gradient(135deg, var(--blue), var(--indigo));
+      box-shadow: 0 6px 16px -4px var(--blue-glow), inset 0 1px 0 rgba(255, 255, 255, 0.28);
+      transition: transform .16s var(--spring), filter .15s;
+    }
+    .act-btn:hover { filter: brightness(1.08); transform: translate3d(0, -1px, 0); }
+    .act-btn:active { transform: scale(0.97); }
+    .act-btn.red { background: linear-gradient(135deg, #ff453a, #d70015); box-shadow: 0 6px 16px -4px rgba(255, 69, 58, 0.42), inset 0 1px 0 rgba(255, 255, 255, 0.25); }
+    .act-btn.subtle { background: rgba(255, 255, 255, 0.09); border: 0.6px solid var(--border); box-shadow: none; padding: 10px; font-size: 12.5px; font-weight: 600; }
+    .info-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+    .info-badge { padding: 3.5px 9px; border-radius: 99px; font-size: 10.5px; font-weight: 800; white-space: nowrap; }
+
+    /* ========== 4. SHIELD GATE OVERLAY (Animated Ring Scanner) ========== */
+    .guard-gate {
+      position: absolute; inset: 0; z-index: 60;
+      background: radial-gradient(460px 260px at 50% 45%, rgba(10, 132, 255, 0.16), transparent 65%), #0a0d16;
+      display: flex; align-items: center; justify-content: center; padding: 20px;
+    }
+    .guard-card {
+      width: min(390px, 100%); padding: 26px 24px; border-radius: 20px;
+      background: var(--glass-panel);
+      backdrop-filter: blur(26px) saturate(170%); -webkit-backdrop-filter: blur(26px) saturate(170%);
+      border: 0.8px solid var(--border-hi);
+      box-shadow: 0 26px 64px rgba(0, 0, 0, 0.65), var(--rim);
+      display: flex; flex-direction: column; align-items: center; gap: 12px; text-align: center;
+      animation: modalPop 320ms var(--spring) both;
+    }
+    .shield-ring {
+      width: 54px; height: 54px; border-radius: 50%; position: relative;
+      display: grid; place-items: center; background: rgba(10, 132, 255, 0.12);
+    }
+    .shield-ring::before {
+      content: ''; position: absolute; inset: -3px; border-radius: 50%;
+      border: 2.5px solid transparent; border-top-color: var(--blue); border-right-color: var(--purple);
+      animation: spinSlow 1.1s linear infinite;
+    }
+    .shield-ring svg { width: 24px; height: 24px; stroke: #5ac8fa; fill: none; stroke-width: 2; }
+    .guard-gate.off .shield-ring { background: rgba(255, 69, 58, 0.16); }
+    .guard-gate.off .shield-ring::before { border-top-color: var(--red); border-right-color: var(--orange); }
+    .guard-gate.off .shield-ring svg { stroke: var(--red); }
+    .guard-gate.off h3 { color: #ff6961; }
+    .guard-card h3 { margin: 0; font-size: 18px; font-weight: 800; color: var(--text); letter-spacing: -.02em; }
+    .guard-card p { margin: 0; font-size: 13.5px; color: var(--muted); line-height: 1.45; }
+
+    /* ========== 5. CENTERED SPRING MODALS ========== */
+    .ios-modal-bg {
+      position: absolute; inset: 0; z-index: 70; background: rgba(2, 4, 10, 0.64);
+      display: flex; align-items: center; justify-content: center; padding: 18px;
+    }
+    .ios-dialog {
+      width: min(334px, 100%); padding: 18px; border-radius: 18px;
+      background: var(--glass-panel);
+      backdrop-filter: blur(28px) saturate(180%); -webkit-backdrop-filter: blur(28px) saturate(180%);
+      border: 0.8px solid var(--border-hi);
+      box-shadow: 0 28px 66px rgba(0, 0, 0, 0.74), var(--rim);
+      display: flex; flex-direction: column; gap: 10px;
+      animation: modalPop 260ms var(--spring) both;
+    }
+    .ios-dialog h4 { margin: 0; font-size: 15.5px; font-weight: 800; color: #fff; letter-spacing: -.015em; }
+    .ios-dialog p { margin: 0; font-size: 12.5px; color: var(--muted); line-height: 1.45; white-space: pre-wrap; }
+    .cp-preview { height: 50px; border-radius: 11px; border: 1px solid rgba(255, 255, 255, 0.22); box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.3); }
+    .ios-dialog-row { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 4px; }
+    .ios-sheet-list { display: flex; flex-direction: column; gap: 5px; max-height: 220px; overflow-y: auto; }
+    .ios-sheet-item {
+      border: 0.5px solid rgba(255, 255, 255, 0.08); border-radius: 10px; padding: 9px 12px; text-align: left;
+      background: rgba(255, 255, 255, 0.075); color: #fff; font-size: 13px; font-weight: 600; cursor: pointer;
+      transition: background .14s, transform .14s var(--spring);
+    }
+    .ios-sheet-item:hover { background: rgba(255, 255, 255, 0.13); }
+    .ios-sheet-item:active { transform: scale(0.97); }
+    .ios-sheet-item.active { background: linear-gradient(135deg, var(--blue), var(--indigo)); border-color: rgba(255, 255, 255, 0.25); }
+    .ios-text-in {
+      height: 40px; border-radius: 10px; border: 1px solid rgba(255, 255, 255, 0.16);
+      background: rgba(0, 0, 0, 0.34); color: #fff; padding: 0 11px;
+      font-size: 14px; font-weight: 600; outline: none; user-select: text;
+    }
+    .ios-text-in:focus { border-color: var(--blue); box-shadow: 0 0 0 3px rgba(10, 132, 255, 0.25); }
+
+    /* Dynamic Island Toast */
+    .toast {
+      position: absolute; bottom: 16px; left: 50%; z-index: 75;
+      padding: 8px 16px; border-radius: 99px; font-size: 11.5px; font-weight: 700;
+      background: rgba(16, 18, 26, 0.92); backdrop-filter: blur(18px); -webkit-backdrop-filter: blur(18px);
+      border: 0.8px solid rgba(255, 255, 255, 0.18); color: #fff;
+      box-shadow: 0 12px 30px rgba(0, 0, 0, 0.55);
+      pointer-events: none; opacity: 0;
+      transform: translate3d(-50%, 14px, 0) scale(0.92);
+      transition: opacity .22s var(--ease-out), transform .28s var(--spring);
+    }
+    .toast.show { opacity: 1; transform: translate3d(-50%, 0, 0) scale(1); }
+  </style>
+</head>
+<body>
+  <div class="stage">
+    <div class="toolbar">
+      <span class="tb-brand"><i></i>PBStealthIOS · LIQUID SPRING</span>
+      <span class="tb-fps" id="fpsMeter">120 FPS</span>
+      <span class="tb-sep"></span>
+      <button class="tb-btn" data-scene="login">Login (macOS)</button>
+      <button class="tb-btn active" data-scene="game">In-Game + Panel</button>
+      <button class="tb-btn" data-scene="edit">Edit Buttons</button>
+      <button class="tb-btn" data-scene="shield">Shield Gate</button>
+      <span class="tb-sep"></span>
+      <button class="tb-btn" id="tbTogglePanel">แตะ 3 นิ้ว (เปิด/ปิดเมนู · คีย์ 3)</button>
+      <button class="tb-btn" id="tbShieldState">Shield: ทำงาน</button>
+      <button class="tb-btn" id="tbLang">ภาษา: ไทย</button>
+      <button class="tb-btn" id="tbReset">รีเซ็ต</button>
+    </div>
+
+    <div class="phone-frame landscape" id="phone">
+      <div class="screen" id="screen">
+        <div class="dynamic-island"></div>
+
+        <!-- 1. LOGIN GATE -->
+        <div class="login-bg hidden" id="loginScene">
+          <div class="login-orb a"></div>
+          <div class="login-orb b"></div>
+          <div class="login-card">
+            <div class="login-stack">
+              <div class="login-logo-wrap">
+                <img class="login-logo" id="loginLogoImg" src="../Resources/brand_logo.png" alt="PB" />
+              </div>
+              <div class="login-brand">YORUR5R5</div>
+              <div class="login-status hidden" id="loginStatus"></div>
+              <input class="login-input" id="loginKey" placeholder="XXXX-XXXX-XXXX" value="YORU-05C7-46C8-D814" />
+              <button class="ios-btn primary" id="btnLoginGo" type="button">เข้าสู่เกม</button>
+              <button class="ios-btn secondary" id="btnLoginWipe" type="button">ล้างแคช</button>
+              <button class="ios-btn discord" id="btnLoginDiscord" type="button">
+                <i class="fa-brands fa-discord"></i>
+                <span>Discord</span>
+                <span class="dc-mini-stack" id="dcMiniAvatars"></span>
+              </button>
+
+              <!-- Check Update + Auto-Update -->
+              <div class="upd-box" id="updBox">
+                <div class="upd-top">
+                  <div class="upd-meta">
+                    <i class="upd-dot" id="updDot"></i>
+                    <span id="updText">v1.8.5 · ล่าสุด</span>
+                  </div>
+                  <div class="upd-actions">
+                    <button type="button" class="upd-chk-btn" id="btnCheckUpd"><i class="fa-solid fa-rotate"></i><span>เช็คอัปเดต</span></button>
+                  </div>
+                </div>
+                <div class="upd-prog-wrap hidden" id="updProgWrap">
+                  <div class="upd-prog-txt"><span id="updStage">กำลังดาวน์โหลด...</span><span id="updPct">0%</span></div>
+                  <div class="upd-track"><div class="upd-fill" id="updFill"></div></div>
+                </div>
+                <button type="button" class="act-btn hidden" id="btnRunUpd" style="padding:7px 10px;font-size:12px">อัปเดตเป็น v1.9.0</button>
+                <div class="upd-auto-row">
+                  <span>Auto-Update</span>
+                  <input type="checkbox" class="ios-sw sm" id="swAutoUpd" checked />
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- 2. IN-GAME + ESP OVERLAY + FLOATING CONTROLS + PANEL -->
+        <div class="game-root" id="gameScene">
+          <canvas id="espCanvas"></canvas>
+
+          <div class="guard-badge" id="guardBadge"><i></i><span id="guardBadgeTxt">ระบบป้องกัน: ทำงาน</span></div>
+
+          <div class="float-btn" id="fb_fire" data-fk="fire" style="--fb-col:#ff9f0a">FIRE</div>
+          <div class="float-btn" id="fb_scope" data-fk="scope" style="--fb-col:#32d7ff">Q-SCOPE</div>
+          <div class="float-btn" id="fb_norecoil" data-fk="norecoil" style="--fb-col:#bf5af2">NORECOIL</div>
+          <div class="float-btn" id="fb_trig" data-fk="trig" style="--fb-col:#ff375f">TRIG</div>
+
+          <div class="edit-bar hidden" id="editBar">
+            <div class="edit-row">
+              <div class="edit-grip" title="ลากเพื่อย้าย"></div>
+              <button class="edit-done" id="btnEditDone">เสร็จสิ้น ✓</button>
+            </div>
+            <div class="edit-sl-row">
+              <span id="editSizeLbl">ขนาด 62pt</span>
+              <input type="range" class="ios-range" id="editSizeSl" min="40" max="100" value="62" />
+            </div>
+            <div class="edit-sl-row">
+              <span id="editAlphaLbl">ความใส 92%</span>
+              <input type="range" class="ios-range" id="editAlphaSl" min="20" max="100" value="92" />
+            </div>
+          </div>
+
+          <div class="scrim open" id="panelScrim"></div>
+          <div class="panel" id="panelView">
+            <div class="panel-hdr" id="panelHdr">
+              <img class="panel-hdr-bg" src="https://www.image2url.com/r2/default/gifs/1798323504871-a3358857-bd2f-4788-a3a2-5b61105c9c9b.gif" alt="" />
+              <button class="panel-close" id="btnPanelClose" type="button">✕</button>
+            </div>
+            <div class="panel-body">
+              <aside class="panel-rail">
+                <div class="rail-tabs" id="railTabs">
+                  <div class="rail-indicator" id="railInd"></div>
+                </div>
+                <button class="rail-foot-btn rail-lang" id="btnRailLang" type="button">EN</button>
+                <button class="rail-foot-btn rail-exit" id="btnRailExit" type="button">ปิดเกม</button>
+              </aside>
+              <div class="panel-scroll" id="panelScroll">
+                <div class="panel-content" id="panelContent"></div>
+              </div>
+            </div>
+          </div>
+
+          <!-- Shield Checking Gate -->
+          <div class="guard-gate hidden" id="guardGate">
+            <div class="guard-card">
+              <div class="shield-ring">
+                <svg viewBox="0 0 24 24"><path d="M12 3 4 6v6c0 5 3.4 8.2 8 9 4.6-.8 8-4 8-9V6l-8-3Z"/></svg>
+              </div>
+              <h3 id="ggTitle">กำลังตรวจสอบ...</h3>
+              <button class="act-btn" id="ggPassBtn" type="button">เข้าเกม</button>
+            </div>
+          </div>
+        </div>
+
+        <div class="ios-modal-bg hidden" id="iosModal"></div>
+        <div class="toast" id="iosToast"></div>
+      </div>
+    </div>
+  </div>
+
+<script>
+(() => {
+  'use strict';
+
+  /* ---------- Rust/GPUI-Grade Damped Harmonic Spring Physics ---------- */
+  function createSpring(initial, stiffness = 360, damping = 28) {
+    let val = initial, vel = 0, target = initial;
+    return {
+      get value() { return val; },
+      get target() { return target; },
+      setTarget(t) { target = t; },
+      snap(v) { val = v; target = v; vel = 0; },
+      kick(v) { vel += v; },
+      step(dt) {
+        const clamped = Math.min(0.032, Math.max(0.001, dt));
+        const force = -stiffness * (val - target) - damping * vel;
+        vel += force * clamped;
+        val += vel * clamped;
+        if (Math.abs(val - target) < 0.0008 && Math.abs(vel) < 0.0008) {
+          val = target; vel = 0;
+          return false;
+        }
+        return true;
+      }
+    };
+  }
+
+  const DEFAULT_PREFS = {
+    lang: 'th',
+    espOn: true, box: true, skeleton: true, hp: true, name: true, showAlly: true, textSize: 12,
+    crosshairOn: true, crosshairStyle: 'cross', crosshairSize: 8, colorCrosshair: 0x30D158,
+    colorEnemy: 0xFF453A, colorAlly: 0x64D2FF, colorSkel: 0xFFFFFF,
+    aimOn: true, aimHold: 'hold', aimSmooth: 35, aimFovDegMode: false, aimFovDeg: 18, aimFovPx: 140,
+    aimMode: 'auto', aimBone: '0', aimExclude: [], aimVisibleOnly: true, aimPredictMs: 30, aimTrack: 100,
+    fastReloadOn: false, fastReloadLevel: 40, fastSwapOn: false, fastSwapLevel: 60,
+    noRecoilOn: false, noRecoilLevel: 100, noSpreadOn: false, noSpreadLevel: 100,
+    allowScrollWhileAssist: true, fireSwapOn: true, fireGun: 'primary', fireGunDelayMs: 100,
+    scopeOn: true, triggerOn: true, nrPulseOn: true,
+    noRecoilMs1: 1, noRecoilMs2: 5, noRecoilMs3: 90,
+    noRecoilProfiles: [{ name: 'ค่าเริ่มต้น', ms1: 1, ms2: 5, ms3: 90 }],
+    noRecoilProfileIndex: 0,
+    showFov: true, showGuard: true, unlockFps: true, targetFps: 120,
+    panelSize: 1, panelOpacity: 100,
+    float_fire_size: 62, float_fire_alpha: 92, floatFireX: 778, floatFireY: 226,
+    float_scope_size: 62, float_scope_alpha: 92, floatScopeX: 778, floatScopeY: 150,
+    float_norecoil_size: 62, float_norecoil_alpha: 92, floatNoRecoilX: 778, floatNoRecoilY: 74,
+    float_trig_size: 62, float_trig_alpha: 92, floatTrigX: 778, floatTrigY: 302,
+    activeKey: 'YORU-05C7-46C8-D814', plan: '30d', expires: '27/01/70 04:24',
+    autoUpdate: true, appVersion: '1.8.5', shieldActive: true
+  };
+
+  let P = JSON.parse(JSON.stringify(DEFAULT_PREFS));
+  try {
+    const saved = JSON.parse(localStorage.getItem('pbstealth_ios_spring_v2') || 'null');
+    if (saved && typeof saved === 'object') P = { ...P, ...saved };
+  } catch {}
+  const savePrefs = () => { try { localStorage.setItem('pbstealth_ios_spring_v2', JSON.stringify(P)); } catch {} };
+
+  const I18N = {
+    espOn: 'ESP|ESP', box: 'กรอบ|Box', skeleton: 'โครงกระดูก|Skeleton',
+    name: 'ชื่อ|Name', hp: 'HP|HP', ally: 'ทีม|Team',
+    textSize: 'ขนาดอักษร|Font Size', aimOn: 'Aimbot|Aimbot',
+    visOnly: 'ไม่ทะลุกำแพง|Visible Only', showFov: 'วง FOV|FOV',
+    fastReload: 'รีโหลดเร็ว|Fast Reload', fastReloadLvl: 'ระดับ|Level',
+    fastSwap: 'สลับปืนเร็ว|Fast Swap', fastSwapLvl: 'ระดับ|Level',
+    noRecoil: 'ลดแรงดีด|No Recoil', noRecoilLvl: 'ระดับ|Level',
+    noSpread: 'กระสุนตรง|No Spread', noSpreadLvl: 'ระดับ|Level',
+    cleanAll: 'ล้างข้อมูล|Reset Data',
+    cleanConfirmTitle: 'ล้างข้อมูล|Reset Data',
+    cleanConfirmMsg: 'ล้างแคชและรีเซ็ตข้อมูลทั้งหมด?|Clear cache and reset all data?',
+    ok: 'ตกลง|OK', close: 'ปิด|Close', notlic: '-|-'
+  };
+  const isEn = () => P.lang === 'en';
+  const tr = (th, en) => (isEn() ? en : th);
+  const t = (k) => { const p = (I18N[k] || k).split('|'); return isEn() ? (p[1] || p[0]) : p[0]; };
+  const hexColor = (n) => '#' + (Number(n) & 0xFFFFFF).toString(16).padStart(6, '0');
+  const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (m) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[m]));
+  const $ = (id) => document.getElementById(id);
+
+  const LOGO_FALLBACK = 'data:image/svg+xml,' + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 80 80"><defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="#0a84ff"/><stop offset="100%" stop-color="#5e5ce6"/></linearGradient></defs><rect width="80" height="80" rx="20" fill="url(#g)"/><text x="40" y="51" text-anchor="middle" fill="#fff" font-family="system-ui" font-size="30" font-weight="800">PB</text></svg>');
+  const loginImg = $('loginLogoImg');
+  if (loginImg) loginImg.onerror = () => { loginImg.onerror = null; loginImg.src = LOGO_FALLBACK; };
+
+  const TAB_DEFS = [
+    { th: 'ESP', en: 'ESP', ico: '<path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7-10-7-10-7Z"/><circle cx="12" cy="12" r="3"/>' },
+    { th: 'AIM', en: 'AIM', ico: '<circle cx="12" cy="12" r="8"/><path d="M12 2v4M12 18v4M2 12h4M18 12h4"/>' },
+    { th: 'อาวุธ', en: 'COMBAT', ico: '<polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/>' },
+    { th: 'ปุ่มช่วย', en: 'CONTROLS', ico: '<circle cx="8" cy="8" r="3"/><circle cx="16" cy="8" r="3"/><circle cx="8" cy="16" r="3"/><circle cx="16" cy="16" r="3"/>' },
+    { th: 'เครื่องมือ', en: 'TOOLS', ico: '<path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.77-3.77a6 6 0 0 1-7.94 7.94l-6.91 6.91a2.12 2.12 0 0 1-3-3l6.91-6.91a6 6 0 0 1 7.94-7.94l-3.76 3.76Z"/>' },
+    { th: 'ระบบ', en: 'SYSTEM', ico: '<path d="M12 3 4 6v6c0 5 3.4 8.2 8 9 4.6-.8 8-4 8-9V6l-8-3Z"/>' }
+  ];
+  const BONES = ['Head', 'Neck', 'Chest', 'Pelvis', 'L_Hand', 'R_Hand', 'L_Foot', 'R_Foot'];
+  const BONE_IDX = { Head: '0', Neck: '3', Chest: '4', Pelvis: '2', L_Hand: '7', R_Hand: '10', L_Foot: '13', R_Foot: '16' };
+  const HITBOX_ZONES = [
+    { key: 'head', th: 'หัว', en: 'Head', idxs: ['0'], nx: 73, ny: 26 },
+    { key: 'neck', th: 'คอ', en: 'Neck', idxs: ['3'], nx: 73, ny: 47 },
+    { key: 'chest', th: 'อก', en: 'Chest', idxs: ['4', '1'], nx: 73, ny: 75 },
+    { key: 'pelvis', th: 'เอว', en: 'Pelvis', idxs: ['2'], nx: 73, ny: 109 },
+    { key: 'arms', th: 'แขน', en: 'Arms', idxs: ['5', '8', '6', '9'], nx: 112, ny: 84 },
+    { key: 'hands', th: 'มือ', en: 'Hands', idxs: ['7', '10'], nx: 120, ny: 121 },
+    { key: 'thighs', th: 'ต้นขา', en: 'Thighs', idxs: ['11', '14'], nx: 89, ny: 147 },
+    { key: 'legs', th: 'หน้าแข้ง', en: 'Shins', idxs: ['12', '15'], nx: 92, ny: 184 },
+    { key: 'feet', th: 'เท้า', en: 'Feet', idxs: ['13', '16'], nx: 94, ny: 209 }
+  ];
+
+  let activeTab = 0, scene = 'game', panelOpen = true, editMode = false, editSel = 'fire';
+
+  /* ---------- Panel & Rail Spring Instances ---------- */
+  const spPanelOpen = createSpring(1, 380, 29);
+  const spPanelX = createSpring(179, 440, 34);
+  const spPanelY = createSpring(25, 440, 34);
+  const spRailY = createSpring(0, 480, 34);
+  let panelDragActive = false;
+
+  let toastTimer = 0;
+  function showToast(msg) {
+    const el = $('iosToast');
+    el.textContent = msg;
+    el.classList.add('show');
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => el.classList.remove('show'), 2100);
+  }
+
+  function updateRangeFill(sl) {
+    const min = Number(sl.min || 0), max = Number(sl.max || 100), val = Number(sl.value || 0);
+    const pct = max > min ? ((val - min) / (max - min) * 100) : 0;
+    sl.style.setProperty('--pct', pct.toFixed(1) + '%');
+  }
+
+  /* ---------- Modals ---------- */
+  function openModal(html, onMount) {
+    const bg = $('iosModal');
+    bg.innerHTML = `<div class="ios-dialog">${html}</div>`;
+    bg.classList.remove('hidden');
+    const close = () => bg.classList.add('hidden');
+    bg.onclick = (e) => { if (e.target === bg) close(); };
+    if (onMount) onMount(bg.firstElementChild, close);
+  }
+
+  function openColorPicker(prefKey, label, defVal) {
+    const cur = Number(P[prefKey] ?? defVal);
+    let r = (cur >> 16) & 255, g = (cur >> 8) & 255, b = cur & 255;
+    openModal(`
+      <h4>${esc(label)}</h4>
+      <div class="cp-preview" id="__cpPrev" style="background:rgb(${r},${g},${b})"></div>
+      <div class="sl-top"><span class="sl-lbl">${tr('แดง', 'Red')}</span><span class="sl-val" id="__cpRv">${r}</span></div>
+      <input class="ios-range" id="__cpR" type="range" min="0" max="255" value="${r}" />
+      <div class="sl-top"><span class="sl-lbl">${tr('เขียว', 'Green')}</span><span class="sl-val" id="__cpGv">${g}</span></div>
+      <input class="ios-range" id="__cpG" type="range" min="0" max="255" value="${g}" />
+      <div class="sl-top"><span class="sl-lbl">${tr('น้ำเงิน', 'Blue')}</span><span class="sl-val" id="__cpBv">${b}</span></div>
+      <input class="ios-range" id="__cpB" type="range" min="0" max="255" value="${b}" />
+      <div class="ios-dialog-row">
+        <button class="act-btn" id="__cpOk">${esc(t('ok'))}</button>
+        <button class="act-btn subtle" id="__cpNo">${esc(t('close'))}</button>
+      </div>`, (dlg, close) => {
+      const prev = dlg.querySelector('#__cpPrev');
+      const sync = () => {
+        const ir = dlg.querySelector('#__cpR'), ig = dlg.querySelector('#__cpG'), ib = dlg.querySelector('#__cpB');
+        r = Number(ir.value); g = Number(ig.value); b = Number(ib.value);
+        updateRangeFill(ir); updateRangeFill(ig); updateRangeFill(ib);
+        dlg.querySelector('#__cpRv').textContent = r;
+        dlg.querySelector('#__cpGv').textContent = g;
+        dlg.querySelector('#__cpBv').textContent = b;
+        prev.style.background = `rgb(${r},${g},${b})`;
+      };
+      dlg.querySelectorAll('input').forEach((x) => { updateRangeFill(x); x.oninput = sync; });
+      dlg.querySelector('#__cpNo').onclick = close;
+      dlg.querySelector('#__cpOk').onclick = () => { P[prefKey] = (r << 16) | (g << 8) | b; savePrefs(); close(); renderPanel(); };
+    });
+  }
+
+  function openActionSheet(title, items, displays, curVal, onPick) {
+    openModal(`
+      <h4>${esc(title)}</h4>
+      <div class="ios-sheet-list">
+        ${displays.map((d, i) => `<button type="button" class="ios-sheet-item${items[i] === curVal ? ' active' : ''}" data-si="${i}">${esc(d)}</button>`).join('')}
+      </div>
+      <button class="act-btn subtle" id="__asCancel">${esc(t('close'))}</button>`, (dlg, close) => {
+      dlg.querySelector('#__asCancel').onclick = close;
+      dlg.onclick = (e) => {
+        const b = e.target.closest('[data-si]');
+        if (!b) return;
+        onPick(items[Number(b.dataset.si)]);
+        close();
+      };
+    });
+  }
+
+  function openTextPrompt(title, initial, placeholder, onOk) {
+    openModal(`
+      <h4>${esc(title)}</h4>
+      <input class="ios-text-in" id="__tpIn" value="${esc(initial)}" placeholder="${esc(placeholder)}" />
+      <div class="ios-dialog-row">
+        <button class="act-btn" id="__tpOk">${tr('บันทึก', 'Save')}</button>
+        <button class="act-btn subtle" id="__tpNo">${tr('ยกเลิก', 'Cancel')}</button>
+      </div>`, (dlg, close) => {
+      const inp = dlg.querySelector('#__tpIn');
+      setTimeout(() => inp.focus(), 20);
+      dlg.querySelector('#__tpNo').onclick = close;
+      dlg.querySelector('#__tpOk').onclick = () => { onOk(inp.value.trim()); close(); };
+      inp.onkeydown = (e) => { if (e.key === 'Enter') { onOk(inp.value.trim()); close(); } };
+    });
+  }
+
+  function openConfirm(title, message, okLabel, okRed, onOk) {
+    openModal(`
+      <h4>${esc(title)}</h4>
+      <p>${esc(message)}</p>
+      <div class="ios-dialog-row">
+        <button class="act-btn${okRed ? ' red' : ''}" id="__cfOk">${esc(okLabel)}</button>
+        <button class="act-btn subtle" id="__cfNo">${tr('ยกเลิก', 'Cancel')}</button>
+      </div>`, (dlg, close) => {
+      dlg.querySelector('#__cfNo').onclick = close;
+      dlg.querySelector('#__cfOk').onclick = () => { close(); onOk(); };
+    });
+  }
+
+  function nrProfiles() {
+    if (!Array.isArray(P.noRecoilProfiles) || !P.noRecoilProfiles.length) {
+      P.noRecoilProfiles = [{ name: 'ค่าเริ่มต้น', ms1: P.noRecoilMs1, ms2: P.noRecoilMs2, ms3: P.noRecoilMs3 }];
+      P.noRecoilProfileIndex = 0;
+    }
+    return P.noRecoilProfiles;
+  }
+  function nrSyncCurrent() {
+    const arr = nrProfiles();
+    const i = Math.max(0, Math.min(arr.length - 1, P.noRecoilProfileIndex || 0));
+    arr[i].ms1 = P.noRecoilMs1; arr[i].ms2 = P.noRecoilMs2; arr[i].ms3 = P.noRecoilMs3;
+    savePrefs();
+  }
+
+  /* ---------- Sidebar Rail with Spring Indicator ---------- */
+  function buildRailOnce() {
+    const wrap = $('railTabs');
+    const ind = $('railInd');
+    wrap.innerHTML = '';
+    wrap.appendChild(ind);
+    TAB_DEFS.forEach((td, i) => {
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.className = 'tab-btn' + (i === activeTab ? ' active' : '');
+      b.dataset.ti = String(i);
+      b.innerHTML = `<svg viewBox="0 0 24 24">${td.ico}</svg><span>${esc(isEn() ? td.en : td.th)}</span>`;
+      wrap.appendChild(b);
+    });
+  }
+
+  function syncRailLabels() {
+    const btns = $('railTabs').querySelectorAll('.tab-btn');
+    btns.forEach((b, i) => {
+      b.classList.toggle('active', i === activeTab);
+      const sp = b.querySelector('span');
+      if (sp) sp.textContent = isEn() ? TAB_DEFS[i].en : TAB_DEFS[i].th;
+    });
+    spRailY.setTarget(activeTab * 34);
+    $('btnRailLang').innerHTML = `<i class="fa-solid fa-globe" style="font-size:11px;opacity:.8"></i><span>${isEn() ? 'ไทย' : 'EN'}</span>`;
+    $('btnRailExit').innerHTML = `<i class="fa-solid fa-power-off" style="font-size:11px"></i><span>${tr('ปิดเกม', 'Exit')}</span>`;
+    $('tbLang').textContent = isEn() ? 'Lang: EN' : 'ภาษา: ไทย';
+    syncBilingualUi();
+  }
+
+  function elHtml(tag, cls, html = '') {
+    const d = document.createElement(tag);
+    if (cls) d.className = cls;
+    d.innerHTML = html;
+    return d;
+  }
+
+  /* ---------- Panel Content Builder (Staggered Spring Cards) ---------- */
+  function renderPanel() {
+    syncRailLabels();
+    const box = $('panelContent');
+    box.innerHTML = '';
+    $('panelScroll').scrollTop = 0;
+    let stIdx = 0;
+    const nextRow = (html) => {
+      const r = elHtml('div', 'row-box', html);
+      r.style.setProperty('--stagger', String(stIdx++));
+      return r;
+    };
+    const addSec = (text) => box.appendChild(elHtml('div', 'sec-hdr', esc(text)));
+
+    const addCheck = (key, label, sub, onChange) => {
+      const row = nextRow(`
+        <div class="chk-row">
+          <div class="chk-txt">
+            <div class="chk-lbl">${esc(label)}</div>
+            ${sub ? `<div class="chk-sub">${esc(sub)}</div>` : ''}
+          </div>
+          <input type="checkbox" class="ios-sw" ${P[key] ? 'checked' : ''} />
+        </div>`);
+      row.querySelector('input').onchange = (e) => { P[key] = e.target.checked; savePrefs(); if (onChange) onChange(); };
+      box.appendChild(row);
+    };
+
+    const addSlider = (label, min, max, cur, fmt, onChange, onDone) => {
+      const clamped = Math.max(min, Math.min(max, cur));
+      const row = nextRow(`
+        <div class="sl-top">
+          <span class="sl-lbl">${esc(label)}</span>
+          <button type="button" class="sl-val">${esc(fmt(clamped))}</button>
+        </div>
+        <input type="range" class="ios-range" min="${min}" max="${max}" value="${clamped}" />`);
+      const sl = row.querySelector('input');
+      const vb = row.querySelector('.sl-val');
+      updateRangeFill(sl);
+      let bumpT = 0;
+      sl.oninput = () => {
+        const v = Number(sl.value);
+        updateRangeFill(sl);
+        vb.textContent = fmt(v);
+        vb.classList.add('bump');
+        clearTimeout(bumpT); bumpT = setTimeout(() => vb.classList.remove('bump'), 140);
+        onChange(v); savePrefs();
+      };
+      sl.onchange = () => { if (onDone) onDone(); };
+      vb.onclick = () => {
+        openTextPrompt(`${label} (${min} - ${max})`, String(sl.value), `${min}-${max}`, (raw) => {
+          const n = parseInt(raw, 10);
+          if (!Number.isNaN(n)) {
+            const v = Math.max(min, Math.min(max, n));
+            sl.value = v; updateRangeFill(sl); vb.textContent = fmt(v);
+            onChange(v); savePrefs(); if (onDone) onDone();
+          }
+        });
+      };
+      box.appendChild(row);
+    };
+
+    const addChips = (label, items, displays, cur, onPick) => {
+      const curIdx = Math.max(0, items.indexOf(cur));
+      const row = nextRow(`
+        ${label ? `<div class="chips-lbl">${esc(label)}</div>` : ''}
+        <div class="chips-row">
+          <div class="chip-thumb"></div>
+          ${items.map((it, i) => `<button type="button" class="chip-btn${i === curIdx ? ' active' : ''}" data-ci="${i}">${esc(displays[i] ?? it)}</button>`).join('')}
+        </div>`);
+      const grid = row.querySelector('.chips-row');
+      const thumb = row.querySelector('.chip-thumb');
+      const placeThumb = (idx) => {
+        const n = items.length;
+        thumb.style.width = `calc((100% - 6px - ${(n - 1) * 3}px) / ${n})`;
+        thumb.style.transform = `translate3d(calc(${idx * 100}% + ${idx * 3}px), 0, 0)`;
+      };
+      placeThumb(curIdx);
+      grid.onclick = (e) => {
+        const b = e.target.closest('[data-ci]');
+        if (!b) return;
+        const idx = Number(b.dataset.ci);
+        grid.querySelectorAll('.chip-btn').forEach((x, j) => x.classList.toggle('active', j === idx));
+        placeThumb(idx);
+        onPick(items[idx]);
+        savePrefs();
+      };
+      box.appendChild(row);
+    };
+
+    const addDropdown = (label, items, displays, curIdx, onPick) => {
+      const idx = Math.max(0, Math.min(displays.length - 1, curIdx));
+      const row = nextRow(`
+        <div class="chips-lbl">${esc(label)}</div>
+        <button type="button" class="dd-btn">${esc(displays[idx])}</button>`);
+      row.querySelector('.dd-btn').onclick = () => {
+        openActionSheet(label, items, displays, items[idx], (v) => { onPick(v); savePrefs(); });
+      };
+      box.appendChild(row);
+    };
+
+    const addAction = (title, sub, cls, onTap) => {
+      const row = nextRow(`
+        ${sub ? `<div class="chk-sub">${esc(sub)}</div>` : ''}
+        <button type="button" class="act-btn${cls ? ' ' + cls : ''}">${esc(title)}</button>`);
+      row.querySelector('button').onclick = onTap;
+      box.appendChild(row);
+    };
+
+    // Helper: create inline slider DOM (for grouped cards & progressive reveal)
+    const makeSliderEl = (label, min, max, cur, fmt, onChange, onDone) => {
+      const clamped = Math.max(min, Math.min(max, cur));
+      const wrap = elHtml('div', '', `
+        <div class="sl-top">
+          <span class="sl-lbl">${esc(label)}</span>
+          <button type="button" class="sl-val">${esc(fmt(clamped))}</button>
+        </div>
+        <input type="range" class="ios-range" min="${min}" max="${max}" value="${clamped}" />`);
+      const sl = wrap.querySelector('input'), vb = wrap.querySelector('.sl-val');
+      updateRangeFill(sl);
+      let bumpT = 0;
+      sl.oninput = () => {
+        const v = Number(sl.value);
+        updateRangeFill(sl); vb.textContent = fmt(v);
+        vb.classList.add('bump'); clearTimeout(bumpT); bumpT = setTimeout(() => vb.classList.remove('bump'), 140);
+        onChange(v); savePrefs();
+      };
+      sl.onchange = () => { if (onDone) onDone(); };
+      vb.onclick = () => {
+        openTextPrompt(`${label} (${min} - ${max})`, String(sl.value), `${min}-${max}`, (raw) => {
+          const n = parseInt(raw, 10);
+          if (!Number.isNaN(n)) {
+            const v = Math.max(min, Math.min(max, n));
+            sl.value = v; updateRangeFill(sl); vb.textContent = fmt(v);
+            onChange(v); savePrefs(); if (onDone) onDone();
+          }
+        });
+      };
+      return wrap;
+    };
+
+    // Helper: inline segmented chips (for grouped cards)
+    const makeChipsEl = (label, items, displays, cur, onPick) => {
+      const curIdx = Math.max(0, items.indexOf(cur));
+      const wrap = elHtml('div', '', `
+        ${label ? `<div class="chips-lbl" style="margin-bottom:4px">${esc(label)}</div>` : ''}
+        <div class="chips-row">
+          <div class="chip-thumb"></div>
+          ${items.map((it, i) => `<button type="button" class="chip-btn${i === curIdx ? ' active' : ''}" data-ci="${i}">${esc(displays[i] ?? it)}</button>`).join('')}
+        </div>`);
+      const grid = wrap.querySelector('.chips-row'), thumb = wrap.querySelector('.chip-thumb');
+      const placeThumb = (idx) => {
+        const n = items.length;
+        thumb.style.width = `calc((100% - 6px - ${(n - 1) * 3}px) / ${n})`;
+        thumb.style.transform = `translate3d(calc(${idx * 100}% + ${idx * 3}px), 0, 0)`;
+      };
+      placeThumb(curIdx);
+      grid.onclick = (e) => {
+        const b = e.target.closest('[data-ci]'); if (!b) return;
+        const idx = Number(b.dataset.ci);
+        grid.querySelectorAll('.chip-btn').forEach((x, j) => x.classList.toggle('active', j === idx));
+        placeThumb(idx); onPick(items[idx]); savePrefs();
+      };
+      return wrap;
+    };
+
+    if (activeTab === 0) {
+      // ===== TAB 0: ESP (Ultra-Clean Minimal) =====
+      const master = nextRow(`
+        <div class="chk-row">
+          <div class="chk-lbl">${esc(t('espOn'))}</div>
+          <input type="checkbox" class="ios-sw" id="__mEsp" ${P.espOn ? 'checked' : ''} />
+        </div>`);
+      if (P.espOn) {
+        const grid = elHtml('div', 'sub-reveal');
+        const pills = [
+          ['box', t('box'), '<path d="M4 9V5a1 1 0 0 1 1-1h4M15 4h4a1 1 0 0 1 1 1v4M20 15v4a1 1 0 0 1-1 1h-4M9 20H5a1 1 0 0 1-1-1v-4"/>'],
+          ['skeleton', t('skeleton'), '<path d="M12 3l8 4.5v9L12 21l-8-4.5v-9L12 3z"/><path d="M12 12l8-4.5M12 12v9M12 12L4 7.5"/>'],
+          ['hp', t('hp'), '<path d="M22 12h-4l-3 9L9 3l-3 9H2"/>'],
+          ['name', t('name'), '<path d="M20.59 13.41l-7.17 7.17a2 2 0 0 1-2.83 0L2 12V2h10l8.59 8.59a2 2 0 0 1 0 2.82z"/><circle cx="7" cy="7" r="1"/>'],
+          ['showAlly', t('ally'), '<circle cx="9" cy="7" r="3.5"/><path d="M2 20c0-3.3 3-6 7-6s7 2.7 7 6"/><circle cx="17" cy="8" r="2.5"/><path d="M17.5 14c2.6.4 4.5 2.4 4.5 5"/>']
+        ];
+        const tg = elHtml('div', 'toggle-grid', pills.map(([k, lb, ic]) =>
+          `<button type="button" class="pill-toggle${P[k] ? ' on' : ''}" data-pk="${k}"><span class="pt-left"><svg viewBox="0 0 24 24">${ic}</svg><span>${esc(lb)}</span></span><i class="pt-dot"></i></button>`
+        ).join(''));
+        tg.onclick = (e) => {
+          const b = e.target.closest('[data-pk]'); if (!b) return;
+          const k = b.dataset.pk; P[k] = !P[k]; savePrefs();
+          b.classList.toggle('on', P[k]);
+        };
+        grid.appendChild(tg);
+        master.appendChild(grid);
+      }
+      master.querySelector('#__mEsp').onchange = (e) => { P.espOn = e.target.checked; savePrefs(); renderPanel(); };
+      box.appendChild(master);
+
+      const styleCard = nextRow('');
+      styleCard.appendChild(makeSliderEl(t('textSize'), 10, 20, P.textSize, (v) => v + ' pt', (v) => { P.textSize = v; }));
+      styleCard.appendChild(elHtml('div', 'card-div'));
+      const sw = elHtml('div', 'swatch-grid', [
+        ['colorEnemy', tr('ศัตรู', 'Enemy'), 0xFF453A],
+        ['colorAlly', tr('ทีม', 'Team'), 0x64D2FF],
+        ['colorSkel', tr('กระดูก', 'Skel'), 0xFFFFFF]
+      ].map(([k, lb, def]) => {
+        const hx = hexColor(P[k] ?? def);
+        return `<div class="swatch-cell"><button type="button" class="swatch-btn" data-ck="${k}" data-cl="${esc(lb)}" data-cd="${def}" style="background:${hx};--sw-col:${hx}"></button><span>${esc(lb)}</span></div>`;
+      }).join(''));
+      sw.onclick = (e) => { const b = e.target.closest('[data-ck]'); if (b) openColorPicker(b.dataset.ck, b.dataset.cl, Number(b.dataset.cd)); };
+      styleCard.appendChild(sw);
+      box.appendChild(styleCard);
+
+    } else if (activeTab === 1) {
+      // ===== TAB 1: AIM (Ultra-Clean Minimal + Hitbox Map) =====
+      const aimCard = nextRow(`
+        <div class="chk-row">
+          <div class="chk-lbl">${esc(t('aimOn'))}</div>
+          <input type="checkbox" class="ios-sw" id="__mAim" ${P.aimOn ? 'checked' : ''} />
+        </div>`);
+      const quickRow = elHtml('div', 'toggle-grid', [
+        ['aimVisibleOnly', t('visOnly'), '<path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7-10-7-10-7Z"/><circle cx="12" cy="12" r="3"/>'],
+        ['showFov', t('showFov'), '<circle cx="12" cy="12" r="8"/><path d="M12 2v4M12 18v4M2 12h4M18 12h4"/>']
+      ].map(([k, lb, ic]) => `<button type="button" class="pill-toggle${P[k] ? ' on' : ''}" data-pk="${k}"><span class="pt-left"><svg viewBox="0 0 24 24">${ic}</svg><span>${esc(lb)}</span></span><i class="pt-dot"></i></button>`).join(''));
+      quickRow.onclick = (e) => { const b = e.target.closest('[data-pk]'); if (!b) return; P[b.dataset.pk] = !P[b.dataset.pk]; savePrefs(); b.classList.toggle('on', P[b.dataset.pk]); };
+      aimCard.appendChild(elHtml('div', 'card-div'));
+      aimCard.appendChild(quickRow);
+      aimCard.appendChild(makeChipsEl('', ['hold', 'always'], [tr('กดค้าง', 'Hold'), tr('ตลอด', 'Always')], P.aimHold, (v) => { P.aimHold = v; }));
+      aimCard.querySelector('#__mAim').onchange = (e) => { P.aimOn = e.target.checked; savePrefs(); };
+      box.appendChild(aimCard);
+
+      const mergedItems = ['auto', ...BONES.map((b) => BONE_IDX[b])];
+      const mergedDisplays = ['Auto', ...BONES];
+      const curIdx = P.aimMode === 'auto' ? 0 : Math.max(0, mergedItems.indexOf(String(P.aimBone)));
+      const hbCard = nextRow(`<button type="button" class="dd-btn" id="__aimBoneDd">${esc(mergedDisplays[curIdx])}</button>`);
+      hbCard.querySelector('#__aimBoneDd').onclick = () => {
+        openActionSheet(tr('เป้า', 'Target'), mergedItems, mergedDisplays, mergedItems[curIdx], (v) => {
+          if (v === 'auto') P.aimMode = 'auto'; else { P.aimMode = 'bone'; P.aimBone = v; }
+          savePrefs(); renderPanel();
+        });
+      };
+
+      if (P.aimMode === 'auto') {
+        const exclSet = new Set(P.aimExclude || []);
+        const isBlk = (z) => z.idxs.some((x) => exclSet.has(x));
+        const hbWrap = elHtml('div', 'sub-reveal');
+        const renderHitbox = () => {
+          const zCls = (k) => isBlk(HITBOX_ZONES.find((x) => x.key === k)) ? 'block' : 'allow';
+          const allowedCount = HITBOX_ZONES.filter((z) => !isBlk(z)).length;
+          hbWrap.innerHTML = `
+            <div class="hitbox-layout">
+              <div class="hb-stage">
+                <svg class="hb-svg" viewBox="0 0 146 224">
+                  <defs>
+                    <linearGradient id="spineGrad" x1="0" y1="0" x2="0" y2="1">
+                      <stop offset="0%" stop-color="rgba(90,200,250,0.45)"/>
+                      <stop offset="100%" stop-color="rgba(90,200,250,0.08)"/>
+                    </linearGradient>
+                  </defs>
+                  <g stroke="url(#spineGrad)" stroke-width="1.4" stroke-linecap="round" fill="none" opacity="0.75">
+                    <line x1="73" y1="36" x2="73" y2="112"/>
+                    <line x1="42" y1="62" x2="104" y2="62"/>
+                    <line x1="56" y1="112" x2="90" y2="112"/>
+                  </g>
+                  <path class="hb-zone ${zCls('head')}" data-zk="head" d="M73 10 C61 10 56 19 56 29 C56 38 63 44 73 44 C83 44 90 38 90 29 C90 19 85 10 73 10 Z"/>
+                  <rect class="hb-zone ${zCls('neck')}" data-zk="neck" x="65" y="45" width="16" height="9" rx="4"/>
+                  <path class="hb-zone ${zCls('chest')}" data-zk="chest" d="M47 56 C47 54 57 54 73 54 C89 54 99 54 99 56 L95 93 C94 96 86 97 73 97 C60 97 52 96 51 93 Z"/>
+                  <path class="hb-zone ${zCls('pelvis')}" data-zk="pelvis" d="M51 99 L95 99 L93 116 C92 120 84 122 73 122 C62 122 54 120 53 116 Z"/>
+                  <path class="hb-zone ${zCls('arms')}" data-zk="arms" d="M44 58 C38 59 34 65 31 76 L24 108 C23 111 27 113 31 112 L38 110 L45 79 Z"/>
+                  <path class="hb-zone ${zCls('arms')}" data-zk="arms" d="M102 58 C108 59 112 65 115 76 L122 108 C123 111 119 113 115 112 L108 110 L101 79 Z"/>
+                  <rect class="hb-zone ${zCls('hands')}" data-zk="hands" x="20" y="114" width="14" height="16" rx="6" transform="rotate(9 27 122)"/>
+                  <rect class="hb-zone ${zCls('hands')}" data-zk="hands" x="112" y="114" width="14" height="16" rx="6" transform="rotate(-9 119 122)"/>
+                  <path class="hb-zone ${zCls('thighs')}" data-zk="thighs" d="M53 124 L70 124 L68 164 C68 167 57 167 55 164 L50 132 Z"/>
+                  <path class="hb-zone ${zCls('thighs')}" data-zk="thighs" d="M76 124 L93 124 L96 132 L91 164 C89 167 78 167 78 164 Z"/>
+                  <path class="hb-zone ${zCls('legs')}" data-zk="legs" d="M55 168 L68 168 L65 201 C65 203 55 203 54 201 Z"/>
+                  <path class="hb-zone ${zCls('legs')}" data-zk="legs" d="M78 168 L91 168 L92 201 C91 203 81 203 81 201 Z"/>
+                  <rect class="hb-zone ${zCls('feet')}" data-zk="feet" x="49" y="205" width="18" height="10" rx="5"/>
+                  <rect class="hb-zone ${zCls('feet')}" data-zk="feet" x="79" y="205" width="18" height="10" rx="5"/>
+                  ${HITBOX_ZONES.map((z) => {
+                    const blk = isBlk(z);
+                    return `<circle class="hb-node" cx="${z.nx}" cy="${z.ny}" r="3.2" fill="${blk ? '#ff453a' : '#30d158'}" stroke="#fff" stroke-width="1"/>`;
+                  }).join('')}
+                </svg>
+              </div>
+              <div class="hb-side">
+                <div class="hb-stat"><span>Hitbox</span><b>${allowedCount}/${HITBOX_ZONES.length}</b></div>
+                <div class="hb-presets">
+                  <button type="button" class="hb-pre" data-hpre="head">${esc(tr('หัว', 'Head'))}</button>
+                  <button type="button" class="hb-pre" data-hpre="upper">${esc(tr('ลำตัวบน', 'Upper'))}</button>
+                  <button type="button" class="hb-pre" data-hpre="all">${esc(tr('ทั้งหมด', 'All'))}</button>
+                </div>
+                <div class="hb-pills">
+                  ${HITBOX_ZONES.map((z) => {
+                    const blk = isBlk(z);
+                    return `<button type="button" class="hb-pill ${blk ? 'block' : 'allow'}" data-zk="${z.key}">${esc(isEn() ? z.en : z.th)}</button>`;
+                  }).join('')}
+                </div>
+              </div>
+            </div>`;
+        };
+        renderHitbox();
+        hbWrap.onclick = (e) => {
+          const pre = e.target.closest('[data-hpre]');
+          if (pre) {
+            exclSet.clear();
+            const mode = pre.dataset.hpre;
+            if (mode === 'head') HITBOX_ZONES.filter((z) => z.key !== 'head').forEach((z) => z.idxs.forEach((x) => exclSet.add(x)));
+            else if (mode === 'upper') HITBOX_ZONES.filter((z) => !['head', 'neck', 'chest'].includes(z.key)).forEach((z) => z.idxs.forEach((x) => exclSet.add(x)));
+            P.aimExclude = [...exclSet]; savePrefs(); renderHitbox();
+            return;
+          }
+          const zEl = e.target.closest('[data-zk]');
+          if (!zEl) return;
+          const z = HITBOX_ZONES.find((x) => x.key === zEl.dataset.zk);
+          if (!z) return;
+          if (isBlk(z)) z.idxs.forEach((x) => exclSet.delete(x));
+          else z.idxs.forEach((x) => exclSet.add(x));
+          P.aimExclude = [...exclSet]; savePrefs(); renderHitbox();
+        };
+        hbCard.appendChild(hbWrap);
+      }
+      box.appendChild(hbCard);
+
+      const tuneCard = nextRow('');
+      tuneCard.appendChild(makeSliderEl('Smooth', 0, 100, P.aimSmooth, (v) => String(v), (v) => { P.aimSmooth = v; }));
+      tuneCard.appendChild(elHtml('div', 'card-div'));
+      tuneCard.appendChild(makeChipsEl('', ['px', 'deg'], ['FOV px', 'FOV deg'], P.aimFovDegMode ? 'deg' : 'px', (v) => {
+        P.aimFovDegMode = v === 'deg'; savePrefs(); renderPanel();
+      }));
+      if (P.aimFovDegMode) tuneCard.appendChild(makeSliderEl('FOV', 1, 180, P.aimFovDeg, (v) => v + '°', (v) => { P.aimFovDeg = v; }));
+      else tuneCard.appendChild(makeSliderEl('FOV', 10, 800, P.aimFovPx, (v) => v + ' px', (v) => { P.aimFovPx = v; }));
+      tuneCard.appendChild(elHtml('div', 'card-div'));
+      tuneCard.appendChild(makeSliderEl('Lead', 0, 250, P.aimPredictMs, (v) => v + ' ms', (v) => { P.aimPredictMs = v; }));
+      tuneCard.appendChild(makeSliderEl('Track', 0, 150, P.aimTrack, (v) => v + '%', (v) => { P.aimTrack = v; }));
+      box.appendChild(tuneCard);
+
+    } else if (activeTab === 2) {
+      // ===== TAB 2: COMBAT / TURBO (Zero Subtitles, Clean Progressive Cards) =====
+      const modules = [
+        ['fastReloadOn', t('fastReload'), 'fastReloadLevel', t('fastReloadLvl'), 0, 90],
+        ['fastSwapOn', t('fastSwap'), 'fastSwapLevel', t('fastSwapLvl'), 0, 90],
+        ['noRecoilOn', t('noRecoil'), 'noRecoilLevel', t('noRecoilLvl'), 0, 100],
+        ['noSpreadOn', t('noSpread'), 'noSpreadLevel', t('noSpreadLvl'), 0, 100]
+      ];
+      for (const [onKey, title, lvlKey, lvlLbl, mn, mx] of modules) {
+        const card = nextRow(`
+          <div class="chk-row">
+            <div class="chk-lbl">${esc(title)}</div>
+            <input type="checkbox" class="ios-sw" ${P[onKey] ? 'checked' : ''} />
+          </div>`);
+        if (P[onKey]) {
+          const rev = elHtml('div', 'sub-reveal');
+          rev.appendChild(makeSliderEl(lvlLbl, mn, mx, P[lvlKey], (v) => v + '%', (v) => { P[lvlKey] = v; }));
+          card.appendChild(rev);
+        }
+        card.querySelector('input.ios-sw').onchange = (e) => { P[onKey] = e.target.checked; savePrefs(); renderPanel(); };
+        box.appendChild(card);
+      }
+
+    } else if (activeTab === 3) {
+      // ===== TAB 3: CONTROLS (Clean, Zero Verbose Text) =====
+      const layoutCard = nextRow(`
+        <div class="chk-row">
+          <div class="chk-lbl">${esc(tr('เลื่อนจอขณะกดปุ่ม', 'Scroll Passthrough'))}</div>
+          <input type="checkbox" class="ios-sw" id="__scrlAst" ${P.allowScrollWhileAssist ? 'checked' : ''} />
+        </div>
+        <div class="card-div"></div>
+        <button type="button" class="act-btn" id="__goEdit">${esc(tr('จัดวางปุ่มลอย', 'Edit Layout'))}</button>`);
+      layoutCard.querySelector('#__scrlAst').onchange = (e) => { P.allowScrollWhileAssist = e.target.checked; savePrefs(); };
+      layoutCard.querySelector('#__goEdit').onclick = () => setScene('edit');
+      box.appendChild(layoutCard);
+
+      const fireCard = nextRow(`
+        <div class="chk-row">
+          <div class="chk-lbl">FIRE</div>
+          <input type="checkbox" class="ios-sw" ${P.fireSwapOn ? 'checked' : ''} />
+        </div>`);
+      if (P.fireSwapOn) {
+        const rev = elHtml('div', 'sub-reveal');
+        rev.appendChild(makeChipsEl('', ['primary', 'secondary'], [tr('ปืนหลัก', 'Primary'), tr('ปืนรอง', 'Secondary')], P.fireGun, (v) => { P.fireGun = v; }));
+        rev.appendChild(makeSliderEl('Delay', -2000, 2000, P.fireGunDelayMs, (v) => v + 'ms', (v) => { P.fireGunDelayMs = v; }));
+        fireCard.appendChild(rev);
+      }
+      fireCard.querySelector('input.ios-sw').onchange = (e) => { P.fireSwapOn = e.target.checked; savePrefs(); refreshFloats(); renderPanel(); };
+      box.appendChild(fireCard);
+
+      const quickBtns = nextRow(`
+        <div class="chk-row">
+          <div class="chk-lbl">Q-SCOPE</div>
+          <input type="checkbox" class="ios-sw" id="__swScope" ${P.scopeOn ? 'checked' : ''} />
+        </div>
+        <div class="card-div"></div>
+        <div class="chk-row">
+          <div class="chk-lbl">TRIG</div>
+          <input type="checkbox" class="ios-sw" id="__swTrig" ${P.triggerOn ? 'checked' : ''} />
+        </div>`);
+      quickBtns.querySelector('#__swScope').onchange = (e) => { P.scopeOn = e.target.checked; savePrefs(); refreshFloats(); };
+      quickBtns.querySelector('#__swTrig').onchange = (e) => { P.triggerOn = e.target.checked; savePrefs(); refreshFloats(); };
+      box.appendChild(quickBtns);
+
+      const nrCard = nextRow(`
+        <div class="chk-row">
+          <div class="chk-lbl">NORECOIL</div>
+          <input type="checkbox" class="ios-sw" id="__swNr" ${P.nrPulseOn ? 'checked' : ''} />
+        </div>`);
+      if (P.nrPulseOn) {
+        const rev = elHtml('div', 'sub-reveal');
+        const profs = nrProfiles();
+        const pidx = Math.max(0, Math.min(profs.length - 1, P.noRecoilProfileIndex || 0));
+        const pnames = profs.map((pr, i) => pr.name || `Profile ${i + 1}`);
+        const pbar = elHtml('div', 'inline-bar', `
+          <button type="button" class="dd-btn" id="__nrProfDd" style="flex:1">${esc(pnames[pidx])}</button>
+          <button type="button" class="mini-ico-btn" id="__nrAdd">+</button>
+          ${profs.length > 1 ? `<button type="button" class="mini-ico-btn" id="__nrRen">✎</button><button type="button" class="mini-ico-btn red" id="__nrDel">✕</button>` : ''}`);
+        pbar.querySelector('#__nrProfDd').onclick = () => {
+          openActionSheet('Profile', profs.map((_, i) => String(i)), pnames, String(pidx), (v) => {
+            const i = Number(v); P.noRecoilProfileIndex = i;
+            P.noRecoilMs1 = profs[i].ms1; P.noRecoilMs2 = profs[i].ms2; P.noRecoilMs3 = profs[i].ms3;
+            savePrefs(); renderPanel();
+          });
+        };
+        pbar.querySelector('#__nrAdd').onclick = () => {
+          openTextPrompt(tr('โปรไฟล์ใหม่', 'New Profile'), '', 'M4A1 / AK', (nm) => {
+            const arr = nrProfiles();
+            arr.push({ name: nm || `Profile ${arr.length + 1}`, ms1: P.noRecoilMs1, ms2: P.noRecoilMs2, ms3: P.noRecoilMs3 });
+            P.noRecoilProfileIndex = arr.length - 1; savePrefs(); renderPanel();
+          });
+        };
+        if (profs.length > 1) {
+          pbar.querySelector('#__nrRen').onclick = () => {
+            openTextPrompt(tr('เปลี่ยนชื่อ', 'Rename'), pnames[pidx], 'M4A1 / AK', (nm) => {
+              if (!nm) return; profs[pidx].name = nm; savePrefs(); renderPanel();
+            });
+          };
+          pbar.querySelector('#__nrDel').onclick = () => {
+            openConfirm(tr('ลบโปรไฟล์?', 'Delete?'), pnames[pidx], tr('ลบ', 'Delete'), true, () => {
+              profs.splice(pidx, 1); const ni = Math.min(pidx, profs.length - 1);
+              P.noRecoilProfileIndex = ni; P.noRecoilMs1 = profs[ni].ms1; P.noRecoilMs2 = profs[ni].ms2; P.noRecoilMs3 = profs[ni].ms3;
+              savePrefs(); renderPanel();
+            });
+          };
+        }
+        rev.appendChild(pbar);
+        rev.appendChild(makeSliderEl(tr('กดสั้น', 'Short'), 1, 500, P.noRecoilMs1, (v) => v + 'ms', (v) => { P.noRecoilMs1 = v; }, nrSyncCurrent));
+        rev.appendChild(makeSliderEl(tr('เว้นจังหวะ', 'Gap'), 1, 500, P.noRecoilMs2, (v) => v + 'ms', (v) => { P.noRecoilMs2 = v; }, nrSyncCurrent));
+        rev.appendChild(makeSliderEl(tr('กดยาว', 'Long'), 1, 2000, P.noRecoilMs3, (v) => v + 'ms', (v) => { P.noRecoilMs3 = v; }, nrSyncCurrent));
+        nrCard.appendChild(rev);
+      }
+      nrCard.querySelector('#__swNr').onchange = (e) => { P.nrPulseOn = e.target.checked; savePrefs(); refreshFloats(); renderPanel(); };
+      box.appendChild(nrCard);
+
+    } else if (activeTab === 4) {
+      // ===== TAB 4: OVERLAY / หน้าจอ (Crosshair + Unlock FPS 60..360 + Shield) =====
+      const XH_STYLES = [
+        { k: 'cross', lb: '+', svg: '<path d="M12 4v5M12 15v5M4 12h5M15 12h5"/>' },
+        { k: 'dot', lb: 'Dot', svg: '<circle cx="12" cy="12" r="2.4" fill="currentColor" stroke="none"/>' },
+        { k: 'circle', lb: 'Ring', svg: '<circle cx="12" cy="12" r="6.5"/><circle cx="12" cy="12" r="1.4" fill="currentColor" stroke="none"/>' },
+        { k: 'tshape', lb: 'T', svg: '<path d="M4 12h5M15 12h5M12 15v5"/>' },
+        { k: 'x', lb: 'X', svg: '<path d="M6 6l3.5 3.5M14.5 14.5L18 18M18 6l-3.5 3.5M9.5 14.5L6 18"/>' }
+      ];
+      const xhCard = nextRow(`
+        <div class="chk-row">
+          <div class="chk-lbl">${esc(tr('เป้ากลางจอ', 'Crosshair'))}</div>
+          <input type="checkbox" class="ios-sw" id="__mXh" ${P.crosshairOn ? 'checked' : ''} />
+        </div>`);
+      if (P.crosshairOn) {
+        const rev = elHtml('div', 'sub-reveal');
+        const xg = elHtml('div', 'xh-grid', XH_STYLES.map((s) =>
+          `<button type="button" class="xh-btn${P.crosshairStyle === s.k ? ' active' : ''}" data-xs="${s.k}"><svg viewBox="0 0 24 24">${s.svg}</svg><span>${s.lb}</span></button>`
+        ).join(''));
+        xg.onclick = (e) => {
+          const b = e.target.closest('[data-xs]'); if (!b) return;
+          P.crosshairStyle = b.dataset.xs; savePrefs();
+          xg.querySelectorAll('.xh-btn').forEach((x) => x.classList.toggle('active', x === b));
+        };
+        rev.appendChild(xg);
+        const xhBottom = elHtml('div', 'inline-bar', `
+          <div style="flex:1" id="__xhSlSlot"></div>
+          <button type="button" class="swatch-btn" id="__xhCol" style="width:36px;height:28px;flex:0 0 auto;background:${hexColor(P.colorCrosshair ?? 0x30D158)}" title="${esc(tr('สีเป้า', 'Color'))}"></button>`);
+        xhBottom.querySelector('#__xhSlSlot').appendChild(makeSliderEl(tr('ขนาดเป้า', 'Size'), 4, 24, P.crosshairSize || 8, (v) => v + 'px', (v) => { P.crosshairSize = v; }));
+        xhBottom.querySelector('#__xhCol').onclick = () => openColorPicker('colorCrosshair', tr('สีเป้ากลางจอ', 'Crosshair Color'), 0x30D158);
+        rev.appendChild(xhBottom);
+        xhCard.appendChild(rev);
+      }
+      xhCard.querySelector('#__mXh').onchange = (e) => { P.crosshairOn = e.target.checked; savePrefs(); renderPanel(); };
+      box.appendChild(xhCard);
+
+      // Unlock FPS Card (60 / 90 / 120 / 144 / 240 / 360)
+      const FPS_STEPS = [60, 90, 120, 144, 240, 360];
+      const curFps = FPS_STEPS.includes(Number(P.targetFps)) ? Number(P.targetFps) : 120;
+      const fpsCard = nextRow(`
+        <div class="chk-row">
+          <div class="chk-lbl">${esc(tr('ปลดล็อก FPS', 'Unlock FPS'))}${P.unlockFps ? ` <span class="sl-val" style="margin-left:6px;pointer-events:none">${curFps}Hz</span>` : ''}</div>
+          <input type="checkbox" class="ios-sw" id="__mFps" ${P.unlockFps ? 'checked' : ''} />
+        </div>`);
+      if (P.unlockFps) {
+        const rev = elHtml('div', 'sub-reveal');
+        const fg = elHtml('div', 'fps-grid', FPS_STEPS.map((n) =>
+          `<button type="button" class="fps-pill${curFps === n ? ' active' : ''}" data-fps="${n}">${n}</button>`
+        ).join(''));
+        fg.onclick = (e) => {
+          const b = e.target.closest('[data-fps]'); if (!b) return;
+          P.targetFps = Number(b.dataset.fps); savePrefs(); renderPanel();
+        };
+        rev.appendChild(fg);
+        fpsCard.appendChild(rev);
+      }
+      fpsCard.querySelector('#__mFps').onchange = (e) => { P.unlockFps = e.target.checked; savePrefs(); renderPanel(); };
+      box.appendChild(fpsCard);
+
+      // Shield Display Toggle Card
+      const dispCard = nextRow(`
+        <div class="chk-row">
+          <div class="chk-lbl">${esc(tr('ระบบป้องกัน', 'Shield'))}</div>
+          <input type="checkbox" class="ios-sw" id="__mGuard" ${P.showGuard ? 'checked' : ''} />
+        </div>`);
+      dispCard.querySelector('#__mGuard').onchange = (e) => {
+        P.showGuard = e.target.checked; savePrefs();
+        $('guardBadge').classList.toggle('hidden', !P.showGuard);
+      };
+      box.appendChild(dispCard);
+
+      addAction(t('cleanAll'), '', 'subtle', () => {
+        openConfirm(t('cleanConfirmTitle'), t('cleanConfirmMsg'), tr('ล้าง', 'Reset'), true, () => {
+          setScene('login');
+        });
+      });
+
+    } else {
+      // ===== TAB 5: SYSTEM (Brand + Version + Platform Icon + License + Panel Size/Opacity) =====
+      const masked = P.activeKey ? '••••' + P.activeKey.slice(-4) : '-';
+      const sysInfoCard = nextRow(`
+        <div class="sys-brand-row">
+          <img class="sys-brand-logo" id="__sysLogo" src="../Resources/brand_logo.png" alt="PB" />
+          <div class="chk-txt">
+            <div class="chk-lbl" style="font-size:13.5px;font-weight:800">YORUR5R5</div>
+            <div class="chk-sub" style="font-family:var(--mono)">${esc(masked)} · ${esc(P.plan || 'VIP')}</div>
+          </div>
+          <div class="sys-meta-pills">
+            <span class="ver-badge">v${esc(P.appVersion || '1.8.5')}</span>
+            <span class="plat-badge"><img src="https://img.icons8.com/?size=100&id=AbWbkNlpl0R7&format=png&color=000000" alt="iOS" />iOS</span>
+            <span class="info-badge" style="color:#30d158;background:#30d15826;border:1px solid #30d15844">ACTIVE</span>
+          </div>
+        </div>`);
+      const sLogo = sysInfoCard.querySelector('#__sysLogo');
+      if (sLogo) sLogo.onerror = () => { sLogo.onerror = null; sLogo.src = LOGO_FALLBACK; };
+      box.appendChild(sysInfoCard);
+
+      const sysCard = nextRow('');
+      sysCard.appendChild(makeChipsEl('', ['0', '1', '2'], [tr('เล็ก', 'S'), tr('กลาง', 'M'), tr('ใหญ่', 'L')], String(P.panelSize), (v) => {
+        P.panelSize = Number(v); applyPanelStyle(false);
+      }));
+      sysCard.appendChild(makeSliderEl(tr('ความทึบ', 'Opacity'), 50, 100, P.panelOpacity, (v) => v + '%', (v) => { P.panelOpacity = v; }));
+      box.appendChild(sysCard);
+    }
+  }
+
+  function panelDimensions() {
+    const presets = [[440, 316], [520, 372], [600, 404]];
+    const [pw, ph] = presets[Math.max(0, Math.min(2, P.panelSize || 1))];
+    const sc = $('screen');
+    const sw = sc.clientWidth || 878, sh = sc.clientHeight || 422;
+    return {
+      w: Math.min(pw, Math.max(320, sw - 26)),
+      h: Math.min(ph, Math.max(250, sh - 28)),
+      sw, sh
+    };
+  }
+
+  function applyPanelStyle(snapCenter = false) {
+    const pv = $('panelView');
+    const { w, h, sw, sh } = panelDimensions();
+    pv.style.width = w + 'px';
+    pv.style.height = h + 'px';
+    const cx = Math.max(8, (sw - w) * 0.5);
+    const cy = Math.max(8, (sh - h) * 0.5);
+    if (snapCenter) { spPanelX.snap(cx); spPanelY.snap(cy); }
+    else {
+      spPanelX.setTarget(Math.max(6, Math.min(sw - w - 6, spPanelX.target)));
+      spPanelY.setTarget(Math.max(6, Math.min(sh - h - 6, spPanelY.target)));
+    }
+  }
+
+  function togglePanel(force) {
+    panelOpen = typeof force === 'boolean' ? force : !panelOpen;
+    spPanelOpen.setTarget(panelOpen ? 1 : 0);
+    if (panelOpen) spPanelOpen.kick(1.2);
+    $('panelScrim').classList.toggle('open', panelOpen);
+  }
+
+  /* ---------- Draggable Panel with Inertial Spring Release ---------- */
+  (() => {
+    const hdr = $('panelHdr'), pv = $('panelView');
+    let down = false, sx = 0, sy = 0, ox = 0, oy = 0, lx = 0, ly = 0, vx = 0, vy = 0, lt = 0;
+    hdr.addEventListener('pointerdown', (e) => {
+      if (e.target.closest('button')) return;
+      down = true; panelDragActive = true;
+      pv.classList.add('dragging');
+      sx = lx = e.clientX; sy = ly = e.clientY; lt = performance.now();
+      ox = spPanelX.value; oy = spPanelY.value; vx = 0; vy = 0;
+      hdr.setPointerCapture(e.pointerId);
+    });
+    hdr.addEventListener('pointermove', (e) => {
+      if (!down) return;
+      const now = performance.now(), dt = Math.max(4, now - lt) / 1000;
+      vx = (e.clientX - lx) / dt; vy = (e.clientY - ly) / dt;
+      lx = e.clientX; ly = e.clientY; lt = now;
+      const { w, h, sw, sh } = panelDimensions();
+      const nx = Math.max(6, Math.min(sw - w - 6, ox + (e.clientX - sx)));
+      const ny = Math.max(6, Math.min(sh - h - 6, oy + (e.clientY - sy)));
+      spPanelX.setTarget(nx); spPanelY.setTarget(ny);
+    });
+    const finish = () => {
+      if (!down) return;
+      down = false; panelDragActive = false;
+      pv.classList.remove('dragging');
+      const { w, h, sw, sh } = panelDimensions();
+      const tx = Math.max(6, Math.min(sw - w - 6, spPanelX.target + vx * 0.045));
+      const ty = Math.max(6, Math.min(sh - h - 6, spPanelY.target + vy * 0.045));
+      spPanelX.setTarget(tx); spPanelY.setTarget(ty);
+    };
+    hdr.addEventListener('pointerup', finish);
+    hdr.addEventListener('pointercancel', finish);
+  })();
+
+  function spawnFingerRipples(points) {
+    const root = $('gameScene');
+    for (const [x, y] of points) {
+      const r = document.createElement('div');
+      r.className = 'finger-ripple';
+      r.style.left = x + 'px';
+      r.style.top = y + 'px';
+      root.appendChild(r);
+      setTimeout(() => r.remove(), 460);
+    }
+  }
+
+  function triggerThreeFingerMenu(points = null) {
+    if (scene !== 'game') setScene('game');
+    const sc = $('screen');
+    const cx = (sc.clientWidth || 878) * 0.5, cy = (sc.clientHeight || 422) * 0.5;
+    const pts = points || [[cx - 56, cy + 12], [cx, cy - 20], [cx + 56, cy + 12]];
+    spawnFingerRipples(pts);
+    togglePanel();
+  }
+
+  /* ---------- Real 3-Finger Touch Gesture (+ PC Middle-Click / Key "3" / Insert) ---------- */
+  (() => {
+    const gs = $('gameScene');
+    let armed = false, startAt = 0, pts = [];
+    gs.addEventListener('touchstart', (e) => {
+      if (e.touches.length === 3) {
+        armed = true;
+        startAt = performance.now();
+        const rc = gs.getBoundingClientRect();
+        pts = [...e.touches].map((t) => [t.clientX - rc.left, t.clientY - rc.top]);
+      } else if (e.touches.length > 3) {
+        armed = false;
+      }
+    }, { passive: true });
+    gs.addEventListener('touchmove', (e) => {
+      if (!armed || e.touches.length !== 3) return;
+      const rc = gs.getBoundingClientRect();
+      const moved = [...e.touches].some((t, i) => pts[i] && Math.hypot((t.clientX - rc.left) - pts[i][0], (t.clientY - rc.top) - pts[i][1]) > 24);
+      if (moved) armed = false;
+    }, { passive: true });
+    gs.addEventListener('touchend', (e) => {
+      if (armed && e.touches.length === 0) {
+        armed = false;
+        if (performance.now() - startAt <= 380) triggerThreeFingerMenu(pts);
+      }
+    }, { passive: true });
+    gs.addEventListener('touchcancel', () => { armed = false; }, { passive: true });
+
+    // PC shortcut: Middle-click on screen or press key "3" / "Insert"
+    gs.addEventListener('auxclick', (e) => {
+      if (e.button === 1 && scene === 'game') {
+        e.preventDefault();
+        const rc = gs.getBoundingClientRect();
+        const x = e.clientX - rc.left, y = e.clientY - rc.top;
+        triggerThreeFingerMenu([[x - 42, y + 10], [x, y - 16], [x + 42, y + 10]]);
+      }
+    });
+    document.addEventListener('keydown', (e) => {
+      if (['INPUT', 'TEXTAREA'].includes(document.activeElement?.tagName)) return;
+      if (e.key === '3' || e.key === 'Insert') {
+        e.preventDefault();
+        triggerThreeFingerMenu();
+      }
+    });
+  })();
+
+  /* ---------- Floating Control Buttons ---------- */
+  const FLOAT_META = [
+    { key: 'fire', id: 'fb_fire', pref: 'fireSwapOn', xk: 'floatFireX', yk: 'floatFireY', label: 'FIRE' },
+    { key: 'scope', id: 'fb_scope', pref: 'scopeOn', xk: 'floatScopeX', yk: 'floatScopeY', label: 'Q-SCOPE' },
+    { key: 'norecoil', id: 'fb_norecoil', pref: 'nrPulseOn', xk: 'floatNoRecoilX', yk: 'floatNoRecoilY', label: 'NORECOIL' },
+    { key: 'trig', id: 'fb_trig', pref: 'triggerOn', xk: 'floatTrigX', yk: 'floatTrigY', label: 'TRIG' }
+  ];
+
+  function refreshFloats() {
+    const sc = $('screen');
+    const w = sc.clientWidth || 878, h = sc.clientHeight || 422;
+    for (const m of FLOAT_META) {
+      const el = $(m.id);
+      const sz = Number(P[`float_${m.key}_size`] || 62);
+      const al = Number(P[`float_${m.key}_alpha`] || 92) / 100;
+      const x = Math.max(6, Math.min(w - sz - 6, Number(P[m.xk] ?? (w - 92))));
+      const y = Math.max(6, Math.min(h - sz - 6, Number(P[m.yk] ?? 100)));
+      el.classList.toggle('hidden', !P[m.pref]);
+      el.classList.toggle('edit', editMode);
+      el.classList.toggle('selected', editMode && editSel === m.key);
+      el.style.width = sz + 'px'; el.style.height = sz + 'px';
+      el.style.left = x + 'px'; el.style.top = y + 'px';
+      el.style.opacity = String(al);
+      el.style.fontSize = Math.min(14, Math.max(9, (sz * 0.5 - 2) * (m.label.length > 3 ? 0.34 : 0.44))) + 'px';
+    }
+    $('guardBadge').classList.toggle('hidden', !P.showGuard);
+  }
+
+  let editBarPlaced = false;
+  function placeEditBar(reset = false) {
+    const bar = $('editBar'), sc = $('screen');
+    if (!bar || !sc) return;
+    const sw = sc.clientWidth || 878, sh = sc.clientHeight || 422;
+    const bw = bar.offsetWidth || 266, bh = bar.offsetHeight || 104;
+    if (!editBarPlaced || reset) {
+      bar.style.left = Math.max(8, Math.round((sw - bw) * 0.5)) + 'px';
+      bar.style.top = Math.max(8, Math.round(sh - bh - 12)) + 'px';
+      editBarPlaced = true;
+    } else {
+      const lx = Math.max(6, Math.min(sw - bw - 6, parseFloat(bar.style.left) || 0));
+      const ly = Math.max(6, Math.min(sh - bh - 6, parseFloat(bar.style.top) || 0));
+      bar.style.left = lx + 'px';
+      bar.style.top = ly + 'px';
+    }
+  }
+
+  function syncEditBar() {
+    const sz = Number(P[`float_${editSel}_size`] || 62);
+    const al = Number(P[`float_${editSel}_alpha`] || 92);
+    $('editSizeSl').value = sz; updateRangeFill($('editSizeSl'));
+    $('editAlphaSl').value = al; updateRangeFill($('editAlphaSl'));
+    $('editSizeLbl').textContent = `${tr('ขนาด', 'Size')} ${sz}pt`;
+    $('editAlphaLbl').textContent = `${tr('ความใส', 'Alpha')} ${al}%`;
+    if ($('btnEditDone')) $('btnEditDone').textContent = tr('เสร็จสิ้น ✓', 'Done ✓');
+    refreshFloats();
+  }
+
+  /* ---------- Draggable Edit Bar ---------- */
+  (() => {
+    const bar = $('editBar');
+    let down = false, sx = 0, sy = 0, ox = 0, oy = 0;
+    bar.addEventListener('pointerdown', (e) => {
+      if (e.target.closest('input, button')) return;
+      down = true;
+      sx = e.clientX; sy = e.clientY;
+      ox = parseFloat(bar.style.left) || 0;
+      oy = parseFloat(bar.style.top) || 0;
+      bar.setPointerCapture(e.pointerId);
+    });
+    bar.addEventListener('pointermove', (e) => {
+      if (!down) return;
+      const sc = $('screen');
+      const nx = Math.max(6, Math.min(sc.clientWidth - bar.offsetWidth - 6, ox + (e.clientX - sx)));
+      const ny = Math.max(6, Math.min(sc.clientHeight - bar.offsetHeight - 6, oy + (e.clientY - sy)));
+      bar.style.left = nx + 'px';
+      bar.style.top = ny + 'px';
+    });
+    const end = () => { down = false; };
+    bar.addEventListener('pointerup', end);
+    bar.addEventListener('pointercancel', end);
+  })();
+
+  for (const m of FLOAT_META) {
+    const el = $(m.id);
+    let dragging = false, sx = 0, sy = 0, ox = 0, oy = 0;
+    el.addEventListener('pointerdown', (e) => {
+      e.preventDefault(); el.setPointerCapture(e.pointerId);
+      if (editMode) {
+        editSel = m.key; syncEditBar();
+        dragging = true; sx = e.clientX; sy = e.clientY;
+        ox = parseFloat(el.style.left) || 0; oy = parseFloat(el.style.top) || 0;
+      } else {
+        el.classList.add('holding'); showToast(`${m.label} ACTIVE`);
+      }
+    });
+    el.addEventListener('pointermove', (e) => {
+      if (!dragging) return;
+      const sc = $('screen'), sz = el.offsetWidth;
+      const nx = Math.max(6, Math.min(sc.clientWidth - sz - 6, ox + (e.clientX - sx)));
+      const ny = Math.max(6, Math.min(sc.clientHeight - sz - 6, oy + (e.clientY - sy)));
+      el.style.left = nx + 'px'; el.style.top = ny + 'px';
+      P[m.xk] = Math.round(nx); P[m.yk] = Math.round(ny);
+    });
+    const end = () => { if (dragging) { dragging = false; savePrefs(); } el.classList.remove('holding'); };
+    el.addEventListener('pointerup', end);
+    el.addEventListener('pointercancel', end);
+  }
+
+  function setScene(next) {
+    scene = next;
+    document.querySelectorAll('[data-scene]').forEach((b) => b.classList.toggle('active', b.dataset.scene === next));
+    const phone = $('phone'), isLogin = next === 'login';
+    phone.classList.toggle('portrait', isLogin);
+    phone.classList.toggle('landscape', !isLogin);
+    $('loginScene').classList.toggle('hidden', !isLogin);
+    $('gameScene').classList.toggle('hidden', isLogin);
+    $('guardGate').classList.toggle('hidden', next !== 'shield');
+    editMode = next === 'edit';
+    $('editBar').classList.toggle('hidden', !editMode);
+    if (next === 'edit') { togglePanel(false); syncEditBar(); requestAnimationFrame(() => placeEditBar(false)); }
+    else if (next === 'game') { togglePanel(true); }
+    else if (next === 'shield') { togglePanel(false); }
+    else if (next === 'login' && P.autoUpdate && P.appVersion !== LATEST_VER) {
+      setTimeout(() => { if (scene === 'login') checkForUpdate(false); }, 450);
+    }
+    setTimeout(() => { applyPanelStyle(true); refreshFloats(); resizeCanvas(); }, 430);
+  }
+
+  /* ---------- Unified 120Hz Render + Spring Physics Loop ---------- */
+  const canvas = $('espCanvas');
+  const ctx = canvas.getContext('2d');
+  function resizeCanvas() {
+    const sc = $('screen'), dpr = window.devicePixelRatio || 1;
+    canvas.width = Math.max(1, Math.round(sc.clientWidth * dpr));
+    canvas.height = Math.max(1, Math.round(sc.clientHeight * dpr));
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  }
+
+  const MOCK_PLAYERS = [
+    { name: 'DAYYONG', enemy: true, hp: 82, dist: 24, bx: 0.21, by: 0.56, h: 132, phase: 0.2 },
+    { name: 'SNIPER_TH', enemy: true, hp: 46, dist: 41, bx: 0.76, by: 0.52, h: 106, phase: 2.1 },
+    { name: 'ALLY_K9', enemy: false, hp: 100, dist: 19, bx: 0.11, by: 0.62, h: 148, phase: 4.0 }
+  ];
+
+  let prevTs = performance.now(), frames = 0, fpsLast = prevTs;
+  const pvEl = $('panelView'), railIndEl = $('railInd'), fpsEl = $('fpsMeter');
+
+  function frame(ts) {
+    requestAnimationFrame(frame);
+    const dt = (ts - prevTs) / 1000;
+    prevTs = ts;
+
+    // Live FPS readout (+ target cap badge)
+    frames++;
+    if (ts - fpsLast >= 500) {
+      const fps = Math.round(frames * 1000 / (ts - fpsLast));
+      fpsEl.textContent = P.unlockFps ? `${fps} FPS · ${P.targetFps || 120}Hz` : `${fps} FPS`;
+      frames = 0; fpsLast = ts;
+    }
+
+    // Step damped springs (Rust GPUI-like motion)
+    spPanelOpen.step(dt);
+    spPanelX.step(dt);
+    spPanelY.step(dt);
+    spRailY.step(dt);
+
+    const op = Math.max(0, Math.min(1, spPanelOpen.value));
+    const userAlpha = Math.max(0.5, Math.min(1, (P.panelOpacity || 100) / 100));
+    if (op <= 0.005) {
+      pvEl.style.visibility = 'hidden';
+      pvEl.style.pointerEvents = 'none';
+    } else {
+      pvEl.style.visibility = 'visible';
+      pvEl.style.pointerEvents = 'auto';
+      const sc = 0.89 + 0.11 * op;
+      const dy = (1 - op) * 18;
+      pvEl.style.opacity = (op * userAlpha).toFixed(3);
+      pvEl.style.transform = `translate3d(${spPanelX.value.toFixed(2)}px, ${(spPanelY.value + dy).toFixed(2)}px, 0) scale(${sc.toFixed(4)})`;
+    }
+    railIndEl.style.transform = `translate3d(0, ${spRailY.value.toFixed(2)}px, 0)`;
+
+    if (scene === 'login') return;
+    const w = $('screen').clientWidth || 878, h = $('screen').clientHeight || 422;
+    if (!w || !h) return;
+
+    // Arena backdrop
+    const bg = ctx.createLinearGradient(0, 0, 0, h);
+    bg.addColorStop(0, '#0d1220'); bg.addColorStop(0.49, '#161e30');
+    bg.addColorStop(0.50, '#0f1420'); bg.addColorStop(1, '#080b12');
+    ctx.fillStyle = bg; ctx.fillRect(0, 0, w, h);
+
+    // Smooth perspective floor grid
+    ctx.strokeStyle = 'rgba(100, 210, 255, 0.075)'; ctx.lineWidth = 1;
+    const shift = (ts * 0.015) % 28;
+    for (let i = -7; i <= 7; i++) {
+      ctx.beginPath(); ctx.moveTo(w * 0.5 + i * 36, h * 0.5); ctx.lineTo(w * 0.5 + i * 175, h); ctx.stroke();
+    }
+    for (let y = h * 0.5 + shift; y < h; y += 28) {
+      ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(w, y); ctx.stroke();
+    }
+
+    // Center Crosshair (Toggleable + 5 Styles + Size + Color)
+    const cx = w * 0.5, cy = h * 0.5;
+    if (P.crosshairOn) {
+      const sz = Math.max(4, Math.min(24, Number(P.crosshairSize || 8)));
+      const gap = Math.max(2, Math.round(sz * 0.36));
+      const xCol = hexColor(P.colorCrosshair ?? 0x30D158);
+      const st = P.crosshairStyle || 'cross';
+      const drawShape = (strokeW, strokeCol) => {
+        ctx.strokeStyle = strokeCol;
+        ctx.fillStyle = strokeCol;
+        ctx.lineWidth = strokeW;
+        ctx.lineCap = 'round';
+        ctx.beginPath();
+        if (st === 'cross') {
+          ctx.moveTo(cx - sz, cy); ctx.lineTo(cx - gap, cy);
+          ctx.moveTo(cx + gap, cy); ctx.lineTo(cx + sz, cy);
+          ctx.moveTo(cx, cy - sz); ctx.lineTo(cx, cy - gap);
+          ctx.moveTo(cx, cy + gap); ctx.lineTo(cx, cy + sz);
+          ctx.stroke();
+        } else if (st === 'tshape') {
+          ctx.moveTo(cx - sz, cy); ctx.lineTo(cx - gap, cy);
+          ctx.moveTo(cx + gap, cy); ctx.lineTo(cx + sz, cy);
+          ctx.moveTo(cx, cy + gap); ctx.lineTo(cx, cy + sz);
+          ctx.stroke();
+        } else if (st === 'x') {
+          const d1 = gap * 0.75, d2 = sz * 0.82;
+          ctx.moveTo(cx - d2, cy - d2); ctx.lineTo(cx - d1, cy - d1);
+          ctx.moveTo(cx + d1, cy + d1); ctx.lineTo(cx + d2, cy + d2);
+          ctx.moveTo(cx + d2, cy - d2); ctx.lineTo(cx + d1, cy - d1);
+          ctx.moveTo(cx - d1, cy + d1); ctx.lineTo(cx - d2, cy + d2);
+          ctx.stroke();
+        } else if (st === 'circle') {
+          ctx.arc(cx, cy, sz, 0, Math.PI * 2);
+          ctx.stroke();
+          ctx.beginPath();
+          ctx.arc(cx, cy, Math.max(1.4, strokeW * 0.85), 0, Math.PI * 2);
+          ctx.fill();
+        } else if (st === 'dot') {
+          ctx.arc(cx, cy, Math.max(2, sz * 0.34), 0, Math.PI * 2);
+          ctx.fill();
+        }
+      };
+      drawShape(3.2, 'rgba(0, 0, 0, 0.58)');
+      drawShape(1.6, xCol);
+    }
+
+    if (P.showFov) {
+      const r = P.aimFovDegMode ? Math.min(w, h) * 0.48 * (P.aimFovDeg / 90) : P.aimFovPx * 0.55;
+      ctx.strokeStyle = P.aimOn ? 'rgba(10, 132, 255, 0.72)' : 'rgba(255, 255, 255, 0.34)';
+      ctx.lineWidth = 1.4;
+      ctx.beginPath(); ctx.arc(cx, cy, Math.max(12, r), 0, Math.PI * 2); ctx.stroke();
+    }
+
+    if (!P.espOn) return;
+    const tSec = ts * 0.001;
+    const cEnemy = hexColor(P.colorEnemy), cAlly = hexColor(P.colorAlly), cSkel = hexColor(P.colorSkel);
+
+    for (const pl of MOCK_PLAYERS) {
+      if (!pl.enemy && !P.showAlly) continue;
+      const px = w * pl.bx + Math.sin(tSec * 0.95 + pl.phase) * 16;
+      const py = h * pl.by + Math.cos(tSec * 1.4 + pl.phase) * 3;
+      const bh = pl.h, bw = bh * 0.48, x0 = px - bw * 0.5, y0 = py - bh * 0.5;
+      const col = pl.enemy ? cEnemy : cAlly;
+
+      if (P.box) {
+        ctx.strokeStyle = col; ctx.lineWidth = 1.6;
+        ctx.strokeRect(x0, y0, bw, bh);
+      }
+      if (P.skeleton) {
+        ctx.strokeStyle = cSkel; ctx.lineWidth = 1.35; ctx.beginPath();
+        const headY = y0 + bh * 0.13, neckY = y0 + bh * 0.22, hipY = y0 + bh * 0.54;
+        ctx.arc(px, headY, bw * 0.16, 0, Math.PI * 2);
+        ctx.moveTo(px, neckY); ctx.lineTo(px, hipY);
+        ctx.moveTo(px - bw * 0.34, y0 + bh * 0.30); ctx.lineTo(px + bw * 0.34, y0 + bh * 0.30);
+        ctx.moveTo(px - bw * 0.34, y0 + bh * 0.30); ctx.lineTo(px - bw * 0.38, y0 + bh * 0.56);
+        ctx.moveTo(px + bw * 0.34, y0 + bh * 0.30); ctx.lineTo(px + bw * 0.38, y0 + bh * 0.56);
+        ctx.moveTo(px, hipY); ctx.lineTo(px - bw * 0.22, y0 + bh * 0.94);
+        ctx.moveTo(px, hipY); ctx.lineTo(px + bw * 0.22, y0 + bh * 0.94);
+        ctx.stroke();
+      }
+      if (P.hp) {
+        const bx = x0 - 6;
+        ctx.fillStyle = 'rgba(0,0,0,0.72)'; ctx.fillRect(bx, y0, 3.5, bh);
+        const fillH = bh * (pl.hp / 100);
+        ctx.fillStyle = '#30d158'; ctx.fillRect(bx, y0 + (bh - fillH), 3.5, fillH);
+      }
+      if (P.name) {
+        ctx.font = `700 ${P.textSize}px ${getComputedStyle(document.body).fontFamily}`;
+        ctx.textAlign = 'center';
+        ctx.fillStyle = 'rgba(0,0,0,0.75)'; ctx.fillText(`${pl.name} [${pl.dist}m]`, px + 1, y0 - 5);
+        ctx.fillStyle = col; ctx.fillText(`${pl.name} [${pl.dist}m]`, px, y0 - 6);
+      }
+    }
+  }
+
+  /* ---------- Wiring ---------- */
+  buildRailOnce();
+  $('railTabs').onclick = (e) => {
+    const b = e.target.closest('[data-ti]');
+    if (!b) return;
+    activeTab = Number(b.dataset.ti);
+    renderPanel();
+  };
+  $('btnRailLang').onclick = () => { P.lang = isEn() ? 'th' : 'en'; savePrefs(); renderPanel(); };
+  $('tbLang').onclick = () => { P.lang = isEn() ? 'th' : 'en'; savePrefs(); renderPanel(); };
+  $('btnRailExit').onclick = () => { showToast(tr('ออกจากเกม → กลับหน้า Login', 'Exit Game → Login')); setScene('login'); };
+  $('btnPanelClose').onclick = () => togglePanel(false);
+  $('panelScrim').onclick = () => togglePanel(false);
+  $('tbTogglePanel').onclick = () => triggerThreeFingerMenu();
+  $('tbReset').onclick = () => {
+    P = JSON.parse(JSON.stringify(DEFAULT_PREFS)); savePrefs();
+    $('swAutoUpd').checked = P.autoUpdate !== false;
+    $('btnRunUpd').classList.add('hidden');
+    $('updProgWrap').classList.add('hidden');
+    setUpdUi('ok', `v${P.appVersion} · ${tr('ล่าสุด', 'Up to date')}`);
+    renderPanel(); applyPanelStyle(true); refreshFloats();
+    showToast('รีเซ็ตค่าเริ่มต้นแล้ว');
+  };
+  document.querySelectorAll('[data-scene]').forEach((b) => { b.onclick = () => setScene(b.dataset.scene); });
+
+  $('btnEditDone').onclick = () => setScene('game');
+  $('editSizeSl').oninput = (e) => { const v = Number(e.target.value); P[`float_${editSel}_size`] = v; updateRangeFill(e.target); $('editSizeLbl').textContent = `${tr('ขนาด', 'Size')} ${v}pt`; savePrefs(); refreshFloats(); };
+  $('editAlphaSl').oninput = (e) => { const v = Number(e.target.value); P[`float_${editSel}_alpha`] = v; updateRangeFill(e.target); $('editAlphaLbl').textContent = `${tr('ความใส', 'Alpha')} ${v}%`; savePrefs(); refreshFloats(); };
+
+  $('btnLoginGo').onclick = () => {
+    const k = $('loginKey').value.trim();
+    if (!k) { $('loginStatus').textContent = 'กรุณาใส่คีย์'; $('loginStatus').classList.remove('hidden'); return; }
+    P.activeKey = k; savePrefs();
+    $('loginStatus').classList.add('hidden');
+    setScene('shield');
+    setTimeout(() => { if (scene === 'shield') setScene('game'); }, 750);
+  };
+  $('btnLoginWipe').onclick = () => {
+    openConfirm(t('cleanConfirmTitle'), t('cleanConfirmMsg'), tr('ล้าง', 'Reset'), true, () => {
+      showToast(tr('ล้างข้อมูลแล้ว', 'Cleared'));
+    });
+  };
+  /* ---------- Discord Server Picker (Live Invite Icons + Pre-fetched Fallback) ---------- */
+  const DISCORD_SERVERS = [
+    {
+      code: 'depwCt5eW',
+      url: 'https://discord.gg/depwCt5eW',
+      name: 'HIGHTBLACKSHOP',
+      icon: 'https://cdn.discordapp.com/icons/1582070012615856200/a_4e0492223e2099a76d7865a2a72a3b66.gif?size=128',
+      iconFallback: 'https://cdn.discordapp.com/icons/1582070012615856200/a_4e0492223e2099a76d7865a2a72a3b66.png?size=128',
+      online: 30,
+      members: 311
+    },
+    {
+      code: '3cHB393Gj4',
+      url: 'https://discord.gg/3cHB393Gj4',
+      name: 'YURUR5R5',
+      icon: 'https://cdn.discordapp.com/icons/1577283604252200990/d3306669559abf4507e2fb77f0e65bba.png?size=128',
+      iconFallback: 'https://cdn.discordapp.com/icons/1577283604252200990/d3306669559abf4507e2fb77f0e65bba.png?size=128',
+      online: 12,
+      members: 93
+    }
+  ];
+
+  function renderDiscordMiniAvatars() {
+    const el = $('dcMiniAvatars');
+    if (!el) return;
+    el.innerHTML = DISCORD_SERVERS.map((s) => `<img src="${esc(s.icon)}" alt="${esc(s.name)}" onerror="this.src='${esc(s.iconFallback)}'" />`).join('');
+  }
+
+  async function hydrateDiscordInvites() {
+    renderDiscordMiniAvatars();
+    await Promise.all(DISCORD_SERVERS.map(async (srv) => {
+      try {
+        const res = await fetch(`https://discord.com/api/v10/invites/${srv.code}?with_counts=true`);
+        if (!res.ok) return;
+        const d = await res.json();
+        const g = d.guild;
+        if (g) {
+          if (g.name) srv.name = g.name;
+          if (g.id && g.icon) {
+            const ext = String(g.icon).startsWith('a_') ? 'gif' : 'png';
+            srv.icon = `https://cdn.discordapp.com/icons/${g.id}/${g.icon}.${ext}?size=128`;
+            srv.iconFallback = `https://cdn.discordapp.com/icons/${g.id}/${g.icon}.png?size=128`;
+          }
+        }
+        if (typeof d.approximate_presence_count === 'number') srv.online = d.approximate_presence_count;
+        if (typeof d.approximate_member_count === 'number') srv.members = d.approximate_member_count;
+      } catch {}
+    }));
+    renderDiscordMiniAvatars();
+  }
+
+  function openDiscordPicker() {
+    openModal(`
+      <h4 style="display:flex;align-items:center;gap:8px"><i class="fa-brands fa-discord" style="color:#7984ff;font-size:18px"></i><span>${esc(tr('เลือก Discord', 'Select Discord'))}</span></h4>
+      <div class="dc-list">
+        ${DISCORD_SERVERS.map((s) => `
+          <a class="dc-srv" href="${esc(s.url)}" target="_blank" rel="noopener noreferrer">
+            <img class="dc-av" src="${esc(s.icon)}" alt="${esc(s.name)}" onerror="this.onerror=null;this.src='${esc(s.iconFallback)}'" />
+            <div class="dc-info">
+              <div class="dc-name">${esc(s.name)}</div>
+              <div class="dc-sub"><span><i></i>${Number(s.online || 0)} online</span><span>${Number(s.members || 0)} members</span></div>
+            </div>
+            <span class="dc-go">${esc(tr('เข้าร่วม', 'Join'))}</span>
+          </a>`).join('')}
+      </div>
+      <button class="act-btn subtle" id="__dcClose">${esc(t('close'))}</button>
+    `, (dlg, close) => {
+      dlg.querySelector('#__dcClose').onclick = close;
+    });
+  }
+
+  /* ---------- Check Update + Auto-Update System ---------- */
+  const LATEST_VER = '1.9.0';
+  let updBusy = false;
+
+  function setUpdUi(state, text) {
+    const dot = $('updDot'), lbl = $('updText'), btn = $('btnCheckUpd');
+    if (dot) dot.className = 'upd-dot' + (state === 'checking' ? ' checking' : state === 'avail' ? ' avail' : '');
+    if (lbl) lbl.textContent = text;
+    if (btn) { btn.disabled = state === 'checking' || state === 'updating'; btn.classList.toggle('spin', state === 'checking'); }
+  }
+
+  function runAutoInstall(targetVer) {
+    if (updBusy) return;
+    updBusy = true;
+    $('btnRunUpd').classList.add('hidden');
+    $('updProgWrap').classList.remove('hidden');
+    setUpdUi('updating', `v${P.appVersion} → v${targetVer}`);
+    const fill = $('updFill'), pctEl = $('updPct'), stEl = $('updStage');
+    let p = 0;
+    const steps = [
+      [35, tr('กำลังดาวน์โหลด...', 'Downloading...')],
+      [75, tr('ตรวจสอบ SHA-256...', 'Verifying SHA-256...')],
+      [100, tr('กำลังติดตั้ง...', 'Installing...')]
+    ];
+    const timer = setInterval(() => {
+      p = Math.min(100, p + (p < 70 ? 7 : 5));
+      fill.style.transform = `scaleX(${(p / 100).toFixed(3)})`;
+      pctEl.textContent = p + '%';
+      const st = steps.find(([lim]) => p <= lim) || steps[2];
+      stEl.textContent = st[1];
+      if (p >= 100) {
+        clearInterval(timer);
+        setTimeout(() => {
+          P.appVersion = targetVer;
+          savePrefs();
+          updBusy = false;
+          $('updProgWrap').classList.add('hidden');
+          fill.style.transform = 'scaleX(0)';
+          setUpdUi('ok', `v${P.appVersion} · ${tr('ล่าสุด', 'Up to date')}`);
+          showToast(tr(`อัปเดตเป็น v${P.appVersion} สำเร็จ`, `Updated to v${P.appVersion}`));
+        }, 320);
+      }
+    }, 75);
+  }
+
+  async function checkForUpdate(autoRun = false) {
+    if (updBusy) return;
+    updBusy = true;
+    $('btnRunUpd').classList.add('hidden');
+    setUpdUi('checking', tr('กำลังเช็คอัปเดต...', 'Checking...'));
+    // Optional lightweight server ping (gracefully falls back to local target version)
+    let remoteVer = LATEST_VER;
+    try {
+      const ctrl = new AbortController();
+      const tmo = setTimeout(() => ctrl.abort(), 1600);
+      const res = await fetch('https://pb-license-server.l41nzxgen1c3.workers.dev/api/health', { signal: ctrl.signal });
+      clearTimeout(tmo);
+      if (res.ok) {
+        const d = await res.json();
+        if (d.ios_version) remoteVer = String(d.ios_version);
+      }
+    } catch {}
+    await new Promise((r) => setTimeout(r, 450));
+    updBusy = false;
+    if (P.appVersion !== remoteVer) {
+      setUpdUi('avail', `${tr('พบเวอร์ชันใหม่', 'Update')} v${remoteVer}`);
+      if (autoRun || P.autoUpdate) {
+        runAutoInstall(remoteVer);
+      } else {
+        const rb = $('btnRunUpd');
+        rb.textContent = `${tr('อัปเดตเป็น', 'Update to')} v${remoteVer}`;
+        rb.classList.remove('hidden');
+        rb.onclick = () => runAutoInstall(remoteVer);
+      }
+    } else {
+      setUpdUi('ok', `v${P.appVersion} · ${tr('ล่าสุด', 'Up to date')}`);
+    }
+  }
+
+  function syncBilingualUi() {
+    const on = P.shieldActive !== false;
+    const gBadge = $('guardBadge'), gb = $('guardBadgeTxt');
+    if (gBadge) gBadge.classList.toggle('off', !on);
+    if (gb) gb.textContent = on ? tr('ระบบป้องกัน: ทำงาน', 'Shield: Active') : tr('ระบบป้องกัน: ไม่ทำงาน', 'Shield: Inactive');
+    const tbSh = $('tbShieldState');
+    if (tbSh) {
+      tbSh.textContent = on ? tr('Shield: ทำงาน', 'Shield: Active') : tr('Shield: ไม่ทำงาน', 'Shield: Inactive');
+      tbSh.style.color = on ? '#30d158' : '#ff453a';
+      tbSh.style.borderColor = on ? 'rgba(48,209,88,0.4)' : 'rgba(255,69,58,0.55)';
+    }
+    const gg = $('guardGate'), ggT = $('ggTitle'), ggB = $('ggPassBtn');
+    if (gg) gg.classList.toggle('off', !on);
+    if (ggT) ggT.textContent = on ? tr('กำลังตรวจสอบความปลอดภัย...', 'Verifying Security...') : tr('ระบบป้องกันไม่ทำงาน', 'Shield Inactive');
+    if (ggB) ggB.textContent = tr('เข้าเกม', 'Enter Game');
+    if ($('btnLoginGo')) $('btnLoginGo').textContent = tr('เข้าสู่เกม', 'Enter Game');
+    if ($('btnLoginWipe')) $('btnLoginWipe').textContent = tr('ล้างแคช', 'Clear Cache');
+    const chkSp = $('btnCheckUpd')?.querySelector('span');
+    if (chkSp) chkSp.textContent = tr('เช็คอัปเดต', 'Check Update');
+    if ($('btnEditDone')) $('btnEditDone').textContent = tr('เสร็จสิ้น ✓', 'Done ✓');
+    if (editMode) syncEditBar();
+    if (!updBusy && $('updDot') && !$('updDot').classList.contains('avail')) {
+      setUpdUi('ok', `v${P.appVersion || '1.8.5'} · ${tr('ล่าสุด', 'Up to date')}`);
+    }
+  }
+
+  $('swAutoUpd').checked = P.autoUpdate !== false;
+  $('swAutoUpd').onchange = (e) => { P.autoUpdate = e.target.checked; savePrefs(); };
+  $('btnCheckUpd').onclick = () => checkForUpdate(false);
+  $('btnLoginDiscord').onclick = openDiscordPicker;
+  $('ggPassBtn').onclick = () => setScene('game');
+  const toggleShieldDemo = () => { P.shieldActive = !(P.shieldActive !== false); savePrefs(); syncBilingualUi(); };
+  if ($('tbShieldState')) $('tbShieldState').onclick = toggleShieldDemo;
+  if ($('guardBadge')) $('guardBadge').onclick = toggleShieldDemo;
+  syncBilingualUi();
+  hydrateDiscordInvites();
+
+  window.addEventListener('resize', () => { resizeCanvas(); applyPanelStyle(false); refreshFloats(); if (editMode) placeEditBar(false); });
+  renderPanel();
+  resizeCanvas();
+  applyPanelStyle(true);
+  refreshFloats();
+  requestAnimationFrame(frame);
+})();
+</script>
+</body>
+</html>

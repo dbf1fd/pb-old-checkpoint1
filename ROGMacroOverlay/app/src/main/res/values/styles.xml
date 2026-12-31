@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <style name="Theme.ROGMacro" parent="@android:style/Theme.Material.NoActionBar">
+        <item name="android:windowBackground">#08060F</item>
+        <item name="android:statusBarColor">#08060F</item>
+        <item name="android:navigationBarColor">#08060F</item>
+        <item name="android:colorAccent">#A855F7</item>
+        <item name="android:textColorPrimary">#F8FAFC</item>
+        <item name="android:textColorSecondary">#94A3B8</item>
+    </style>
+</resources>

@@ -2,7 +2,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 
 const OUT_DIR = path.resolve('C:/Users/YoruDekD/Documents/PB-old-checkpoint1/dump-shootingpoint');
-const CDP_HTTP = 'http://127.0.0.1:9222';
+const CDP_HTTP = `http://127.0.0.1:${process.env.CDP_PORT || '9222'}`;
 
 function ensureDir(dir) {
   fs.mkdirSync(dir, { recursive: true });

@@ -122,3 +122,21 @@ PBStealthLiteMouse/dist/
 PBStealthLiteMouse-*.apk
 PBStealthLiteMouse-*.idsig
 PBStealthLiteMouse/*.apk
+
+# 2026-12-31 repo sync excludes (large local artifacts / old game data)
+sorcegame/
+$d/
+$tmp/
+ac-fp-*/
+PB-ShootingPoint-Checker.exe
+PBStealthHost/build/
+PBStealthHost/dist/
+BOT-AUTOKAI/dist/
+ROGMacroOverlay/.gradle/
+ROGMacroOverlay/build/
+ROGMacroOverlay/app/build/
+ROGMacroOverlay/dist/
+ROGMacroOverlay/local.properties
+ROGMacroOverlay/*.apk
+ROGMacroOverlay/release.jks
+ROGMacroOverlay/keystore.properties

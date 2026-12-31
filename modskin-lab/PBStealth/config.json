@@ -1,0 +1,13 @@
+{
+  "esp": true,
+  "aim": false,
+  "aimSmooth": 8,
+  "aimFov": 220,
+  "maxDist": 0,
+  "showBox": true,
+  "showHp": true,
+  "showName": true,
+  "showDist": true,
+  "overlay": true,
+  "statusText": true
+}

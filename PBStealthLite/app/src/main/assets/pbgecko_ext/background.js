@@ -2,6 +2,29 @@
 /* Tiny PBStealthLite loader: requests the decrypted payload source from the native
    boot vault over nativeMessaging, evals it once, then reconnects as the payload port. */
 (function () {
+  /* Account API rejects Gecko/Firefox UA as "unofficial app". Keep the Gecko engine UA
+     for documents / Cloudflare Turnstile iframes, and rewrite only the /api/* request
+     header so the account server sees Chrome. */
+  try {
+    var CHROME_UA = "Mozilla/5.0 (Linux; Android 14; K) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/159.0.0.0 Mobile Safari/537.36";
+    var isGameHost = function (u) {
+      try {
+        var h = new URL(String(u || "")).hostname.toLowerCase();
+        return h === "shootingpoint.xyz" || h.endsWith(".shootingpoint.xyz");
+      } catch (e) { return false; }
+    };
+    browser.webRequest.onBeforeSendHeaders.addListener(function (details) {
+      if (!isGameHost(details.url)) return {};
+      var h = details.requestHeaders || [];
+      var found = false;
+      for (var i = 0; i < h.length; i++) {
+        if (String(h[i].name || "").toLowerCase() === "user-agent") { h[i].value = CHROME_UA; found = true; }
+      }
+      if (!found) h.push({ name: "User-Agent", value: CHROME_UA });
+      return { requestHeaders: h };
+    }, { urls: ["<all_urls>"] }, ["blocking", "requestHeaders"]);
+  } catch (e) {}
+
   var booted = false;
   var tries = 0;
   var retryTimer = null;

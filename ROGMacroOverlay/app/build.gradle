@@ -1,0 +1,53 @@
+plugins {
+    id 'com.android.application'
+}
+
+android {
+    namespace 'com.yorur.rogmacro'
+    compileSdk 35
+
+    defaultConfig {
+        applicationId 'com.yorur.rogmacro'
+        minSdk 24
+        targetSdk 35
+        versionCode 3
+        versionName '1.2.0'
+        testInstrumentationRunner 'com.yorur.rogmacro.StandaloneInstrumentation'
+    }
+
+    signingConfigs {
+        debug {
+            enableV1Signing = true
+            enableV2Signing = true
+        }
+        release {
+            storeFile file('../release.jks')
+            storePassword 'yorur5r5_release_2026'
+            keyAlias 'yorur_rogmacro'
+            keyPassword 'yorur5r5_release_2026'
+            enableV1Signing = true
+            enableV2Signing = true
+        }
+    }
+
+    buildTypes {
+        release {
+            signingConfig signingConfigs.release
+            minifyEnabled false
+            debuggable false
+        }
+        debug {
+            debuggable true
+        }
+    }
+
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+}
+
+dependencies {
+    implementation 'com.github.MuntashirAkon:libadb-android:3.1.1'
+    implementation 'org.conscrypt:conscrypt-android:2.5.3'
+}

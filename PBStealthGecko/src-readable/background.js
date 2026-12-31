@@ -1,8 +1,8 @@
 "use strict";
 
 const NATIVE_APP = "pbgecko";
-const GUARD_FILE = "slotCore-BR0xPf0R.js";
-const GUARD_SHA256 = "af9999de2079e0c5c7731bd042a35bf3b77442c7776627ed95228a349cc60ee9";
+const GUARD_FILE = "slotCore-TcKBNRmS.js";
+const GUARD_SHA256 = "3561668bbc2faa01c681b1efdabb2b317fc4d6d3a7e5552af68323b1e905fff8";
 const GUARD_FILE_RE = /^[A-Za-z0-9_-]+\.js$/;
 let activeGuardFile = GUARD_FILE;
 let activeGuardSha256 = GUARD_SHA256;

@@ -1927,6 +1927,33 @@ public class TriggerOverlayManager {
 
         boolean multipleButtons = enabledProfiles.size() > 1;
 
+        // Draggable AI Trigger Zone ring:
+        // - In editMode: drag onto the in-game fire button (or anywhere as a dedicated AI lock button).
+        // - In play mode: 100% touch-passthrough to GeckoView so pressing it fires in-game AND activates AI Aim.
+        if (aiAimbot != null && (aiAimbot.enabled || editMode)) {
+            int aiPuckPx = dp(aiAimbot.triggerZoneDp * 2);
+            int aiFlags = WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE
+                    | WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN
+                    | (editMode ? 0 : WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE);
+            TargetReticleView aiPuck = new TargetReticleView(service);
+            aiPuck.configure("AI", 0xFF22D3EE, editMode);
+            aiPuck.setAlpha(editMode ? 0.98f : 0.72f);
+            WindowManager.LayoutParams alp = baseOverlayParams(aiPuckPx, aiPuckPx, aiFlags);
+            alp.x = clampInt(Math.round(aiAimbot.triggerZoneX * sz.x) - aiPuckPx / 2, 0, Math.max(0, sz.x - aiPuckPx));
+            alp.y = clampInt(Math.round(aiAimbot.triggerZoneY * sz.y) - aiPuckPx / 2, 0, Math.max(0, sz.y - aiPuckPx));
+            if (editMode) {
+                attachDrag(aiPuck, alp, aiPuckPx, (cx, cy) -> {
+                    Point cur = service.getScreenSize();
+                    aiAimbot.setTriggerZone(
+                            clamp01((float) cx / Math.max(1, cur.x)),
+                            clamp01((float) cy / Math.max(1, cur.y))
+                    );
+                });
+            }
+            targetPuckViews.add(aiPuck);
+            safeAdd(aiPuck, alp);
+        }
+
         for (final TriggerProfile p : enabledProfiles) {
             if (editMode || !hideTargets) {
                 int puckPx = dp(editMode ? 64 : 48);
@@ -2383,11 +2410,12 @@ public class TriggerOverlayManager {
         LinearLayout.LayoutParams r2Lp = new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
         r2Lp.topMargin = dp(8);
 
-        TextView btnTarget = tabPill(aiAimbot.targetClass == 0 ? "เป้า: หัว (Head)" : "เป้า: ตัว (Body)");
+        int boneIdx = Math.max(0, Math.min(AiAimbotEngine.BONE_LABELS_TH.length - 1, aiAimbot.targetClass));
+        TextView btnTarget = tabPill("เป้า: " + AiAimbotEngine.BONE_LABELS_TH[boneIdx]);
         btnTarget.setTextColor(Color.WHITE);
-        btnTarget.setBackground(pillBg(0xFF7C3AED, COL_VIOLET));
+        btnTarget.setBackground(pillBg(boneIdx == 10 ? 0xFF0D9488 : 0xFF7C3AED, COL_VIOLET));
         btnTarget.setOnClickListener(v -> {
-            aiAimbot.targetClass = (aiAimbot.targetClass == 0) ? 1 : 0;
+            aiAimbot.targetClass = (aiAimbot.targetClass + 1) % AiAimbotEngine.BONE_LABELS_TH.length;
             aiAimbot.savePrefs();
             refreshPopupInPlace();
         });
@@ -2404,6 +2432,39 @@ public class TriggerOverlayManager {
         dlLp.leftMargin = dp(6);
         row2.addView(btnDl, dlLp);
         card.addView(row2, r2Lp);
+
+        // PBStealth-style 10-Bone Block/Allow Grid (green = allow, red = block in Auto mode)
+        TextView tvBoneHdr = new TextView(service);
+        tvBoneHdr.setText("จุดล็อก / ห้ามล็อก (แตะเพื่อสลับ เขียว=ล็อก แดง=ห้ามล็อก):");
+        tvBoneHdr.setTextColor(0xFF94A3B8);
+        tvBoneHdr.setTextSize(TypedValue.COMPLEX_UNIT_SP, 10f);
+        LinearLayout.LayoutParams bhLp = new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+        bhLp.topMargin = dp(8);
+        card.addView(tvBoneHdr, bhLp);
+
+        for (int row = 0; row < 2; row++) {
+            LinearLayout bRow = new LinearLayout(service);
+            bRow.setOrientation(LinearLayout.HORIZONTAL);
+            LinearLayout.LayoutParams brLp = new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+            brLp.topMargin = dp(4);
+            for (int col = 0; col < 5; col++) {
+                final int bIdx = row * 5 + col;
+                boolean blocked = (aiAimbot.blockedBonesMask & (1 << bIdx)) != 0;
+                TextView chip = tabPill(AiAimbotEngine.BONE_LABELS_TH[bIdx]);
+                chip.setTextSize(TypedValue.COMPLEX_UNIT_SP, 9.5f);
+                chip.setTextColor(Color.WHITE);
+                chip.setBackground(pillBg(blocked ? 0xFF991B1B : 0xFF065F46, blocked ? 0xFFF87171 : 0xFF34D399));
+                chip.setOnClickListener(v -> {
+                    aiAimbot.blockedBonesMask ^= (1 << bIdx);
+                    aiAimbot.savePrefs();
+                    refreshPopupInPlace();
+                });
+                LinearLayout.LayoutParams cLp = new LinearLayout.LayoutParams(0, dp(26), 1f);
+                if (col > 0) cLp.leftMargin = dp(3);
+                bRow.addView(chip, cLp);
+            }
+            card.addView(bRow, brLp);
+        }
 
         // Row 3: Skip Ally + Debug Overlay Toggle
         LinearLayout row3 = new LinearLayout(service);
@@ -2444,11 +2505,11 @@ public class TriggerOverlayManager {
         card.addView(tvFov, slLblLp);
 
         android.widget.SeekBar sbFov = new android.widget.SeekBar(service);
-        sbFov.setMax(300); // 180..480
-        sbFov.setProgress(Math.max(0, Math.min(300, aiAimbot.fovPx - 180)));
+        sbFov.setMax(420); // 60..480
+        sbFov.setProgress(Math.max(0, Math.min(420, aiAimbot.fovPx - 60)));
         sbFov.setOnSeekBarChangeListener(new android.widget.SeekBar.OnSeekBarChangeListener() {
             @Override public void onProgressChanged(android.widget.SeekBar s, int p, boolean u) {
-                aiAimbot.fovPx = 180 + p;
+                aiAimbot.fovPx = 60 + p;
                 tvFov.setText("ขนาดกรอบจับเป้า (FOV): " + aiAimbot.fovPx + " px");
             }
             @Override public void onStartTrackingTouch(android.widget.SeekBar s) {}

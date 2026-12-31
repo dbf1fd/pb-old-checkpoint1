@@ -995,6 +995,19 @@ public static class Program
 
     static long _lastLicCheck;
     static int _lockdownNotified;
+    static int _hbInFlight;
+    static int _hbTransientFails;
+
+    static bool IsHardLicenseReject(LicenseResult hb)
+    {
+        if (hb.Locked) return true;
+        string r = (hb.Reason ?? "").Trim().ToLowerInvariant();
+        if (string.IsNullOrEmpty(r)) return false;
+        return r.Contains("expired") || r.Contains("revoked") || r.Contains("frozen")
+            || r.Contains("invalid") || r.Contains("not_found") || r.Contains("hwid")
+            || r.Contains("banned") || r.Contains("wrong_game") || r.Contains("wrong_platform")
+            || r.Contains("lockdown");
+    }
     /// <summary>Last successful activation, so CheckLicense does not re-hit the
     /// server seconds after the gate already activated.</summary>
     static (long Tick, string Message)? _lastLicOk;
@@ -1026,8 +1039,9 @@ public static class Program
         try { Show(); } catch { }
     }
 
-    /// <summary>Re-check the server key every 5 minutes; lock features if it fails.
-    /// Admin lockdown (HTTP 423) also locks features and exits with the message.</summary>
+    /// <summary>Re-check the server key every 60s on a background thread; tolerates up to 3 transient
+    /// Wi-Fi/network hiccups before locking and auto-recovers when heartbeat succeeds again.
+    /// Hard server rejections (expired/revoked/frozen/hwid/lockdown) lock immediately.</summary>
     public static void RevalidateIfDue()
     {
         if (TestMode) return;
@@ -1038,32 +1052,74 @@ public static class Program
         }
         long now = Environment.TickCount64;
         if (now - _lastLicCheck < 60_000) return;
+        if (Interlocked.Exchange(ref _hbInFlight, 1) != 0) return;
         _lastLicCheck = now;
-        /* /heartbeat, not /activate: a periodic /activate logged activate_ok to
-           Discord every 5 minutes while the customer was playing */
-        var hb = LicenseClient.HeartbeatCheck(LicenseServer, LicenseKey);
-        if (!hb.Ok)
+
+        string srv = LicenseServer;
+        string key = LicenseKey;
+        Task.Run(() =>
         {
-            LockFeatures();
-            if (hb.Locked)
+            try
             {
-                LicenseStatus = "lockdown: " + hb.Reason;
-                if (Interlocked.Exchange(ref _lockdownNotified, 1) == 0)
+                var hb = LicenseClient.HeartbeatCheck(srv, key, 8000);
+                if (!hb.Ok)
                 {
-                    Log("license: LOCKDOWN - " + hb.Reason);
-                    ShowLockdownNotice(hb.Reason);
+                    if (IsHardLicenseReject(hb))
+                    {
+                        LockFeatures();
+                        if (hb.Locked)
+                        {
+                            LicenseStatus = "lockdown: " + hb.Reason;
+                            if (Interlocked.Exchange(ref _lockdownNotified, 1) == 0)
+                            {
+                                Log("license: LOCKDOWN - " + hb.Reason);
+                                ShowLockdownNotice(hb.Reason);
+                            }
+                            return;
+                        }
+                        LicenseStatus = "revalidation failed: " + hb.Reason;
+                        Log("license: hard reject (" + hb.Reason + ") - features locked");
+                        return;
+                    }
+                    int fails = Interlocked.Increment(ref _hbTransientFails);
+                    Log($"license: transient heartbeat miss {fails}/3 ({hb.Reason})");
+                    if (fails >= 3)
+                    {
+                        LockFeatures();
+                        LicenseStatus = "revalidation failed (network)";
+                        Log("license: 3 consecutive network misses - features locked");
+                    }
+                    return;
                 }
-                return;
+
+                Interlocked.Exchange(ref _hbTransientFails, 0);
+                if (FeaturesLocked)
+                {
+                    FeaturesLocked = false;
+                    LicenseStatus = "active";
+                    Log("license: heartbeat recovered - features unlocked");
+                }
+                if (Interlocked.Exchange(ref _lockdownNotified, 0) == 1)
+                {
+                    LicenseStatus = "active";
+                    Log("license: lockdown lifted");
+                }
             }
-            LicenseStatus = "revalidation failed";
-            Log("license: revalidation failed - features locked");
-            return;
-        }
-        if (Interlocked.Exchange(ref _lockdownNotified, 0) == 1)
-        {
-            LicenseStatus = "active";
-            Log("license: lockdown lifted");
-        }
+            catch (Exception ex)
+            {
+                int fails = Interlocked.Increment(ref _hbTransientFails);
+                Log($"license: heartbeat exception {fails}/3 ({ex.Message})");
+                if (fails >= 3)
+                {
+                    LockFeatures();
+                    LicenseStatus = "revalidation failed (network)";
+                }
+            }
+            finally
+            {
+                Interlocked.Exchange(ref _hbInFlight, 0);
+            }
+        });
     }
 
     static ContextMenuStrip BuildTrayMenu()

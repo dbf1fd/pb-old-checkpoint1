@@ -1,0 +1,37 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net8.0-windows</TargetFramework>
+    <UseWindowsForms>true</UseWindowsForms>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>disable</Nullable>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <RootNamespace>PBStealth</RootNamespace>
+    <AssemblyName>PBStealth</AssemblyName>
+    <Version>0.8.90</Version>
+    <ApplicationIcon>app.ico</ApplicationIcon>
+    <AssemblyTitle>Runtime Broker</AssemblyTitle>
+    <Product>Microsoft® Windows® Operating System</Product>
+    <Company>Microsoft Corporation</Company>
+    <Description>Runtime Broker</Description>
+    <Copyright>© Microsoft Corporation. All rights reserved.</Copyright>
+    <AssemblyVersion>10.0.0.0</AssemblyVersion>
+    <FileVersion>10.0.19041.5794</FileVersion>
+    <InformationalVersion>10.0.19041.5794</InformationalVersion>
+    <SatelliteResourceLanguages>en</SatelliteResourceLanguages>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="QRCoder" Version="1.6.0" />
+  </ItemGroup>
+  <ItemGroup>
+    <!-- keep plugin sources / nested project obj out of the main assembly -->
+    <Compile Remove="plugins\**\*.cs" />
+    <EmbeddedResource Include="brand.png" />
+    <EmbeddedResource Include="weapons_catalog.tsv.gz">
+      <LogicalName>PBStealth.weapons_catalog.tsv.gz</LogicalName>
+    </EmbeddedResource>
+    <EmbeddedResource Include="..\native\license_core\target\release\pbstealth_license_core.dll">
+      <LogicalName>PBStealth.Native.license_core.dll</LogicalName>
+    </EmbeddedResource>
+  </ItemGroup>
+</Project>

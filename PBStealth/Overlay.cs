@@ -31,11 +31,13 @@ public sealed class Overlay : Form
 
     readonly object _lock = new();
     List<Shape> _shapes = new();
+    volatile bool _dirty = true;
+    bool _lastDrawEnabled = true;
     Bitmap _bmp;
     System.Windows.Forms.Timer _timer;
     readonly Dictionary<int, Font> _fonts = new();
     Rectangle _vs;
-    int _targetFps = 120;
+    int _targetFps = 60;
 
     public bool DrawEnabled { get; set; } = true;
     public event Action<int> Hotkey;
@@ -53,7 +55,7 @@ public sealed class Overlay : Form
         _vs = SystemInformation.VirtualScreen;
         Bounds = _vs;
 
-        _timer = new System.Windows.Forms.Timer { Interval = 8 };
+        _timer = new System.Windows.Forms.Timer { Interval = 16 };
         _timer.Tick += (_, _) => Render();
         _timer.Start();
     }
@@ -100,14 +102,15 @@ public sealed class Overlay : Form
     public void PushShapes(List<Shape> shapes)
     {
         lock (_lock) _shapes = shapes;
+        _dirty = true;
     }
 
     public void SetTargetFps(int fps)
     {
-        int target = Math.Clamp(fps, 30, 240);
+        int target = Math.Clamp(fps, 24, 144);
         if (Interlocked.Exchange(ref _targetFps, target) == target) return;
         if (IsDisposed) return;
-        void Apply() { if (!IsDisposed && _timer != null) _timer.Interval = Math.Max(4, (int)Math.Round(1000.0 / target)); }
+        void Apply() { if (!IsDisposed && _timer != null) _timer.Interval = Math.Max(7, (int)Math.Round(1000.0 / target)); }
         if (IsHandleCreated && InvokeRequired) BeginInvoke((Action)Apply);
         else Apply();
     }
@@ -116,13 +119,22 @@ public sealed class Overlay : Form
     {
         if (!IsHandleCreated) return;
         var vs = SystemInformation.VirtualScreen;
-        if (vs != _vs)
+        bool resized = vs != _vs;
+        if (resized)
         {
             _vs = vs;
             Bounds = vs;
             _bmp?.Dispose();
             _bmp = null;
+            _dirty = true;
         }
+        if (DrawEnabled != _lastDrawEnabled)
+        {
+            _lastDrawEnabled = DrawEnabled;
+            _dirty = true;
+        }
+        if (!_dirty && _bmp != null) return;
+        _dirty = false;
         _bmp ??= new Bitmap(vs.Width, vs.Height, System.Drawing.Imaging.PixelFormat.Format32bppArgb);
 
         List<Shape> shapes;

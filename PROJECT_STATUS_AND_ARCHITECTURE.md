@@ -1,0 +1,224 @@
+# YORUR5R5 × HIGHTBLACK — Project Status & Architecture (2026-12-28)
+
+เอกสารสรุประบบทั้งหมดใน workspace `PB-old-checkpoint1` เพื่อให้เห็นภาพรวมทุกแพลตฟอร์ม, ลิงก์ R2/D1, คีย์สโตร์, และขั้นตอนบิลด์ล่าสุด
+
+---
+
+## 1. ภาพรวมผลิตภัณฑ์ทั้งหมด (Products Matrix)
+
+| โฟลเดอร์ | แพลตฟอร์ม | โหมดการทำงาน | Platform Key | Zero-Payload (RAM-Only) | สิทธิ์พิเศษ Android |
+|---|---|---|---|---|---|
+| `ROGMacroGecko/` | Android (ARM64/ARMv7) | **All-in-One GeckoView 162** (ShootingPoint) | `android_macro_ext` | `InMemoryDexClassLoader` (`POST /api/v1/payload/android-macro`) | **ไม่มี** (`INTERNET` อย่างเดียว — ไม่ติด Play Protect / Restricted Settings) |
+| `ROGMacroOverlay/` | Android (ARM64/ARMv7/x86_64) | **External Overlay** (ใช้ได้ทุกเกม/แอป) | `android_macro_ext` | `InMemoryDexClassLoader` (`POST /api/v1/payload/android-macro`) | `Overlay` + `Accessibility` + `Wireless Debugging (Android 11+)` |
+| `ROGMacroIOS/` | iOS (IPA) | **Clean WKWebView + Native `UITouch`** (ShootingPoint) | `ios_macro_ext` | R2 `payloads/ios-macro-ext/latest.json` (`POST /api/v1/payload/ios-macro`) | — (Zero JS injection, Clean 100%) |
+| `PBStealthLite/` | Android (GeckoView 162) | **PBMB THAILAND v1.1.3** (Full Option + ESP) | `mobile` | KV V3 payload | — |
+| `PBStealth/` | Windows (.NET 8) | **PC-FULLOPTION / PC-BYPASSMOBILE** | `pc` / `pc_bypass` | Remote PS loader | — |
+| `serverlicens+discoard/` | Cloudflare Workers + D1 + R2 + Supabase | **License Server, Admin/Reseller Web, Discord Bot** | ทั้งหมด | ให้บริการทุก Payload + Download | — |
+
+---
+
+## 2. รายละเอียดแต่ละโมดูลที่อัปเดตล่าสุด
+
+### 2.1 `ROGMacroGecko/` — Android All-in-One ShootingPoint (แนะนำสำหรับลูกค้า ShootingPoint)
+- **Package**: `com.yorur.rogmacrogecko` (`versionCode 1`, `versionName 1.0.0`, `minSdk 26`, `targetSdk 35`)
+- **Release APK (เครื่องจริง ARM64/ARMv7)**:
+  - Local: `ROGMacroGecko/app/build/outputs/apk/release/app-release.apk` (`174,023,797 B`, SHA-256 `babd67ee087674433bbb283cdf2b8c6e46c7e348015639ac191c82d7b6f87870`, `debuggable=false`, เซ็น V1+V2 ด้วย `ROGMacroOverlay/release.jks`)
+  - R2: `pb-launchers/downloads/YORUR5R5-ShootingPoint-Macro-v1.0.0.apk`
+  - D1 `download_links`: `id = 402` (`game = shootingpoint`, `platform = android_macro_ext`, `label = APK-MACRO_EXTERNAL`, `updated_at = 1798574058`)
+  - Live Payload: R2 `pb-launchers/payloads/android-macro-ext/latest.json` (`v1.3.0`, `CoreMacroEngine` RAM-only DEX + 3 พรีเซ็ตโหมดกดค้าง `กล`, `สไน`, `ซอง`)
+- **ความสะอาด (Anti-Ban)**:
+  - ใช้เอนจิ้น **Mozilla GeckoView 162** (Firefox Android แท้) — **ไม่มี `X-Requested-With`**, **ไม่มี `; wv)`**, **ไม่ฉีด JS** เข้าหน้าเกม
+  - มาโครส่ง Native Android `MotionEvent` (`GeckoMacroRunner.java`) ตรงเข้า `GeckoView.onTouchEvent()` พร้อม Aim-Drag เปิดถาวร (`(0.51, 0.50)`) และวางปุ่มบน `rootFrame` โดยตรง (ไม่ใช้ wrapper เต็มจอ) รองรับ 2–4 นิ้วเต็มรูปแบบ
+  - รองรับ HTML `<select>` Dropdown (`PromptDelegate`) + Autoplay/Storage (`PermissionDelegate`) + Native 120Hz/144Hz/165Hz (`applyMaxRefreshRate()`, Zero JS Hook)
+  - ตรวจ x86/BlueStacks อัตโนมัติเพื่อเปิด `gfx.webrender.software: true` กันจอขาว ส่วนมือถือจริง ARM64/ARMv7 ใช้ Hardware GPU เต็มรูปแบบ (`glMsaaLevel(0)`)
+- **UX/UI Studio 4 แท็บ (ตรงตาม `ROGMacroIOS`)**:
+  1. **`มาโคร`**: โหมด (แตะเริ่ม/หยุด · กดค้าง · 1 ครั้ง) + ไทม์ไลน์ Logitech G HUB (`MacroTimelineView`)
+  2. **`ปุ่มกด`**: รูปทรง สี ขนาด ความทึบ และชื่อปุ่มของโปรไฟล์ที่เลือก
+  3. **`เป้ากลาง`**: เป้ากลางจอ 5 รูปแบบ (`+`, `จุด`, `วง`, `T`, `X`), 6 สี, ขนาด `4–36dp`, ความทึบ `20–100%` (`CrosshairOverlayView.java`)
+  4. **`ระบบ`**: ความทึบไอคอนหมาป่า, ซ่อนเป้าจุดคลิกตอนเล่นจริง, เอฟเฟกต์ VFX, ปุ่มล้างแคชเบราว์เซอร์ (Aim-Drag เปิดถาวรเป็นค่าเริ่มต้น ถอดสวิตช์เปิด-ปิดออกแล้ว)
+- **Mini Dock**: ถอดปุ่ม `✕` ปิด Overlay ออกแล้ว เพื่อกันลูกค้ากดปิดปุ่มหมาป่าหาย
+
+### 2.2 `ROGMacroOverlay/` — Android External Overlay (ใช้ได้กับทุกเกม/แอปในเครื่อง)
+- **Package**: `com.yorur.rogmacro` (`versionCode 3`, `versionName 1.2.0`, `minSdk 24`, `targetSdk 35`)
+- **Release APK**: `ROGMacroOverlay/app/build/outputs/apk/release/app-release.apk` (`debuggable=false`, เซ็นด้วย `ROGMacroOverlay/release.jks`)
+- **ฟีเจอร์ที่เพิ่ม**:
+  - **Zero-Payload RAM-Only** (`PayloadRuntime.java` + `CoreMacroEngine.java` แยกไว้ใน `payload-src/` ไม่คอมไพล์ลง APK)
+  - **หน้าล็อกอินไลเซนส์คีย์แบบ iOS** บังคับยืนยันคีย์ + โหลด DEX เข้า RAM ทุกครั้งที่เปิดแอป + Heartbeat ทุก 5 นาที
+  - **โปรไฟล์เริ่มต้นจากเซิร์ฟเวอร์**: `กล`, `สไน`, `ซอง` (3 โค้ด `ROG1:` ของผู้ใช้)
+  - **ตัวเลือกเกม/แอปเป้าหมาย** (`MainActivity.java`): ดึงไอคอนจริง + ค้นหาได้ + การ์ดแสดงเกมที่เลือกอยู่บนหน้า Dashboard
+  - **เปิด Multi-Touch บน Android 11+ (Wireless Debugging)**: กดปุ่มสีเหลือง `Multi-Touch` เปิดหน้าต่างจับคู่รหัส 6 หลักพร้อมคู่มือ 3 ภาษา (**TH / EN / ID**) และปุ่มสลับภาษาบนแถบด้านบน
+  - **Aim-Drag**: เปิดเป็นค่าเริ่มต้น (`true`) ใน `MacroStore.java`
+
+### 2.3 `ROGMacroIOS/` — iOS Clean External (WKWebView + Native `UITouch`)
+- **สถานะ Git**: Push ขึ้น GitHub (`https://github.com/rlrclt/PB-old-checkpoint1`, branch `rog-macro-ios-app`, commit `204cce7`)
+- **Zero-Payload**: อัปโหลดขึ้น R2 `pb-launchers/payloads/ios-macro-ext/latest.json` (`76,997 B`)
+- **ฟีเจอร์**: ถอด JS injection ออก 100%, ใช้ Native `UITouch` + `UITouchesEvent` (`ROGTouchInjector.m`) พร้อมช่อง Aim-Drag slot `4`, Studio Panel clamp ขอบจอปลอดภัย, เปลี่ยนภาษา TH/EN/ID, คู่มือดีเลย์ Logitech G HUB, ลบ/คืนค่าโปรไฟล์เริ่มต้น, เป้ากลางจอ 5 แบบ
+- **เอกสารสถาปัตยกรรม FPS & Anti-Cheat**: `ROGMacroIOS/DOCS_FPS_AND_ANTICHEAT.md`
+- **เอกสารสถาปัตยกรรม & เทรน Mobile AI Aimbot (Android & iOS)**: `DOCS_MOBILE_AI_AIMBOT.md`
+
+### 2.4 `serverlicens+discoard/` (`pb-license-server`)
+- **Production URL**: `https://pb-license-server.l41nzxgen1c3.workers.dev`
+- **Worker Version ล่าสุด**: `42dfc0de-d5cb-45b0-87ee-b5b0f8a2e4fa`
+- **ฐานข้อมูล**: Cloudflare D1 `pb-licenses` + Supabase Postgres (ซิงก์ schema ครบ `tiktok_id`, `facebook_id`, `reseller_id`, `hwid_reset_code` + D1 fallback ใน `makeDualD1`)
+- **ฟีเจอร์ที่อัปเดต**:
+  - **Zero-Payload Endpoints**: `POST /api/v1/payload/ios-macro` และ `POST /api/v1/payload/android-macro`
+  - **แผงลูก (`/reseller`)**: ยกระดับ 1:1 เทียบเท่า `/admin` (Key Inspector ครบทุกปุ่ม, ปรับเวลา +/-, ผูก Discord/TikTok/Facebook, รีเซ็ต/ปลดล็อก HWID, ระงับ/แบน/ลบ, กดคีย์เพื่อคัดลอก) + หน้า **ออเดอร์บอท** (`GET /api/reseller/orders`, `POST /api/reseller/orders/decide`)
+  - **Discord Bot (`รับโปรแกรม`)**: เพิ่มปุ่ม `🌐 ดาวน์โหลดผ่านเว็บไซต์` (`/get?key=<คีย์>`) ทุกครั้งที่กดรับโปรแกรม
+
+#### ตาราง `download_links` ปัจจุบันของเกม `shootingpoint` (D1 Production)
+
+| ID | Platform | Label | URL / R2 Key | Kind |
+|---|---|---|---|---|
+| 381 | `pc` | `PC-FULLOPTION` | PowerShell `irm .../ps \| iex` | `text` |
+| 382 | `mobile` | `APK โปร` | `r2://downloads/PBMB-THAILAND-v1.1.3-android.apk` | `url` |
+| 383 | `ios` | `IOS โปร` | Telegram One iBot | `url` |
+| 384 | `pc_bypass` | `PC-BYPASSMOBILE` | PowerShell `irm .../ps/mobile \| iex` | `text` |
+| 385 | `ios_macro_ext` | `IOS-MACRO_EXTERNAL` | Telegram One iBot | `url` |
+| 402 | `android_macro_ext` | `APK-MACRO_EXTERNAL` | `r2://downloads/YORUR5R5-ShootingPoint-Macro-v1.0.0.apk` | `url` |
+| 403 | `android_macro_ext` | `APK-MACRO_OVERLAY (ทุกเกม)` | `r2://downloads/YORUR5R5-ROGMacroOverlay-v1.2.0.apk` | `url` |
+
+---
+
+## 3. เครื่องมือบิลด์และ Keystore บนเครื่องนี้
+
+- **JDK 21**: `C:\Program Files\Eclipse Adoptium\jdk-21.0.13.9-hotspot`
+- **Gradle 9.7.1**: `C:\Users\YoruDekD\.gradle\wrapper\dists\gradle-9.7.1-bin\1w1c7tv4s851m17nbqdsro2tv\gradle-9.7.1\bin\gradle.bat`
+- **Android SDK / d8**: `C:\Users\YoruDekD\AppData\Local\Android\Sdk\build-tools\36.0.0\d8.bat`
+- **Release Keystore (ใช้ร่วมกันทั้ง `ROGMacroOverlay` และ `ROGMacroGecko`)**: `ROGMacroOverlay/release.jks` (`alias: yorur_rogmacro`, อายุ 10,000 วัน — **ห้ามลบหรือทำหาย**)
+
+### คำสั่งบิลด์ด่วน (PowerShell)
+
+```powershell
+$env:JAVA_HOME = 'C:\Program Files\Eclipse Adoptium\jdk-21.0.13.9-hotspot'
+$gradle = 'C:\Users\YoruDekD\.gradle\wrapper\dists\gradle-9.7.1-bin\1w1c7tv4s851m17nbqdsro2tv\gradle-9.7.1\bin\gradle.bat'
+
+# 1. บิลด์ ROGMacroGecko Release APK (มือถือ Android จริง)
+Set-Location C:\Users\YoruDekD\Documents\PB-old-checkpoint1\ROGMacroGecko
+& $gradle assembleRelease
+
+# 2. บิลด์ ROGMacroOverlay Release APK (External Overlay)
+Set-Location C:\Users\YoruDekD\Documents\PB-old-checkpoint1\ROGMacroOverlay
+& $gradle assembleRelease
+
+# 3. อัปโหลดขึ้น R2 (หลังบิลด์ ROGMacroGecko)
+Set-Location C:\Users\YoruDekD\Documents\PB-old-checkpoint1\serverlicens+discoard\license-server\live-download
+npx wrangler whoami
+npx wrangler r2 object put pb-launchers/downloads/YORUR5R5-ShootingPoint-Macro-v1.0.0.apk `
+  --file="C:\Users\YoruDekD\Documents\PB-old-checkpoint1\ROGMacroGecko\app\build\outputs\apk\release\app-release.apk" `
+  --content-type="application/vnd.android.package-archive" --remote
+```
+
+
+---
+
+## Changelog — 2026-12-29
+
+### 1. Fly Watcher (`scripts/guard-watch.mjs` / `pb-guard-watch-rlrclt`)
+- **Resolved HTTP 404 on `/releases/latest`:** Promoted `rlrclt/pb-native-releases@v0.8.31` to `Latest` and added automatic `/releases?per_page=10` + `PATCH make_latest: "true"` fallback in `scripts/guard-watch.mjs`.
+- **Loop Anti-Cheat Fail-Closed Gate:** Added structural count guard (`GuardBeat <= 2`, `ClockWatch <= 1`) so any future loop anti-cheat expansion halts auto-approval and alerts Discord.
+- **Live Guard Policy:** Updated to `slotCore-TcKBNRmS.js` (`56,201 bytes`, SHA-256 `3561668bbc2faa01c681b1efdabb2b317fc4d6d3a7e5552af68323b1e905fff8`, `seq=1798511846567`). Deployed to Fly (`Machine 78156d1c610dd8`).
+
+### 2. License Server (`pb-license-server` — Version `0d407a10-986f-4736-a850-bf28e91ffa23`)
+- Added `/ps/gm-test` route serving `pb-launchers/payloads/gm-test/latest.ps1`.
+- Added **Per-Platform Announcement System**:
+  - Public: `GET /api/v1/announcement?platform=<pc|ios|android|ios_macro|android_macro>`
+  - Admin: `GET/POST /api/admin/announcements` (stored in D1 `bot_settings.platform_announcements`)
+  - Admin Console sidebar menu: **`ประกาศหน้าแอป`** (`view-announcements`) for 5 platforms.
+- **Outage Compensation:** Added `+3 hours` (`10,800s`) to 139 active/recently-expired keys in D1 `pb-licenses` affected since `2026-12-29 05:56 GMT+7`.
+
+### 3. PBStealth (PC) & PBStealthGMTest
+- Added `ForcePopTopMost()` (`SetWindowPos(HWND_TOPMOST)` + `SetForegroundWindow`) to `LicenseForm.cs` & `SettingsForm.cs` in both `PBStealth` and `PBStealthGMTest`; rebuilt and uploaded `/ps`, `/ps/mobile`, and `/ps/gm-test` to R2.
+- Cleaned 28 obsolete `0.8.84`–`0.8.89` build artifacts from `PBStealth/dist/`.
+- Updated `PBStealthGMTest/GmModule.cs` against live `main-CAe5hCIF.js` (`723 KB`) to use `findPb()` (iframe support) + `pb.pbWeapons().equip(weaponId)` + `w.db` weapon scanner.
+
+### 4. PBStealthLite (Android)
+- Fixed `MainActivity.java` `aimHold`: `"hold"` mode now binds strictly to the `FIRE` button (`macroFireHeld || macroFireOne`) instead of arbitrary screen touches (`touchHeld`).
+- Changed `unlockFps` default to `false` on first launch (users can still toggle ON manually).
+- Updated `GuardPolicyClient.java` fallback to `slotCore-TcKBNRmS.js`.
+- Built Release APK (`PBStealthLite/app/build/outputs/apk/release/app-release.apk`, `173,130,700 bytes`, SHA-256 `9c6ae7d2793b9bac53f83b6b0d8be0cca82b3c4c041466f285018b0683124304`) and uploaded to R2 `pb-launchers/downloads/PBMB-THAILAND-v1.1.3-android.apk`.
+
+### 5. PBStealthIOS (iOS)
+- Removed JS `requestAnimationFrame` / `cancelAnimationFrame` `setTimeout(0)` hook in `PBStealthIOS/scripts/gecko-prelude.js` (kept native `FpsUnlocker.swift` 120Hz).
+- Added live announcement banner on License Key screen (`GameViewController.swift`, fetches `/api/v1/announcement?platform=ios`).
+- Added **TRIG Toggle Mode** (`triggerToggle`) in `PanelView.swift` & `GameViewController.swift`.
+- Updated `GuardPolicy.swift` fallback to `slotCore-TcKBNRmS.js`. *(Pending push/CI build for new IPA.)*
+
+
+---
+
+## 2026-12-30 Update — Multi-Touch Fixes, ROGMacroGecko 144Hz/Dropdown, & PBStealthGMTest Findings
+
+### 1. `PBStealthLite` (Android GeckoView) — Multi-Touch Walk-Drop Fix
+- **Root Cause**: `MainActivity.java` `forwardTouchToGecko()` synthesized single-pointer `MotionEvent.obtain(..., ACTION_DOWN/UP, x, y, 0)` (`pointerId = 0`), which cancelled the player's left-thumb movement joystick (`pointerId = 0`) in `GeckoView` whenever a macro button was pressed and dragged.
+- **Fix (`PBStealthLite/app/src/main/java/com/yorur/pbstealthlite/MainActivity.java`)**:
+  - Track active real `GeckoView` pointers via pass-through `geckoView.setOnTouchListener` (`activeGeckoPointers`).
+  - Synthesize multi-pointer `MotionEvent` preserving all real pointers + macro drag on dedicated `SYNTH_POINTER_ID = 31` (`ACTION_POINTER_DOWN` / `ACTION_MOVE` / `ACTION_POINTER_UP`).
+- **Verification**: Compiled cleanly with Gradle `9.7.1` + JDK 21 (`:app:compileReleaseJavaWithJavac`, `BUILD SUCCESSFUL`). *(Not yet rebuilt into Release APK / uploaded to R2.)*
+
+### 2. `ROGMacroGecko` (`APK-MACRO_EXTERNAL`, D1 `download_links id = 402`) — Real-Phone Multi-Touch, Always-On Aim-Drag, Dropdown, & Native 144Hz (**Customer-Verified on Real Android Phone**)
+- **Root-Cause Fix for Real-Phone Multi-Touch Lockout (`MainActivity.java`, `FrameOverlayHost.java`)**:
+  - Removed the fullscreen `MATCH_PARENT` `overlayHostView` wrapper `FrameLayout` that sat above `geckoView`. In Android `ViewGroup.dispatchTouchEvent`, once any trigger button inside a fullscreen wrapper held a `TouchTarget`, `getTouchTarget(overlayHostView) != null` caused `rootFrame` to assign **every subsequent finger anywhere on screen** (`ACTION_POINTER_DOWN` — camera drag, walk joystick, ADS) to `overlayHostView` instead of `geckoView` (worked on single-cursor BlueStacks and iOS `ROGPassthroughView.hitTest:`, broke on real multi-touch Android phones when pressing macro first or playing 3–4 finger claw).
+  - `FrameOverlayHost` now attaches each small overlay view directly to `rootFrame` (inserted below `licenseOverlay`) with `setMotionEventSplittingEnabled(true)` and enforces `FLAG_NOT_TOUCHABLE` on play-mode reticles, allowing all other fingers to route straight into `geckoView`.
+- **GeckoView `PanZoomController` & Multi-Touch Engine (`GeckoMacroRunner.java`)**:
+  - Bidirectional multi-touch merger (`realTouches` + `LinkedHashMap` `activeTouches` via `onTargetTouch()` + `dispatchMerged()`) with continuous `gestureDownTime` and monotonic `lastEventTime` so `PanZoomController` (`mLastDownTime` check) never drops moves regardless of finger order.
+  - Synthesizes raw screen coordinates + `ev.offsetLocation(-ox, -oy)` so `ev.getRawX() - ev.getX() == ox`, preventing `PanZoomController.onScreenOriginChanged(0, 0)` from shifting taps by notch/cutout width onto adjacent HUD buttons.
+  - Calls `targetView.onTouchEvent(ev)` directly (avoids re-entrant `ViewGroup.dispatchTouchEvent`), cleans stale `realTouches` on fresh `ACTION_DOWN`, and handles `MacroStep.Type.DOWN`/`UP` per `targetId`.
+- **Always-On Aim-Drag & Scale-Safe Coordinates (`TriggerOverlayManager.java`, `MacroStore.java`)**:
+  - Removed Aim-Drag toggle from Settings UI and hardcoded `MacroStore.isAimDragEnabled() = true`.
+  - Replaced multi-touch-broken `event.getRawX()`/`getRawY()` with `v.getLocationOnScreen(vLoc) + event.getX(pi) * v.getScaleX()` + `activePid` pointer tracking + `ACTION_POINTER_UP` handling (immune to 0.92x button scale animation and multi-pointer OEM ROM quirks).
+  - Anchors immediate `ACTION_DOWN` Aim-Drag at `(0.51f, 0.50f)` right next to the center crosshair — guaranteed clear of `c4 [0.56, 0.42]`, `use [0.56, 0.60]`, and `.pb-touch-move-zone` in both left-stick and right-stick layouts, satisfies `lookSide: "right"` / `"both"`, never clicks HUD buttons, and bypasses `fireDrag=off`.
+- **Browser Compatibility & 100% White Native 144Hz (`MainActivity.java`)**:
+  - Added `PromptDelegate` (`onChoicePrompt` for HTML `<select>` dropdowns, `onAlertPrompt`, `onButtonPrompt`, `onTextPrompt`) and `PermissionDelegate` (autoplay audio + persistent storage).
+  - Added native Android `applyMaxRefreshRate()` (`preferredDisplayModeId` + `preferredRefreshRate` + `geckoView.setRequestedFrameRate`) for 120Hz/144Hz/165Hz displays — **zero JS injection, zero `requestAnimationFrame` hook** (100% safe against `ClockWatch` / loop anti-cheat).
+- **Build, Deploy & Verification**:
+  - Signed Release APK: `ROGMacroGecko/app/build/outputs/apk/release/app-release.apk` (`174,023,797 B`, SHA-256 `babd67ee087674433bbb283cdf2b8c6e46c7e348015639ac191c82d7b6f87870`).
+  - Uploaded to R2 `pb-launchers/downloads/YORUR5R5-ShootingPoint-Macro-v1.0.0.apk` and updated D1 `download_links id = 402` (`updated_at = 1798574058`).
+  - Verified live R2 payload `pb-launchers/payloads/android-macro-ext/latest.json` (`v1.3.0`, `CoreMacroEngine` DEX + 3 hold-repeat presets `กล`, `สไน`, `ซอง`).
+  - **Device Verification**: Confirmed working by customer on real Android phone (2026-12-30).
+
+### 3. `ROGMacroOverlay` (`APK-MACRO_OVERLAY`, D1 `download_links id = 403`) — Evdev `BTN_TOUCH` Fix
+- **Root Cause**: `TouchBridgeServer.java` emitted `EV_KEY BTN_TOUCH = 0` on `releaseMacroSlot` / `releaseAllMacroSlots` / `flushAll`, which cancelled the player's physical walk finger on Slot 0.
+- **Fix**: Removed `EV_KEY BTN_TOUCH = 0` emission; only release macro/aim slots (`11..15`) via `ABS_MT_TRACKING_ID = -1`.
+- **Build**: Built signed Release APK `ROGMacroOverlay/app/build/outputs/apk/release/app-release.apk` (`25,077,343 B`, SHA-256 `e9156ce8785901db87d7bf3c31222c038d5b2283a57a40f873945225fb42bbcc`). *(Pending R2 upload if requested.)*
+
+### 4. `PBStealthGMTest` (`/ps/gm-test`) — Dedicated GM UI Tab & ShootingPoint Server Authority Findings
+- **UI & Catalog**:
+  - Extracted 3,692 weapons from `ไฟล์โมเดลเกม/site/data/items.js` into embedded `PBStealthGMTest/weapons_catalog.tsv.gz` (`28,637 B`).
+  - Added dedicated **`เสกปืน/ยศ` (`GM SPAWN`)** tab in `PBStealthGMTest/SettingsForm.cs` with real-time search, category filter, double-click equip, Rank preset dropdown (`#53 GM`..`#0`), and live status bar.
+  - Updated `PBStealthGMTest/GmModule.cs`: `w.equip(id)` + `w.switchTo(slot)` pulls spawned weapon into hand immediately; `w.db.all()` (`5,799` live items) used for scan & name lookup.
+  - Uploaded packed payload to R2 `pb-launchers/payloads/gm-test/latest.ps1` (`2,900,580 B`, SHA-256 `df627b88cf466675083d17ec8ed469f9c728a77ab120b1178fda422ade5887b0`).
+- **Verified ShootingPoint Online Server Authority (DO NOT RE-ATTEMPT CLIENT-SIDE SERVER SPOOF)**:
+  - Unlike PBNEO (WASM client-trusted `HitDataEntry`), ShootingPoint online matches run **server-authoritative combat** (`9009 COMBAT_REQ` / `9010 COMBAT_ACK`, `pb.net.combat.fire(weaponId)`, `pb.net.setRespawnWeapons([{ itemId, objectId }])`).
+  - Live match testing confirmed: sending an unowned `weaponId` directly to `combat.fire` or `setRespawnWeapons` results in **0 damage** (server validates `itemId + objectId` ownership).
+  - **Working Mode on Online Matches**: **`เสกปืน (Skin+ยิงตาย)`** — proxies `pb.net.sendFire` and `pb.net.sendState` to report the real owned `origSlots[slot]` weapon ID to the server while rendering the spawned weapon's 3D model, audio, and effects locally. (Best used with same-class weapons so fire-rate matches server checks.)
+  - **Rank Spoof Note**: In ShootingPoint matches, `window.__pb` (`pb.net.roster` / `pb.match.actors`) has no `rank` field (`{ slot, name, team }` only); rank is rendered in the Lobby/Profile UI outside `window.__pb`.
+
+---
+
+## 2026-12-31 Update - Live Scan, UA Gate Fixes, PBStealthLite v1.1.5, ROGMacroGecko Macro & PBStealthIOS Payload
+
+### 1. Live website scan (dump-shootingpoint refreshed)
+- Re-dumped live ShootingPoint bundle via CDP: `scripts/` 265 scripts, `resources/` 77, `dom-snapshot.html`, `network-resources.json`, `summary.json` updated (stale files pruned).
+- New live guard: `slotCore-TcKBNRmS.js` (56,201 B, SHA-256 `3561668bbc2faa01c681b1efdabb2b317fc4d6d3a7e5552af68323b1e905fff8`), live policy `seq=1798511846567`, `guard_gate=observe`, `shield_mode=observe`.
+- **Unofficial-app gate found**: `boot-DlH49ojW.js` allows only UA versions `2.1.0`, `2.2.0`, `2.2.1` for `PBMBApp/<ver>`; server rejects Gecko/Firefox UA with `403 {"error":"unofficial app"}` on account API and `wss://shootingpoint.xyz/tcp?target=game...` (`403 Forbidden`); Chrome UA returns validation / `101 Switching Protocols`.
+- Fix pattern (PBStealthLite + ROGMacroGecko): keep native Gecko/Firefox UA for documents/Cloudflare Turnstile, use built-in WebExtension `webRequest.onBeforeSendHeaders` to rewrite `User-Agent` to Chrome only for `shootingpoint.xyz` / `*.shootingpoint.xyz` requests (HTTP `/api/*` and `wss://.../tcp`). Native `setUserAgentOverride` is not used (it breaks Turnstile).
+
+### 2. PBStealthLite v1.1.5 (Android, package `com.yorur.pbstealthlite`, versionCode 8)
+- UA bridge: `assets/pbgecko_ext/background.js` + `manifest.json` (`webRequest`, `webRequestBlocking`, `<all_urls>`), header rewritten for `shootingpoint.xyz` host incl. WebSocket; native UA override removed.
+- AIM: `hold` mode sends `aim_config.active=true` + `fireGate=true`; payload `aimStep()` checks `pb.input.button(0)` (in-game fire) before locking. Floating AIM button is hold-only (no tap toggle; press/hold = aim, release = stop), highlights while held; `aim_config.enabled = aimOn || aimBtnHeld`.
+- Payload `payload-android-fulloption` updated: `dist/bg.js` 158,257 B, SHA-256 `d3015ffc12610c8e89afe9ef3d19b501e23caa39428dd091b05d6ea437a1cdf7`; uploaded KV `payload:android-fulloption:latest` + R2 `payloads/android-fulloption/latest.js` (read-back verified).
+- Builds:
+  - `PBStealthLite/dist/PBMB-THAILAND-v1.1.5-android.apk` - 173,131,548 B, SHA-256 `7c11ca6b656c81d518619421af427c33d5a50799ee04c60684209a358b0bac1d` (ARM real phone)
+  - `PBStealthLite/dist/PBMB-THAILAND-v1.1.5-emu.apk` - 255,725,859 B, SHA-256 `ccae6ea1aded850d83ae5230457b82a7702b6521f53a553ffaa2c4583126855b`
+  - R2: `pb-launchers/downloads/PBMB-THAILAND-v1.1.5-android.apk`; legacy key `PBMB-THAILAND-v1.1.3-android.apk` overwritten with same v1.1.5 file.
+
+### 3. ROGMacroGecko macro flavor (no aiaim, package `com.yorur.rogmacrogecko`)
+- Added built-in extension `app/src/main/assets/pbgecko_ext/` rewriting `User-Agent` to Chrome for `shootingpoint.xyz` requests (HTTP + `wss://.../tcp`); removed native UA override so Turnstile works.
+- `MainActivity`: `installUaBridgeThenLoad()` installs extension before loading `GAME_URL`.
+- Built macro flavor: `ROGMacroGecko/dist/ROGMacroGecko_MACRO-v1.0.0.apk` - 263,404,622 B, SHA-256 `49de3c23232e09c4cd757605a3d42c596f2e89cb797a466eaa3c2d6d4ea273ef`; uploaded R2 `pb-launchers/downloads/YORUR5R5-ShootingPoint-Macro-v1.0.0.apk` (read-back verified).
+
+### 4. PBStealthIOS payload / scripts
+- Fixed `PBStealthIOS/scripts/pack-ios-payload.mjs` source to `serverlicens+discoard/payload-macro/src-readable/background.js`; removed obsolete `PBStealthMobile/sync-webview` step from `build.sh`.
+- New `PBStealthIOS/build/ios-payload.dat`: 115,073 B, SHA-256 `c382f9740a6fcb25a6b76301dd3476dbc47af58e51bc2eec01bac747c5354f72`; uploaded KV `payload:ios:latest` + R2 `payloads/ios/latest.dat`.
+- Swift updates: TRIG Toggle Mode (`triggerToggle`), platform announcement banner, guard pin `slotCore-TcKBNRmS`, prelude rAF hook removed.
+- Commit `779fe76` pushed to `origin/rog-macro-ios-app` and `gitlab/rog-macro-ios-app`.

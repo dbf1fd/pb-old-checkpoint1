@@ -20,11 +20,20 @@ import java.util.Map;
  * synthetic macro/aim pointers bidirectionally so neither ever cancels the other.
  */
 public final class GeckoMacroRunner {
+    public interface GameFireListener {
+        void onGameFireChanged(boolean held);
+    }
+
     private final View targetView;
     private final Handler handler = new Handler(Looper.getMainLooper());
     private final Map<String, RunState> runs = new HashMap<>();
     private final Map<String, ActiveTouch> activeTouches = new LinkedHashMap<>();
     private final SparseArray<ActiveTouch> realTouches = new SparseArray<>();
+    private GameFireListener gameFireListener;
+    private boolean lastGameFireHeld = false;
+    private float aiTriggerNx = 0.840f;
+    private float aiTriggerNy = 0.635f;
+    private float aiTriggerRadiusPx = 110f;
     private boolean dispatchingSynth = false;
     private long gestureDownTime = 0L;
     private long lastEventTime = 0L;
@@ -59,6 +68,41 @@ public final class GeckoMacroRunner {
         }
     }
 
+    public void setGameFireListener(GameFireListener l) {
+        this.gameFireListener = l;
+    }
+
+    public synchronized void setAiTriggerZone(float nx, float ny, float radiusPx) {
+        this.aiTriggerNx = Math.max(0f, Math.min(1f, nx));
+        this.aiTriggerNy = Math.max(0f, Math.min(1f, ny));
+        this.aiTriggerRadiusPx = Math.max(32f, radiusPx);
+    }
+
+    private void updateGameFireState() {
+        GameFireListener l = gameFireListener;
+        if (l == null || targetView == null) return;
+        int w = targetView.getWidth();
+        int h = targetView.getHeight();
+        if (w < 100 || h < 100) return;
+        float cx = aiTriggerNx * w;
+        float cy = aiTriggerNy * h;
+        float rSq = aiTriggerRadiusPx * aiTriggerRadiusPx;
+        boolean held = false;
+        for (int i = 0; i < realTouches.size(); i++) {
+            ActiveTouch rt = realTouches.valueAt(i);
+            float dx = rt.x - cx;
+            float dy = rt.y - cy;
+            if (dx * dx + dy * dy <= rSq) {
+                held = true;
+                break;
+            }
+        }
+        if (held != lastGameFireHeld) {
+            lastGameFireHeld = held;
+            l.onGameFireChanged(held);
+        }
+    }
+
     /**
      * Tracks physical fingers currently held on GeckoView (e.g. walk joystick / right-thumb look)
      * and merges them with active synthetic macro/aim pointers under a single continuous
@@ -83,6 +127,7 @@ public final class GeckoMacroRunner {
             int pid = ev.getPointerId(0);
             ActiveTouch rt = new ActiveTouch(pid, ev.getDownTime(), ev.getX(0), ev.getY(0));
             realTouches.put(pid, rt);
+            updateGameFireState();
             if (!hasSynth) {
                 gestureDownTime = ev.getDownTime();
                 lastEventTime = Math.max(lastEventTime, now);
@@ -97,6 +142,7 @@ public final class GeckoMacroRunner {
             int pid = ev.getPointerId(idx);
             ActiveTouch rt = new ActiveTouch(pid, ev.getDownTime(), ev.getX(idx), ev.getY(idx));
             realTouches.put(pid, rt);
+            updateGameFireState();
             boolean mustRewrite = hasSynth || (gestureDownTime != 0L && gestureDownTime != ev.getDownTime());
             if (!mustRewrite) {
                 lastEventTime = Math.max(lastEventTime, now);
@@ -136,10 +182,12 @@ public final class GeckoMacroRunner {
                     dispatchMerged(now, pid, false, true);
                 }
                 realTouches.remove(pid);
+                updateGameFireState();
                 if (realTouches.size() == 0 && activeTouches.isEmpty()) gestureDownTime = 0L;
                 return true;
             }
             realTouches.remove(pid);
+            updateGameFireState();
             lastEventTime = Math.max(lastEventTime, now);
             return false;
         }
@@ -151,10 +199,12 @@ public final class GeckoMacroRunner {
                     dispatchMerged(now, pid, false, true);
                     realTouches.removeAt(i);
                 }
+                updateGameFireState();
                 if (realTouches.size() == 0 && activeTouches.isEmpty()) gestureDownTime = 0L;
                 return true;
             }
             realTouches.clear();
+            updateGameFireState();
             if (activeTouches.isEmpty()) gestureDownTime = 0L;
             lastEventTime = Math.max(lastEventTime, now);
             return false;
