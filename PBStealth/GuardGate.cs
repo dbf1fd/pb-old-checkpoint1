@@ -11,8 +11,8 @@ namespace PBStealth;
 /// </summary>
 internal static class GuardGate
 {
-    public const string ExpectedFile = "slotCore-Bt-v408P.js";
-    public const string ExpectedSha256 = "39cdd463f79aebca4926bb3892ef90200569f0340963762653c9895e9632c225";
+    public const string ExpectedFile = "slotCore-BVw779Ig.js";
+    public const string ExpectedSha256 = "dfc4d6edf7a8c212a1adaf2c46dc10efff55ca55fa95b698b72b6ee9d18e971e";
 
     static readonly object _reportedLock = new();
     static readonly HashSet<string> _reportedShas = new(StringComparer.OrdinalIgnoreCase);

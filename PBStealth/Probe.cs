@@ -16,6 +16,7 @@ public static class Probe
   try {
     function findPb(w, d) {
       if (!w || d > 3) return null;
+      try { const mf = w.__pbMatchFrame; if (mf && typeof mf.win === "function") { const fw = mf.win(); if (fw && fw.__pb) return fw; } } catch (eMf) {}
       try { if (w.__pb) return w; } catch (e) {}
       try {
         for (let i = 0; i < w.frames.length; i++) {
@@ -411,6 +412,7 @@ public static class Probe
   try {
     function findPb(w, d) {
       if (!w || d > 3) return null;
+      try { const mf = w.__pbMatchFrame; if (mf && typeof mf.win === "function") { const fw = mf.win(); if (fw && fw.__pb) return fw; } } catch (eMf) { }
       try { if (w.__pb) return w; } catch (e) { }
       try { for (let i = 0; i < w.frames.length; i++) { const r = findPb(w.frames[i], d + 1); if (r) return r; } } catch (e0) { }
       return null;
@@ -534,6 +536,7 @@ public static class Probe
   try {
     function findPb(w, d) {
       if (!w || d > 3) return null;
+      try { const mf = w.__pbMatchFrame; if (mf && typeof mf.win === "function") { const fw = mf.win(); if (fw && fw.__pb) return fw; } } catch (eMf) { }
       try { if (w.__pb) return w; } catch (e) { }
       try { for (let i = 0; i < w.frames.length; i++) { const r = findPb(w.frames[i], d + 1); if (r) return r; } } catch (e0) { }
       return null;
@@ -896,6 +899,7 @@ public static class Probe
   try {
     function findPb(w, d) {
       if (!w || d > 3) return null;
+      try { const mf = w.__pbMatchFrame; if (mf && typeof mf.win === "function") { const fw = mf.win(); if (fw && fw.__pb) return fw; } } catch (eMf) {}
       try { if (w.__pb) return w; } catch (e) {}
       try { for (let i = 0; i < w.frames.length; i++) { const r = findPb(w.frames[i], d + 1); if (r) return r; } } catch (e) {}
       return null;
@@ -1316,6 +1320,7 @@ public static class Probe
   try {
     function findPb(w, d) {
       if (!w || d > 3) return null;
+      try { const mf = w.__pbMatchFrame; if (mf && typeof mf.win === "function") { const fw = mf.win(); if (fw && fw.__pb) return fw; } } catch (eMf) {}
       try { if (w.__pb) return w; } catch (e) {}
       try { for (let i = 0; i < w.frames.length; i++) { const r = findPb(w.frames[i], d + 1); if (r) return r; } } catch (e) {}
       return null;
@@ -1596,7 +1601,7 @@ public static class Probe
     public const string LeakProbeJs = """
 (() => {
  try {
-  function findPb(w,d){ if(!w||d>3)return null; try{if(w.__pb)return w}catch(e){} try{for(let i=0;i<w.frames.length;i++){if(w.frames[i]===w)continue;var r=findPb(w.frames[i],d+1);if(r)return r}}catch(e){} return null }
+  function findPb(w,d){ if(!w||d>3)return null; try{var mf=w.__pbMatchFrame;if(mf&&typeof mf.win==='function'){var fw=mf.win();if(fw&&fw.__pb)return fw}}catch(eMf){} try{if(w.__pb)return w}catch(e){} try{for(let i=0;i<w.frames.length;i++){if(w.frames[i]===w)continue;var r=findPb(w.frames[i],d+1);if(r)return r}}catch(e){} return null }
   const host=findPb(window,0); if(!host) return JSON.stringify({ok:false,why:'no-pb'});
   const pb=host.__pb, me=pb.me||null, net=pb.net||null;
   const cam=pb.camera||(pb.player&&pb.player.camera)||null;

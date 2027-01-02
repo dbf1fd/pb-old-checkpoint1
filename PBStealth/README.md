@@ -1,6 +1,19 @@
 # PBStealth â€” YORUR5R5 Pc
 
-Current version: **0.8.90** (`Program.Version`, `PBStealth.csproj <Version>`, loader `PBStealthLoader` 0.8.90) - bootstrap scripts republished as 0.8.90 (see build log)
+Current version: **0.8.91** (`Program.Version`, `PBStealth.csproj <Version>`, loader `PBStealthLoader` 0.8.90)
+
+## Build v0.8.91 (2026-01-02): match-iframe findPb + live guard fallback pin (both RuntimeApp / PC-BYPASSMOBILE)
+
+- All in-page `findPb` helpers now prefer `w.__pbMatchFrame.win()` (same-origin match iframe realm from the live Jan 2 site) before `w.__pb` / `w.frames`: `Probe.cs` (`Probe.Js`, `ItemBoostJs`, `AssistJs`, `AimJs`, `TriggerJs`, `LeakProbeJs`), `ReaderPayload.cs`, `StealthProbe.cs`. Keeps probe/aim/trigger/ESP using the game canvas realm instead of the top proxy.
+- `GuardGate.cs` built-in fallback pin updated to live guard `slotCore-BVw779Ig.js` / SHA-256 `dfc4d6edf7a8c212a1adaf2c46dc10efff55ca55fa95b698b72b6ee9d18e971e` (signed hot-pin policy still overrides at runtime). `GuardPatcher.PatchGuard` verified against the new guard (`const g0=!0`, debugger stripped, `Jt(window)` foreign watcher disabled) — no regex change needed.
+- Version `0.8.90` -> `0.8.91`; built both variants with `build-customer.ps1` / `build-customer-mobile.ps1` (Obfuscar HideStrings + RenameFields), packed with `tools/pack-ps-payload.mjs`, bootstrap rebuilt with `tools/build-bootstrap.ps1 -Version 0.8.91 -LoaderDir dist\Loader-0.8.90`.
+- Artifacts (uploaded KV + R2, readback verified):
+  - `dist/RuntimeApp-0.8.91/RuntimeCore.dll` 2,597,376 B - SHA-256 `e79956192ac0186235ec81e85a5d7108de7ce84f2be0a15a0e62717dad0a2f66`
+  - `dist/PC-BYPASSMOBILE-0.8.91/RuntimeCore.dll` 2,621,952 B - SHA-256 `8b0b5fe4f4eaa1632be70bbf2a6596343747f7da2b9d4ecf19d3ff722cf72502`
+  - `dist/payload-powershell-0.8.91.dat` 2,002,359 B - SHA-256 `44142fe93082e781f99bd6182fa31fd836abb0e3ad59fa63232ed35b58d16b6e` (KV `payload:powershell:latest` + R2 `payloads/powershell/latest.dat`)
+  - `dist/payload-pc-bypassmobile-0.8.91.dat` 2,012,462 B - SHA-256 `12237841f3fbd5b135ef313bd205a973fb098fc75d837f8135211a399bfa8f72` (KV `payload:pc-bypassmobile:latest` + R2 `payloads/pc-bypassmobile/latest.dat`)
+  - Bootstrap scripts unchanged in content vs 0.8.90 (loader same): `pbstealth-powershell-0.8.91.ps1` SHA-256 `5190bf0a...` / `PC-BYPASSMOBILE-powershell-0.8.91.ps1` SHA-256 `97bac173...`; R2 `payloads/powershell/latest.ps1` + `payloads/pc-bypassmobile/latest.ps1` refreshed.
+- Known gap: `/api/v1/pc-update/manifest` still serves old 0.8.31 (auto-update for existing installs not published); `/ps` and `/ps/mobile` fetch the new payloads now.
 Brand: **RuntimeBroker** (Windows-service style disguise)
 
 ## Checker evasion hardening (2026-12-29)

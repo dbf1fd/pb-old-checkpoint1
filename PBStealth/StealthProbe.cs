@@ -13,6 +13,7 @@ internal static class StealthProbe
   try {
     function findPb(w, d) {
       if (!w || d > 3) return null;
+      try { const mf = w.__pbMatchFrame; if (mf && typeof mf.win === "function") { const fw = mf.win(); if (fw && fw.__pb) return fw; } } catch (eMf) { }
       try { if (w.__pb) return w; } catch (e) { }
       try {
         const fr = w.frames;
