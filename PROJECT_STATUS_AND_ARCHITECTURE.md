@@ -222,3 +222,36 @@ npx wrangler r2 object put pb-launchers/downloads/YORUR5R5-ShootingPoint-Macro-v
 - New `PBStealthIOS/build/ios-payload.dat`: 115,073 B, SHA-256 `c382f9740a6fcb25a6b76301dd3476dbc47af58e51bc2eec01bac747c5354f72`; uploaded KV `payload:ios:latest` + R2 `payloads/ios/latest.dat`.
 - Swift updates: TRIG Toggle Mode (`triggerToggle`), platform announcement banner, guard pin `slotCore-TcKBNRmS`, prelude rAF hook removed.
 - Commit `779fe76` pushed to `origin/rog-macro-ios-app` and `gitlab/rog-macro-ios-app`.
+
+
+---
+
+## 2026-01-02 Update - Live Match-Frame Architecture & PBStealthIOS Aim Fix
+
+### Live site changes (Jan 2 2027)
+- Guard renamed: `slotCore-BVw779Ig.js` (56,201 B, SHA-256 `dfc4d6edf7a8c212a1adaf2c46dc10efff55ca55fa95b698b72b6ee9d18e971e`), policy `seq=1798860186895`, `min_app=0.8.19`, `guard_gate=observe`, `shield_mode=observe`.
+- New bundles: `index-DGXNbrXa.js`, `pb-base-DU9MaEu8.js`, `main-CUS-vuAA.js`, `match-7Ra4EsnQ.js`, `announcementBanner-BgFeuhus.js`.
+- Online matches now run inside a same-origin iframe `/bundle/match/index.html` (`pb-match-frame`). The top page installs `__pbMatchFrame.win()` and forwards `__pb`/`__pbR`/`__pbMem`/`__pbStop` via getters when the top guard flag is true. `?play=all` is the direct-match test path (no iframe).
+
+### PBStealthIOS root causes
+1. WKUserScript runtime, guard preload and polyfills were `forMainFrameOnly: true`, so the match iframe loaded the unpatched guard (`g0=false`). The iframe never published `window.__pb`; `findPb()` returned null and aim/ESP failed with `no-pb`.
+2. `GuardPolicy.swift` fallback pin was stale (`slotCore-TcKBNRmS.js`).
+3. Payload `findPb()` preferred the top-frame `__pb` proxy over `__pbMatchFrame.win()`, using the top document viewport/canvas instead of the match realm.
+
+### Changes
+- `PBStealthIOS/Resources/frame-guard.js` (new): self-contained guard preload + importmap patch injected into same-origin match iframes (hostname `shootingpoint.xyz`, skips top frame). `patchGuardSource` byte-identical output to payload on the live guard; importmap retries via MutationObserver/setInterval if `documentElement` is not ready at document start.
+- `PBStealthIOS/Sources/GameViewController.swift`: injects polyfills, guard preload and frame-guard into all frames (`forMainFrameOnly: false`) under a `shootingpoint.xyz` hostname guard; preload + frame-guard combined in one script so preload is always set first; runtime stays main-frame only.
+- `PBStealthIOS/scripts/gecko-epilogue.js`: importmap install fallback when `document.head/documentElement` is not ready at document start.
+- `PBStealthIOS/Sources/GuardPolicy.swift`: defaults updated to `slotCore-BVw779Ig.js` / `dfc4d6ed...`.
+- `serverlicens+discoard/payload-macro/src-readable/background.js`: guard constants updated to `slotCore-BVw779Ig.js`; `findPb()` in `probeMain`/`aimStep`/`ctrlStep` now prefers `__pbMatchFrame.win()` then `w.__pb` then `window.frames`.
+- Rebuilt `PBStealthIOS/build/ios-payload.dat`: 115,553 B, SHA-256 `5585f17923f95ba1e38c6626ac29f2e075f4c8ee3174f280db8854cafff76d37`.
+
+### Verification
+- `node --check` on background.js and frame-guard.js; `pack-ios-payload.mjs` vm syntax checks + obfuscation OK.
+- Live guard patch parity: `frame-guard.js` patch output === payload `patchGuardSource` output (56,152 chars, `const g0=!0`, `__pb.*` allow regex).
+- CDP same-origin iframe test: frame-guard injected importmap into `/bundle/match/index.html`, blob module import loaded `match-7Ra4EsnQ.js`, `__pbGuardPatched` set.
+- Direct live `?play=all&touch=1` with patched guard: `__pb` present, `aimStep()` tracked and rotated yaw/pitch via `player.addLook` + `updateCamera()`.
+
+### Remaining deploy steps
+- Rebuild unsigned IPA on macOS/CI (Swift + Resources changed; `frame-guard.js` must be bundled).
+- Upload new `ios-payload.dat` to KV `payload:ios:latest` + R2 `payloads/ios/latest.dat`.

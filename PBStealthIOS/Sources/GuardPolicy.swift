@@ -9,8 +9,8 @@ enum GuardPolicy {
     private static let PUBLIC_KEY_B64 = "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEnxJ8MWPqEYemfLEN1YUoCJ+mCgJ+XJlyZ59nwwVls0TOTYZO3Soj80N0CNkOOJo8CLxAVcJqQapg1Tql3FMBQw=="
     private static let CACHE_KEY = "guardPolicyJson"
 
-    static let DEFAULT_FILE = "slotCore-TcKBNRmS.js"
-    static let DEFAULT_SHA = "3561668bbc2faa01c681b1efdabb2b317fc4d6d3a7e5552af68323b1e905fff8"
+    static let DEFAULT_FILE = "slotCore-BVw779Ig.js"
+    static let DEFAULT_SHA = "dfc4d6edf7a8c212a1adaf2c46dc10efff55ca55fa95b698b72b6ee9d18e971e"
 
     private static let lock = NSLock()
     private static var _activeFile = DEFAULT_FILE

@@ -601,12 +601,14 @@ final class GameViewController: UIViewController, WKScriptMessageHandler, WKNavi
         view.subviews.forEach { $0.removeFromSuperview() }
 
         var injectScripts: [String] = []
+        var injectAllFrames: [String] = []
         // Old-iOS WebKit polyfills FIRST (before guard preload / bridge runtime): the game
         // bundle uses DecompressionStream (iOS 16.4+), structuredClone (15.4+), .at()/Object.hasOwn
         // (15.4+) and without them boot/room decode throws and the page stays black on old devices.
+        // Inject into all frames too: the online match now runs in /bundle/match/index.html iframe.
         if let polyPath = Bundle.main.path(forResource: "ios-polyfills", ofType: "js"),
            let poly = try? String(contentsOfFile: polyPath, encoding: .utf8), !poly.isEmpty {
-            injectScripts.append(poly)
+            injectAllFrames.append("(function(){try{var h=String(location.hostname||'').toLowerCase();if(!(h==='shootingpoint.xyz'||h.endsWith('.shootingpoint.xyz')))return;}catch(e){return;}\n" + poly + "\n})();")
         }
         guard let gjs = AssetVault.cachedRuntime, gjs.contains("__pbGeckoBridge") else {
             showBlocked()
@@ -614,11 +616,20 @@ final class GameViewController: UIViewController, WKScriptMessageHandler, WKNavi
         }
         geckoMode = true
         let snap = GuardPolicy.snapshot
+        var guardPreload = ""
         if !prefetchedGuardSrc.isEmpty,
            prefetchedGuardFile.caseInsensitiveCompare(snap.file) == .orderedSame,
            prefetchedGuardSha.caseInsensitiveCompare(snap.sha) == .orderedSame {
-            let preload = "window.__pbGuardPreload={file:\(jsQuote(prefetchedGuardFile)),sha:\(jsQuote(prefetchedGuardSha)),src:\(jsQuote(prefetchedGuardSrc))};"
-            injectScripts.append(preload)
+            guardPreload = "(function(){try{var h=String(location.hostname||'').toLowerCase();if(!(h==='shootingpoint.xyz'||h.endsWith('.shootingpoint.xyz')))return;window.__pbGuardPreload={file:\(jsQuote(prefetchedGuardFile)),sha:\(jsQuote(prefetchedGuardSha)),src:\(jsQuote(prefetchedGuardSrc))};}catch(e){}})();"
+        }
+        var frameGuard = ""
+        if let fgPath = Bundle.main.path(forResource: "frame-guard", ofType: "js"),
+           let fg = try? String(contentsOfFile: fgPath, encoding: .utf8), !fg.isEmpty {
+            frameGuard = fg
+        }
+        if !guardPreload.isEmpty || !frameGuard.isEmpty {
+            // One script so the preload is always set before frame-guard reads it.
+            injectAllFrames.append([guardPreload, frameGuard].filter { !$0.isEmpty }.joined(separator: "\n"))
         }
         injectScripts.append("window.__pbUnlockFps = \(Prefs.bool("unlockFps", true) ? "true" : "false");")
         injectScripts.append(gjs)
@@ -632,6 +643,10 @@ final class GameViewController: UIViewController, WKScriptMessageHandler, WKNavi
         let cfg = WKWebViewConfiguration()
         let ucc = cfg.userContentController
         ucc.add(self, name: "pb")
+        for js in injectAllFrames {
+            ucc.addUserScript(WKUserScript(source: js,
+                                           injectionTime: .atDocumentStart, forMainFrameOnly: false))
+        }
         for js in injectScripts {
             ucc.addUserScript(WKUserScript(source: js,
                                            injectionTime: .atDocumentStart, forMainFrameOnly: true))

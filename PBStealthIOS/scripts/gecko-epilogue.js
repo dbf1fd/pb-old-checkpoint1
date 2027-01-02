@@ -17,9 +17,29 @@
           var _pbIm = document.createElement("script");
           _pbIm.type = "importmap";
           _pbIm.textContent = JSON.stringify(_pbMap);
-          var _pbRoot = document.head || document.documentElement;
-          if (_pbRoot) _pbRoot.appendChild(_pbIm);
-          window.__pbGuardPatched = String(_pbPre.file);
+          var _pbInstalled = false;
+          var _pbInstall = function () {
+            if (_pbInstalled || !_pbIm) return true;
+            var r = document.head || document.documentElement;
+            if (!r) return false;
+            r.appendChild(_pbIm);
+            _pbInstalled = true;
+            _pbIm = null;
+            window.__pbGuardPatched = String(_pbPre.file);
+            return true;
+          };
+          if (!_pbInstall()) {
+            try {
+              var _pbMo = new MutationObserver(function () {
+                if (_pbInstall()) { try { _pbMo.disconnect(); } catch (eM) {} }
+              });
+              _pbMo.observe(document, { childList: true, subtree: true });
+            } catch (eO) {}
+            var _pbTries = 0;
+            var _pbIv = setInterval(function () {
+              if (_pbInstall() || ++_pbTries > 200) { try { clearInterval(_pbIv); } catch (eI) {} }
+            }, 1);
+          }
         }
       }
     }
