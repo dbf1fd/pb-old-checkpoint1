@@ -255,3 +255,33 @@ npx wrangler r2 object put pb-launchers/downloads/YORUR5R5-ShootingPoint-Macro-v
 ### Remaining deploy steps
 - Rebuild unsigned IPA on macOS/CI (Swift + Resources changed; `frame-guard.js` must be bundled).
 - Upload new `ios-payload.dat` to KV `payload:ios:latest` + R2 `payloads/ios/latest.dat`.
+
+
+---
+
+## 2026-01-02 Update 2 - Shared Version System & Force-Update Notice (PBStealthIOS 1.8.6)
+
+### Version system
+- Single source of truth: `PBStealthIOS/project.yml` (`MARKETING_VERSION` = `1.8.6`, `CURRENT_PROJECT_VERSION` = `34`).
+- `PBStealthIOS/scripts/bump-version.mjs` bumps both fields (`patch` default, `minor`, `major`, `build`, or `set x.y.z`) so the IPA version always moves with the release.
+- `PBStealthIOS/scripts/pack-ios-payload.mjs` reads the same fields and stamps `PB_IOS_VERSION`, `PB_IOS_BUILD`, `PB_PAYLOAD_VERSION` (`1.8.6.34`) into the payload runtime, exposed as `__pbGeckoBridge.version`.
+- Rebuilt `PBStealthIOS/build/ios-payload.dat`: 115,638 B, SHA-256 `43bcc313cfdc44b121641fa837367911d74bd4fe3907cf71f68e72d955fa8671`; uploaded KV `payload:ios:latest` + R2 `payloads/ios/latest.dat` (read-back verified).
+
+### Update-required gate
+- Worker `/api/v1/ios/update/manifest` serves the iOS update manifest (KV `app_update:ios`, mirrored in D1 `bot_settings`).
+- Admin `GET/POST /api/admin/app-update?platform=ios` manages the manifest (fields: `versionName`, `versionCode`, `minVersionName`, `minVersionCode`, `force`, `download_url`, `message`, `notes`). POST writes KV + D1.
+- Worker gates `POST /api/v1/activate`, `/api/v1/heartbeat`, `/api/v1/payload` for platform `ios` when current version/build is below the manifest minimum or `force` requires the latest. Response HTTP 423: `{ok:false, reason:"lockdown", code:"update_required", update_required:true, min_version, latest_version, download_url, message}`.
+  - Old clients (<=1.8.5) map `reason:"lockdown"` to the server `message`, so they get a clear Thai update notice on activation/heartbeat/payload fetch.
+  - New 1.8.6 client parses `update_required`, `latest_version`, `download_url` and shows a blocking update dialog (with an Update button when `download_url` is set). Requests now send `app_version` + `app_build`.
+- Live manifest set for rollout: `versionName=1.8.6`, `versionCode=34`, `minVersionName=1.8.6`, `minVersionCode=34`, `force=true`, message "มีอัปเดตเวอร์ชันใหม่ v1.8.6 — กรุณาอัปเดตแอปเป็นเวอร์ชันล่าสุดก่อนเล่น" (no download URL yet; update via admin endpoint when ready).
+- Worker deployed (Version ID `18a49dbe-21c3-4312-aae1-1ff4ecd2f7da`). Live verification: `/api/v1/ios/update/manifest` = 200; old 1.8.5/33 activate/heartbeat/payload = 423 `update_required`; 1.8.6/34 passes the gate (falls through to normal key validation).
+
+### How to release the next version
+```powershell
+node PBStealthIOS/scripts/bump-version.mjs        # patch + build bump (or minor/major/build/set x.y.z)
+node PBStealthIOS/scripts/pack-ios-payload.mjs   # stamps project.yml version into payload
+# build IPA on macOS/Xcode (user builds), upload payload KV/R2, then:
+curl.exe -X POST "https://pb-license-server.l41nzxgen1c3.workers.dev/api/admin/app-update?platform=ios" ^
+  -H "x-admin-key: <PB_ADMIN_KEY>" -H "Content-Type: application/json" ^
+  --data-binary "{"versionName":"1.8.7","versionCode":35,"minVersionName":"1.8.6","minVersionCode":34,"force":false,"download_url":"https://...","message":"..."}"
+```

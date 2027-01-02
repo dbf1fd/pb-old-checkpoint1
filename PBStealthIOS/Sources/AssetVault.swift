@@ -46,6 +46,7 @@ enum AssetVault {
             "platform": "ios",
             "client": "PBStealthIOS",
             "app_version": (Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String) ?? "",
+            "app_build": (Bundle.main.infoDictionary?["CFBundleVersion"] as? String) ?? "",
             "game": "shootingpoint",
         ]
         guard let json = try? JSONSerialization.data(withJSONObject: body),

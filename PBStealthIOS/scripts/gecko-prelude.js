@@ -168,6 +168,7 @@
   };
 
   window.__pbGeckoBridge = {
+    version: (typeof PB_PAYLOAD_VERSION === "string" ? PB_PAYLOAD_VERSION : ""),
     recv: function (msg) {
       var m = msg;
       if (typeof m === "string") { try { m = JSON.parse(m); } catch (e) { return; } }

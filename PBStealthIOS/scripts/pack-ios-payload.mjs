@@ -24,7 +24,17 @@ if (!bgRaw.includes("function probeMain") || !bgRaw.includes("function aimStep")
 }
 const bg = applyIosPollPatch(bgRaw);
 
-const combined = readFileSync(preludePath, "utf8") + "\n" + bg + "\n" + readFileSync(epiloguePath, "utf8");
+// Version stamp comes from project.yml (single source for IPA + payload).
+const projectYml = readFileSync(resolve(root, "PBStealthIOS", "project.yml"), "utf8");
+const mv = /^\s*MARKETING_VERSION:\s*"([^"]+)"/m.exec(projectYml);
+const cb = /^\s*CURRENT_PROJECT_VERSION:\s*"([^"]+)"/m.exec(projectYml);
+if (!mv || !cb) throw new Error("PBStealthIOS/project.yml missing MARKETING_VERSION / CURRENT_PROJECT_VERSION");
+const iosVersion = mv[1];
+const iosBuild = parseInt(cb[1], 10) || 0;
+const payloadVersion = `${iosVersion}.${iosBuild}`;
+const versionHeader = `var PB_IOS_VERSION=${JSON.stringify(iosVersion)},PB_IOS_BUILD=${iosBuild},PB_PAYLOAD_VERSION=${JSON.stringify(payloadVersion)};\n`;
+
+const combined = versionHeader + readFileSync(preludePath, "utf8") + "\n" + bg + "\n" + readFileSync(epiloguePath, "utf8");
 new vm.Script(combined); // syntax check before obfuscation
 
 const rawOut = resolve(buildDir, "ios-runtime.raw.js");
@@ -69,4 +79,5 @@ writeFileSync(datOut, packed);
 
 const sha = (b) => createHash("sha256").update(b).digest("hex");
 console.log(`ios-runtime ${plain.length}B -> ios-payload.dat ${packed.length}B (AES-256-GCM)`);
+console.log(`ios version: v${iosVersion} (${iosBuild}) / payload ${payloadVersion}`);
 console.log(`dat sha256: ${sha(packed)}`);

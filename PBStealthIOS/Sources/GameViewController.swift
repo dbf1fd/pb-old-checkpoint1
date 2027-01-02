@@ -463,6 +463,7 @@ final class GameViewController: UIViewController, WKScriptMessageHandler, WKNavi
                 self.sessionKey = ""
                 self.goButton?.isEnabled = true
                 self.statusLabel?.text = r.message
+                if r.updateRequired { self.showUpdateRequired(r) }
             }
         }
     }
@@ -1625,7 +1626,10 @@ final class GameViewController: UIViewController, WKScriptMessageHandler, WKNavi
             guard let self = self else { return }
             self.heartbeatBusy = false
             if !r.ok {
-                if self.sessionKey == k { self.handleLicenseLost(r.message) }
+                if self.sessionKey == k {
+                    if r.updateRequired { self.showUpdateRequired(r) }
+                    else { self.handleLicenseLost(r.message) }
+                }
             } else if self.sessionKey == k {
                 Prefs.set("expires", r.expires)
                 Prefs.set("plan", r.plan)
@@ -1768,6 +1772,128 @@ final class GameViewController: UIViewController, WKScriptMessageHandler, WKNavi
             self.guardBadge?.isHidden = true
             self.showGuardBlockedDialog(actual)
         }
+    }
+
+    private func showUpdateRequired(_ r: License.Result) {
+        if view.subviews.contains(where: { $0.tag == 918273 }) { return }
+        heartbeatBusy = false
+        sessionKey = ""
+        guardBlocked = true
+        FpsUnlocker.shared.stop()
+        AssetVault.clear()
+        webView?.stopLoading()
+        webView?.loadHTMLString("", baseURL: nil)
+        webView?.isHidden = true
+        overlay?.update("")
+        overlay?.isHidden = true
+        guardBadge?.isHidden = true
+
+        let en = Prefs.string("lang", "th") == "en"
+        let titleText = en ? "Update required" : "ต้องอัปเดตเวอร์ชันใหม่"
+        let defBody = en
+            ? "This app version can no longer be used. Please update to the latest version before playing."
+            : "แอปเวอร์ชันนี้ไม่สามารถเล่นได้แล้ว กรุณาอัปเดตเป็นเวอร์ชันล่าสุดก่อนเข้าเล่น"
+        let bodyText = r.message.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? defBody : r.message
+        let latest = r.latestVersion.trimmingCharacters(in: .whitespacesAndNewlines)
+        let detail = latest.isEmpty ? "" : (en ? "Latest version: v\(latest)" : "เวอร์ชันล่าสุด: v\(latest)")
+
+        let scrim = UIView(frame: view.bounds)
+        scrim.backgroundColor = .black
+        scrim.autoresizingMask = [.flexibleWidth, .flexibleHeight]
+        scrim.tag = 918273
+        view.addSubview(scrim)
+
+        let card = UIView()
+        card.backgroundColor = rgb(16, 18, 24)
+        card.layer.cornerRadius = 12
+        card.translatesAutoresizingMaskIntoConstraints = false
+        scrim.addSubview(card)
+
+        let bar = UIView()
+        bar.backgroundColor = rgb(64, 156, 255)
+        bar.translatesAutoresizingMaskIntoConstraints = false
+        card.addSubview(bar)
+
+        let t1 = UILabel()
+        t1.text = titleText
+        t1.font = .systemFont(ofSize: 20, weight: .semibold)
+        t1.textColor = .white
+        t1.textAlignment = .center
+        t1.numberOfLines = 0
+
+        let t2 = UILabel()
+        t2.text = bodyText
+        t2.font = .systemFont(ofSize: 14)
+        t2.textColor = rgb(184, 192, 208)
+        t2.textAlignment = .center
+        t2.numberOfLines = 0
+
+        let t3 = UILabel()
+        t3.text = detail
+        t3.font = .monospacedSystemFont(ofSize: 12, weight: .regular)
+        t3.textColor = rgb(138, 147, 166)
+        t3.textAlignment = .center
+        t3.numberOfLines = 0
+        t3.isHidden = detail.isEmpty
+
+        let stack = UIStackView(arrangedSubviews: [t1, t2, t3])
+        stack.axis = .vertical
+        stack.spacing = 10
+        stack.alignment = .fill
+        stack.translatesAutoresizingMaskIntoConstraints = false
+        card.addSubview(stack)
+
+        let btn = UIButton(type: .system)
+        btn.setTitle(en ? "Close" : "ปิด", for: .normal)
+        btn.setTitleColor(.white, for: .normal)
+        btn.titleLabel?.font = .systemFont(ofSize: 15, weight: .semibold)
+        btn.backgroundColor = rgb(35, 41, 54)
+        btn.layer.cornerRadius = 8
+        btn.translatesAutoresizingMaskIntoConstraints = false
+        btn.addAction(UIAction { _ in exit(0) }, for: .touchUpInside)
+        card.addSubview(btn)
+
+        let updUrl = r.downloadUrl.trimmingCharacters(in: .whitespacesAndNewlines)
+        if !updUrl.isEmpty, let u = URL(string: updUrl), u.scheme == "https" || u.scheme == "http" {
+            let up = UIButton(type: .system)
+            up.setTitle(en ? "Update now" : "อัปเดตเลย", for: .normal)
+            up.setTitleColor(.white, for: .normal)
+            up.titleLabel?.font = .systemFont(ofSize: 15, weight: .semibold)
+            up.backgroundColor = rgb(64, 156, 255)
+            up.layer.cornerRadius = 8
+            up.translatesAutoresizingMaskIntoConstraints = false
+            up.addAction(UIAction { _ in UIApplication.shared.open(u) }, for: .touchUpInside)
+            card.addSubview(up)
+            NSLayoutConstraint.activate([
+                up.topAnchor.constraint(equalTo: stack.bottomAnchor, constant: 18),
+                up.leadingAnchor.constraint(equalTo: card.leadingAnchor, constant: 24),
+                up.trailingAnchor.constraint(equalTo: card.trailingAnchor, constant: -24),
+                up.heightAnchor.constraint(equalToConstant: 42),
+                btn.topAnchor.constraint(equalTo: up.bottomAnchor, constant: 10),
+            ])
+        } else {
+            btn.topAnchor.constraint(equalTo: stack.bottomAnchor, constant: 18).isActive = true
+        }
+
+        NSLayoutConstraint.activate([
+            card.centerXAnchor.constraint(equalTo: scrim.centerXAnchor),
+            card.centerYAnchor.constraint(equalTo: scrim.centerYAnchor),
+            card.leadingAnchor.constraint(greaterThanOrEqualTo: scrim.leadingAnchor, constant: 24),
+            card.trailingAnchor.constraint(lessThanOrEqualTo: scrim.trailingAnchor, constant: -24),
+            card.widthAnchor.constraint(lessThanOrEqualToConstant: 480),
+            card.widthAnchor.constraint(greaterThanOrEqualToConstant: 320),
+            bar.topAnchor.constraint(equalTo: card.topAnchor),
+            bar.leadingAnchor.constraint(equalTo: card.leadingAnchor),
+            bar.trailingAnchor.constraint(equalTo: card.trailingAnchor),
+            bar.heightAnchor.constraint(equalToConstant: 4),
+            stack.topAnchor.constraint(equalTo: bar.bottomAnchor, constant: 20),
+            stack.leadingAnchor.constraint(equalTo: card.leadingAnchor, constant: 24),
+            stack.trailingAnchor.constraint(equalTo: card.trailingAnchor, constant: -24),
+            btn.leadingAnchor.constraint(equalTo: card.leadingAnchor, constant: 24),
+            btn.trailingAnchor.constraint(equalTo: card.trailingAnchor, constant: -24),
+            btn.heightAnchor.constraint(equalToConstant: 42),
+            btn.bottomAnchor.constraint(equalTo: card.bottomAnchor, constant: -20),
+        ])
     }
 
     private func showGuardBlockedDialog(_ actual: String) {

@@ -20,6 +20,9 @@ enum License {
         var tokenPayload: String = ""
         var tokenSig: String = ""
         var expiresAt: Int64 = 0
+        var updateRequired: Bool = false
+        var latestVersion: String = ""
+        var downloadUrl: String = ""
     }
 
     private static var hwidCache: String?
@@ -77,6 +80,7 @@ enum License {
             "platform": "ios",
             "client": "PBStealthIOS",
             "app_version": (Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String) ?? "",
+            "app_build": (Bundle.main.infoDictionary?["CFBundleVersion"] as? String) ?? "",
         ]
         guard let json = try? JSONSerialization.data(withJSONObject: body),
               let url = URL(string: server + path) else {
@@ -115,6 +119,14 @@ enum License {
                     }
                 } else {
                     let reason = obj["reason"] as? String ?? ""
+                    let updReq = (obj["update_required"] as? Bool) == true || (obj["code"] as? String) == "update_required"
+                    if updReq {
+                        let m = (obj["message"] as? String ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+                        res = Result(ok: false, message: m.isEmpty ? "กรุณาอัปเดตแอปเป็นเวอร์ชันล่าสุดก่อนเล่น" : m, plan: "", expires: "",
+                                     updateRequired: true,
+                                     latestVersion: obj["latest_version"] as? String ?? obj["min_version"] as? String ?? "",
+                                     downloadUrl: obj["download_url"] as? String ?? "")
+                    } else {
                     let msg: String
                     switch reason {
                     case "key_not_found": msg = "คีย์ไม่ถูกต้อง"
@@ -127,6 +139,7 @@ enum License {
                     default: msg = "ยืนยันไม่สำเร็จ (\(reason))"
                     }
                     res = Result(ok: false, message: msg, plan: "", expires: "")
+                    }
                 }
             } else {
                 res = Result(ok: false, message: "เชื่อมต่อเซิร์ฟเวอร์ไม่ได้", plan: "", expires: "")
