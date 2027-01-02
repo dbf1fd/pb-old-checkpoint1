@@ -321,3 +321,8 @@ curl.exe -X POST "https://pb-license-server.l41nzxgen1c3.workers.dev/api/admin/a
 ### Artifacts
 - `PBStealthIOS/build/ios-payload.dat`: 118,214 B, SHA-256 `7f89655afe89e5929fc50ef06d654a27a11749cabc8d1279c5759df657557aa0`; uploaded KV `payload:ios:latest` + R2 `payloads/ios/latest.dat` (R2 read-back hash verified).
 - Live update manifest left unblocked (`minVersionName=""`, `minVersionCode=0`, `force=false`); IPA rebuild on macOS/Xcode pending (user builds).
+
+### 2027-01-02 fix v1.8.8 (36) - iOS key-entry crash
+- User device crash report `PBStealthIOS-2027-01-02-121436.ips`: `EXC_BAD_ACCESS` (KERN_INVALID_ADDRESS 0x320) in `swift_unknownObjectRetain` <- `FpsUnlocker.featureList(_:)` <- `applyWebKitPreference` <- `GameViewController.buildGame()`.
+- Cause: `_features` class-method IMP declared returning `Unmanaged<AnyObject>?`; Swift optional-of-Unmanaged return ABI is not a single pointer on arm64, so the returned NSArray pointer was garbage. Changed `GetFeaturesIMP` to return non-optional `Unmanaged<AnyObject>` and pass `type(of: prefs)` class. v1.8.7 launcher tests on 27.2.1 confirmed `_features` exists (iOS 16.4+).
+- Version bumped `1.8.7 (35)` -> `1.8.8 (36)`; payload rebuilt `1.8.8.36`, 118,223 B, SHA-256 `90695426c1a058156d0c5753270d6a928b838b69f77d7e3463db2c0536526ddd`, uploaded KV `payload:ios:latest` + R2 `payloads/ios/latest.dat`. User must rebuild IPA.
