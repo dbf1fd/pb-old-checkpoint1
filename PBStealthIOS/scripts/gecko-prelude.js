@@ -8,114 +8,18 @@
   var _pbPageId = "ios-" + Date.now().toString(36) + "-" + Math.random().toString(36).slice(2, 8);
   var _pbGuardSeen = "";
 
-  // ---- Unified FPS unlock + boost (one toggle) ----
-  // Native FpsUnlocker disables WebKit's PreferPageRenderingUpdatesNear60FPSEnabled;
-  // this wrapper drives requestAnimationFrame with a MessageChannel scheduler so the
-  // game loop can exceed the display refresh rate when the toggle is on.
+  // ---- Unified FPS unlock (single toggle) ----
+  // Native FpsUnlocker.swift disables WebKit's PreferPageRenderingUpdatesNear60FPSEnabled
+  // so WebKit's own vsync requestAnimationFrame runs at the device max Hz (60/120).
+  // Do NOT replace requestAnimationFrame with a timer loop: it inflates the FPS counter
+  // but desyncs from display vsync and makes the visible picture look ~30fps/stutter.
   function _pbSetFpsUnlocked(_on) {
     // native FpsUnlocker handles WebKit preference; kept for bridge compatibility
   }
-
-  var _pbNativeRaf = (typeof window.requestAnimationFrame === "function") ? window.requestAnimationFrame : null;
-  var _pbNativeCaf = (typeof window.cancelAnimationFrame === "function") ? window.cancelAnimationFrame : null;
-  var _pbRafQueue = new Map();
-  var _pbRafNextId = 1;
-  var _pbRafActive = false;
-  var _pbRafScheduled = false;
-  var _pbRafScheduler = null;
-  var _pbRafPort = null;
-
-  try {
-    if (typeof MessageChannel === "function") {
-      var _pbRafCh = new MessageChannel();
-      _pbRafPort = _pbRafCh.port2;
-      _pbRafCh.port1.onmessage = function () {
-        _pbRafScheduled = false;
-        _pbRafFlush();
-      };
-    }
-  } catch (e0) {}
-
-  function _pbRafNow() {
-    try { return (typeof performance !== "undefined" && performance && typeof performance.now === "function") ? performance.now() : Date.now(); }
-    catch (e) { return Date.now(); }
+  function _pbSetFpsBoost(_on) {
+    // merged into _pbSetFpsUnlocked (native vsync only); kept for bridge compatibility
   }
-
-  function _pbRafSchedule() {
-    if (_pbRafScheduled || !_pbRafActive) return;
-    _pbRafScheduled = true;
-    if (_pbRafPort) {
-      try { _pbRafPort.postMessage(0); return; } catch (e1) { _pbRafPort = null; }
-    }
-    if (_pbRafScheduler === null) {
-      _pbRafScheduler = setTimeout(function () { _pbRafScheduler = null; _pbRafScheduled = false; _pbRafFlush(); }, 0);
-    }
-  }
-
-  function _pbRafFlush() {
-    var batch = [];
-    _pbRafQueue.forEach(function (cb, id) { batch.push([id, cb]); });
-    _pbRafQueue.clear();
-    var ts = _pbRafNow();
-    for (var i = 0; i < batch.length; i++) {
-      try { batch[i][1].call(window, ts); } catch (err) {
-        try { setTimeout(function () { throw err; }, 0); } catch (e2) {}
-      }
-    }
-    if (_pbRafActive && _pbRafQueue.size) _pbRafSchedule();
-  }
-
-  function _pbRafUnlocked(cb) {
-    if (typeof cb !== "function") return 0;
-    var id = _pbRafNextId++;
-    _pbRafQueue.set(id, cb);
-    _pbRafSchedule();
-    return id;
-  }
-
-  function _pbCafUnlocked(id) {
-    if (_pbRafQueue.delete(id) && !_pbRafQueue.size && _pbRafScheduler !== null) {
-      try { clearTimeout(_pbRafScheduler); } catch (e3) {}
-      _pbRafScheduler = null;
-      _pbRafScheduled = false;
-    }
-  }
-
-  function _pbRafDispatch(cb) {
-    if (_pbRafActive) return _pbRafUnlocked(cb);
-    if (_pbNativeRaf) return _pbNativeRaf.call(window, cb);
-    return 0;
-  }
-  function _pbCafDispatch(id) {
-    if (_pbRafQueue.has(id)) { _pbCafUnlocked(id); return; }
-    if (_pbNativeCaf) { try { _pbNativeCaf.call(window, id); } catch (e) {} }
-  }
-  var _pbRafBound = _pbRafDispatch.bind(null);
-  var _pbCafBound = _pbCafDispatch.bind(null);
-  // Install once at document start before game scripts capture requestAnimationFrame
-  // so toggling the FPS setting later still takes effect.
-  try {
-    Object.defineProperty(window, "requestAnimationFrame", { configurable: true, writable: true, value: _pbRafBound });
-    Object.defineProperty(window, "cancelAnimationFrame", { configurable: true, writable: true, value: _pbCafBound });
-  } catch (e4) {
-    try { window.requestAnimationFrame = _pbRafBound; window.cancelAnimationFrame = _pbCafBound; } catch (e5) {}
-  }
-
-  function _pbSetFpsBoost(on) {
-    on = !!on;
-    if (on === _pbRafActive) return;
-    _pbRafActive = on;
-    if (on) {
-      if (_pbRafQueue.size) _pbRafSchedule();
-    } else {
-      if (_pbRafScheduler !== null) {
-        try { clearTimeout(_pbRafScheduler); } catch (e7) {}
-        _pbRafScheduler = null;
-      }
-      _pbRafScheduled = false;
-      if (_pbRafQueue.size) _pbRafFlush();
-    }
-  }
+  var _pbFpsActive = false;
 
   function _pbHex(str) {
     try {
