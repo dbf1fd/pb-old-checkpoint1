@@ -334,3 +334,15 @@ curl.exe -X POST "https://pb-license-server.l41nzxgen1c3.workers.dev/api/admin/a
 - Built legacy single-file customer exe `PBStealth/dist/YORUR5R5-Pc-v0.8.91.exe` (65,953,538 B, SHA-256 `9b5bf0fb6bb3e0565f03b304205dbd9947aa86284d0329a7b4db4427efc51403`) via `scripts/release.ps1` (Obfuscar + PBVAULT payload + self-contained PBStealthHost).
 - Signed `update.json` with the existing ECDSA P-256 update key (via Fly watcher machine env) and verified locally against embedded `UpdateService.PublicKeyB64` (`sig_ok=true`). Uploaded GitHub release `rlrclt/pb-native-releases@v0.8.91` assets `update.json` + exe and marked Latest.
 - Live verification: `/api/v1/pc-update/manifest` returns version `0.8.91`, file `YORUR5R5-Pc-v0.8.91.exe`, sha `9b5bf0fb...`, worker proxy `url` + signed `github_url`; `/api/v1/pc-update/file/0.8.91/YORUR5R5-Pc-v0.8.91.exe` GET 200 Content-Length 65,953,538; downloaded file SHA matches. Existing 0.8.31 installs auto-update to 0.8.91 at startup; `/ps` + `/ps/mobile` already serve 0.8.91 payloads.
+
+---
+
+## 2027-01-02 Update 6 - PBStealthLite v1.1.6 release (optional update, old version not blocked)
+
+- Android fulloption payload (`payload-android-fulloption`): fixed `findPb` x3 to prefer `__pbMatchFrame.win()` before `w.__pb`; guard fallback pin `slotCore-BVw779Ig.js` / `dfc4d6ed...`; rebuilt `dist/bg.js` 158,242 B SHA-256 `2ab589132c36d348588163fa2ec420324897f15b4d17dfb01af5b5409c80a77c` + `dist/bg.pbf` 42,471 B SHA-256 `c67220daa76cc349355d49c6788b043d31a612cafc03e172476fabc2fa3d894a`; uploaded KV/R2 pbfo2 + legacy latest.
+- PBStealthLite `AndroidManifest.xml` label `PBMB THAILAND v1.1.6`; `GuardPolicyClient` fallback updated to live guard; built signed APKs via Gradle 9.4.1 + JDK 21:
+  - `dist/PBMB-THAILAND-v1.1.6-android.apk` 173,132,860 B SHA-256 `1cf2fced1d7116735a67c082c31879684908b921ec422a85afcae1ed9d77bcc9`
+  - `dist/PBMB-THAILAND-v1.1.6-emu.apk` 255,727,171 B SHA-256 `214282eeb235c100fdccb3bb2e528d80117fab00ab6e66a6b7f80b187745e7d3`
+- R2 `downloads/PBMB-THAILAND-v1.1.6-android.apk`, `...-emu.apk`, legacy `...v1.1.3-android.apk` overwritten with 1.1.6 android (multipart upload via temporary Worker; wrangler large single PUT timed out 524). GitHub latest release `v0.8.91` also carries `PBMB-THAILAND-v1.1.6-emu.apk`; worker OTA file route GET 200 Content-Length 255,727,171.
+- OTA manifest `app_update:android-fulloption` written via dual DB (Supabase + D1): `versionCode=9`, `versionName=1.1.6`, `minVersionCode=0`, `minVersionName=""`, `force=false`, file emu APK, sha above; live `/api/v1/android-fulloption/update/manifest` returns ok. Old 1.1.5 remains playable (not blocked); update is offered via normal `hasPendingUpdate`.
+- Worker deployed final version `34bb1181-d6ba-45e4-911d-b1181078c6fc` (temp route removed; local worker.js restored unchanged).

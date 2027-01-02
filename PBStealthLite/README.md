@@ -1,8 +1,17 @@
-# PBStealthLite (PBMB THAILAND v1.1.5)
+# PBStealthLite (PBMB THAILAND v1.1.6)
 
 Android GeckoView 162 host for the Shooting Point remote payload (`android-fulloption`).
 The APK contains only the WebExtension loader; the actual payload is fetched encrypted
-(`pbfo1`) from the license worker and decrypted in RAM.
+(`pbfo2` multi-layer, `pbfo1` legacy fallback) from the license worker and decrypted in RAM.
+
+## 2026-01-02 Release (v1.1.6, versionCode 9)
+
+- **pbfo2 payload client**: `PayloadVault.java` requests `payload_enc=pbfo2` (outer2 -> outer1 -> PBFILE2 inner -> XOR -> gzip), keeps `pbfo1` fallback; old APKs still get `pbfo1`.
+- **Android fulloption payload updated**: `findPb` (3 copies) now prefers `w.__pbMatchFrame.win()` before `w.__pb` (live match iframe realm); default guard pin updated to `slotCore-BVw779Ig.js` / `dfc4d6ed...`. Rebuilt `dist/bg.js` 158,242 B SHA-256 `2ab589132c36d348588163fa2ec420324897f15b4d17dfb01af5b5409c80a77c`; `dist/bg.pbf` 42,471 B SHA-256 `c67220daa76cc349355d49c6788b043d31a612cafc03e172476fabc2fa3d894a`.
+- **GuardPolicyClient fallback** updated to `slotCore-BVw779Ig.js` / `dfc4d6edf7a8c212a1adaf2c46dc10efff55ca55fa95b698b72b6ee9d18e971e`; label `PBMB THAILAND v1.1.6`.
+- **Builds**: `dist/PBMB-THAILAND-v1.1.6-android.apk` 173,132,860 B SHA-256 `1cf2fced1d7116735a67c082c31879684908b921ec422a85afcae1ed9d77bcc9`; `dist/PBMB-THAILAND-v1.1.6-emu.apk` 255,727,171 B SHA-256 `214282eeb235c100fdccb3bb2e528d80117fab00ab6e66a6b7f80b187745e7d3`.
+- **Distribution**: R2 `downloads/PBMB-THAILAND-v1.1.6-android.apk`, `...-emu.apk`, legacy `...v1.1.3-android.apk` overwritten with 1.1.6 android; GitHub latest release `v0.8.91` has OTA asset `PBMB-THAILAND-v1.1.6-emu.apk`.
+- **OTA manifest** `app_update:android-fulloption` (D1 + Supabase): `versionCode=9`, `versionName=1.1.6`, `file=PBMB-THAILAND-v1.1.6-emu.apk`, `force=false`, `minVersionCode=0` — update offered but old 1.1.5 still playable (not blocked).
 
 ## 2026-12-31 Release (v1.1.5)
 
