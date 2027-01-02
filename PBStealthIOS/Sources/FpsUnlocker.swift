@@ -14,6 +14,7 @@ final class FpsUnlocker: NSObject {
     private weak var webView: WKWebView?
     private var link: CADisplayLink?
     private var tickCount = 0
+    private var featureLogged = false
 
     private override init() {
         super.init()
@@ -27,7 +28,8 @@ final class FpsUnlocker: NSObject {
         self.webView = webView
         applyWebKitPreference(webView.configuration.preferences)
         if link == nil {
-            let maxFps = max(60, UIScreen.main.maximumFramesPerSecond)
+            let screenFps = webView.window?.screen.maximumFramesPerSecond ?? UIScreen.main.maximumFramesPerSecond
+            let maxFps = max(60, screenFps)
             let l = CADisplayLink(target: self, selector: #selector(tick))
             if #available(iOS 15.0, *) {
                 l.preferredFrameRateRange = CAFrameRateRange(minimum: 60, maximum: Float(maxFps), preferred: Float(maxFps))
@@ -56,11 +58,31 @@ final class FpsUnlocker: NSObject {
         if tickCount == 120 { NSLog("PBS_FPS unlock tick ok") }
     }
 
+    /// WebKit exposes the feature table as +[WKPreferences _features] on current iOS,
+    /// and as an instance method on older builds. Try both.
+    private func featureList(_ prefs: WKPreferences) -> NSArray? {
+        let sel = NSSelectorFromString("_features")
+        if prefs.responds(to: sel),
+           let r = prefs.perform(sel)?.takeUnretainedValue() as? NSArray {
+            return r
+        }
+        let cls: AnyClass = type(of: prefs)
+        guard let method = class_getClassMethod(cls, sel) else { return nil }
+        typealias GetFeaturesIMP = @convention(c) (AnyObject, Selector) -> Unmanaged<AnyObject>?
+        let fn = unsafeBitCast(method_getImplementation(method), to: GetFeaturesIMP.self)
+        let clsObj: AnyObject = unsafeBitCast(cls, to: AnyObject.self)
+        guard let obj = fn(clsObj, sel) else { return nil }
+        return obj.takeUnretainedValue() as? NSArray
+    }
+
     private func applyWebKitPreference(_ prefs: WKPreferences) {
-        let featuresSel = NSSelectorFromString("_features")
-        guard prefs.responds(to: featuresSel),
-              let result = prefs.perform(featuresSel),
-              let list = result.takeUnretainedValue() as? NSArray else { return }
+        guard let list = featureList(prefs) else {
+            if !featureLogged {
+                featureLogged = true
+                NSLog("PBS_FPS webkit features unavailable")
+            }
+            return
+        }
         let setSel = NSSelectorFromString("_setEnabled:forFeature:")
         guard let cls = object_getClass(prefs) else { return }
         let imp = class_getMethodImplementation(cls, setSel)
@@ -80,11 +102,19 @@ final class FpsUnlocker: NSObject {
                let s = feature.perform(nameSel)?.takeUnretainedValue() as? String {
                 key = s
             }
-            if key == "PreferPageRenderingUpdatesNear60FPSEnabled" {
+            if key == "PreferPageRenderingUpdatesNear60FPSEnabled" ||
+               key.lowercased().contains("near60fps") {
                 setEnabled(prefs, setSel, false, feature)
-                NSLog("PBS_FPS webkit 60fps cap disabled")
+                if !featureLogged {
+                    featureLogged = true
+                    NSLog("PBS_FPS webkit 60fps cap disabled (%@)", key)
+                }
                 return
             }
+        }
+        if !featureLogged {
+            featureLogged = true
+            NSLog("PBS_FPS webkit 60fps feature not found (%ld features)", list.count)
         }
     }
 }

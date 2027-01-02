@@ -607,6 +607,7 @@ final class PanelView: UIView {
                       onChange: { Prefs.set("aimFovPx", $0) }, onDone: { [weak self] in self?.onCfg?() },
                       fmt: { "\($0) px" })
         }
+        addCheck("showFov", label: I18n.t("showFov"), sub: tr("แสดงวง FOV รอบจุดเล็ง", "Draw FOV circle"), def: false) {}
 
         // Merged Aim Mode + Target Bone into one dropdown (1:1 with preview)
         let curMode = Prefs.string("aimMode", "auto")
@@ -861,9 +862,9 @@ final class PanelView: UIView {
 
     private func renderDisplay() {
         sectionHeader("DISPLAY")
-        addCheck("showFov", label: I18n.t("showFov"), sub: tr("แสดงวง FOV รอบจุดเล็ง", "Draw FOV circle"), def: false) {}
         addCheck("showGuard", label: tr("แสดงสถานะความปลอดภัย", "Show Shield status"), sub: tr("แสดงป้ายสถานะความปลอดภัยมุมซ้ายบน", "Show Shield badge top-left"), def: true) { [weak self] in self?.onGuardToggle?() }
         addCheck("unlockFps", label: tr("ปลดล็อก FPS (วิ่งเต็ม Hz สูงสุดของเครื่อง)", "Unlock FPS (device max Hz)"), sub: tr("ปิดแล้วกลับไปล็อกตามรีเฟรชเรตเดิม; ใช้ตอนอยู่ในเกม", "Off = default refresh cap; applies in game"), def: true) { [weak self] in self?.onCfg?() }
+        addCheck("boostFps", label: tr("Boost FPS (เร่งลูปเกมเกิน Hz จอ)", "Boost FPS (drive loop past panel Hz)"), sub: tr("ปลดล็อก requestAnimationFrame ด้วยตัวจับเวลา; กินแบต/ร้อนขึ้น", "Timer-driven requestAnimationFrame past display refresh; higher battery/heat"), def: false) { [weak self] in self?.onCfg?() }
     }
 
     private func renderButtons() {

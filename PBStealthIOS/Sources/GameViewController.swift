@@ -22,7 +22,7 @@ final class PaddedLabel: UILabel {
    runs in the page main world before game scripts. Frames come up through
    webkit.messageHandlers.pb, cfg goes back through evaluateJavaScript into the
    window.PB_BRIDGE.onmessage shim. No game-file edits. */
-final class GameViewController: UIViewController, WKScriptMessageHandler, WKNavigationDelegate, WKUIDelegate, UITextFieldDelegate {
+final class GameViewController: UIViewController, WKScriptMessageHandler, WKNavigationDelegate, WKUIDelegate, UITextFieldDelegate, UIGestureRecognizerDelegate {
     private static let bridgeShim = """
     (function(){
       if (window.PB_BRIDGE) return;
@@ -47,7 +47,7 @@ final class GameViewController: UIViewController, WKScriptMessageHandler, WKNavi
     private var prefetchedGuardSha = ""
     private var prefetchedGuardSrc = ""
     private var guardBadge: PaddedLabel?
-    private var webView: WKWebView?
+    var webView: WKWebView?
     private var overlay: EspOverlayView?
     private var panel: PanelView?
     private var scrim: UIControl?
@@ -88,9 +88,12 @@ final class GameViewController: UIViewController, WKScriptMessageHandler, WKNavi
     private var editBarOffset = CGPoint.zero
     private var gearOffset = CGPoint.zero
     private var allowPortrait = true
+    var pointerLockWanted = false
+    var iosBridgeMode = ""
+    var iosBridgeReady = false
 
     override var prefersStatusBarHidden: Bool { true }
-    override var supportedInterfaceOrientations: UIInterfaceOrientationMask { allowPortrait ? .portrait : .landscape }
+    override var supportedInterfaceOrientations: UIInterfaceOrientationMask { allowPortrait ? .allButUpsideDown : .portrait }
     override var prefersHomeIndicatorAutoHidden: Bool { true }
     override var canBecomeFirstResponder: Bool { true }
 
@@ -115,6 +118,30 @@ final class GameViewController: UIViewController, WKScriptMessageHandler, WKNavi
     override func viewDidAppear(_ animated: Bool) {
         super.viewDidAppear(animated)
         becomeFirstResponder()
+    }
+
+    override func viewDidLayoutSubviews() {
+        super.viewDidLayoutSubviews()
+        layoutForOrientation()
+    }
+
+    private func layoutForOrientation() {
+        guard let root = panel?.superview else { return }
+        let b = root.bounds
+        guard b.width > 1, b.height > 1 else { return }
+        applyPanelStyle()
+        for btn in [btnSwap, btnScope, btnNoRecoil, btnTrig] {
+            guard let v = btn else { continue }
+            let r = v.bounds.width / 2 + 4
+            let x = max(r, min(b.width - r, v.center.x))
+            let y = max(r, min(b.height - r, v.center.y))
+            if v.center != CGPoint(x: x, y: y) { v.center = CGPoint(x: x, y: y) }
+        }
+    }
+
+    func gestureRecognizer(_ gestureRecognizer: UIGestureRecognizer,
+                           shouldRecognizeSimultaneouslyWith otherGestureRecognizer: UIGestureRecognizer) -> Bool {
+        true
     }
 
     deinit {
@@ -155,12 +182,16 @@ final class GameViewController: UIViewController, WKScriptMessageHandler, WKNavi
     private func applyOrientation(_ mask: UIInterfaceOrientationMask) {
         if #available(iOS 16.0, *) {
             setNeedsUpdateOfSupportedInterfaceOrientations()
-            if let scene = view.window?.windowScene {
+            if mask == .portrait || mask == .landscape, let scene = view.window?.windowScene {
                 scene.requestGeometryUpdate(.iOS(interfaceOrientations: mask))
+            } else {
+                UIViewController.attemptRotationToDeviceOrientation()
             }
         } else {
-            let raw = mask == .portrait ? UIInterfaceOrientation.portrait.rawValue : UIInterfaceOrientation.landscapeRight.rawValue
-            UIDevice.current.setValue(raw, forKey: "orientation")
+            if mask == .portrait || mask == .landscape {
+                let raw = mask == .portrait ? UIInterfaceOrientation.portrait.rawValue : UIInterfaceOrientation.landscapeRight.rawValue
+                UIDevice.current.setValue(raw, forKey: "orientation")
+            }
             UIViewController.attemptRotationToDeviceOrientation()
         }
     }
@@ -529,8 +560,8 @@ final class GameViewController: UIViewController, WKScriptMessageHandler, WKNavi
     // MARK: - Game WebView
 
     private func enterGame() {
-        allowPortrait = false
-        applyOrientation(.landscape)
+        allowPortrait = true
+        applyOrientation(.allButUpsideDown)
         prefetchGuardAndBuild()
     }
 
@@ -586,7 +617,7 @@ final class GameViewController: UIViewController, WKScriptMessageHandler, WKNavi
     }
 
     private func waitForLandscapeAndBuild(_ attempt: Int) {
-        if view.bounds.width > view.bounds.height || attempt >= 12 {
+        if (view.bounds.width > 1 && view.bounds.height > 1) || attempt >= 12 {
             buildGame()
         } else {
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) { [weak self] in
@@ -596,7 +627,7 @@ final class GameViewController: UIViewController, WKScriptMessageHandler, WKNavi
     }
 
     private func buildGame() {
-        allowPortrait = false
+        allowPortrait = true
         guardBlocked = false
         replyReady = false
         view.subviews.forEach { $0.removeFromSuperview() }
@@ -632,7 +663,7 @@ final class GameViewController: UIViewController, WKScriptMessageHandler, WKNavi
             // One script so the preload is always set before frame-guard reads it.
             injectAllFrames.append([guardPreload, frameGuard].filter { !$0.isEmpty }.joined(separator: "\n"))
         }
-        injectScripts.append("window.__pbUnlockFps = \(Prefs.bool("unlockFps", true) ? "true" : "false");")
+        injectScripts.append("window.__pbUnlockFps = \(Prefs.bool("unlockFps", true) ? "true" : "false"); window.__pbBoostFps = \(Prefs.bool("boostFps", false) ? "true" : "false");")
         injectScripts.append(gjs)
 
         let root = UIView()
@@ -640,6 +671,14 @@ final class GameViewController: UIViewController, WKScriptMessageHandler, WKNavi
         root.frame = view.bounds
         root.autoresizingMask = [.flexibleWidth, .flexibleHeight]
         view.addSubview(root)
+        let threeTap = UITapGestureRecognizer(target: self, action: #selector(onThreeFingerTap(_:)))
+        threeTap.numberOfTouchesRequired = 3
+        threeTap.numberOfTapsRequired = 1
+        threeTap.cancelsTouchesInView = false
+        threeTap.delaysTouchesBegan = false
+        threeTap.delaysTouchesEnded = false
+        threeTap.delegate = self
+        root.addGestureRecognizer(threeTap)
 
         let cfg = WKWebViewConfiguration()
         let ucc = cfg.userContentController
@@ -1151,6 +1190,7 @@ final class GameViewController: UIViewController, WKScriptMessageHandler, WKNavi
         else if key == "scope" { floatScopeHeld = true }
         else if key == "noRecoil" { floatNoRecoilHeld = true }
         sendGeckoCtrlOnly()
+        if key == "fire" || key == "scope" { sendGeckoAimOnly() }
     }
 
     private func onFabUp(_ key: String) {
@@ -1158,6 +1198,7 @@ final class GameViewController: UIViewController, WKScriptMessageHandler, WKNavi
         else if key == "scope" { floatScopeHeld = false }
         else if key == "noRecoil" { floatNoRecoilHeld = false }
         sendGeckoCtrlOnly()
+        if key == "fire" || key == "scope" { sendGeckoAimOnly() }
     }
 
     /// Hold cancelled because the drag turned into a scroll.
@@ -1167,6 +1208,7 @@ final class GameViewController: UIViewController, WKScriptMessageHandler, WKNavi
         else if key == "noRecoil" { floatNoRecoilHeld = false }
         else if key == "trig" { floatTrigHeld = false }
         sendGeckoCtrlOnly()
+        if key == "fire" || key == "scope" { sendGeckoAimOnly() }
     }
 
     private static let fabTouchId = 3883
@@ -1283,9 +1325,15 @@ final class GameViewController: UIViewController, WKScriptMessageHandler, WKNavi
 
     @objc private func onGearTap() { togglePanel() }
 
+    @objc private func onThreeFingerTap(_ g: UITapGestureRecognizer) {
+        guard g.state == .ended else { return }
+        togglePanel()
+    }
+
     private func togglePanel() {
         guard let p = panel, let s = scrim else { return }
         let show = p.isHidden
+        if show { layoutForOrientation() }
         p.isHidden = !show
         s.isHidden = !show
     }
@@ -1460,7 +1508,7 @@ final class GameViewController: UIViewController, WKScriptMessageHandler, WKNavi
     private func geckoAimMsg() -> [String: Any] {
         let aimOn = Prefs.bool("aimOn", false)
         let aimHold = Prefs.string("aimHold", "hold")
-        let aimActive = aimOn && (aimHold == "always" || physKeyHeld || gameFireHeld)
+        let aimActive = aimOn && (aimHold == "always" || physKeyHeld || gameFireHeld || floatSwapHeld || floatScopeHeld)
         let aimMode = Prefs.string("aimMode", "auto")
         let degMode = Prefs.bool("aimFovDegMode", false)
         return [
@@ -1544,7 +1592,7 @@ final class GameViewController: UIViewController, WKScriptMessageHandler, WKNavi
            gs.range(of: "^[0-9a-f]{64}$", options: .regularExpression) != nil {
             msgs.append(["type": "guard_policy", "file": gf, "sha256": gs])
         }
-        msgs.append(["type": "fps_config", "unlock": Prefs.bool("unlockFps", true)])
+        msgs.append(["type": "fps_config", "unlock": Prefs.bool("unlockFps", true), "boost": Prefs.bool("boostFps", false)])
         msgs.append(["type": "poll_config", "enabled": true,
                      "esp": Prefs.bool("espOn", true), "bones": true, "maxDist": 0])
         msgs.append(geckoAimMsg())
@@ -1611,7 +1659,8 @@ final class GameViewController: UIViewController, WKScriptMessageHandler, WKNavi
     }
 
     private func refreshFpsUnlock() {
-        if !guardBlocked, geckoMode, let wv = webView, Prefs.bool("unlockFps", true) {
+        if !guardBlocked, geckoMode, let wv = webView,
+           Prefs.bool("unlockFps", true) || Prefs.bool("boostFps", false) {
             FpsUnlocker.shared.start(wv)
         } else {
             FpsUnlocker.shared.stop()

@@ -304,3 +304,20 @@ curl.exe -X POST "https://pb-license-server.l41nzxgen1c3.workers.dev/api/admin/a
   - KV `payload:android-fulloption:pbfo2` + R2 `payloads/android-fulloption/latest.pbf` read-back verified
   - Worker deployed Version ID `6340b1e9-cfe2-425a-ac82-e5dd1d260b3c`
 - PBStealthLite version bumped to `1.1.6` (versionCode `9`); APK rebuild needed for new pbfo2 client.
+
+---
+
+## 2026-01-02 Update 4 - iOS 1.8.7: FIRE/fire-button aim link, FPS unlock + boost, FOV toggle, 3-finger menu, portrait
+
+### Changes
+- `PBStealthIOS/Sources/FpsUnlocker.swift`: resolve `_features` both as instance and as class method (`+[WKPreferences _features]`, class_getClassMethod IMP), log feature table/match; disables `PreferPageRenderingUpdatesNear60FPSEnabled` again (previous instance-only lookup always missed -> unlockFps was a no-op).
+- `PBStealthIOS/scripts/gecko-prelude.js`: `boostFps` timer-driven `requestAnimationFrame`/`cancelAnimationFrame` override (bound functions keep native `toString()`), `fps_config` handles `unlock` + `boost`, initial `window.__pbBoostFps`.
+- `PBStealthIOS/Sources/PanelView.swift`: `showFov` moved from DISPLAY to AIMBOT; new DISPLAY `boostFps` toggle (default off).
+- `PBStealthIOS/Sources/GameViewController.swift`: aim active includes `floatSwapHeld`/`floatScopeHeld`; FAB FIRE/Q-SCOPE down/up/cancel send `aim_config`; 3-finger tap recognizer toggles panel; orientation masks `.allButUpsideDown`, game boots in current orientation, `viewDidLayoutSubviews`/`layoutForOrientation` re-clamps panel + floating buttons; added IosInput WIP stored props (`pointerLockWanted`, `iosBridgeMode`, `iosBridgeReady`) and made `webView` internal so untracked `Sources/IosInput.swift` compiles if present.
+- `PBStealthIOS/Sources/AppDelegate.swift`: supported orientations `.allButUpsideDown`.
+- `serverlicens+discoard/payload-macro/src-readable/background.js`: `ctrlTick` reports `gameFire` changes via `report("ctrl", {gameFire})` (and resets on loop restart / disabled), so in-game fire button + FIRE holds drive iOS aimbot.
+- Version bumped `1.8.6 (34)` -> `1.8.7 (35)` via `bump-version.mjs`.
+
+### Artifacts
+- `PBStealthIOS/build/ios-payload.dat`: 118,214 B, SHA-256 `7f89655afe89e5929fc50ef06d654a27a11749cabc8d1279c5759df657557aa0`; uploaded KV `payload:ios:latest` + R2 `payloads/ios/latest.dat` (R2 read-back hash verified).
+- Live update manifest left unblocked (`minVersionName=""`, `minVersionCode=0`, `force=false`); IPA rebuild on macOS/Xcode pending (user builds).
