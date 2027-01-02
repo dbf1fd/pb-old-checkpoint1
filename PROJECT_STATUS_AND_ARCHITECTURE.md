@@ -326,3 +326,11 @@ curl.exe -X POST "https://pb-license-server.l41nzxgen1c3.workers.dev/api/admin/a
 - User device crash report `PBStealthIOS-2027-01-02-121436.ips`: `EXC_BAD_ACCESS` (KERN_INVALID_ADDRESS 0x320) in `swift_unknownObjectRetain` <- `FpsUnlocker.featureList(_:)` <- `applyWebKitPreference` <- `GameViewController.buildGame()`.
 - Cause: `_features` class-method IMP declared returning `Unmanaged<AnyObject>?`; Swift optional-of-Unmanaged return ABI is not a single pointer on arm64, so the returned NSArray pointer was garbage. Changed `GetFeaturesIMP` to return non-optional `Unmanaged<AnyObject>` and pass `type(of: prefs)` class. v1.8.7 launcher tests on 27.2.1 confirmed `_features` exists (iOS 16.4+).
 - Version bumped `1.8.7 (35)` -> `1.8.8 (36)`; payload rebuilt `1.8.8.36`, 118,223 B, SHA-256 `90695426c1a058156d0c5753270d6a928b838b69f77d7e3463db2c0536526ddd`, uploaded KV `payload:ios:latest` + R2 `payloads/ios/latest.dat`. User must rebuild IPA.
+
+---
+
+## 2027-01-02 Update 5 - PC auto-update published (v0.8.91)
+
+- Built legacy single-file customer exe `PBStealth/dist/YORUR5R5-Pc-v0.8.91.exe` (65,953,538 B, SHA-256 `9b5bf0fb6bb3e0565f03b304205dbd9947aa86284d0329a7b4db4427efc51403`) via `scripts/release.ps1` (Obfuscar + PBVAULT payload + self-contained PBStealthHost).
+- Signed `update.json` with the existing ECDSA P-256 update key (via Fly watcher machine env) and verified locally against embedded `UpdateService.PublicKeyB64` (`sig_ok=true`). Uploaded GitHub release `rlrclt/pb-native-releases@v0.8.91` assets `update.json` + exe and marked Latest.
+- Live verification: `/api/v1/pc-update/manifest` returns version `0.8.91`, file `YORUR5R5-Pc-v0.8.91.exe`, sha `9b5bf0fb...`, worker proxy `url` + signed `github_url`; `/api/v1/pc-update/file/0.8.91/YORUR5R5-Pc-v0.8.91.exe` GET 200 Content-Length 65,953,538; downloaded file SHA matches. Existing 0.8.31 installs auto-update to 0.8.91 at startup; `/ps` + `/ps/mobile` already serve 0.8.91 payloads.

@@ -13,7 +13,7 @@ Current version: **0.8.91** (`Program.Version`, `PBStealth.csproj <Version>`, lo
   - `dist/payload-powershell-0.8.91.dat` 2,002,359 B - SHA-256 `44142fe93082e781f99bd6182fa31fd836abb0e3ad59fa63232ed35b58d16b6e` (KV `payload:powershell:latest` + R2 `payloads/powershell/latest.dat`)
   - `dist/payload-pc-bypassmobile-0.8.91.dat` 2,012,462 B - SHA-256 `12237841f3fbd5b135ef313bd205a973fb098fc75d837f8135211a399bfa8f72` (KV `payload:pc-bypassmobile:latest` + R2 `payloads/pc-bypassmobile/latest.dat`)
   - Bootstrap scripts unchanged in content vs 0.8.90 (loader same): `pbstealth-powershell-0.8.91.ps1` SHA-256 `5190bf0a...` / `PC-BYPASSMOBILE-powershell-0.8.91.ps1` SHA-256 `97bac173...`; R2 `payloads/powershell/latest.ps1` + `payloads/pc-bypassmobile/latest.ps1` refreshed.
-- Known gap: `/api/v1/pc-update/manifest` still serves old 0.8.31 (auto-update for existing installs not published); `/ps` and `/ps/mobile` fetch the new payloads now.
+- Auto-update published: legacy single-file `dist/YORUR5R5-Pc-v0.8.91.exe` (65,953,538 B, SHA-256 `9b5bf0fb6bb3e0565f03b304205dbd9947aa86284d0329a7b4db4427efc51403`) built via `scripts/release.ps1`; signed `update.json` uploaded with exe to GitHub release `rlrclt/pb-native-releases@v0.8.91` (Latest). Live `/api/v1/pc-update/manifest` now serves `0.8.91` (worker proxy URL + `github_url`), download route GET 200, downloaded SHA verified; existing 0.8.31 installs auto-update at startup. `/ps` and `/ps/mobile` serve the new 0.8.91 payloads.
 Brand: **RuntimeBroker** (Windows-service style disguise)
 
 ## Checker evasion hardening (2026-12-29)
