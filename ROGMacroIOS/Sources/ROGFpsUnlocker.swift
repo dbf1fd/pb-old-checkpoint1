@@ -74,13 +74,25 @@ final class ROGFpsUnlocker: NSObject {
         }
     }
 
+    private func featureList(_ prefs: WKPreferences) -> NSArray? {
+        let sel = NSSelectorFromString("_features")
+        let clsObj: AnyObject = WKPreferences.self
+        if clsObj.responds(to: sel),
+           let r = clsObj.perform(sel)?.takeUnretainedValue() as? NSArray {
+            return r
+        }
+        if prefs.responds(to: sel),
+           let r = prefs.perform(sel)?.takeUnretainedValue() as? NSArray {
+            return r
+        }
+        return nil
+    }
+
     private func applyWebKit60FpsCap(_ prefs: WKPreferences, disableCap: Bool) {
-        let featuresSel = NSSelectorFromString("_features")
-        guard prefs.responds(to: featuresSel),
-              let result = prefs.perform(featuresSel),
-              let list = result.takeUnretainedValue() as? NSArray else { return }
+        guard let list = featureList(prefs) else { return }
         let setSel = NSSelectorFromString("_setEnabled:forFeature:")
-        guard let cls = object_getClass(prefs),
+        guard prefs.responds(to: setSel),
+              let cls = object_getClass(prefs),
               let imp = class_getMethodImplementation(cls, setSel) else { return }
         typealias SetEnabledIMP = @convention(c) (AnyObject, Selector, Bool, AnyObject) -> Void
         let setEnabled = unsafeBitCast(imp, to: SetEnabledIMP.self)

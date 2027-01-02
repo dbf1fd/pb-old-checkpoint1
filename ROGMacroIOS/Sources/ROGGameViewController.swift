@@ -38,6 +38,12 @@ final class ROGGameViewController: UIViewController, WKNavigationDelegate, WKUID
         )
         NotificationCenter.default.addObserver(
             self,
+            selector: #selector(handleApplyFpsConfig),
+            name: UIApplication.didBecomeActiveNotification,
+            object: nil
+        )
+        NotificationCenter.default.addObserver(
+            self,
             selector: #selector(handleSwitchServerTapped),
             name: Notification.Name("ROGOpenServerSwitcherNotification"),
             object: nil
@@ -161,6 +167,7 @@ final class ROGGameViewController: UIViewController, WKNavigationDelegate, WKUID
 
     override func viewDidAppear(_ animated: Bool) {
         super.viewDidAppear(animated)
+        applyStoredFpsConfig()
         guard !overlayStarted else { return }
         overlayStarted = true
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) {
