@@ -59,18 +59,14 @@ final class FpsUnlocker: NSObject {
     }
 
     /// WebKit exposes the feature table as +[WKPreferences _features] (iOS 16.4+),
-    /// and as an instance method on older builds. Try both.
-    /// The class-method IMP must return non-optional Unmanaged: Optional<Unmanaged>
-    /// is not a single-pointer C return and corrupts the NSArray pointer (EXC_BAD_ACCESS).
+    /// and as an instance method on older builds. Try both through perform(_:)
+    /// so a nil/absent feature table returns nil instead of a bogus object pointer.
     private func featureList(_ prefs: WKPreferences) -> NSArray? {
         let sel = NSSelectorFromString("_features")
-        let cls: AnyClass = type(of: prefs)
-        if let method = class_getClassMethod(cls, sel) {
-            typealias GetFeaturesIMP = @convention(c) (AnyObject, Selector) -> Unmanaged<AnyObject>
-            let fn = unsafeBitCast(method_getImplementation(method), to: GetFeaturesIMP.self)
-            let clsObj: AnyObject = unsafeBitCast(cls, to: AnyObject.self)
-            let obj = fn(clsObj, sel).takeUnretainedValue()
-            if let arr = obj as? NSArray { return arr }
+        let clsObj: AnyObject = WKPreferences.self
+        if clsObj.responds(to: sel),
+           let r = clsObj.perform(sel)?.takeUnretainedValue() as? NSArray {
+            return r
         }
         if prefs.responds(to: sel),
            let r = prefs.perform(sel)?.takeUnretainedValue() as? NSArray {
