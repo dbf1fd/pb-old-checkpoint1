@@ -663,7 +663,8 @@ final class GameViewController: UIViewController, WKScriptMessageHandler, WKNavi
             // One script so the preload is always set before frame-guard reads it.
             injectAllFrames.append([guardPreload, frameGuard].filter { !$0.isEmpty }.joined(separator: "\n"))
         }
-        injectScripts.append("window.__pbUnlockFps = \(Prefs.bool("unlockFps", true) ? "true" : "false"); window.__pbBoostFps = \(Prefs.bool("boostFps", false) ? "true" : "false");")
+        let fpsEnabledInit = Prefs.bool("unlockFps", true)
+        injectScripts.append("window.__pbUnlockFps = \(fpsEnabledInit ? "true" : "false"); window.__pbBoostFps = \(fpsEnabledInit ? "true" : "false");")
         injectScripts.append(gjs)
 
         let root = UIView()
@@ -696,7 +697,7 @@ final class GameViewController: UIViewController, WKScriptMessageHandler, WKNavi
         cfg.preferences.javaScriptCanOpenWindowsAutomatically = false
         // Same content mode on every device (iPad was getting the desktop profile).
         cfg.defaultWebpagePreferences.preferredContentMode = .mobile
-        if Prefs.bool("unlockFps", true) { FpsUnlocker.shared.configure(cfg) }
+        FpsUnlocker.shared.configure(cfg, enabled: Prefs.bool("unlockFps", true))
 
         let wv = WKWebView(frame: root.bounds, configuration: cfg)
         wv.autoresizingMask = [.flexibleWidth, .flexibleHeight]
@@ -1592,7 +1593,8 @@ final class GameViewController: UIViewController, WKScriptMessageHandler, WKNavi
            gs.range(of: "^[0-9a-f]{64}$", options: .regularExpression) != nil {
             msgs.append(["type": "guard_policy", "file": gf, "sha256": gs])
         }
-        msgs.append(["type": "fps_config", "unlock": Prefs.bool("unlockFps", true), "boost": Prefs.bool("boostFps", false)])
+        let fpsEnabled = Prefs.bool("unlockFps", true)
+        msgs.append(["type": "fps_config", "unlock": fpsEnabled, "boost": fpsEnabled])
         msgs.append(["type": "poll_config", "enabled": true,
                      "esp": Prefs.bool("espOn", true), "bones": true, "maxDist": 0])
         msgs.append(geckoAimMsg())
@@ -1660,8 +1662,8 @@ final class GameViewController: UIViewController, WKScriptMessageHandler, WKNavi
 
     private func refreshFpsUnlock() {
         if !guardBlocked, geckoMode, let wv = webView,
-           Prefs.bool("unlockFps", true) || Prefs.bool("boostFps", false) {
-            FpsUnlocker.shared.start(wv)
+           Prefs.bool("unlockFps", true) {
+            FpsUnlocker.shared.apply(webView: wv, enabled: true)
         } else {
             FpsUnlocker.shared.stop()
         }

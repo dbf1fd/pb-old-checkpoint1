@@ -1,61 +1,38 @@
 import UIKit
 import WebKit
-import QuartzCore
 import ObjectiveC
 
-/// Best-effort iOS high-refresh unlock for the game WKWebView.
+/// Native WebKit high-refresh preference control for the game WKWebView.
 /// - CADisableMinimumFrameDurationOnPhone (Info.plist) opts the app into >60Hz.
-/// - Disables WebKit's internal PreferPageRenderingUpdatesNear60FPSEnabled feature.
-/// - Drives a max-Hz CADisplayLink and nudges WebContent via private
-///   _updateVisibleContentRects so rendering is not parked at 60fps.
+/// - Toggles WebKit's PreferPageRenderingUpdatesNear60FPSEnabled feature flag
+///   (iOS 16.4+ class method, older instance fallback); no CADisplayLink tick,
+///   which caused WebContent to drop to ~30fps on some devices.
 final class FpsUnlocker: NSObject {
     static let shared = FpsUnlocker()
 
     private weak var webView: WKWebView?
-    private var link: CADisplayLink?
-    private var tickCount = 0
     private var featureLogged = false
 
     private override init() {
         super.init()
     }
 
-    func configure(_ configuration: WKWebViewConfiguration) {
-        applyWebKitPreference(configuration.preferences)
+    func configure(_ configuration: WKWebViewConfiguration, enabled: Bool) {
+        applyWebKitPreference(configuration.preferences, disableCap: enabled)
     }
 
-    func start(_ webView: WKWebView) {
+    func apply(webView: WKWebView?, enabled: Bool) {
         self.webView = webView
-        applyWebKitPreference(webView.configuration.preferences)
-        if link == nil {
-            let screenFps = webView.window?.screen.maximumFramesPerSecond ?? UIScreen.main.maximumFramesPerSecond
-            let maxFps = max(60, screenFps)
-            let l = CADisplayLink(target: self, selector: #selector(tick))
-            if #available(iOS 15.0, *) {
-                l.preferredFrameRateRange = CAFrameRateRange(minimum: 60, maximum: Float(maxFps), preferred: Float(maxFps))
-            } else {
-                l.preferredFramesPerSecond = maxFps
-            }
-            l.add(to: .main, forMode: .common)
-            link = l
-            NSLog("PBS_FPS unlock start max=\(maxFps)")
+        if let wv = webView {
+            applyWebKitPreference(wv.configuration.preferences, disableCap: enabled)
         }
     }
 
     func stop() {
-        link?.invalidate()
-        link = nil
+        if let wv = webView {
+            applyWebKitPreference(wv.configuration.preferences, disableCap: false)
+        }
         webView = nil
-        tickCount = 0
-        NSLog("PBS_FPS unlock stop")
-    }
-
-    @objc private func tick() {
-        guard let wv = webView else { return }
-        let sel = NSSelectorFromString("_updateVisibleContentRects")
-        if wv.responds(to: sel) { _ = wv.perform(sel) }
-        tickCount += 1
-        if tickCount == 120 { NSLog("PBS_FPS unlock tick ok") }
     }
 
     /// WebKit exposes the feature table as +[WKPreferences _features] (iOS 16.4+),
@@ -75,7 +52,7 @@ final class FpsUnlocker: NSObject {
         return nil
     }
 
-    private func applyWebKitPreference(_ prefs: WKPreferences) {
+    private func applyWebKitPreference(_ prefs: WKPreferences, disableCap: Bool) {
         guard let list = featureList(prefs) else {
             if !featureLogged {
                 featureLogged = true
@@ -84,9 +61,9 @@ final class FpsUnlocker: NSObject {
             return
         }
         let setSel = NSSelectorFromString("_setEnabled:forFeature:")
-        guard let cls = object_getClass(prefs) else { return }
-        let imp = class_getMethodImplementation(cls, setSel)
-        guard let imp = imp else { return }
+        guard prefs.responds(to: setSel) else { return }
+        guard let cls = object_getClass(prefs),
+              let imp = class_getMethodImplementation(cls, setSel) else { return }
         typealias SetEnabledIMP = @convention(c) (AnyObject, Selector, Bool, AnyObject) -> Void
         let setEnabled = unsafeBitCast(imp, to: SetEnabledIMP.self)
         let keySel = NSSelectorFromString("key")
@@ -104,10 +81,10 @@ final class FpsUnlocker: NSObject {
             }
             if key == "PreferPageRenderingUpdatesNear60FPSEnabled" ||
                key.lowercased().contains("near60fps") {
-                setEnabled(prefs, setSel, false, feature)
+                setEnabled(prefs, setSel, !disableCap, feature)
                 if !featureLogged {
                     featureLogged = true
-                    NSLog("PBS_FPS webkit 60fps cap disabled (%@)", key)
+                    NSLog("PBS_FPS webkit 60fps cap %@ (%@)", disableCap ? "disabled" : "enabled", key)
                 }
                 return
             }

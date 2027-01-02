@@ -863,8 +863,7 @@ final class PanelView: UIView {
     private func renderDisplay() {
         sectionHeader("DISPLAY")
         addCheck("showGuard", label: tr("แสดงสถานะความปลอดภัย", "Show Shield status"), sub: tr("แสดงป้ายสถานะความปลอดภัยมุมซ้ายบน", "Show Shield badge top-left"), def: true) { [weak self] in self?.onGuardToggle?() }
-        addCheck("unlockFps", label: tr("ปลดล็อก FPS (วิ่งเต็ม Hz สูงสุดของเครื่อง)", "Unlock FPS (device max Hz)"), sub: tr("ปิดแล้วกลับไปล็อกตามรีเฟรชเรตเดิม; ใช้ตอนอยู่ในเกม", "Off = default refresh cap; applies in game"), def: true) { [weak self] in self?.onCfg?() }
-        addCheck("boostFps", label: tr("Boost FPS (เร่งลูปเกมเกิน Hz จอ)", "Boost FPS (drive loop past panel Hz)"), sub: tr("ปลดล็อก requestAnimationFrame ด้วยตัวจับเวลา; กินแบต/ร้อนขึ้น", "Timer-driven requestAnimationFrame past display refresh; higher battery/heat"), def: false) { [weak self] in self?.onCfg?() }
+        addCheck("unlockFps", label: tr("ปลดล็อก FPS + Boost FPS (รวมฟังก์ชันเดียว)", "Unlock FPS + Boost FPS (single toggle)"), sub: tr("ปลดล็อก Hz จอและเร่งลูป requestAnimationFrame ให้เกิน Hz จอ; กินแบต/ร้อนขึ้น", "Unblocks panel Hz and drives requestAnimationFrame past refresh; higher battery/heat"), def: true) { [weak self] in self?.onCfg?() }
     }
 
     private func renderButtons() {
