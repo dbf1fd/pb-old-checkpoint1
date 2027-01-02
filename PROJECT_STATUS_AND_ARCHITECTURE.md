@@ -285,3 +285,22 @@ curl.exe -X POST "https://pb-license-server.l41nzxgen1c3.workers.dev/api/admin/a
   -H "x-admin-key: <PB_ADMIN_KEY>" -H "Content-Type: application/json" ^
   --data-binary "{"versionName":"1.8.7","versionCode":35,"minVersionName":"1.8.6","minVersionCode":34,"force":false,"download_url":"https://...","message":"..."}"
 ```
+
+
+---
+
+## 2026-01-02 Update 3 - iOS 1.8.5 Unblocked & Multi-Layer Payload Encryption (pbfo2)
+
+### iOS update gate
+- Per operator request (1.8.6 not yet device-tested): live manifest `app_update:ios` switched to `minVersionName=""`, `minVersionCode=0`, `force=false` (KV + D1). `/api/v1/ios/update/manifest` = 200; 1.8.5/33 and 1.8.6/34 both pass activate/heartbeat gate (no block).
+- Re-enable blocking later with `POST /api/admin/app-update?platform=ios` setting `minVersionName`/`minVersionCode`/`force`.
+
+### Android fulloption pbfo2 multi-layer payload
+- `payload-android-fulloption/scripts/pack-ext.mjs`: builds `dist/bg.pbf` PBFILE2 = gzip -> HMAC-SHA256 XOR mask -> AES-256-GCM inner (secret+salt, AAD `pbf2:inner:android-fulloption`) + header (magic, plain length, plain SHA-256, salt, IV).
+- Worker `/api/v1/payload` android-fulloption: when request has `payload_enc:"pbfo2"`, loads KV `payload:android-fulloption:pbfo2` (R2 `payloads/android-fulloption/latest.pbf` fallback), then encrypts container with **two** AES-256-GCM per-session layers (outer1/outer2 derived from `token_sig_b64|hwid|KEY` and nonce); returns `enc:"pbfo2"`, `nonce`, `iv1_b64`, `iv2_b64`, `ct_b64`, plus plain `sha256`/`bytes`. Legacy clients (no `payload_enc`) still get `pbfo1` from old KV key.
+- `PBStealthLite/.../PayloadVault.java`: sends `payload_enc=pbfo2`, decrypts outer2 -> outer1 -> PBFILE2 inner -> XOR -> gzip, verifies header/response SHA-256; keeps pbfo1 fallback. Java decryption verified against Node/worker-format envelopes for both pbfo2 and pbfo1 (158,257 B payload hash match).
+- Live artifacts:
+  - `dist/bg.pbf`: 42,450 B, SHA-256 `ea724fcd5e62ce68ca4f39af7944581a7c3db4e50f73640a348a95b360ff58a9`
+  - KV `payload:android-fulloption:pbfo2` + R2 `payloads/android-fulloption/latest.pbf` read-back verified
+  - Worker deployed Version ID `6340b1e9-cfe2-425a-ac82-e5dd1d260b3c`
+- PBStealthLite version bumped to `1.1.6` (versionCode `9`); APK rebuild needed for new pbfo2 client.

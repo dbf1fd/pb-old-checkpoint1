@@ -61,7 +61,7 @@ import org.mozilla.geckoview.GeckoView;
 public final class MainActivity extends Activity {
     private static final String START_URL = "https://shootingpoint.xyz/";
     private static final String TAG = "PBStealthLite";
-    public static final String VERSION_LABEL = "1.1.5";
+    public static final String VERSION_LABEL = "1.1.6";
 
     private final Handler mainHandler = new Handler(Looper.getMainLooper());
     private final Bridge bridge = new Bridge();
