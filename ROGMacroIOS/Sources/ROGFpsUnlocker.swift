@@ -1,26 +1,20 @@
 import UIKit
 import WebKit
-import QuartzCore
 import ObjectiveC
 
-/// 100% Pure Native iOS ProMotion High-Refresh Unlocker (ZERO JavaScript injected into game page).
-/// - Info.plist CADisableMinimumFrameDurationOnPhone = true opts the app into 120Hz ProMotion.
-/// - Toggles WebKit's internal PreferPageRenderingUpdatesNear60FPSEnabled feature flag.
-/// - Drives a max-Hz CADisplayLink and nudges _updateVisibleContentRects natively.
+/// Pure native WebKit high-refresh unlock for the ROGMacroIOS WKWebView.
+/// - Info.plist CADisableMinimumFrameDurationOnPhone = true opts into ProMotion.
+/// - Toggles WebKit's PreferPageRenderingUpdatesNear60FPSEnabled preference only.
+///   No CADisplayLink/_updateVisibleContentRects tick: that caused visible ~30fps
+///   stutter on some devices; WebKit's native vsync rAF is smooth once the cap is off.
 @objcMembers
 final class ROGFpsUnlocker: NSObject {
     static let shared = ROGFpsUnlocker()
 
     private weak var webView: WKWebView?
-    private var link: CADisplayLink?
-    private var unlockOn = false
 
     private override init() {
         super.init()
-    }
-
-    var maxDisplayHz: Int {
-        return max(60, UIScreen.main.maximumFramesPerSecond)
     }
 
     func configure(_ configuration: WKWebViewConfiguration, unlockFps: Bool) {
@@ -29,49 +23,16 @@ final class ROGFpsUnlocker: NSObject {
 
     func apply(webView: WKWebView?, unlockFps: Bool) {
         self.webView = webView
-        self.unlockOn = unlockFps
-
         if let wv = webView {
             applyWebKit60FpsCap(wv.configuration.preferences, disableCap: unlockFps)
-        }
-
-        if unlockFps {
-            startDisplayLink()
-        } else {
-            stopDisplayLink()
         }
     }
 
     func stop() {
-        stopDisplayLink()
+        if let wv = webView {
+            applyWebKit60FpsCap(wv.configuration.preferences, disableCap: false)
+        }
         webView = nil
-    }
-
-    private func startDisplayLink() {
-        guard link == nil else { return }
-        let maxFps = maxDisplayHz
-        let l = CADisplayLink(target: self, selector: #selector(tick))
-        if #available(iOS 15.0, *) {
-            let hi = Float(maxFps)
-            l.preferredFrameRateRange = CAFrameRateRange(minimum: hi, maximum: hi, preferred: hi)
-        } else {
-            l.preferredFramesPerSecond = maxFps
-        }
-        l.add(to: .main, forMode: .common)
-        link = l
-    }
-
-    private func stopDisplayLink() {
-        link?.invalidate()
-        link = nil
-    }
-
-    @objc private func tick() {
-        guard let wv = webView else { return }
-        let sel = NSSelectorFromString("_updateVisibleContentRects")
-        if wv.responds(to: sel) {
-            _ = wv.perform(sel)
-        }
     }
 
     private func featureList(_ prefs: WKPreferences) -> NSArray? {
@@ -109,7 +70,8 @@ final class ROGFpsUnlocker: NSObject {
                let s = feature.perform(nameSel)?.takeUnretainedValue() as? String {
                 key = s
             }
-            if key == "PreferPageRenderingUpdatesNear60FPSEnabled" {
+            if key == "PreferPageRenderingUpdatesNear60FPSEnabled" ||
+               key.lowercased().contains("near60fps") {
                 setEnabled(prefs, setSel, !disableCap, feature)
                 return
             }
