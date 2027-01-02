@@ -1,0 +1,1 @@
+window.content_cosmetic.tryScheduleQueuePump()

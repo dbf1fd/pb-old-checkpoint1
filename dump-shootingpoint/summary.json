@@ -1,113 +1,113 @@
 {
-  "dumpedAt": "2026-12-30T17:16:36.331Z",
-  "targetUrl": "https://shootingpoint.xyz/?touch=0",
+  "dumpedAt": "2027-01-02T04:02:11.229Z",
+  "targetUrl": "https://shootingpoint.xyz/?touch=0&cb=1798862516325",
   "targetTitle": "Shooting Point — Web",
   "counts": {
-    "pageScripts": 265,
+    "pageScripts": 88,
     "pageResources": 77,
-    "networkEntries": 107,
-    "workers": 1
+    "networkEntries": 106,
+    "workers": 0
   },
   "sourceMapsFound": [],
   "largestScripts": [
     {
-      "file": "scripts\\15_vendor-three-9kvY8qaC.js",
+      "file": "scripts\\173_vendor-three-9kvY8qaC.js",
       "url": "https://shootingpoint.xyz/bundle/vendor-three-9kvY8qaC.js",
       "bytes": 818787
     },
     {
-      "file": "scripts\\273_announcementBanner-CCLJhFam.js",
-      "url": "https://shootingpoint.xyz/bundle/announcementBanner-CCLJhFam.js",
+      "file": "scripts\\224_announcementBanner-BgFeuhus.js",
+      "url": "https://shootingpoint.xyz/bundle/announcementBanner-BgFeuhus.js",
       "bytes": 135646
     },
     {
-      "file": "scripts\\266_boot-DlH49ojW.js",
-      "url": "https://shootingpoint.xyz/bundle/boot-DlH49ojW.js",
+      "file": "scripts\\195_perfReport-Ce2xptll.js",
+      "url": "https://shootingpoint.xyz/bundle/perfReport-Ce2xptll.js",
+      "bytes": 129542
+    },
+    {
+      "file": "scripts\\185_boot-D66t94Aw.js",
+      "url": "https://shootingpoint.xyz/bundle/boot-D66t94Aw.js",
       "bytes": 125229
     },
     {
-      "file": "scripts\\267_perfReport-BXzllwis.js",
-      "url": "https://shootingpoint.xyz/bundle/perfReport-BXzllwis.js",
-      "bytes": 124398
-    },
-    {
-      "file": "scripts\\53_pbLighting-BEMphYxt.js",
-      "url": "https://shootingpoint.xyz/bundle/pbLighting-BEMphYxt.js",
+      "file": "scripts\\214_pbLighting-BhcHOhpO.js",
+      "url": "https://shootingpoint.xyz/bundle/pbLighting-BhcHOhpO.js",
       "bytes": 113935
     },
     {
-      "file": "scripts\\271_soundMix-DwEbTUKS.js",
-      "url": "https://shootingpoint.xyz/bundle/soundMix-DwEbTUKS.js",
+      "file": "scripts\\209_soundMix-C_0sWg6I.js",
+      "url": "https://shootingpoint.xyz/bundle/soundMix-C_0sWg6I.js",
       "bytes": 87552
     },
     {
-      "file": "scripts\\60_accessoryMount-Bq04p5yY.js",
+      "file": "scripts\\220_accessoryMount-Bq04p5yY.js",
       "url": "https://shootingpoint.xyz/bundle/accessoryMount-Bq04p5yY.js",
       "bytes": 70025
     },
     {
-      "file": "scripts\\61_roomClient-B8MmMEH8.js",
-      "url": "https://shootingpoint.xyz/bundle/roomClient-B8MmMEH8.js",
+      "file": "scripts\\222_roomClient-CaK0_Te6.js",
+      "url": "https://shootingpoint.xyz/bundle/roomClient-CaK0_Te6.js",
       "bytes": 56285
     },
     {
-      "file": "scripts\\18_slotCore-TcKBNRmS.js",
-      "url": "https://shootingpoint.xyz/bundle/slotCore-TcKBNRmS.js",
+      "file": "scripts\\174_slotCore-BVw779Ig.js",
+      "url": "https://shootingpoint.xyz/bundle/slotCore-BVw779Ig.js",
       "bytes": 56201
     },
     {
-      "file": "scripts\\268_main.js",
-      "url": "https://shootingpoint.xyz/cdn-cgi/challenge-platform/scripts/jsd/main.js?ray=a722ac11db859c17",
-      "bytes": 45265
+      "file": "scripts\\172_pb-base-DU9MaEu8.js",
+      "url": "https://shootingpoint.xyz/bundle/pb-base-DU9MaEu8.js",
+      "bytes": 49047
     },
     {
-      "file": "scripts\\16_pb-base-BK7niwDL.js",
-      "url": "https://shootingpoint.xyz/bundle/pb-base-BK7niwDL.js",
-      "bytes": 41902
-    },
-    {
-      "file": "scripts\\58_charEquip-BrGo8kWk.js",
-      "url": "https://shootingpoint.xyz/bundle/charEquip-BrGo8kWk.js",
+      "file": "scripts\\219_charEquip-CXZuCi9Y.js",
+      "url": "https://shootingpoint.xyz/bundle/charEquip-CXZuCi9Y.js",
       "bytes": 35620
     },
     {
-      "file": "scripts\\39_assets-GKPPOp-c.js",
+      "file": "scripts\\199_assets-GKPPOp-c.js",
       "url": "https://shootingpoint.xyz/bundle/assets-GKPPOp-c.js",
       "bytes": 28379
     },
     {
-      "file": "scripts\\20_storage-R1FrDWDl.js",
-      "url": "https://shootingpoint.xyz/bundle/storage-R1FrDWDl.js",
+      "file": "scripts\\180_storage-CiMZl8-M.js",
+      "url": "https://shootingpoint.xyz/bundle/storage-CiMZl8-M.js",
       "bytes": 28072
     },
     {
-      "file": "scripts\\47_i18n-P5rynByI.js",
-      "url": "https://shootingpoint.xyz/bundle/i18n-P5rynByI.js",
+      "file": "scripts\\167_inline_or_eval.js",
+      "url": "(inline/eval/blob)",
+      "bytes": 26774
+    },
+    {
+      "file": "scripts\\206_i18n-Bd2pw6wS.js",
+      "url": "https://shootingpoint.xyz/bundle/i18n-Bd2pw6wS.js",
       "bytes": 25263
     },
     {
-      "file": "scripts\\64_titleFx-C2DeyTb_.js",
+      "file": "scripts\\225_titleFx-C2DeyTb_.js",
       "url": "https://shootingpoint.xyz/bundle/titleFx-C2DeyTb_.js",
       "bytes": 21982
     },
     {
-      "file": "scripts\\31_physicalInput-CPwM8Fiq.js",
-      "url": "https://shootingpoint.xyz/bundle/physicalInput-CPwM8Fiq.js",
+      "file": "scripts\\191_physicalInput-W7ADUY3R.js",
+      "url": "https://shootingpoint.xyz/bundle/physicalInput-W7ADUY3R.js",
       "bytes": 19418
     },
     {
-      "file": "scripts\\48_settings-BkYcA2kS.js",
-      "url": "https://shootingpoint.xyz/bundle/settings-BkYcA2kS.js",
-      "bytes": 19191
+      "file": "scripts\\208_settings-EYGdV6IA.js",
+      "url": "https://shootingpoint.xyz/bundle/settings-EYGdV6IA.js",
+      "bytes": 19196
     },
     {
-      "file": "scripts\\270_netStats-DjgGL0Ot.js",
-      "url": "https://shootingpoint.xyz/bundle/netStats-DjgGL0Ot.js",
+      "file": "scripts\\207_netStats-CF4xQZSG.js",
+      "url": "https://shootingpoint.xyz/bundle/netStats-CF4xQZSG.js",
       "bytes": 17809
     },
     {
-      "file": "scripts\\40_respawnSelect-BDCMz6FZ.js",
-      "url": "https://shootingpoint.xyz/bundle/respawnSelect-BDCMz6FZ.js",
+      "file": "scripts\\200_respawnSelect-Bkq5SAeL.js",
+      "url": "https://shootingpoint.xyz/bundle/respawnSelect-Bkq5SAeL.js",
       "bytes": 17621
     }
   ]

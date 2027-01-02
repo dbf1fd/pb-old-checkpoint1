@@ -1,0 +1,1 @@
+JSON.stringify({href:location.href, title:document.title, guard:[...document.querySelectorAll('link[href],script[src]')].map(x=>x.href||x.src).filter(u=>/slotCore/.test(u))[0]||''})
